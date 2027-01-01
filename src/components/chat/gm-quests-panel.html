@@ -71,6 +71,11 @@
               class="gm-quest-pct"
               x-text="quest.progress + '/' + (quest.target ?? '?') + ' · ' + questProgressPct(quest) + '%'"
             ></span>
+            <span
+              class="gm-quest-pct"
+              x-show="quest.deadline"
+              x-text="t('quests.deadline') + ': ' + quest.deadline"
+            ></span>
             <button
               class="btn-icon gm-quest-delete"
               :title="t('story.deleteQuest')"
@@ -118,6 +123,13 @@
               </li>
             </template>
           </ul>
+          <div class="gm-quest-head gm-quest-meta">
+            <span x-show="quest.giver_actor_id" x-text="t('quests.giver') + ': ' + quest.giver_actor_id"></span>
+            <span
+              x-show="quest.assignee_actor_id"
+              x-text="t('quests.assignee') + ': ' + quest.assignee_actor_id"
+            ></span>
+          </div>
           <div class="gm-quest-rewards" x-show="questRewardChips(quest).length > 0">
             <span class="gm-quest-rewards-label">{{{t("story.questRewards")}}}</span>
             <template x-for="(reward, rewardIdx) in questRewardChips(quest)" :key="rewardIdx">

@@ -41,7 +41,7 @@ import type { DB, } from "../db/schema";
 import { withTransaction, } from "../db/transaction";
 import { TaggedError, } from "../errors/tagged";
 import { getLogger, } from "../logger";
-import { jsonStringifyOr, } from "../utils";
+import { jsonParseOr, jsonStringifyOr, } from "../utils";
 import { toDate, } from "../utils/date";
 import {
   type EncounterTemplate,
@@ -53,6 +53,41 @@ import { findWorld, } from "./lookup";
 
 /** Difficulty jitter applied to the template's base, clamped to 0..100. */
 const DIFFICULTY_JITTER = 10;
+
+/**
+ * Selection weight for a template. Reads optional `weight` from the
+ * template requirements JSON; absent/invalid/non-positive weights fall back
+ * to 1 so a table without weights keeps the original uniform draw.
+ * @param template candidate template row
+ * @returns positive finite weight
+ */
+export function encounterWeight(template: Pick<EncounterTemplate, "requirements">,): number {
+  const parsed = jsonParseOr<Record<string, unknown>>(template.requirements, {},);
+  const raw = parsed.weight;
+  return typeof raw === "number" && Number.isFinite(raw,) && raw > 0 ? raw : 1;
+}
+
+/**
+ * Weighted pick over eligible templates. One seeded draw, same stream
+ * position as the old uniform pick.
+ * @param eligible eligible templates in pool order
+ * @param draw uniform float in [0, 1)
+ * @returns selected template
+ */
+export function pickWeighted(
+  eligible: EncounterTemplate[],
+  draw: number,
+): EncounterTemplate {
+  const weights = eligible.map((template,) => encounterWeight(template,));
+  const total = weights.reduce((sum, weight,) => sum + weight, 0,);
+  let cursor = draw * total;
+  for (let i = 0; i < eligible.length; i++) {
+    cursor -= weights[i]!;
+    if (cursor < 0) { return eligible[i]!; }
+  }
+
+  return eligible[eligible.length - 1]!;
+}
 
 /** Machine-readable reason for an encounter-domain rejection. */
 export type EncounterErrorTag = "encounter-not-found";
@@ -131,7 +166,7 @@ export async function rollEncounter(
     if (eligible.length === 0) { return { triggered: false, reason: ROLL_REASONS.AllOnCooldown, }; }
 
     const rng = mulberry32(hashSeed(rngSeed, worldId, triggerType, locationId ?? "",),);
-    const drawn = eligible[Math.floor(rng() * eligible.length,) % eligible.length] as EncounterTemplate;
+    const drawn = pickWeighted(eligible, rng(),);
 
     const jitter = Math.floor(rng() * (DIFFICULTY_JITTER * 2 + 1),) - DIFFICULTY_JITTER;
     const difficulty = Math.max(0, Math.min(100, drawn.difficulty + jitter,),);

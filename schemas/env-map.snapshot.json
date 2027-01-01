@@ -23,6 +23,8 @@
   "ASSETS_LIFECYCLE_DRYRUN": "assets.lifecycle.dryRun",
   "ASSISTANT_ENABLED": "assistant.enabled",
   "ASSISTANT_TRAVELPROMPTS": "assistant.travelPrompts",
+  "ASSISTANT_ENCOUNTERTRIGGERCHANCE": "assistant.encounterTriggerChance",
+  "ASSISTANT_ENCOUNTERCOOLDOWNMINUTES": "assistant.encounterCooldownMinutes",
   "ASSISTANT_SMARTREGENGATE": "assistant.smartRegenGate",
   "ASSISTANT_GMTOOLKEYWORDGATE": "assistant.gmToolKeywordGate",
   "ASSISTANT_QUOTAWINDOWMS": "assistant.quotaWindowMs",

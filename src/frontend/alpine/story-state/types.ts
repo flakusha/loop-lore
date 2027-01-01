@@ -252,6 +252,8 @@ export interface StoryStateComponent {
   offeredQuests(): StoryQuest[];
   /** Only the `completed` quests (quest history). */
   completedQuests(): StoryQuest[];
+  /** Only the `offered` quests awaiting acceptance. */
+  offeredQuests(): StoryQuest[];
   questMilestones(quest: StoryQuest,): QuestMilestone[];
   questRewardChips(quest: StoryQuest,): string[];
   qualityClass(score: number,): string;

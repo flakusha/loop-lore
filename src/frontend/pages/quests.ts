@@ -4,7 +4,6 @@
 // size-allow: 320
 
 // Quests Page component (quests.html)
-import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
 import { formatDisplayDate, } from "../alpine/chat-utils/time";
 import { jsonBody, } from "../alpine/json";
@@ -24,6 +23,17 @@ import {
 } from "./quests-parts";
 import { getErrorMessage, } from "./shared";
 
+import {
+  questMilestones as questMilestonesOf,
+  questRewardChips as questRewardChipsOf,
+} from "../alpine/story-state/derived";
+import type { QuestMilestone, } from "../alpine/story-state/types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 320
+// Quests Page component (quests.html)
+
 const log = rootLog.child({ module: "quests", },);
 
 /**
@@ -38,6 +48,28 @@ export function finiteOr(value: string | number, fallback: number,): number {
   const n = Number(value,);
   return Number.isFinite(n,) ? n : fallback;
 }
+
+/**
+ * Parse an optional JSON form field. Blank is valid-but-absent; malformed
+ * JSON or the wrong container shape is reported so the caller can toast
+ * instead of submitting something the route schema will reject.
+ * @param raw textarea value
+ * @param kind expected container: plain object (default) or array
+ * @returns parsed value, or `invalid` when it could not be accepted
+ */
+export function parseJsonInput(
+  raw: string,
+  kind: "object" | "array" = "object",
+): { value?: unknown; invalid: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) { return { invalid: false, }; }
+  const value = jsonParseOr<unknown>(trimmed, undefined,);
+  if (value === undefined) { return { invalid: true, }; }
+  const isObject = typeof value === "object" && value !== null && !Array.isArray(value,);
+  const ok = kind === "array" ? Array.isArray(value,) : isObject;
+  return ok ? { value, invalid: false, } : { invalid: true, };
+}
+// hint: Structural and logic conflict. Both design and behavior differ.
 
 globalThis.questsPage = function() {
   return {
@@ -161,6 +193,7 @@ globalThis.questsPage = function() {
 
     async createQuest() {
       if (!this.createName.trim()) { return; }
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       try {
         const body: Record<string, unknown> = {
           name: this.createName.trim(),
@@ -224,6 +257,7 @@ globalThis.questsPage = function() {
     editName: "",
     editDescription: "",
     editPriority: 5,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     editTarget: 10,
     editGiverActorId: "",
     editAssigneeActorId: "",
@@ -255,6 +289,7 @@ globalThis.questsPage = function() {
         this.editName = q.name;
         this.editDescription = q.description || "";
         this.editPriority = q.priority;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
         this.editTarget = q.target;
         this.editGiverActorId = q.giver_actor_id ?? "";
         this.editAssigneeActorId = q.assignee_actor_id ?? "";
@@ -266,6 +301,7 @@ globalThis.questsPage = function() {
     },
 
     async saveQuest(questId: string,) {
+// hint: Structural and logic conflict. Both design and behavior differ.
       const existing = this.quests.find((x: QuestRow,) => x.id === questId);
       try {
         const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}`, {
@@ -304,6 +340,7 @@ globalThis.questsPage = function() {
       return parseQuestObjectives(q.narrative_hooks,);
     },
 
+// hint: Structural and logic conflict. Both design and behavior differ.
     async acceptQuest(questId: string, assigneeActorId?: string,) {
       try {
         const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}/accept`, {
@@ -321,6 +358,14 @@ globalThis.questsPage = function() {
       } catch (error) {
         showToast("error", getThrownErrorMessage(error, t("toasts.failedAcceptQuest",),),);
       }
+    },
+
+    questMilestones(q: QuestRow,): QuestMilestone[] {
+      return questMilestonesOf(q,);
+    },
+
+    questRewardChips(q: QuestRow,): string[] {
+      return questRewardChipsOf(q,);
     },
 
     async advanceQuest(questId: string,) {
@@ -344,7 +389,6 @@ globalThis.questsPage = function() {
         showToast("error", t("toasts.networkError",),);
       }
     },
-
     autoResize(el: HTMLTextAreaElement,) {
       autoResizeImpl(el,);
     },

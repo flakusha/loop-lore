@@ -41,6 +41,22 @@ import type {
   StoryTurnMeta,
 } from "./story-state/types";
 import { DEFAULT_QUALITY_THRESHOLDS, STORY_TURN_STRATEGIES, } from "./story-state/types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+/**
+ * Story State — Alpine component for the story-mode chat view.
+ *
+ * Loads the story-mode read model for the active chat: story turns (next
+ * actor, quality scores, GM prompt), world quests (progress), world state
+ * (location time/weather, NPCs present) and participants (turn order). Exposes
+ * derived state (`isStoryMode`, `running`, `nextActor`, quest progress) plus
+ * control actions (pause/step/escalate/inject narration) that delegate to the
+ * story-engine backend via `story-controls`.
+ *
+ * `gm-story-panel.html` and `message-list.html`.
+ */
 export { buildStoryConfigPayload, seedStoryConfig, } from "./story-state/loaders";
 export type {
   QuestBanner,
@@ -198,7 +214,6 @@ const log = rootLog.child({ module: "story-state", },);
     completedQuests(): StoryQuest[] {
       return completedQuestsOf(this.quests,);
     },
-
     questMilestones(quest: StoryQuest,): QuestMilestone[] {
       return questMilestonesOf(quest,);
     },
@@ -312,6 +327,30 @@ const log = rootLog.child({ module: "story-state", },);
       }
     },
 
+    /**
+     * Accept an offered quest for the player, then reload the quest log.
+     * @param {string} questId
+     * @returns {Promise<void>}
+     */
+    async acceptQuest(questId: string,): Promise<void> {
+      try {
+        const res = await apiFetch(`/api/v1/quests/${questId}/accept`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({},),
+        },);
+
+        if (res.ok) {
+          await this._loadQuests();
+          this.notify("Quest accepted",);
+        } else {
+          this.notify("Quest acceptance failed", "error",);
+        }
+      } catch (error) {
+        log.warn("Quest acceptance failed", { questId, error, },);
+        this.notify("Quest acceptance failed", "error",);
+      }
+    },
     /**
      * @param {string} questId
      * @returns {Promise<void>}

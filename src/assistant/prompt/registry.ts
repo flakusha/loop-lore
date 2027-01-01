@@ -88,6 +88,7 @@ export const PROMPT_SECTIONS: SectionBuilder[] = [
   actorGrowthSection,
   loreSection,
   memorySection,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // NPC memories (`npc_memories`): speaker's own private+shared rows plus
   // shared rows of other present NPCs, world-scoped. Emits nothing when no
   // eligible rows, so prompts without NPC memories stay byte-identical.

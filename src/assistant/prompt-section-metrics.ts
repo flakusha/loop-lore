@@ -10,6 +10,7 @@
  */
 import type { Kysely, } from "kysely";
 import { getContextWindowForModel, } from "../admin/model-capabilities";
+import { loadGroupParticipantIds, } from "../chat/service/prompt-participants";
 import type { GmConfig, } from "../chat/types/config";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
@@ -161,23 +162,6 @@ async function resolvePreviewActor(
   return resolved?.characterId ?? null;
 }
 
-async function loadGroupParticipantIds(
-  database: Kysely<DB>,
-  chatId: string,
-  actorId: string,
-): Promise<string[]> {
-  const rows = await database
-    .selectFrom("chat_participants",)
-    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
-    .select("chat_participants.actor_id",)
-    .where("chat_participants.chat_id", "=", chatId,)
-    .where("actors.actor_type", "<>", "user",)
-    .where("chat_participants.actor_id", "<>", actorId,)
-    .execute();
-
-  return rows.map((row,) => row.actor_id);
-}
-
 /**
  * Match production story context's current-location naming: missing
  * location id/row resolves to `"unknown"` (world-state context builder).
@@ -241,9 +225,12 @@ export async function loadPromptSectionMetrics(
   // the next send would assemble. Story previews always have an override.
   const systemPromptFallback = isStory ? undefined : resolveSystemPrompt(config.templates?.llm, "assistant",);
 
-  const groupParticipantIds = !isStory && chat?.type === "group"
-    ? await loadGroupParticipantIds(database, chatId, actorId,)
-    : undefined;
+  const groupParticipantIds = await loadGroupParticipantIds(
+    database,
+    chatId,
+    actorId,
+    !isStory && chat?.type === "group",
+  );
 
   const action = isStory
     ? opts.action ?? `advance story at "${await resolveStoryLocationName(database, chat?.current_location_id,)}"`

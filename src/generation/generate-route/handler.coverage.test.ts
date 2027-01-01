@@ -431,6 +431,56 @@ describe("resolveEffortOverride — wire mapping", () => {
   });
 });
 
+// ── Group participant gate on manual route ─────────────────────
+describe("handleGenerate — group participant gate", () => {
+  async function seedOtherParticipant(chatId: string,): Promise<string> {
+    const otherId = await seedActor(testDb,);
+    await testDb.insertInto("chat_participants",).values({
+      chat_id: chatId,
+      actor_id: otherId,
+    },).execute();
+
+    return otherId;
+  }
+
+  test("group chat injects the other participants section", async () => {
+    const seeds = await seedConversation();
+    await testDb.updateTable("chats",).set({ type: "group", mode: "group", },).where("id", "=", seeds.chatId,)
+      .execute();
+
+    await seedOtherParticipant(seeds.chatId,);
+
+    const res = await handleGenerate({
+      body: makeBody(seeds, { prompt: undefined, },),
+      database: testDb,
+      config: makeConfig(),
+      userId: "user-1",
+    },);
+
+    expect(res.status,).toBe(200,);
+    expect(provider.completeCalls.length,).toBe(1,);
+    const sent = provider.completeCalls[0]!.messages.map((m,) => m.content).join("\n",);
+    expect(sent,).toContain("[Other Participants]",);
+    expect(sent,).toContain("- Bot",);
+  });
+
+  test("direct chat does not inject the other participants section", async () => {
+    const seeds = await seedConversation();
+    await seedOtherParticipant(seeds.chatId,);
+
+    const res = await handleGenerate({
+      body: makeBody(seeds, { prompt: undefined, },),
+      database: testDb,
+      config: makeConfig(),
+      userId: "user-1",
+    },);
+
+    expect(res.status,).toBe(200,);
+    const sent = provider.completeCalls[0]!.messages.map((m,) => m.content).join("\n",);
+    expect(sent,).not.toContain("[Other Participants]",);
+  });
+});
+
 // ── Harness turn_id stamping ───────────────────────────────────
 
 describe("handleGenerate — harness turn_id stamping", () => {

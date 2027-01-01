@@ -4,6 +4,8 @@
 [assistant]
 enabled = true
 travelPrompts = false # prompt the LLM to narrate travel and suggest moving chats
+encounterTriggerChance = 0.15 # 0..1 probability an arrival auto-rolls a travel encounter
+encounterCooldownMinutes = 30 # minutes between auto-triggered encounters per world
 smartRegenGate = false # /regen without an explicit action picks re-roll vs alternate style
 gmToolKeywordGate = true # keyword pre-gate for AUX GM-tool detection (fails open on error)
 quotaWindowMs = 86400000 # 24h fixed quota window per user

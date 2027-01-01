@@ -19,6 +19,19 @@
           "default": false,
           "description": "Bound/linked travel mode: prompt the LLM to narrate travel and suggest moving the chat to another location/chat when the narrative leaves the current one"
         },
+        "encounterTriggerChance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.15,
+          "description": "Probability (0..1) that a transport arrival auto-rolls the world travel encounter table; 0 disables auto-trigger, the manual roll route is unaffected"
+        },
+        "encounterCooldownMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 30,
+          "description": "Minimum minutes between auto-triggered travel encounters for one world"
+        },
         "smartRegenGate": {
           "type": "boolean",
           "default": false,

@@ -256,12 +256,24 @@
                               x-text="q.description || t('quests.noDescription')"
                             >
                             </div>
-                            <div style="display: flex; gap: var(--space-4); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
+                            <div style="display: flex; gap: var(--space-4); flex-wrap: wrap; font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
                               <span x-text="t('quests.priority') + ': ' + q.priority"></span>
                               <span
                                 x-text="t('quests.progress') + ': ' + (q.progress ?? 0) + '/' + (q.target ?? 0)"
                               ></span>
                               <span x-text="t('quests.created') + ': ' + formatDate(q.created_at)"></span>
+                              <span
+                                x-show="q.deadline"
+                                x-text="t('quests.deadline') + ': ' + formatDate(q.deadline)"
+                              ></span>
+                              <span
+                                x-show="q.giver_actor_id"
+                                x-text="t('quests.giver') + ': ' + q.giver_actor_id"
+                              ></span>
+                              <span
+                                x-show="q.assignee_actor_id"
+                                x-text="t('quests.assignee') + ': ' + q.assignee_actor_id"
+                              ></span>
                             </div>
                             <div
                               x-show="q.giver_actor_id || q.assignee_actor_id || q.deadline"
@@ -319,6 +331,15 @@
                           </div>
                         </div>
                       </button>
+                      <div x-show="q.status === 'offered'" style="margin-top: var(--space-2)">
+                        <button
+                          class="btn btn-primary btn-xs"
+                          @click="acceptQuest(q.id)"
+                          :data-testid="'accept-quest-' + q.id"
+                        >
+                          {{{t("quests.accept")}}}
+                        </button>
+                      </div>
 
                       <div
                         x-show="q.status === 'offered'"

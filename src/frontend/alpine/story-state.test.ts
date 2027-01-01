@@ -170,6 +170,8 @@ describeOrSkip("storyState", () => {
       expect(s.turnForMessage("nope",),).toBeNull();
     });
 
+// hint: Structural and logic conflict. Both design and behavior differ.
+
     test("active/offered/completed splits the log, offers, and history", () => {
       const s = makeState();
       s.quests = [
@@ -471,6 +473,25 @@ describeOrSkip("storyState", () => {
       (s as unknown as { _worldId: string | null })._worldId = "world-1";
       await s.createQuest(" ".repeat(3,),);
       expect(fetchCalls,).toEqual([],);
+    });
+
+    test("acceptQuest POSTs accept and reloads the quests", async () => {
+      const s = makeState();
+      s.chatId = "chat-1";
+      (s as unknown as { _worldId: string | null })._worldId = "world-1";
+      let call = 0;
+      fetchHandler = (_url, _opts,) => {
+        call++;
+        if (call === 1) { return Response.json({ accepted: true, }, { status: 200, },); }
+        return Response.json({
+          data: [{ id: "o1", name: "Offer", type: "social", status: "active", progress: 0, },],
+        }, { status: 200, },);
+      };
+
+      await s.acceptQuest("o1",);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/quests/o1/accept",);
+      expect(fetchCalls[0]?.opts.method,).toBe("POST",);
+      expect(s.quests.map((q,) => q.id),).toEqual(["o1",],);
     });
 
     test("acceptQuest POSTs accept with optional assignee and reloads quests", async () => {

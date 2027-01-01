@@ -430,6 +430,7 @@ export const PRIORITY = {
   turnSkipAbsence: 0,
   lore: 2,
   memories: 3,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   npcMemories: 3,
   ragContext: 3,
   /** Plugin prompt-interceptor contributions - droppable context. */

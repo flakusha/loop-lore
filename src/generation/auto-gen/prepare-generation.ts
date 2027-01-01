@@ -21,6 +21,7 @@ import { resolveModelRole, } from "../../admin/model-roles";
 import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
 import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
 import { activeBranchId, } from "../../chat/service/branch-helpers";
+import { loadGroupParticipantIds, } from "../../chat/service/prompt-participants";
 import type { Config, } from "../../config/schema";
 import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
@@ -131,20 +132,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
   log.debug("provider resolved", { provider: resolved.resolvedProviderName, model: resolved.resolvedModel, },);
   const assembler = d.createPromptAssembler(database,);
 
-  let groupParticipantIds: string[] | undefined;
-  if (isGroupChat) {
-    const participants = await database
-      .selectFrom("chat_participants",)
-      .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
-      .select(["chat_participants.actor_id",],)
-      .where("chat_id", "=", chatId,)
-      .where("actors.actor_type", "<>", "user",)
-      .execute();
-
-    const participantIds: string[] = [];
-    for (const p of participants) { if (p.actor_id !== actorId) { participantIds.push(p.actor_id,); } }
-    groupParticipantIds = participantIds;
-  }
+  const groupParticipantIds = await loadGroupParticipantIds(database, chatId, actorId, isGroupChat,);
 
   const prompt = await assembler.assemble({
     actorId,

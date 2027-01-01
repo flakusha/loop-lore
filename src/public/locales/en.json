@@ -157,7 +157,6 @@
     "emailVerified": "Email verified.",
     "emailVerifyFailed": "Verification failed. The token may have expired."
   },
-
   "account": {
     "title": "Account security",
     "description": "Manage sign-in factors, authenticator app and password.",
@@ -664,7 +663,6 @@
     "encryptionKeys": "Encryption Keys",
     "encryptionKeysDescription": "Manage your encryption keys for end-to-end encrypted messages.",
     "sessions": "Sessions",
-    "account": "Account",
     "sessionsTitle": "Active Sessions",
     "sessionsDescription": "Devices currently signed in to your account. Revoke anything you do not recognize; switching moves your active login to that device.",
     "generateNewKey": "Generate New Key",
@@ -3295,6 +3293,7 @@
     "advanceProgress": "Advance Progress",
     "progress": "Progress",
     "created": "Created",
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     "target": "Target",
     "giver": "Giver",
     "assignee": "Assignee",
@@ -3950,7 +3949,8 @@
       "active": "Active",
       "completed": "Completed",
       "failed": "Failed",
-      "abandoned": "Abandoned"
+      "abandoned": "Abandoned",
+      "offered": "Offered"
     },
     "newQuestPlaceholder": "Quest name…",
     "newQuest": "New Quest",
@@ -3977,7 +3977,8 @@
     "toggleAssistantPanel": "Toggle Assistant Panel",
     "toggleQuestLog": "Toggle Quest Log",
     "toggleParticipantPanel": "Toggle Participant Panel",
-    "closeGmAssistant": "Close GM & Assistant Panel"
+    "closeGmAssistant": "Close GM & Assistant Panel",
+    "offeredQuests": "Offered Quests"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -4605,7 +4606,9 @@
     "locationsDeleted": "Locations deleted",
     "locationsReparented": "Locations reparented",
     "bulkLocationPartialFailed": "Some locations could not be updated",
-    "bulkItemsPartialFailed": "Some items could not be deleted"
+    "bulkItemsPartialFailed": "Some items could not be deleted",
+    "questAccepted": "Quest accepted",
+    "failedAcceptQuest": "Failed to accept quest"
   },
   "wizard": {
     "previewTitle": "Create {type} — Preview",
@@ -4884,6 +4887,7 @@
     "story": "Show or control story state (/story [state|pause|resume|step|escalate])",
     "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     "scene": "Show the current scene grid for this chat (/scene [history])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
     "travel": "Travel to another location (/travel <to-id> <mode> confirm)",

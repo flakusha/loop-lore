@@ -24,6 +24,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db";
 import { jsonStringifyOr, } from "../utils";
 import { ActorPositionService, } from "./positions";
+import { maybeAutoTriggerTravelEncounter, } from "./travel-encounters";
 
 /**
  * The next logical tick index for transport events: one past the highest
@@ -226,6 +227,13 @@ export class TravelTickEngine {
     },);
 
     await this.emitTransportEvent(transport.world_id, "transport:arrived", transport.id, stopId, tickIndex, payload,);
+    await maybeAutoTriggerTravelEncounter(this.db, {
+      worldId: transport.world_id,
+      locationId: stopId,
+      tickIndex,
+      now: new Date(),
+    },);
+
     if (wrapped) {
       await this.emitTransportEvent(
         transport.world_id,
