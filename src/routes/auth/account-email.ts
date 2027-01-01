@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 311
+// Cohesive account-email verification, reset and email-change route handlers; they share token issuance/consumption and generic anti-enumeration responses.
+
 /**
  * Unauthenticated account email verification and self-service password reset.
  * Unknown addresses, expired tokens and already-used tokens all get the same

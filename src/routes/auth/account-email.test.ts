@@ -14,6 +14,8 @@ import type { RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   handleAccountCodeRequest,
+  handleEmailChangeConfirm,
+  handleEmailChangeRequest,
   handlePasswordReset,
   handleVerifyEmail,
   normalizeAccountEmail,
@@ -262,6 +264,62 @@ describe("account email verification + password reset", () => {
     }
 
     expect((await handleAccountCodeRequest(options,)).status,).toBe(429,);
+  });
+
+  test("email change request and confirm swap to a verified address once", async () => {
+    const { bridge, messages, } = makeBridge();
+    const requested = await handleEmailChangeRequest({
+      database: fixture.db,
+      bridge,
+      userId: USER_ID,
+      newEmail: "  NEW@Example.com ",
+      limiter: tokenLimiter,
+      now: () => clock,
+    },);
+
+    expect(requested.status,).toBe(200,);
+    expect(messages[0]?.to,).toBe("new@example.com",);
+    const token = tokenFrom(messages[0]?.body ?? "",);
+    expect(token,).toHaveLength(64,);
+
+    const invalid = await handleEmailChangeRequest({
+      database: fixture.db,
+      bridge,
+      userId: USER_ID,
+      newEmail: "not-an-email",
+      limiter: tokenLimiter,
+      now: () => clock,
+    },);
+
+    expect(invalid.status,).toBe(400,);
+
+    const confirmed = await handleEmailChangeConfirm({
+      database: fixture.db,
+      userId: USER_ID,
+      token,
+      limiter: tokenLimiter,
+      now: () => clock,
+    },);
+
+    expect(confirmed.status,).toBe(200,);
+    const user = await fixture.db
+      .selectFrom("users",)
+      .select(["email", "email_verified_at",],)
+      .where("id", "=", USER_ID,)
+      .executeTakeFirst();
+
+    expect(user?.email,).toBe("new@example.com",);
+    expect(user?.email_verified_at,).toBe(clock,);
+
+    const replay = await handleEmailChangeConfirm({
+      database: fixture.db,
+      userId: USER_ID,
+      token,
+      limiter: tokenLimiter,
+      now: () => clock,
+    },);
+
+    expect(replay.status,).toBe(400,);
   });
 });
 
