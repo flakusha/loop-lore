@@ -15,6 +15,7 @@
  * reload. Track URLs are asset raw URLs (`/api/v1/assets/<id>/raw`), the
  * shape the ambient-generation route returns.
  */
+import { clamp, } from "../../utils";
 import { parseFloatOr, } from "../utils/parse-number";
 import type { AlpineState, } from "./types";
 
@@ -26,11 +27,6 @@ export const MAX_SPEED = 2;
 export const VOLUME_STORAGE_KEY = "loop-lore.audio-player.volume";
 /** Speed presets cycled by the speed button. */
 export const SPEED_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2,] as const;
-
-/** Clamp a number to [lo, hi]. */
-function clamp(value: number, lo: number, hi: number,): number {
-  return Math.min(Math.max(value, lo,), hi,);
-}
 
 /** Options accepted by the player factory. */
 export interface AudioPlayerOptions {

@@ -8,6 +8,9 @@
  */
 
 import { safeJsonStringify, } from "../../utils";
+import { escapeHtml, } from "../../utils/html-escape";
+
+export { escapeHtml, };
 
 /**
  * @param obj
@@ -16,25 +19,6 @@ import { safeJsonStringify, } from "../../utils";
 export function sseData(obj: unknown,): string {
   const r = safeJsonStringify(obj,);
   return `data: ${r.ok ? r.value : '{"type":"error","error":"serialize failed"}'}\n\n`;
-}
-
-/**
- * Escape HTML special characters for safe injection into rendered output.
- *
- * KEPT local on purpose (Bun.escapeHTML adoption, TASK-adopt-bun-escapehtml):
- * the canonical helper lives in src/routes/views/escape-html.ts, and a
- * generation-layer module importing from routes/ would invert the layering.
- * The 5-character table is the canonical equivalent (same entities).
- * @param str
- * @returns {string}
- */
-export function escapeHtml(str: string,): string {
-  return str
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",)
-    .replaceAll("'", "&#39;",);
 }
 
 /**

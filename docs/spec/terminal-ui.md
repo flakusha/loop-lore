@@ -17,9 +17,10 @@ TUI built with `@oh-my-pi/pi-tui` (pinned exact, imported through package SUBPAT
 - Harness overlay `src/tui/harness/index.ts` — full-screen overlay (F3); Up/Down navigates runs, Enter loads detail; refreshes on every toggle.
 - Models overlay `src/tui/models-overlay.ts` — full-screen admin overlay (F6); three-level drill-down: roles → providers → models; shows `source` diagnostic per row; also surfaces provider health and a per-provider connection-test action (`p`), `c` clears a role override, `r` rescans.
 - Provider-health status segment — live health segment in the status bar (rightmost); `GET /api/v1/providers` requires no auth; refreshed on startup and on every F5.
-- Diagnostics overlay (F5) reports the terminal inline-image protocol (`src/tui/diagnostics-overlay.ts:104`) from the env-only probe (`src/tui/image-protocol.ts:31-42` — `kitty`/`iterm2`/`sixel`/`none`, no terminal query escapes). Rendering exists only as the asset sidebar's explicit `p` preview (`src/tui/asset-view.ts:206-209,236-269`): PNG bytes are encoded inline for kitty/iTerm2 (`previewForProtocol`, `src/tui/image-preview.ts:134-144`); sixel, none, and non-PNG assets fall back to a one-line raw-URL message (`src/tui/asset-view.ts:246-260,277-281`).
+- Diagnostics overlay (F5) reports the terminal inline-image protocol (`src/tui/diagnostics-overlay.ts:104`) from the env-only probe (`src/tui/image-protocol.ts:31-42` — `kitty`/`iterm2`/`sixel`/`none`, no terminal query escapes). Rendering exists only as the asset sidebar's explicit `p` preview (`src/tui/asset-view.ts:206-209,236-269`): PNG bytes are encoded inline for kitty/iTerm2 and sixel via `encodeSixelNow` (`previewForProtocol`, `src/tui/image-preview.ts:145-165`; encoder re-exported at `src/tui/pi.ts:29`); none, non-PNG assets, and sixel payloads without PNG IHDR dimensions fall back to a one-line raw-URL message (`src/tui/asset-view.ts:246-260,277-281`).
 - Harness settings pane (`src/tui/harness/settings-actions.ts:87-105,141-147,186-191`): enabling DANGEROUS repo access requires an explicit `y` confirmation before the draft is armed; saving still applies the patch.
 - `/quota` is an alias for generation status (`src/tui/chat/index.ts:768-772`, dispatching to `generationStatusFlow` at `src/tui/chat/index.ts:924-950`).
+- Custom global keybindings via `[tui].keymap` — `src/tui/app-keys.ts` (`TUI_KEY_DEFAULTS`, `setTuiKeymap`, `tuiKeyFor`), applied at `src/tui/app.ts:303`; the help overlay reflects remapped keys.
 - Shared component plumbing: `src/tui/pi.ts` (package facade), `src/tui/ansi.ts` (blessed-tag → ANSI conversion for the untouched display formatters), `src/tui/menu.ts` (list component used by the fullscreen overlays), `src/tui/frame.ts` (bordered-frame helper).
 - Integration: `GET /api/v1/assets?entity_type=chat&entity_id=…` (asset service), `POST/GET /api/v1/chats/:id/messages` (assistant service), `GET /api/v1/commands` (slash-command registry), `GET /api/v1/providers` (public health), `GET /api/v1/harness/runs` (harness run list), `GET /api/v1/harness/runs/:runId` (harness run detail), `GET /api/v1/harness/stats` (harness aggregate stats); base URL from `LOOP_LORE_API_BASE_URL` env or `http://localhost:3000`.
 
@@ -31,7 +32,7 @@ TUI built with `@oh-my-pi/pi-tui` (pinned exact, imported through package SUBPAT
 
 ## Not implemented / aspirational
 
-- Theming beyond pi-tui defaults, mouse on the inline chat list, thumbnails, split views beyond the chat/sidebar split, custom keybindings. (Command/prompt history is implemented: the chat input is pi-tui's multi-line `Editor` with Up/Down prompt history — `src/tui/chat/input-field.ts:7-11,19-22`.)
+- Theming beyond pi-tui defaults, mouse on the inline chat list, thumbnails, split views beyond the chat/sidebar split. (Command/prompt history is implemented: the chat input is pi-tui's multi-line `Editor` with Up/Down prompt history — `src/tui/chat/input-field.ts:7-11,19-22`.)
 
 ## Epics
 
