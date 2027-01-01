@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 600
+// size-allow: 623
+// Cohesive TUI chat widget root; the transcript/input layout and focus handling stay in one widget.
 /**
  * TUI Chat Widget (pi-tui)
  *

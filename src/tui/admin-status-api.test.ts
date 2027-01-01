@@ -7,43 +7,42 @@ import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import {
   ADMIN_ONLY,
-  loadAdminStats,
-  loadCronJobs,
-  loadHealth,
-  loadModerationFlags,
-  loadTelemetryAux,
-  loadWatchdogEvents,
-  runCronJob,
-  setFetch,
-  createUserWorktreeGrant,
-  deleteAdminWorld,
-  loadUserWorktreeGrants,
-  loadAdminAuditEntry,
-  loadIntegrationTokens,
-  updateAdminUserRole,
-  updateAdminChat,
-  revokeUserWorktreeGrant,
-  loadIntegrityStatus,
-  loadAdminAudit,
-  revokeAgentToken,
-  previewOwnerSweep,
-  deleteAdminChat,
-  loadAdminWorlds,
-  loadAdminUsers,
-  createDbBackup,
   batchDeleteAdminWorlds,
-  loadDbBackups,
+  createDbBackup,
+  createIntegrationToken,
+  createUserWorktreeGrant,
+  deleteAdminChat,
   deleteAdminUser,
+  deleteAdminWorld,
+  loadAdminAudit,
+  loadAdminAuditEntry,
   loadAdminChat,
   loadAdminChats,
-  revokeIntegrationToken,
-  loadAdminWorld,
+  loadAdminStats,
   loadAdminUser,
-  recoverIntegrity,
-  createIntegrationToken,
+  loadAdminUsers,
+  loadAdminWorld,
+  loadAdminWorlds,
+  loadCronJobs,
+  loadDbBackups,
+  loadHealth,
+  loadIntegrationTokens,
+  loadIntegrityStatus,
+  loadModerationFlags,
+  loadTelemetryAux,
+  loadUserWorktreeGrants,
+  loadWatchdogEvents,
   pinAdminChat,
+  previewOwnerSweep,
+  recoverIntegrity,
+  revokeAgentToken,
+  revokeIntegrationToken,
+  revokeUserWorktreeGrant,
+  runCronJob,
+  setFetch,
+  updateAdminChat,
+  updateAdminUserRole,
 } from "./admin-status-api";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -83,6 +82,7 @@ function expectCall(index: number, urlPart: string, method: string, body?: unkno
   expect(calls[index]!.options.auth,).toEqual({ sessionToken: "tok", },);
   if (body !== undefined) { expect(calls[index]!.options.body,).toEqual(body,); }
 }
+
 /** Stub a refused response whose body must never reach the UI. */
 function refused(status: number,): void {
   setFetch(

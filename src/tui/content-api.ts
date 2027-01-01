@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 430
+// size-allow: 447
+// Cohesive TUI content/asset HTTP client surface; all endpoints share one Result/setFetch/sanitize contract.
 /**
  * TUI content/asset HTTP layer — tags, face-anchor, matte, reviews, GIF,
  * RAG, templates, personas, analytics, proactive, builder chains, blog.

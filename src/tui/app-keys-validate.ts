@@ -19,7 +19,7 @@ let keymapOverrides: Readonly<Record<string, KeyId>> = {};
  * @param knownActions - action ids the shell recognizes
  * @returns the accepted overrides, with duplicates resolved last-wins
  */
-export function validateTuiKeymapOverrides(
+function validateTuiKeymapOverrides(
   overrides: Readonly<Record<string, string>>,
   knownActions: readonly string[],
 ): Record<string, KeyId> {

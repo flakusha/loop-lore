@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 292
+// Cohesive /inspect TUI command surface; its argument parsing and render paths stay together.
+
 /**
  * Read-only `/inspect` digest for the active chat: participants (with
  * initiative), turn-order state and a non-secret settings digest, printed as

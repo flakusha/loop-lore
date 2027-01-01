@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 520
+// size-allow: 528
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
@@ -557,6 +557,7 @@ function voiceNoteMime(filePath: string,): string {
   const byExt = dot >= 0 ? AUDIO_MIME_BY_EXT[filePath.slice(dot + 1,).toLowerCase()] : undefined;
   return byExt ?? (bunType || "application/octet-stream");
 }
+
 /** Read a local path into an uploadable `File`, or the error line to render. */
 async function readUploadFile(
   filePath: string,

@@ -350,6 +350,7 @@ describe("account-api", () => {
       expect(reqResult.error,).not.toContain("new@b.c",);
       expect(reqResult.status,).toBe(409,);
     }
+
     const confirmResult = await changeEmailConfirm({ sessionToken: "tok", token: "tok-9", },);
     expect(confirmResult.ok,).toBe(false,);
     if (!confirmResult.ok) { expect(confirmResult.error,).not.toContain("tok-9",); }

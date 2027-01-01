@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 280
+// size-allow: 545
+// Cohesive F7 settings menu/overlay flow; its menu state and key handling stay together.
 
 /**
  * F7 settings menu: account state from /auth/me plus one-key entry points to

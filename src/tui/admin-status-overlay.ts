@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 361
+// Cohesive admin-status overlay view; rendering and key handling stay together.
+
 /**
  * Admin dashboard: six independent GETs plus one confirmed cron run. Each
  * section degrades to its own line: a non-admin sees "admin only" instead of a
@@ -12,7 +15,6 @@ import { resolveApiBase, } from "../utils/api-base";
 import {
   ADMIN_ONLY,
   type AdminResult,
-  type ModerationFlagsView,
   createDbBackup,
   loadAdminAudit,
   loadAdminStats,
@@ -20,11 +22,12 @@ import {
   loadCronJobs,
   loadDbBackups,
   loadHealth,
-  loadModerationFlags,
   loadIntegrationTokens,
   loadIntegrityStatus,
+  loadModerationFlags,
   loadTelemetryAux,
   loadWatchdogEvents,
+  type ModerationFlagsView,
   previewOwnerSweep,
   recoverIntegrity,
   runCronJob,

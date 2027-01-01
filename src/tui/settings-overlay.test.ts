@@ -429,6 +429,7 @@ describe("SettingsOverlay", () => {
       if (url.includes("/auth/factors",)) {
         return Promise.resolve({ ok: true, data: { factors: [], }, status: 200, headers: new Headers(), } as const,);
       }
+
       return Promise.resolve(offline,);
     },);
 

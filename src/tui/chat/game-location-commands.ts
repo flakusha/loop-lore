@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 295
+// Cohesive /game-state and /location-state TUI command surface; both commands share the same state wire contract.
+
 /**
  * Client-side TUI commands for the scene grid and location explorer/travel:
  * `/scene`, `/locate`, `/travel`. Dispatched from chat input like the

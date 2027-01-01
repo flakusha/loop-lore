@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import * as api from "../content-api";
-import { dispatchAssetReviewCommand, } from "./asset-review-commands";
+import { ASSET_REVIEW_COMMANDS, dispatchAssetReviewCommand, } from "./asset-review-commands";
 import { routeClientCommand, } from "./client-commands";
 import type { ChatHost, ChatMessage, } from "./types";
 
@@ -84,6 +84,14 @@ afterEach(() => {
   failStatus = undefined;
   failReason = "admin.character required";
 },);
+
+describe("ASSET_REVIEW_COMMANDS", () => {
+  it("advertises the asset-review command descriptor", () => {
+    expect(ASSET_REVIEW_COMMANDS,).toEqual([
+      { name: "asset-review", descriptionKey: "commands.assetReview", },
+    ],);
+  });
+});
 
 describe("dispatchAssetReviewCommand", () => {
   it("returns false for unowned commands and sibling asset commands", async () => {

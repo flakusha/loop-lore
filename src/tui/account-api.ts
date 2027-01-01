@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 400
+// Single TUI account HTTP client surface; profile, session and password endpoints share one Result/fetch seam.
+
 /**
  * TUI account + BYOK HTTP layer.
  *

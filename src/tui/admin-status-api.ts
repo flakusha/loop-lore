@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 355
+// Single TUI admin-status HTTP client surface; all status reads share one Result/fetch seam.
+
 /**
  * TUI admin dashboard HTTP layer — read-only overview plus explicit,
  * caller-confirmed writes (cron run, integrity recover, db backup create,

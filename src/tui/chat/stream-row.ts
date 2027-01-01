@@ -47,7 +47,7 @@ export function applyStreamRow(
  * @param content - latest thinking snapshot, or null to remove the row
  * @returns the row index to keep for the next update, or null
  */
-export function applyThinkingRow(
+function applyThinkingRow(
   row: number | null,
   lines: string[],
   content: string | null,

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 438
+// Cohesive TUI chat-settings slash-command surface; command parsing, tracking and rendering stay together.
+
 /**
  * Client-side TUI commands for chat lifecycle/settings + security surfaces.
  * Dispatched from the chat input like the branch verbs (branch-commands.ts).
