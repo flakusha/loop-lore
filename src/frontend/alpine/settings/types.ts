@@ -78,6 +78,8 @@ export interface SettingsState {
   providerList: { name: string; label: string; status: string }[];
   /** Why the provider list is unavailable; empty when it loaded. */
   providerListNotice: string;
+  apiTestNotice: string;
+  apiTestOk: boolean;
   apiKey: string;
 
   /** Per-provider BYOK store; secrets are never held in page state. */

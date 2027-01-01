@@ -115,5 +115,20 @@
         {{{t("settings.testConnection")}}}
       </button>
     </div>
+    <template x-if="apiTestNotice !== ''">
+      <div
+        style="padding: 10px 14px; margin-top: 8px; border-radius: 6px; font-size: 13px"
+        :style="apiTestOk ? 'background:#e8f5e9;border:1px solid #4caf50;color:#1b5e20' : 'background:#fff3cd;border:1px solid #ffc107;color:#6b5400'"
+        role="status"
+        data-testid="api-test-notice"
+        x-text="apiTestNotice"
+      >
+      </div>
+    </template>
+    <template x-if="provider === 'Custom'">
+      <p class="form-hint" style="margin-top: 8px" data-testid="custom-probe-hint">
+        Probes the saved Custom endpoint using the stored Custom BYO API key.
+      </p>
+    </template>
   </div>
 </div>

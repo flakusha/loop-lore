@@ -27,6 +27,8 @@ import { ApiKeyCreateBody, ErrorResponse, SuccessResponse, } from "../validation
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
 import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
+const CUSTOM_BYOK_PROVIDER_NAME = "Custom";
+
 /**
  * The provider instance names the BYO key store accepts — the registry-backed
  * instances plus the configured image (sd) and video instances. One source for
@@ -34,6 +36,7 @@ import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-conte
  */
 function knownProviderNames(config: Config,): string[] {
   return [
+    CUSTOM_BYOK_PROVIDER_NAME,
     ...listProviderInstances(config,).map((instance,) => instance.name),
     ...listSdProviderInstances(config,).map((instance,) => instance.name),
     ...listVideoProviderInstances(config,).map((instance,) => instance.name),

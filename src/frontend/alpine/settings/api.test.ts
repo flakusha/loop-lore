@@ -249,21 +249,84 @@ describe("settings api write path", () => {
     expect(host.saving,).toBe(false,);
   });
 
-  test("testConnection succeeds, fails and throws without rejecting", async () => {
-    const host = freshHost() as unknown as { testConnection(): Promise<void> };
+  test("testConnection posts provider/model and surfaces success", async () => {
+    const host = freshHost() as unknown as {
+      provider: string;
+      model: string;
+      apiTestNotice: string;
+      apiTestOk: boolean;
+      testConnection(): Promise<void>;
+    };
 
-    globals.apiFetch = () => Response.json({ ok: true, },);
+    host.provider = "OpenAI";
+    host.model = "gpt-test";
+
     await host.testConnection();
 
-    globals.apiFetch = () => new Response("{}", { status: 500, },);
+    const call = calls.find((c,) => c.url === "/api/v1/generation/test-connection");
+    expect(call,).toBeDefined();
+    const body = JSON.parse(call?.body ?? "{}",) as Record<string, unknown>;
+    expect(body.provider,).toBe("OpenAI",);
+    expect(body.model,).toBe("gpt-test",);
+    expect(host.apiTestOk,).toBe(true,);
+    expect(host.apiTestNotice.length > 0,).toBe(true,);
+  });
+
+  test("testConnection blocks when provider is missing", async () => {
+    const host = freshHost() as unknown as {
+      provider: string;
+      apiTestNotice: string;
+      apiTestOk: boolean;
+      testConnection(): Promise<void>;
+    };
+
+    host.provider = "";
+
     await host.testConnection();
 
+    expect(calls.some((c,) => c.url === "/api/v1/generation/test-connection"),).toBe(false,);
+    expect(host.apiTestOk,).toBe(false,);
+    expect(host.apiTestNotice,).toContain("Select a provider",);
+  });
+
+  test("testConnection allows Custom provider and surfaces server error", async () => {
+    globals.apiFetch = (_url: string, _opts?: RequestInit,) =>
+      Promise.resolve(Response.json({ ok: false, status: "error", error: "No Custom API endpoint configured.", },),);
+
+    const host = freshHost() as unknown as {
+      provider: string;
+      model: string;
+      apiTestNotice: string;
+      apiTestOk: boolean;
+      testConnection(): Promise<void>;
+    };
+
+    host.provider = "Custom";
+    host.model = "";
+
+    await host.testConnection();
+
+    expect(host.apiTestOk,).toBe(false,);
+    expect(host.apiTestNotice,).toContain("No Custom API endpoint configured.",);
+  });
+
+  test("testConnection surfaces thrown errors without rejecting", async () => {
     globals.apiFetch = () => {
       throw new Error("boom",);
     };
 
+    const host = freshHost() as unknown as {
+      provider: string;
+      apiTestNotice: string;
+      apiTestOk: boolean;
+      testConnection(): Promise<void>;
+    };
+
+    host.provider = "OpenAI";
+
     await host.testConnection();
-    expect(calls.length,).toBe(0,);
+    expect(host.apiTestOk,).toBe(false,);
+    expect(host.apiTestNotice.length > 0,).toBe(true,);
   });
 
   test("persistSettings with a displayName also updates the profile", async () => {

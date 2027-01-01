@@ -234,8 +234,9 @@ describe("BYOK provider name list", () => {
     expect(res.status,).toBe(200,);
     const body: { providers: string[] } = await res.json();
 
-    // chat + image + video instances, sorted and de-duplicated.
+    // reserved Custom key + chat + image + video instances, sorted and de-duplicated.
     expect(body.providers,).toEqual([
+      "Custom",
       "anthropic",
       "ollama-native",
       "sd-remote",

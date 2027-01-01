@@ -52,6 +52,9 @@ function hasSetLocale(value: unknown,): value is { setLocale: (locale: string,) 
  */
 export function api(): Partial<SettingsState> & ThisType<SettingsState> {
   return {
+    apiTestNotice: "",
+    apiTestOk: false,
+
     /**
      * @returns {Promise<void>}
      */
@@ -78,14 +81,55 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {Promise<void>}
      */
     async testConnection() {
+      this.apiTestNotice = "";
+      this.apiTestOk = false;
+
+      const provider = typeof this.provider === "string" ? this.provider.trim() : "";
+      if (provider === "") {
+        this.apiTestNotice = "Select a provider before testing the connection.";
+        return;
+      }
+
       try {
-        const res = await apiFetch("/api/v1/generation/test-connection", { method: "POST", },);
-        if (res.ok) {
-          log.info("Connection test succeeded",);
-        } else {
-          log.warn("Connection test failed",);
+        const res = await apiFetch("/api/v1/generation/test-connection", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ provider, model: this.model, },),
+        },);
+
+        let payload: unknown = null;
+        try {
+          payload = await res.json();
+        } catch {
+          payload = null;
         }
+
+        const data = payload && typeof payload === "object"
+          ? payload as Record<string, unknown>
+          : null;
+
+        const ok = res.ok && data?.ok === true;
+        const status = typeof data?.status === "string" ? data.status : (ok ? "ok" : "error");
+        const errorMessage = typeof data?.error === "string" && data.error !== ""
+          ? data.error
+          : (typeof data?.message === "string" && data.message !== "" ? data.message : "");
+
+        if (ok) {
+          this.apiTestOk = true;
+          this.apiTestNotice = `Connection ok (${status}).`;
+          log.info("Connection test succeeded", { provider, },);
+          return;
+        }
+
+        this.apiTestOk = false;
+        this.apiTestNotice = errorMessage !== ""
+          ? `Connection failed: ${errorMessage}`
+          : `Connection failed (${status}).`;
+
+        log.warn("Connection test failed", { provider, status, },);
       } catch (error) {
+        this.apiTestOk = false;
+        this.apiTestNotice = "Connection test failed.";
         log.warn("Connection test error", { error: String(error,), },);
       }
     },

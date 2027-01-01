@@ -21,6 +21,8 @@ settingsPage = function(): Partial<SettingsState> & ThisType<SettingsState> {
     workflowUseCases: [] as WorkflowCatalogEntry[],
     providerList: [] as { name: string; label: string; status: string }[],
     providerListNotice: "",
+    apiTestNotice: "",
+    apiTestOk: false,
     confirmDeleteText: "",
     saving: false,
     loaded: false,
