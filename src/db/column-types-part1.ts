@@ -88,6 +88,9 @@ export const PART_1: Record<string, Record<string, string>> = {
   "ChatParticipants": {
     "role_in_chat": "ChatParticipantRole",
   },
+  "ChatLocationEvents": {
+    "source": "EventSource",
+  },
   "Chats": {
     "mode": "ChatMode",
     "turn_strategy": "TurnStrategy",

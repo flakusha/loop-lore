@@ -25,6 +25,7 @@ import type {
   EncounterTriggerType,
   EncounterType,
   EquipState,
+  EventSource,
   FactionAlignment,
   FactionDiplomaticStatus,
   FactionRole,
@@ -1129,7 +1130,7 @@ export interface ChatLocationEvents {
   from_location_id: string | null;
   to_location_id: string | null;
   triggering_message_id: string | null;
-  source: string;
+  source: EventSource;
   created_at: Generated<string>;
 }
 

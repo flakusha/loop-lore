@@ -45,6 +45,7 @@ import type {
   EncounterTriggerType,
   EncounterType,
   EquipState,
+  EventSource,
   ExtractionKind,
   FactionAlignment,
   FactionDiplomaticStatus,
@@ -3138,7 +3139,7 @@ export async function insertChatKeys(
 export async function insertChatLocationEvents(
   db: Db,
   chat_id: string,
-  source: string,
+  source: EventSource,
   opts?: {
     id?: string;
     section_id?: string | null;

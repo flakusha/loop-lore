@@ -212,6 +212,7 @@ export const EncounterTypeSchema = t.UnionEnum(["combat", "dialogue", "event", "
 export const EncryptionCompressionSchema = t.UnionEnum(["gzip", "brotli", "zstd",],);
 export const EncryptionLevelSchema = t.UnionEnum(["none", "standard", "at-rest",],);
 export const EquipStateSchema = t.UnionEnum(["unequipped", "equipped",],);
+export const EventSourceSchema = t.UnionEnum(["auto", "manual", "migration",],);
 export const ExtractionKindSchema = t.UnionEnum([
   "single_response",
   "burst",
@@ -2343,7 +2344,7 @@ export const ChatKeysSchema = t.Object({
 // ── chat_location_events ────────────────────────────────────────────
 export const ChatLocationEventsSchema = t.Object({
   chat_id: t.String(),
-  source: t.String(),
+  source: EventSourceSchema,
   section_id: t.Optional(t.String(),),
   from_location_id: t.Optional(t.String(),),
   to_location_id: t.Optional(t.String(),),

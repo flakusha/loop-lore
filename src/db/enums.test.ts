@@ -61,6 +61,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   PinnedState: ["unpinned", "pinned", "archived",],
   DefaultState: ["not_default", "default",],
   EquipState: ["unequipped", "equipped",],
+  EventSource: ["auto", "manual", "migration",],
   StackableState: ["unique", "stackable",],
   KeyType: ["signing", "encryption", "symmetric", "master", "primary",],
   KeyStatus: ["active", "expired", "revoked",],
