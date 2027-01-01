@@ -46247,7 +46247,7 @@
     "label": "task",
     "priority": "High",
     "source": ".plan/tickets/TASK-fix-db-migrations.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Fix DB Migration Test Failures",
     "type": "TASK"
@@ -51756,7 +51756,7 @@
     "epic": "epic-reference-conditioned-generation",
     "tags": [],
     "source": ".plan/tickets/TASK-image-edit-run-authz-error-shape-regression.md",
-    "status": "Not Started",
+    "status": "done",
     "git_issue": "6da78ee"
   },
   "TASK-IMAGE-EDIT-WORKFLOWS-DEDICATED": {
@@ -56018,7 +56018,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-memory-compact-pointer-to-message-chain.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "memory",
       "pointer",
@@ -58173,7 +58173,7 @@
     "label": "task",
     "priority": "High",
     "source": ".plan/tickets/TASK-npc-memory.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "NPC Memory System",
     "type": "TASK"
