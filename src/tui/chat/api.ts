@@ -15,6 +15,18 @@ import { API_BASE, fetchJson, } from "./api-transport";
 import type { ChatHost, ChatMessage, } from "./types";
 
 export {
+  type ActiveGenerationCount,
+  type GenerationStatus,
+  getGenerationStatus,
+  getOwnActiveCount,
+  getQuotaState,
+  getVideoJobStatus,
+  type QuotaResourceState,
+  type QuotaState,
+  type VideoJobStatus,
+} from "./api-generation-status";
+export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
+
 /** One row of GET /api/v1/commands, narrowed to what the TUI renders. */
 export interface CommandDescriptor {
   name: string;
@@ -408,6 +420,7 @@ function unquote(token: string,): string {
     ? token.slice(1, -1,)
     : token;
 }
+
 /** Extension -> audio mime fallback when `Bun.file().type` is empty/non-audio. */
 const AUDIO_MIME_BY_EXT: Readonly<Record<string, string>> = {
   aac: "audio/aac",
@@ -650,29 +663,3 @@ export async function listChatAssets(
 
   return { ok: true, assets: Array.isArray(result.data.data,) ? result.data.data : [], };
 }
-
-  getGenerationStatus,
-
-  getQuotaState,
-
-  getOwnActiveCount,
-
-  GenerationStatus,
-
-  QuotaState,
-
-  VideoJobStatus,
-
-export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
-
-  getVideoJobStatus,
-
-export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
-
-export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
-
-  ActiveGenerationCount,
-
-export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
-
-  QuotaResourceState,

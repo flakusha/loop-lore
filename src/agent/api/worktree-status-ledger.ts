@@ -114,7 +114,7 @@ function readTailText(file: string, capBytes: number,): string | null {
 }
 
 /** Parse one JSONL ledger record into the narrow safe shape. */
-function parseLedgerLine(line: string,): LedgerLine | null {
+export function parseLedgerLine(line: string,): LedgerLine | null {
   const parsed = safeJsonParse<unknown>(line,);
   if (!parsed.ok) { return null; }
   const row = asRecord(parsed.value,);

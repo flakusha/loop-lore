@@ -50,7 +50,6 @@ import { LOCAL_SERVER_STARTING, } from "./local-server";
  * values, tokens or secrets. Stale loads are dropped before any repaint.
  */
 
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 361

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { sql, } from "kysely";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, } from "../test-utils/insert-helpers";
+import { backupExistsForOwner, } from "./backup-records";
 import { restoreBackupForOwner, } from "./backup-restore";
 import { configureBackupScheduling, resetBackupScheduling, scheduleWorldSaveBackup, } from "./backup-scheduler";
 import { addStorageResource, listBackups, writeBackup, } from "./external-storage";
@@ -124,5 +125,20 @@ describe("restoreBackupForOwner", () => {
     },);
 
     expect(await gameStates("chat-w2",),).toEqual([],);
+  });
+});
+
+describe("backupExistsForOwner", () => {
+  test("own backup exists; foreign and missing ids answer identically", async () => {
+    await writeBackup(fixture.db, {
+      id: "bk-probe-owner",
+      ownerId: OWNER,
+      resourceType: "world",
+      payload: "{}",
+    },);
+
+    expect(await backupExistsForOwner(fixture.db, OWNER, "bk-probe-owner",),).toBe(true,);
+    expect(await backupExistsForOwner(fixture.db, "other-owner", "bk-probe-owner",),).toBe(false,);
+    expect(await backupExistsForOwner(fixture.db, OWNER, "bk-missing",),).toBe(false,);
   });
 });

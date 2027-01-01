@@ -16,6 +16,12 @@ import { call, dispatchInspectTrace, type InspectResult, } from "./inspect-comma
 import type { ChatHost, } from "./types";
 
 export {
+  type InspectTraceAttempt,
+  type InspectTraceAuxCall,
+  type InspectTraceData,
+  setFetch,
+} from "./inspect-commands-trace";
+
 /** Client-only commands this module adds to the completion/help strip. */
 export const INSPECT_COMMANDS: CommandDescriptor[] = [
   { name: "inspect", descriptionKey: "commands.inspect", },
@@ -138,6 +144,7 @@ function formatInspectSettings(detail: InspectChatDetail,): string {
     ? [`-- settings:`, ...rows,].join("\n",)
     : "-- settings: (no fields reported)";
 }
+
 /** Flatten one allSettled outcome into an `InspectResult`. */
 function flatten<T,>(outcome: PromiseSettledResult<InspectResult<T>>,): InspectResult<T> {
   return outcome.status === "fulfilled"
@@ -216,11 +223,3 @@ export async function dispatchInspectCommand(host: ChatHost, text: string,): Pro
 
   return true;
 }
-
-  type InspectTraceAttempt,
-
-  type InspectTraceAuxCall,
-
-  setFetch,
-
-  type InspectTraceData,

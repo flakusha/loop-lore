@@ -73,6 +73,7 @@ const CONTENT_NAMES: Record<string, true> = {
   chains: true,
   blog: true,
 };
+
 /**
  * Handle the content slash verbs.
  * @param host - chat widget host (chat id, token, transcript sinks)

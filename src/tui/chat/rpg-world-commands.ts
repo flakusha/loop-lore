@@ -64,6 +64,7 @@ const RPG_WORLD_NAMES: Record<string, true> = {
   offers: true,
   "gm-notes": true,
 };
+
 /**
  * Resolve the active chat's world id.
  * @param host - chat widget host
