@@ -202,6 +202,41 @@ describe("forwardRoutes", () => {
     expect(Number(count?.n ?? 0,),).toBe(1,);
   });
 
+  test("idempotency replay preserves droppedAttachments count", async () => {
+    const ownedAsset = uid();
+    const foreignAsset = uid();
+    const msgWithFiles = uid();
+    await insertMessages(db, chatA, participantId, MessageRole.User, "maps attached", { id: msgWithFiles, },);
+    await insertAssets(db, participantId, "map.png", "image/png", AssetType.Image, 10, "/tmp/map.png", {
+      id: ownedAsset,
+    },);
+    await insertAssets(db, outsiderId, "secret.png", "image/png", AssetType.Image, 10, "/tmp/secret.png", {
+      id: foreignAsset,
+    },);
+    await insertAssetLinks(db, ownedAsset, AssetLinkEntity.Message, msgWithFiles, { label: "message-attachment", },);
+    await insertAssetLinks(db, foreignAsset, AssetLinkEntity.Message, msgWithFiles, { label: "message-attachment", },);
+
+    const app = forwardApp(db, participantId, "user",);
+    const payload = { targetChatId: chatB, idempotencyKey: `fwd-${uid()}`, };
+    const first = await appHandle(app, post(`/api/chats/${chatA}/messages/${msgWithFiles}/forward`, payload,),);
+    const second = await appHandle(app, post(`/api/chats/${chatA}/messages/${msgWithFiles}/forward`, payload,),);
+
+    expect(first.status,).toBe(201,);
+    expect(second.status,).toBe(201,);
+    const a = (await first.json()) as ForwardBody;
+    const b = (await second.json()) as ForwardBody;
+    expect(a.id,).toBe(b.id,);
+    expect(a.droppedAttachments,).toBe(1,);
+    expect(b.droppedAttachments,).toBe(1,);
+
+    const count = await db.selectFrom("messages",).select(({ fn, },) => fn.count<number>("id",).as("n",)).where(
+      "chat_id",
+      "=",
+      chatB,
+    ).where("actor_id", "=", participantId,).where("content_plaintext", "like", "%maps attached%",).executeTakeFirst();
+    expect(Number(count?.n ?? 0,),).toBe(1,);
+  });
+
   test("forwards only caller-owned attachments and counts drops", async () => {
     const ownedAsset = uid();
     const foreignAsset = uid();

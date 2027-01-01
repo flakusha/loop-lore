@@ -110,9 +110,7 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           ? await findByIdempotencyKey(database, targetChatId, idempotencyKey,)
           : null;
 
-        if (existingId) {
-          return jsonCreated({ id: existingId, droppedAttachments: 0, },);
-        }
+        // Replay is returned after attachment accounting so droppedAttachments stays stable.
 
         const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
         const { text: filteredContent, hasProfanity, } = applyProfanityWritePolicy(
@@ -146,6 +144,10 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           .map((l, i,) => ({ assetId: l.asset_id, order: i, label: l.label ?? "message-attachment", }));
 
         const droppedAttachments = links.length - forwardable.length;
+
+        if (existingId) {
+          return jsonCreated({ id: existingId, droppedAttachments, },);
+        }
 
         const attachmentRejection = await verifyAttachmentsOrForbidden(database, forwardable, actorId,);
         if (attachmentRejection) { return attachmentRejection; }
@@ -188,7 +190,7 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
         // committed first. Respond with the winner before ANY post-insert
         // side effect (moderation) can double-fire.
         if (inserted.replayedId) {
-          return jsonCreated({ id: inserted.replayedId, droppedAttachments: 0, },);
+          return jsonCreated({ id: inserted.replayedId, droppedAttachments, },);
         }
 
         if (hasProfanity && profanityEnabled) {
