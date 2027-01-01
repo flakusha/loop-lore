@@ -6,7 +6,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { requireUserId, } from "../http-utils";
+import { HttpStatus, jsonError, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { type ViewsViewer, } from "./access";
 import {
@@ -24,14 +24,17 @@ import {
   serveChatsSearch,
 } from "./chats";
 import { loadGalleryGridViewModel, serveGalleryGrid, } from "./gallery";
+import { htmlResponse, } from "./layout";
 import { jsonViewModelResponse, negotiateFragment, } from "./negotiate";
 import { loadGallerySearchViewModel, serveCharactersSearch, serveGallerySearch, serveWorldsSearch, } from "./search";
+import { loadCharacterEditFormViewModel, } from "./view-models/character-edit-form";
 import {
   loadCharactersSearchViewModel,
   loadWorldsSearchViewModel,
 } from "./view-models/plugin-dynamic-pages";
+import { loadWorldDetailAccessedViewModel, } from "./view-models/world-detail";
 import { loadWorldsListViewModel, serveWorldsListDb, } from "./worlds";
-import { serveWorldDetailContent, } from "./worlds-detail";
+import { renderWorldDetailContent, } from "./worlds-detail";
 
 /**
  * The viewer behind `/dynamic/chats/*`, or the 401 the auth middleware
@@ -63,6 +66,7 @@ function characterViewer(ctx: unknown,): ViewsViewer | Response {
 
 const ok200 = { response: { 200: SuccessResponse, }, };
 const ok200Auth = { response: { 200: SuccessResponse, 401: ErrorResponse, }, };
+const ok200Auth404 = { response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, };
 
 /**
  * @param ctx
@@ -244,29 +248,51 @@ export function dynamicRoutes(database: Kysely<DB>,) {
     .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200Auth,)
     .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200Auth,)
     .get("/dynamic/worlds/:id/detail", async (ctx,) => {
-      const gate = fragmentGate(ctx, false,);
+      const gate = fragmentGate(ctx, true,);
       if (gate instanceof Response) { return gate; }
+      const { wantsJson, } = gate;
 
-      return await serveWorldDetailContent(
+      // Timeline branch to scope events to (?timeline=<world_timelines.id>);
+      // absent/unknown falls back to the prime branch inside the loader.
+      const timeline = (() => {
+        const query = ctx.query as { timeline?: unknown };
+        return typeof query.timeline === "string" ? query.timeline : null;
+      })();
+
+      const load = await loadWorldDetailAccessedViewModel(
         ctx.params.id,
         database,
         ...actorArgs(ctx,),
-        // Timeline branch to scope events to (?timeline=<world_timelines.id>);
-        // absent/unknown falls back to the prime branch inside the loader.
-        (() => {
-          const query = ctx.query as { timeline?: unknown };
-          return typeof query.timeline === "string" ? query.timeline : null;
-        })(),
+        timeline,
         requestAuth(ctx,).t,
       );
+
+      if (!load.ok) {
+        return wantsJson
+          ? jsonError({ message: load.message, status: HttpStatus.NotFound, },)
+          : load.response;
+      }
+
+      return wantsJson
+        ? jsonViewModelResponse(load.viewModel,)
+        : htmlResponse(renderWorldDetailContent(load.viewModel,),);
     }, {
       query: t.Object({ timeline: t.Optional(t.String({ maxLength: 64, },),), },),
-      response: { 200: SuccessResponse, 422: ErrorResponse, },
+      response: { 200: SuccessResponse, 404: ErrorResponse, 422: ErrorResponse, },
     },)
     .get("/dynamic/characters/:id/edit-form", async (ctx,) => {
-      const gate = guardedFragment(ctx, false, characterViewer,);
+      const gate = guardedFragment(ctx, true, characterViewer,);
       if (gate instanceof Response) { return gate; }
-      const { viewer, } = gate;
+      const { wantsJson, viewer, } = gate;
+
+      if (wantsJson) {
+        const load = await loadCharacterEditFormViewModel(ctx.params.id, database, viewer,);
+        if (!load.ok) {
+          return jsonError({ message: load.message, status: HttpStatus.NotFound, },);
+        }
+
+        return jsonViewModelResponse(load.viewModel,);
+      }
 
       return await serveCharacterEditForm(
         ctx.params.id,
@@ -275,7 +301,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         ctx.request,
         requestAuth(ctx,).t,
       );
-    }, ok200Auth,)
+    }, ok200Auth404,)
     .get("/dynamic/characters/:id/chat-list", async (ctx,) => {
       const gate = guardedFragment(ctx, true, characterViewer,);
       if (gate instanceof Response) { return gate; }

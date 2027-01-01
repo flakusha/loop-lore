@@ -12,7 +12,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { loadWorldDetailViewModel, } from "./worlds-detail";
+import { loadWorldDetailViewModel, } from "./view-models/world-detail";
 
 describe("loadWorldDetailViewModel", () => {
   let db: Kysely<DB>;

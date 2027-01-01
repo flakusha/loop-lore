@@ -5,20 +5,17 @@
 
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
-import { parseAlternateGreetings, } from "../../characters/greetings";
 import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { parseChatPin, } from "../../generation/routing/pool";
 import { getNonce, } from "../../middleware/csp-nonce";
 import { escapeLike, } from "../../search/query";
 import { sqliteUtcToIso, } from "../../utils/date";
-import { checkActorOwnership, } from "../actor-auth";
-import { readVoiceBinding, } from "../characters/voice";
 import { type ViewsViewer, visibleCharactersTo, visibleChatsTo, } from "./access";
 import { buildEditFormHtml, } from "./character-edit-form";
 import { escapeHtmlAndJsString, } from "./escape-html";
 import { applyI18n, escapeHtml, htmlResponse, } from "./layout";
-import type { CharactersGridViewModel, } from "./view-models/characters-grid";
+import { loadCharacterEditFormViewModel, } from "./view-models/character-edit-form";
+import { type CharactersGridViewModel, } from "./view-models/characters-grid";
 import { buildCharactersGridViewModel, } from "./view-models/characters-grid";
 
 /**
@@ -116,142 +113,61 @@ async function serveCharacterEditForm(
   request?: Request,
   t?: (key: string,) => string,
 ): Promise<Response> {
-  // A foreign character and a missing one render the same state, so the
-  // response never reveals whether the id exists (banned-patterns: 404,
-  // not 403, to avoid leaking resource existence).
-  if (!(await checkActorOwnership(database, characterId, viewer.userId, viewer.userRole,))) {
-    return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
-      <div class="icon">⚠️</div>
-      <div class="title">Character not found</div>
-    </div>`,);
-  }
+  const load = await loadCharacterEditFormViewModel(characterId, database, viewer,);
+  if (!load.ok) { return load.response; }
 
-  const actor = await database
-    .selectFrom("actors",)
-    .selectAll()
-    .where("id", "=", characterId,)
-    .executeTakeFirst();
-
-  if (!actor) {
-    return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
-      <div class="icon">⚠️</div>
-      <div class="title">Character not found</div>
-    </div>`,);
-  }
-
-  // buildEditFormHtml applies escapeHtml/escapeAttr internally to all
-  // user-controlled fields, so pass the raw DB values (not pre-escaped).
-  const name = actor.display_name ?? "";
-  const desc = actor.description ?? "";
-  const systemPrompt = actor.system_prompt ?? "";
-  const personality = actor.personality ?? "";
-  const appearance = (actor as { appearance?: string | null }).appearance ?? "";
-  const defaultOutfit = (actor as { default_outfit?: string | null }).default_outfit ?? "";
-  const welcome = actor.welcome_message ?? "";
-  const alternateGreetings = parseAlternateGreetings(actor.alternate_greetings,);
-  const scenario = actor.scenario ?? "";
-  const mesExample = actor.mes_example ?? "";
-  const postHistory = actor.post_history_instructions ?? "";
-  const avatarHtml = actor.avatar_asset_id
+  const v = load.viewModel;
+  // Derived from the raw avatarId: the JSON view-model carries no HTML.
+  const avatarHtml = v.avatarId
     ? `<img src="/api/v1/assets/${
-      escapeHtml(actor.avatar_asset_id,)
+      escapeHtml(v.avatarId,)
     }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`
     : "<span>👤</span>";
 
-  const avatarId = actor.avatar_asset_id || "";
-  const avatarRemoveBtn = actor.avatar_asset_id
+  const avatarRemoveBtn = v.avatarId
     ? '<button type="button" class="btn btn-danger" x-on:click="window.clearAvatar()">Remove</button>'
     : "";
 
-  const contentRating = (actor.content_rating as string | null) ?? "sfw";
-  const avatarFocusX = actor.avatar_focus_x ?? 50;
-  const avatarFocusY = actor.avatar_focus_y ?? 50;
-  const growthMode = (actor as { growth_mode?: string | null }).growth_mode ?? "dynamic";
-  const llmAssistEnabled = Boolean((actor as { llm_assist_enabled?: number | null }).llm_assist_enabled ?? 0,);
-  // character_arc is keyed 1:1 on actor_id; missing row means "introduction".
-  const arc = await database
-    .selectFrom("character_arc",)
-    .select(["current_stage", "stage_description",],)
-    .where("actor_id", "=", characterId,)
-    .executeTakeFirst();
-
-  // Recent applied growth entries, newest first (server-rendered, player-safe:
-  // only axis/reason/recorded_at reach the template — no pending proposals,
-  // no before/after payloads).
-  const recentRows = await database
-    .selectFrom("growth_log",)
-    .select(["axis", "reason", "recorded_at",],)
-    .where("actor_id", "=", characterId,)
-    .where("status", "=", "applied",)
-    .orderBy("recorded_at", "desc",)
-    .limit(5,)
-    .execute();
-
-  let rigManifestAssetId = "";
-  let rigManifestName = "";
-  try {
-    const rigLink = await database
-      .selectFrom("asset_links",)
-      .innerJoin("assets", "assets.id", "asset_links.asset_id",)
-      .select(["asset_links.asset_id as manifestAssetId", "assets.filename as manifestFilename",],)
-      .where("asset_links.entity_type", "=", "actor",)
-      .where("asset_links.entity_id", "=", characterId,)
-      .where("asset_links.label", "=", "rig_manifest",)
-      .where("asset_links.archived_at", "is", null,)
-      .orderBy("asset_links.sort_order", "asc",)
-      .orderBy("asset_links.created_at", "asc",)
-      .executeTakeFirst();
-
-    if (rigLink) {
-      rigManifestAssetId = rigLink.manifestAssetId;
-      rigManifestName = rigLink.manifestFilename ?? "";
-    }
-  } catch {
-    // fail-null: rig section is additive
-  }
-
   const rawNonce = request ? getNonce(request,) : null;
   const cspNonce = rawNonce ?? undefined;
-  const voice = await readVoiceBinding({ database, actorId: characterId, },);
-  const actorPin = parseChatPin(actor.settings,);
   return htmlResponse(applyI18n(
     buildEditFormHtml({
-      name,
-      desc,
-      systemPrompt,
-      personality,
-      appearance,
-      defaultOutfit,
-      welcome,
-      alternateGreetings,
-      scenario,
-      mesExample,
-      postHistory,
+      name: v.name,
+      desc: v.desc,
+      systemPrompt: v.systemPrompt,
+      personality: v.personality,
+      appearance: v.appearance,
+      defaultOutfit: v.defaultOutfit,
+      welcome: v.welcome,
+      alternateGreetings: v.alternateGreetings,
+      scenario: v.scenario,
+      mesExample: v.mesExample,
+      postHistory: v.postHistory,
       avatarHtml,
-      avatarId,
+      avatarId: v.avatarId,
       avatarRemoveBtn,
-      characterId,
-      contentRating,
-      contentVersion: actor.row_version,
-      avatarFocusX,
-      avatarFocusY,
-      growthMode,
-      llmAssistEnabled,
-      arcStage: arc?.current_stage ?? "introduction",
-      arcDescription: arc?.stage_description ?? "",
-      recentEntries: recentRows.map((r,) => ({
+      characterId: v.characterId,
+      contentRating: v.contentRating,
+      contentVersion: v.contentVersion,
+      avatarFocusX: v.avatarFocusX,
+      avatarFocusY: v.avatarFocusY,
+      growthMode: v.growthMode,
+      llmAssistEnabled: v.llmAssistEnabled,
+      arcStage: v.arcStage,
+      arcDescription: v.arcDescription,
+      recentEntries: v.recentEntries.map((r,) => ({
         axis: r.axis,
         reason: r.reason,
         recordedAt: r.recorded_at,
       })),
-      voiceDescription: voice.description ?? "",
-      voiceSampleAssetId: voice.sampleAssetId ?? "",
-      voiceSampleMimeType: voice.sampleMimeType,
-      voiceSampleFilename: voice.sampleFilename,
-      actorPinProvider: actorPin.provider ?? "",
-      actorPinModel: actorPin.model ?? "",
-      rigManifestAssetId,
-      rigManifestName,
+      voiceDescription: v.voiceDescription,
+      voiceSampleAssetId: v.voiceSampleAssetId ?? "",
+      voiceSampleMimeType: v.voiceSampleMimeType,
+      voiceSampleFilename: v.voiceSampleFilename,
+      actorPinProvider: v.actorPinProvider,
+      actorPinModel: v.actorPinModel,
+      rigManifestAssetId: v.rigManifestAssetId,
+      rigManifestName: v.rigManifestName,
     }, { cspNonce, },),
     t,
   ),);

@@ -25,7 +25,14 @@ import {
 } from "../../test-utils/insert-helpers";
 import { safeJsonParse, } from "../../utils";
 import { dynamicRoutes, } from "./plugin-dynamic";
+import { loadCharacterEditFormViewModel, } from "./view-models/character-edit-form";
+import {
+  loadCharactersSearchViewModel,
+  loadWorldsSearchViewModel,
+} from "./view-models/plugin-dynamic-pages";
+import { loadWorldDetailAccessedViewModel, } from "./view-models/world-detail";
 import { renderTimelineEvents, TIMELINE_EVENT_CAP, } from "./world-timeline-events";
+import { renderWorldDetailContent, } from "./worlds-detail";
 
 /**
  * @param db
@@ -808,6 +815,283 @@ describe("views/plugin-dynamic — dynamicRoutes", () => {
       );
 
       expect(anon.status,).toBe(401,);
+    });
+  });
+
+  /**
+   * JSON negotiation on the two access-gated partials: world detail and the
+   * character edit form. Both loaders run the same access check the htmx
+   * serve path runs, so a denial is a status code, never a data dump. Owns
+   * one private world (`world-secret`, seeded below); reads the file-seeded
+   * rows otherwise.
+   */
+  describe("world detail + character edit-form — JSON negotiation", () => {
+    beforeAll(async () => {
+      await insertWorlds(db, "owner", "Secret", {
+        id: "world-secret" as never,
+        visibility: "private" as never,
+      },);
+    },);
+
+    test("world detail JSON returns the access-gated view-model and nothing else", async () => {
+      const res = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/world-elm/detail", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(res.headers.get("content-type",),).toBe("application/json",);
+
+      const parsed = safeJsonParse<{
+        worldId: string;
+        name: string;
+        description: string;
+        lore: string;
+        branchName: string | null;
+        timelineEvents: Array<{ description: string }>;
+        locations: Array<{ id: string; templateName: string | null; templateIsDefault: boolean }>;
+        templates: Array<{ id: string; features: string[] }>;
+      }>(await res.text(),);
+
+      expect(parsed.ok,).toBe(true,);
+      if (!parsed.ok) {
+        return;
+      }
+
+      expect(parsed.value.worldId,).toBe("world-elm",);
+      expect(parsed.value.name,).toBe("Elm",);
+      expect(Array.isArray(parsed.value.locations,),).toBe(true,);
+      expect(Array.isArray(parsed.value.templates,),).toBe(true,);
+      expect(Array.isArray(parsed.value.timelineEvents,),).toBe(true,);
+    });
+
+    test("world detail JSON and the htmx fragment agree on the rendered data", async () => {
+      const jsonRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/world-elm/detail", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      const htmlRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/world-elm/detail", {
+          headers: { "HX-Request": "true", },
+        },),
+      );
+
+      expect(htmlRes.status,).toBe(200,);
+      expect(htmlRes.headers.get("content-type",),).toContain("text/html",);
+
+      const parsed = safeJsonParse<{ name: string; locations: Array<{ id: string }> }>(
+        await jsonRes.text(),
+      );
+
+      expect(parsed.ok,).toBe(true,);
+      if (!parsed.ok) {
+        return;
+      }
+
+      const html = await htmlRes.text();
+      expect(html,).toContain("worldDetail(",);
+      expect(html,).toContain(`worldId: &quot;world-elm&quot;`,);
+      expect(html,).toContain(escapeHtmlForTest(parsed.value.name,),);
+      expect(html,).not.toContain("World not found",);
+    });
+
+    test("character edit-form JSON returns the raw fields without the HTML strings", async () => {
+      const res = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/actor-aria/edit-form", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(res.headers.get("content-type",),).toBe("application/json",);
+
+      const body = await res.text();
+      expect(body,).not.toContain("<div",);
+      expect(body,).not.toContain("avatarHtml",);
+      expect(body,).not.toContain("avatarRemoveBtn",);
+
+      const parsed = safeJsonParse<{
+        characterId: string;
+        name: string;
+        systemPrompt: string;
+        avatarId: string;
+        contentVersion: number | null;
+        arcStage: string;
+      }>(body,);
+
+      expect(parsed.ok,).toBe(true,);
+      if (!parsed.ok) {
+        return;
+      }
+
+      expect(parsed.value.characterId,).toBe("actor-aria",);
+      expect(parsed.value.name,).toBe("Aria",);
+      expect(parsed.value.avatarId,).toBe("",);
+    });
+
+    test("character edit-form JSON and the htmx fragment agree on the fields", async () => {
+      const jsonRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/actor-aria/edit-form", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      const htmlRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/actor-aria/edit-form", {
+          headers: { "HX-Request": "true", },
+        },),
+      );
+
+      expect(htmlRes.status,).toBe(200,);
+      const html = await htmlRes.text();
+      expect(html,).toContain("character-edit-form",);
+
+      const parsed = safeJsonParse<{ name: string }>(await jsonRes.text(),);
+      expect(parsed.ok,).toBe(true,);
+      if (!parsed.ok) {
+        return;
+      }
+
+      expect(html,).toContain(escapeHtmlForTest(parsed.value.name,),);
+    });
+
+    test("anonymous JSON callers get the same denials as the htmx path", async () => {
+      const detailRes = await makeApp(db,).handle(
+        new Request("http://localhost/dynamic/worlds/world-elm/detail", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      const editRes = await makeApp(db,).handle(
+        new Request("http://localhost/dynamic/characters/actor-aria/edit-form", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(detailRes.status,).toBe(404,);
+      expect(await detailRes.text(),).not.toContain("Elm",);
+      expect(editRes.status,).toBe(401,);
+    });
+
+    test("a caller failing the access check gets 404 and never the data", async () => {
+      const detailRes = await makeApp(db, "intruder", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/world-secret/detail", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(detailRes.status,).toBe(404,);
+      const detailBody = await detailRes.text();
+      expect(detailBody,).not.toContain("Secret",);
+      expect(detailBody,).not.toContain("world-secret",);
+
+      const editRes = await makeApp(db, "intruder", "user",).handle(
+        new Request("http://localhost/dynamic/characters/actor-aria/edit-form", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(editRes.status,).toBe(404,);
+      const editBody = await editRes.text();
+      expect(editBody,).not.toContain("Aria",);
+      expect(editBody,).not.toContain("actor-aria",);
+    });
+
+    test("unknown ids keep the JSON 404 on both routes", async () => {
+      const detailRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/does-not-exist/detail", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      const editRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/missing/edit-form", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(detailRes.status,).toBe(404,);
+      expect(editRes.status,).toBe(404,);
+    });
+
+    test("the htmx fragments keep the denial empty-states byte-for-byte", async () => {
+      const detailRes = await makeApp(db, "intruder", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/world-secret/detail", {
+          headers: { "HX-Request": "true", },
+        },),
+      );
+
+      expect(detailRes.status,).toBe(200,);
+      expect(await detailRes.text(),).toContain("World not found",);
+
+      const editRes = await makeApp(db, "intruder", "user",).handle(
+        new Request("http://localhost/dynamic/characters/actor-aria/edit-form", {
+          headers: { "HX-Request": "true", },
+        },),
+      );
+
+      expect(editRes.status,).toBe(200,);
+      const html = await editRes.text();
+      expect(html,).toContain("Character not found",);
+      expect(html,).not.toContain("character-edit-form",);
+    });
+  });
+
+  /**
+   * Direct loader-module exports: the route tests above exercise them through
+   * the negotiated endpoints; these assertions name each export and pin the
+   * load contract (denial is a Response + message, never data).
+   */
+  describe("detail/edit-form loader modules — direct exports", () => {
+    test("world detail loader denies an inaccessible world and loads the view-model otherwise", async () => {
+      const denied = await loadWorldDetailAccessedViewModel("world-secret", db, "intruder", "user",);
+      expect(denied.ok,).toBe(false,);
+      if (denied.ok) { return; }
+      expect(denied.message,).toBe("World not found",);
+      expect(denied.response,).toBeInstanceOf(Response,);
+
+      const loaded = await loadWorldDetailAccessedViewModel("world-elm", db, "owner", "user",);
+      expect(loaded.ok,).toBe(true,);
+      if (!loaded.ok) { return; }
+      expect(loaded.viewModel.name,).toBe("Elm",);
+      expect(renderWorldDetailContent(loaded.viewModel,),).toContain("<h2>Elm</h2>",);
+    });
+
+    test("character edit-form loader is owner-only and carries no HTML strings", async () => {
+      const denied = await loadCharacterEditFormViewModel("actor-aria", db, { userId: "intruder", userRole: "user", },);
+      expect(denied.ok,).toBe(false,);
+      if (denied.ok) { return; }
+      expect(denied.message,).toBe("Character not found",);
+      expect(denied.response,).toBeInstanceOf(Response,);
+
+      const loaded = await loadCharacterEditFormViewModel("actor-aria", db, { userId: "owner", userRole: "user", },);
+      expect(loaded.ok,).toBe(true,);
+      if (!loaded.ok) { return; }
+      expect(loaded.viewModel.characterId,).toBe("actor-aria",);
+      expect(Object.hasOwn(loaded.viewModel, "avatarHtml",),).toBe(false,);
+      expect(Object.hasOwn(loaded.viewModel, "avatarRemoveBtn",),).toBe(false,);
+    });
+
+    test("search loaders project the same scoped rows the htmx path serves", async () => {
+      const characters = await loadCharactersSearchViewModel({
+        database: db,
+        params: new URLSearchParams("q=aria",),
+        viewer: { userId: "owner", userRole: "user", },
+      },);
+
+      expect(characters.some((c,) => c.id === "actor-aria" && c.name === "Aria"),).toBe(true,);
+
+      const worlds = await loadWorldsSearchViewModel({
+        database: db,
+        params: new URLSearchParams("q=elm",),
+        actorId: "owner",
+        actorRole: "user",
+      },);
+
+      expect(worlds.some((w,) => w.id === "world-elm"),).toBe(true,);
     });
   });
 });

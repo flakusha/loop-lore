@@ -3,193 +3,32 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { listTimelineEntries, } from "../../story/timeline/world-timeline";
-import { jsonStringifyOr, safeJsonParse, } from "../../utils";
-import { requireWorldAccess, } from "../worlds/access";
+import { jsonStringifyOr, } from "../../utils";
 import { escapeJsonForScript, } from "./escape-html";
 import { escapeHtml, htmlResponse, } from "./layout";
-import { renderTimelineEvents, TIMELINE_EVENT_CAP, } from "./world-timeline-events";
-import { defaultTranslator, } from "./worlds-list";
+import { loadWorldDetailAccessedViewModel, type WorldDetailViewModel, } from "./view-models/world-detail";
+import { renderTimelineEvents, } from "./world-timeline-events";
 
 /**
- * @param raw
+ * Render the world-detail fragment from its access-gated view-model. Escapes
+ * every raw field here — the loader deliberately returns the DB values.
+ * @param viewModel - the loader's projection (raw fields, no markup)
+ * @returns the world detail HTML fragment
  */
-function parseFeaturesJson(raw: string | null,): string[] {
-  if (!raw) { return []; }
-  const parsed = safeJsonParse(raw,);
-  return parsed.ok && Array.isArray(parsed.value,)
-    ? Array.from(parsed.value, String,)
-    : [];
-}
+export function renderWorldDetailContent(
+  viewModel: WorldDetailViewModel,
+): string {
+  const { worldId, branchName, timelineEvents, locations, templates, } = viewModel;
+  const name = escapeHtml(viewModel.name,);
+  const desc = escapeHtml(viewModel.description,);
+  const lore = escapeHtml(viewModel.lore,);
 
-/**
- * @param worldId
- * @param database
- * @returns the world row for the detail view, or null when absent
- */
-export async function loadWorldDetailViewModel(
-  worldId: string,
-  database: Kysely<DB>,
-): Promise<any> {
-  const world = await database.selectFrom("worlds",).selectAll().where("id", "=", worldId,).executeTakeFirst();
-  return world ?? null;
-}
+  const templatesJson = jsonStringifyOr(templates, "[]",);
+  const locationsJson = jsonStringifyOr(locations, "[]",);
 
-/**
- * @param worldId
- * @param database
- * @param userId
- * @param userRole
- * @param timelineId — branch to scope events to. Must belong to this world;
- *   absent falls back to the caller's persisted selection
- *   (world_timeline_selections), unknown to the conventional `prime` branch.
- * @returns the world detail HTML fragment, empty-state when access is denied
- */
-export async function serveWorldDetailContent(
-  worldId: string,
-  database: Kysely<DB>,
-  userId: string | null,
-  userRole: string | null,
-  timelineId?: string | null,
-  t?: (key: string,) => string,
-): Promise<Response> {
-  const tr = t ?? defaultTranslator;
-  const world = await loadWorldDetailViewModel(worldId, database,);
-
-  // Mirror the API: owner, admin, member, or public-visibility may view.
-  // requireWorldAccess hides existence (World not found) from outsiders.
-  if (!world) {
-    return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
-      <div class="icon">⚠️</div>
-      <div class="title">${tr("worlds.notFound",)}</div>
-    </div>`,);
-  }
-
-  if (await requireWorldAccess(database, worldId, userId, userRole,)) {
-    return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
-      <div class="icon">⚠️</div>
-      <div class="title">${tr("worlds.notFound",)}</div>
-    </div>`,);
-  }
-
-  const name = escapeHtml(world.name,);
-  const desc = escapeHtml(world.description || "",);
-  const lore = escapeHtml(world.lore || "",);
-
-  // Resolve the branch to render. An unknown or foreign timeline id silently
-  // falls back to `prime` (the event-table slug default): a fragment must not
-  // 404, and a foreign id must not leak branch existence. With no explicit
-  // `?timeline=`, the caller's persisted selection
-  // (world_timeline_selections, TASK-timeline-selection-api) is the default
-  // branch; a stale selection (fork deleted — FK cascade removes the row)
-  // degrades to prime the same way.
-  let requestedTimeline = timelineId ?? null;
-  if (!requestedTimeline && userId) {
-    const selection = await database
-      .selectFrom("world_timeline_selections",)
-      .select("timeline_id",)
-      .where("user_id", "=", userId,)
-      .where("world_id", "=", worldId,)
-      .executeTakeFirst();
-
-    requestedTimeline = selection?.timeline_id ?? null;
-  }
-
-  let branchName: string | null = null;
-  let eventTimeline = "prime";
-  if (requestedTimeline) {
-    const branch = await database
-      .selectFrom("world_timelines",)
-      .select(["id", "name", "is_prime",],)
-      .where("id", "=", requestedTimeline,)
-      .where("world_id", "=", worldId,)
-      .executeTakeFirst();
-
-    if (branch) {
-      branchName = branch.name;
-      // Prime events carry the `prime` slug even when the world_timelines row
-      // has a uuid id; fork events carry the fork row's id.
-      eventTimeline = branch.is_prime ? "prime" : branch.id;
-    }
-  }
-
-  // Fetch one probe row past the cap: renderTimelineEvents shows the
-  // truncated note only when the extra row proves the branch has more.
-  const timelineEvents = await listTimelineEntries({
-    db: database,
-    worldId,
-    timelineId: eventTimeline,
-    limit: TIMELINE_EVENT_CAP + 1,
-  },);
-
-  const locations = await database
-    .selectFrom("locations",)
-    .selectAll()
-    .where("world_id", "=", worldId,)
-    .orderBy("name", "asc",)
-    .execute();
-
-  // Chat setup templates for the location-creation dropdown (default `world`).
-  const templates = await database
-    .selectFrom("chat_setup_templates",)
-    .select(["id", "slug", "name", "description", "features",],)
-    .orderBy("name", "asc",)
-    .execute();
-
-  const templatesJson = jsonStringifyOr(
-    Array.from(templates, (t,) => ({
-      id: t.id,
-      slug: t.slug,
-      name: t.name,
-      description: t.description,
-      features: parseFeaturesJson(t.features,),
-    }),),
-    "[]",
-  );
-
-  // Resolve each location's bound public chat template for the non-default
-  // badge. A location is "default" when its public chat binds `template-world`.
-  const worldChats = await database
-    .selectFrom("chats",)
-    .select(["current_location_id", "template_id",],)
-    .where("world_id", "=", worldId,)
-    .where("visibility", "=", "public",)
-    .execute();
-
-  const templateNames = new Map<string, string>(
-    Array.from(templates, (t,) => [t.id, t.name,],),
-  );
-
-  const locationTemplate = new Map<string, { name: string; isDefault: boolean }>();
-  for (const chat of worldChats) {
-    if (!chat.current_location_id) { continue; }
-    const isDefault = chat.template_id === "template-world";
-    const tid = chat.template_id && templateNames.has(chat.template_id,)
-      ? chat.template_id
-      : null;
-
-    locationTemplate.set(chat.current_location_id, {
-      name: tid ? templateNames.get(tid,)! : "custom",
-      isDefault,
-    },);
-  }
-
-  const locationsJson = jsonStringifyOr(
-    Array.from(locations, (l,) => ({
-      id: l.id,
-      name: l.name,
-      description: l.description,
-      world_id: l.world_id,
-      templateName: locationTemplate.get(l.id,)?.name ?? null,
-      templateIsDefault: locationTemplate.get(l.id,)?.isDefault ?? false,
-    }),),
-    "[]",
-  );
-
-  return htmlResponse(
-    `<div style="max-width:800px;margin:0 auto" x-data="worldDetail({ worldId: ${
-      escapeHtml(escapeJsonForScript(jsonStringifyOr(worldId,),),)
-    }, locations: ${escapeHtml(locationsJson,)}, templates: ${escapeHtml(templatesJson,)} })">
+  return `<div style="max-width:800px;margin:0 auto" x-data="worldDetail({ worldId: ${
+    escapeHtml(escapeJsonForScript(jsonStringifyOr(worldId,),),)
+  }, locations: ${escapeHtml(locationsJson,)}, templates: ${escapeHtml(templatesJson,)} })">
       <div class="form-group" style="margin-bottom:var(--space-6)">
         <h2>${name}</h2>
         <p class="description">${desc}</p>
@@ -257,11 +96,34 @@ export async function serveWorldDetailContent(
       </div>
       <div style="display: flex; gap: var(--space-3); margin-top: var(--space-4)">
         <a href="/quests?worldId=${
-      escapeHtml(encodeURIComponent(worldId,),)
-    }" class="btn btn-primary btn-sm" style="text-decoration: none; display: inline-flex; align-items: center">
+    escapeHtml(encodeURIComponent(worldId,),)
+  }" class="btn btn-primary btn-sm" style="text-decoration: none; display: inline-flex; align-items: center">
           x-text="t('worlds.viewQuests')"
         ></a>
       </div>
-    </div>`,
-  );
+    </div>`;
+}
+
+/**
+ * @param worldId
+ * @param database
+ * @param userId
+ * @param userRole
+ * @param timelineId — branch to scope events to. Must belong to this world;
+ *   absent falls back to the caller's persisted selection
+ *   (world_timeline_selections), unknown to the conventional `prime` branch.
+ * @returns the world detail HTML fragment, empty-state when access is denied
+ */
+export async function serveWorldDetailContent(
+  worldId: string,
+  database: Kysely<DB>,
+  userId: string | null,
+  userRole: string | null,
+  timelineId?: string | null,
+  t?: (key: string,) => string,
+): Promise<Response> {
+  const load = await loadWorldDetailAccessedViewModel(worldId, database, userId, userRole, timelineId, t,);
+  if (!load.ok) { return load.response; }
+
+  return htmlResponse(renderWorldDetailContent(load.viewModel,),);
 }
