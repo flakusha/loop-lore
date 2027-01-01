@@ -9,7 +9,7 @@
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { LLMProvider, } from "../../../generation/providers/types";
-import { api, applyLocalePin, } from "./api";
+import { api, applyLocalePin, canTestProviderConnection, } from "./api";
 import { general, } from "./general";
 
 interface Call {
@@ -371,6 +371,45 @@ describe("settings api write path", () => {
     } finally {
       unregisterProvider("settings-contract-provider",);
     }
+  });
+
+  test("testConnection is unavailable for Custom and unknown providers", async () => {
+    const host = freshHost() as unknown as {
+      provider: string;
+      providerList: { name: string; label: string; status: string }[];
+      testConnection(): Promise<void>;
+    };
+
+    let called = 0;
+    globals.apiFetch = () => {
+      called += 1;
+      return Promise.resolve(Response.json({ ok: true, },),);
+    };
+
+    host.provider = "Custom";
+    await host.testConnection();
+    expect(called,).toBe(0,);
+
+    host.provider = "BYOK-only";
+    host.providerList = [{ name: "OpenAI", label: "OpenAI", status: "healthy", },];
+    await host.testConnection();
+    expect(called,).toBe(0,);
+
+    host.provider = "OpenAI";
+    await host.testConnection();
+    expect(called,).toBe(1,);
+  });
+
+  test("canTestProviderConnection blocks Custom and unknown server providers", () => {
+    expect(canTestProviderConnection("Custom", [],),).toBe(false,);
+    expect(canTestProviderConnection("OpenAI", [{ name: "OpenAI", label: "OpenAI", status: "healthy", },],),)
+      .toBe(true,);
+
+    expect(canTestProviderConnection("BYOK-only", [{ name: "OpenAI", label: "OpenAI", status: "healthy", },],),)
+      .toBe(false,);
+
+    expect(canTestProviderConnection("OpenAI", [],),).toBe(true,);
+    expect(canTestProviderConnection("OpenAI", undefined,),).toBe(true,);
   });
 
   test("persistSettings with a displayName also updates the profile", async () => {

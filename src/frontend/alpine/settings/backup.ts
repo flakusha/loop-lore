@@ -41,7 +41,7 @@ export interface BackupServerState {
 const ACTIONS: Record<BackupReconcileStatus, string> = {
   consistent: "no-op",
   drifted: "restore-from-server or overwrite-server",
-  orphaned: "push (create server counterpart)",
+  orphaned: "no server copy (local only)",
   stale: "pull (update local)",
 };
 
@@ -216,7 +216,15 @@ export function backup(): Partial<SettingsState> & ThisType<SettingsState> {
     async refreshBackupDashboard(locals: BackupLocalRecord[],): Promise<void> {
       try {
         const res = await apiFetch("/api/v1/settings/backups/hashes", { headers: { Accept: "application/json", }, },);
-        if (!res.ok) { return; }
+        if (!res.ok) {
+          if (res.status === 404) {
+            this.backupReport = [];
+            this.backupNotice = "backupUnavailable";
+          }
+
+          return;
+        }
+
         const data = await safeResponseJson(res,) as { hashes?: Record<string, BackupServerState> };
         if (data === null) { throw new Error("Malformed JSON response",); }
         this.backupReport = reconcileBackups(locals, data.hashes ?? {},);

@@ -36,7 +36,9 @@
         role="alert"
         data-testid="backup-notice"
       >
-        <strong x-text="t('settings.' + backupNotice)"></strong>
+        <strong
+          x-text="backupNotice === 'backupUnavailable' ? 'Backups are not available in this server mode.' : t('settings.' + backupNotice)"
+        ></strong>
       </div>
     </template>
     <template x-if="backupReport.length === 0">

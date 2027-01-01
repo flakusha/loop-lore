@@ -145,7 +145,7 @@ describe("reconcileBackups", () => {
 
     expect(report.length,).toBe(1,);
     expect(report[0]?.status,).toBe("orphaned",);
-    expect(report[0]?.action,).toBe("push (create server counterpart)",);
+    expect(report[0]?.action,).toBe("no server copy (local only)",);
     expect(report[0]?.backupId,).toBe("chat:x",);
   });
 
@@ -243,6 +243,26 @@ describe("settings backup mixin", () => {
 
     expect(host.backupReport,).toEqual([],);
     expect(host.backupNotice,).toBe("",);
+  });
+
+  test("a missing backup route (404) clears the report and surfaces unavailability", async () => {
+    handler = async () => new Response("not found", { status: 404, },);
+    const host = freshHost();
+    host.backupReport = [{
+      backupId: "stale",
+      resourceId: "chat:x",
+      status: "consistent",
+    },] as Host["backupReport"];
+
+    await host.refreshBackupDashboard([{
+      resourceId: "chat:x",
+      resourceType: "chat",
+      contentHash: "a",
+      version: 1,
+    },],);
+
+    expect(host.backupReport,).toEqual([],);
+    expect(host.backupNotice,).toBe("backupUnavailable",);
   });
 
   test("a refused hashes call leaves the report untouched", async () => {

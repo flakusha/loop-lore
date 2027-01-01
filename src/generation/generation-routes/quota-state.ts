@@ -13,6 +13,7 @@ import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { backupExistsForOwner, deleteBackupForOwner, } from "../../resource/backup-records";
 import { restoreBackupForOwner, } from "../../resource/backup-restore";
+import { hashContent, } from "../../resource/external-storage";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { can, } from "../../users/permissions";
 import { safeJsonParse, } from "../../utils";
@@ -134,6 +135,16 @@ export async function handleQuotaOverride(
     return jsonError({ message: "resourceId is required", status: HttpStatus.BadRequest, },);
   }
 
+  const existing = await database
+    .selectFrom("resource_quota_counters",)
+    .select("resource_id",)
+    .where("resource_id", "=", resourceId,)
+    .executeTakeFirst();
+
+  if (!existing) {
+    return jsonError({ message: "quota counter not found", status: HttpStatus.NotFound, },);
+  }
+
   await database.deleteFrom("resource_quota_counters",).where("resource_id", "=", resourceId,).execute();
 
   invalidateSharedQuota(resourceId,);
@@ -152,6 +163,8 @@ export interface BackupHashEntry {
   resourceId: string;
   serverHash: string;
   serverVersion: number;
+  /** Present (and true) only when the stored content_hash no longer matches the payload hash. */
+  hashMismatch?: true;
 }
 
 /** Best-effort resource id from a stored backup payload: the schedulers
@@ -200,13 +213,21 @@ export async function handleBackupHashes(
 
   const hashes: Record<string, BackupHashEntry> = {};
   for (const row of rows) {
-    hashes[row.id] = {
+    const storedHash = row.content_hash;
+    const payload = row.payload;
+    const hasPayload = typeof payload === "string";
+    const recomputedHash = hasPayload ? hashContent(payload,) : storedHash;
+    const mismatch = hasPayload ? recomputedHash !== storedHash : true;
+    const entry: BackupHashEntry = {
       id: row.id,
       resourceType: row.resource_type,
-      resourceId: backupResourceId(row.payload, row.id,),
-      serverHash: row.content_hash,
+      resourceId: backupResourceId(hasPayload ? payload : "", row.id,),
+      serverHash: recomputedHash,
       serverVersion: row.version,
     };
+
+    if (mismatch) { entry.hashMismatch = true; }
+    hashes[row.id] = entry;
   }
 
   return jsonResponse({ hashes, },);

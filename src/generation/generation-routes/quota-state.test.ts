@@ -5,6 +5,7 @@
 // admins see all and may reset windows; anonymous callers get 401 and
 // non-admin override attempts get 403.
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { hashContent, } from "../../resource/external-storage";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { bindSharedQuotaEngine, getQuotaEngine, } from "../quota-engine";
 import {
@@ -97,14 +98,16 @@ describe("handleQuotaState", () => {
 
 describe("handleBackupHashes", () => {
   test("two chat backups for one owner stay two per-backup entries", async () => {
+    const payloadA = JSON.stringify({ chatId: "chat-a", },);
+    const payloadB = JSON.stringify({ chatId: "chat-b", },);
     await fixture.db
       .insertInto("backup_records",)
       .values({
         id: "bh-1",
         resource_type: "chat",
         owner_id: "backup-owner",
-        content_hash: "abc123",
-        payload: JSON.stringify({ chatId: "chat-a", },),
+        content_hash: hashContent(payloadA,),
+        payload: payloadA,
       },)
       .execute();
 
@@ -114,8 +117,8 @@ describe("handleBackupHashes", () => {
         id: "bh-1b",
         resource_type: "chat",
         owner_id: "backup-owner",
-        content_hash: "def456",
-        payload: JSON.stringify({ chatId: "chat-b", },),
+        content_hash: hashContent(payloadB,),
+        payload: payloadB,
       },)
       .execute();
 
@@ -125,7 +128,7 @@ describe("handleBackupHashes", () => {
         id: "bh-2",
         resource_type: "asset",
         owner_id: "other-owner",
-        content_hash: "999999",
+        content_hash: hashContent("{}",),
         payload: "{}",
       },)
       .execute();
@@ -135,15 +138,24 @@ describe("handleBackupHashes", () => {
     const body = await res.json() as {
       hashes: Record<
         string,
-        { id: string; resourceType: string; resourceId: string; serverHash?: string; serverVersion?: number }
+        {
+          id: string;
+          resourceType: string;
+          resourceId: string;
+          serverHash?: string;
+          serverVersion?: number;
+          hashMismatch?: boolean;
+        }
       >;
     };
 
     expect(Object.keys(body.hashes,),).toEqual(["bh-1", "bh-1b",],);
-    expect(body.hashes["bh-1"]?.serverHash,).toBe("abc123",);
+    expect(body.hashes["bh-1"]?.serverHash,).toBe(hashContent(payloadA,),);
     expect(body.hashes["bh-1"]?.resourceId,).toBe("chat-a",);
-    expect(body.hashes["bh-1b"]?.serverHash,).toBe("def456",);
+    expect(body.hashes["bh-1"]?.hashMismatch,).toBeUndefined();
+    expect(body.hashes["bh-1b"]?.serverHash,).toBe(hashContent(payloadB,),);
     expect(body.hashes["bh-1b"]?.resourceId,).toBe("chat-b",);
+    expect(body.hashes["bh-1b"]?.hashMismatch,).toBeUndefined();
   });
 
   test("another user's backups are absent from the caller's list", async () => {
@@ -173,6 +185,69 @@ describe("handleBackupHashes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as { hashes: Record<string, { id: string }> };
     expect(Object.keys(body.hashes,),).toEqual(["bh-scope-own",],);
+  });
+
+  test("tampered payload yields recomputed serverHash and hashMismatch; intact row stays clean", async () => {
+    const intactPayload = JSON.stringify({ chatId: "chat-intact", },);
+    const tamperedPayload = JSON.stringify({ chatId: "chat-tampered", messages: ["edited",], },);
+    const staleStoredHash = hashContent(JSON.stringify({ chatId: "chat-tampered", messages: ["original",], },),);
+
+    await fixture.db
+      .insertInto("backup_records",)
+      .values({
+        id: "bh-intact",
+        resource_type: "chat",
+        owner_id: "hash-owner",
+        content_hash: hashContent(intactPayload,),
+        payload: intactPayload,
+      },)
+      .execute();
+
+    await fixture.db
+      .insertInto("backup_records",)
+      .values({
+        id: "bh-tampered",
+        resource_type: "chat",
+        owner_id: "hash-owner",
+        content_hash: staleStoredHash,
+        payload: tamperedPayload,
+      },)
+      .execute();
+
+    const res = await handleBackupHashes(fixture.db, "hash-owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      hashes: Record<string, { serverHash?: string; hashMismatch?: boolean; resourceId: string }>;
+    };
+
+    expect(body.hashes["bh-intact"]?.serverHash,).toBe(hashContent(intactPayload,),);
+    expect(body.hashes["bh-intact"]?.hashMismatch,).toBeUndefined();
+    expect(body.hashes["bh-intact"]?.resourceId,).toBe("chat-intact",);
+
+    expect(body.hashes["bh-tampered"]?.serverHash,).toBe(hashContent(tamperedPayload,),);
+    expect(body.hashes["bh-tampered"]?.serverHash,).not.toBe(staleStoredHash,);
+    expect(body.hashes["bh-tampered"]?.hashMismatch,).toBe(true,);
+    expect(body.hashes["bh-tampered"]?.resourceId,).toBe("chat-tampered",);
+  });
+
+  test("admin sees all backup hashes including other owners", async () => {
+    const adminPayload = JSON.stringify({ chatId: "chat-admin-view", },);
+    await fixture.db
+      .insertInto("backup_records",)
+      .values({
+        id: "bh-admin-view",
+        resource_type: "chat",
+        owner_id: "admin-view-owner",
+        content_hash: hashContent(adminPayload,),
+        payload: adminPayload,
+      },)
+      .execute();
+
+    const res = await handleBackupHashes(fixture.db, "some-admin", "admin",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { hashes: Record<string, { resourceId: string; hashMismatch?: boolean }> };
+    expect(body.hashes["bh-admin-view"]?.resourceId,).toBe("chat-admin-view",);
+    expect(body.hashes["bh-admin-view"]?.hashMismatch,).toBeUndefined();
   });
 });
 
@@ -449,5 +524,13 @@ describe("handleQuotaOverride", () => {
   test("missing resourceId is 400", async () => {
     const res = await handleQuotaOverride({}, fixture.db, "admin-1", "admin",);
     expect(res.status,).toBe(400,);
+  });
+
+  test("unknown resourceId returns 404 and does not report success", async () => {
+    const res = await handleQuotaOverride({ resourceId: "qr-does-not-exist", }, fixture.db, "admin-1", "admin",);
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error?: string; ok?: boolean };
+    expect(body.error,).toBe("quota counter not found",);
+    expect(body.ok,).toBeUndefined();
   });
 });

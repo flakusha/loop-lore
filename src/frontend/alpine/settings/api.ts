@@ -48,10 +48,24 @@ function hasSetLocale(value: unknown,): value is { setLocale: (locale: string,) 
 }
 
 /**
+ * Whether the selected provider can be probed through the server-side
+ * test-connection route. Custom has no server-registered instance and other
+ * names absent from a known server list are not probeable either.
+ */
+export function canTestProviderConnection(
+  provider: string,
+  providerList: { name: string; label: string; status: string }[] | undefined,
+): boolean {
+  if (provider === "Custom") { return false; }
+  if (!Array.isArray(providerList,) || providerList.length === 0) { return true; }
+  return providerList.some((p,) => p.name === provider);
+}
+/**
  * @returns {Partial<SettingsState> & ThisType<SettingsState>}
  */
 export function api(): Partial<SettingsState> & ThisType<SettingsState> {
   return {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 // hint: Logic changed on both sides. Requires understanding intent of each change.
     apiTestNotice: "",
     apiTestOk: false,

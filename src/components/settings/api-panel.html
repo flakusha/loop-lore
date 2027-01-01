@@ -111,7 +111,14 @@
       />
     </div>
     <div class="form-actions">
-      <button type="button" class="btn btn-secondary" :disabled="saving" @click="testConnection()">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="saving || provider === 'Custom' || (providerList && providerList.length > 0 && !providerList.some(p => p.name === provider))"
+        :title="(provider === 'Custom' || (providerList && providerList.length > 0 && !providerList.some(p => p.name === provider))) ? 'Connection test is unavailable for Custom/BYOK providers.' : ''"
+        data-testid="test-connection-btn"
+        @click="testConnection()"
+      >
         {{{t("settings.testConnection")}}}
       </button>
     </div>
