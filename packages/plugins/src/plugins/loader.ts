@@ -28,6 +28,7 @@ import {
   rpgTradeBalanceTool,
   rpgTradeOffersTool,
 } from "../../../../src/generation/tools/rpg-inventory";
+import { rpgLootClaimTool, rpgStealAttemptTool, } from "../../../../src/generation/tools/rpg-loot";
 import {
   rpgTradeOfferAcceptTool,
   rpgTradeOfferCancelTool,
@@ -144,6 +145,8 @@ export async function loadAllPlugins(db: Kysely<DB>, opts: LoadAllPluginsOpts = 
     rpgTradeOfferCreateTool,
     rpgTradeOfferAcceptTool,
     rpgTradeOfferCancelTool,
+    rpgLootClaimTool,
+    rpgStealAttemptTool,
     skillsTool,
     askUserTool,
   ];
