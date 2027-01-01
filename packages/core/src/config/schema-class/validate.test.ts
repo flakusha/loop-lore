@@ -255,6 +255,7 @@ describe("validate — ComfyUI video model pins", () => {
       generationTimeout: 600_000,
       models,
     },] as never;
+
     return cfg;
   }
 
@@ -295,6 +296,7 @@ describe("validate — provider tokensPerDay cap", () => {
       models: {},
       tokensPerDay,
     },];
+
     return cfg;
   }
 
@@ -323,6 +325,7 @@ describe("validate — provider tokensPerDay cap", () => {
     p.models = {
       m1: { contextLimit: 128000, maxOutput: 4096, pricingPer1M: { input: 3, output: 15, cacheRead: 0.3, }, },
     };
+
     expect(() => validate(cfg,)).not.toThrow();
     p.models.m1!.pricingPer1M = { input: -1, };
     expect(() => validate(cfg,)).toThrow(/pricingPer1M/,);

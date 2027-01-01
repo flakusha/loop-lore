@@ -8,6 +8,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { jsonStringifyOr, } from "../../utils";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
 import { defaultAuthRequired, } from "../run-mode";
 import type { Config, } from "../schema";
@@ -73,9 +74,10 @@ function effectiveServerBind(server: Config["server"], env: NodeJS.ProcessEnv = 
   if (Number.isNaN(port,)) {
     // Same contract as applyEnvironmentOverrides, but before any state write.
     throw new Error(
-      `Environment variable PORT must be a non-negative finite number, got ${JSON.stringify(env.PORT,)}`,
+      `Environment variable PORT must be a non-negative finite number, got ${jsonStringifyOr(env.PORT,)}`,
     );
   }
+
   return { host, port, };
 }
 
@@ -115,6 +117,7 @@ function writeFirstBootAuthConfig(
   const instanceEnvPath = slug === null
     ? undefined
     : path.join(resolveStateRoot(env,), slug, INSTANCE_ENV_FILE,);
+
   const content = [
     "# Auto-created by loop-lore first boot (no config found; non-dev requires auth).",
     "# Safe default: auth.required=true (solo/demo is dev-only).",
@@ -124,6 +127,7 @@ function writeFirstBootAuthConfig(
     "  required: true",
     "",
   ].join("\n",);
+
   const tmp = `${target}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
   let created = false;
   try {
@@ -132,6 +136,7 @@ function writeFirstBootAuthConfig(
       try {
         fs.chmodSync(tmp, 0o600,);
       } catch { /* best effort */ }
+
       try {
         fs.linkSync(tmp, target,);
         created = true;
@@ -144,17 +149,19 @@ function writeFirstBootAuthConfig(
       } catch { /* temp cleanup */ }
     }
   } catch (error) {
-    console.warn(
+    process.stderr.write(
       `loop-lore: could not write first-boot auth config at ${target}: ${
         (error as Error).message
-      }; continuing with in-memory auth.required=true`,
+      }; continuing with in-memory auth.required=true\n`,
     );
+
     return;
   }
+
   if (!created) { return; }
   const envMsg = instanceEnvPath ? `; per-instance env secrets: ${instanceEnvPath}` : "";
-  console.warn(
-    `loop-lore: first boot (no config, non-dev) — created ${target} with auth.required=true${envMsg} (no secret values printed)`,
+  process.stderr.write(
+    `loop-lore: first boot (no config, non-dev) — created ${target} with auth.required=true${envMsg} (no secret values printed)\n`,
   );
 }
 
@@ -285,6 +292,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   const authModeEnvExplicitBeforeInstanceEnv = authRequiredFromEnvFile ||
     process.env.AUTH_REQUIRED !== undefined ||
     instanceAuthRequired !== undefined;
+
   const nonDevRunMode = defaultAuthRequired();
   const bootstrapFirstBootAuth = !options.skipFirstBootPromotion &&
     !skipInstanceEnv &&

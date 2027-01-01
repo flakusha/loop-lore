@@ -130,27 +130,32 @@ export function resolveStateRoot(
   const override = pick(env, STATE_DIR_ENV_VAR,);
   if (override) {
     if (isProtectedSystemPath(override, platform,)) {
-      console.warn(
-        `LOOP_LORE_STATE_DIR points to a protected system directory (${override}); falling back to default`,
+      process.stderr.write(
+        `LOOP_LORE_STATE_DIR points to a protected system directory (${override}); falling back to default\n`,
       );
     } else {
       return override;
     }
   }
+
   const xdg = pick(env, XDG_STATE_HOME_ENV_VAR,);
   if (xdg) {
     return path.join(xdg, APP_STATE_DIR_NAME,);
   }
+
   if (platform === "win32") {
     const local = pick(env, "LOCALAPPDATA",) ?? pick(env, "APPDATA",);
     if (local) {
       return path.join(local, APP_STATE_DIR_NAME,);
     }
+
     return path.join(home, "AppData", "Local", APP_STATE_DIR_NAME,);
   }
+
   if (platform === "darwin") {
     return path.join(home, "Library", "Application Support", APP_STATE_DIR_NAME,);
   }
+
   return path.join(home, ".local", "state", APP_STATE_DIR_NAME,);
 }
 
@@ -177,6 +182,7 @@ export function resolveInstanceSlug(
   if (named) {
     return sanitizeInstanceSlug(named,);
   }
+
   const rawPort = server?.port ?? pick(env, PORT_ENV_VAR,);
   const portText = rawPort === undefined ? "" : String(rawPort,).trim();
   if (portText !== "" && Number(portText,) === 0) {
@@ -184,16 +190,19 @@ export function resolveInstanceSlug(
       "ephemeral server.port 0 needs an explicit instance: set LOOP_LORE_INSTANCE or pass --instance <name> so the database path is stable across restarts",
     );
   }
+
   emitPortWarningOnce(env, server,);
   if (portText === "") {
     return DEFAULT_INSTANCE_SLUG;
   }
+
   const rawHost = server?.host ?? pick(env, HOST_ENV_VAR,);
   const host = rawHost === undefined ? "" : String(rawHost,).trim();
   const slug = `port-${sanitizeInstanceSlug(portText,)}`;
   if (host !== "" && host !== DEFAULT_SERVER_HOST) {
     return `${slug}-${sanitizeInstanceSlug(host,)}`;
   }
+
   return slug;
 }
 
@@ -233,18 +242,22 @@ export function portWithoutInstanceWarning(env: StateEnv, server?: ServerBind,):
   if (pick(env, INSTANCE_ENV_VAR,) !== undefined) {
     return undefined;
   }
+
   const serverPort = server?.port === undefined ? "" : String(server.port,).trim();
   if (serverPort !== "") {
     return undefined;
   }
+
   const port = pick(env, PORT_ENV_VAR,);
   if (port === undefined) {
     return undefined;
   }
+
   return `LOOP_LORE_INSTANCE is unset and PORT=${port} selects state dir "port-${
     sanitizeInstanceSlug(port,)
   }" — set LOOP_LORE_INSTANCE (or --instance <name>) to pin the database explicitly.`;
 }
+
 /**
  * @param env - environment to read
  * @param server - resolved server bind, forwarded to the warning selector
@@ -253,10 +266,11 @@ function emitPortWarningOnce(env: StateEnv, server?: ServerBind,): void {
   if (portWarningEmitted) {
     return;
   }
+
   const warning = portWithoutInstanceWarning(env, server,);
   if (warning !== undefined) {
     portWarningEmitted = true;
-    console.warn(warning,);
+    process.stderr.write(`${warning}\n`,);
   }
 }
 
@@ -287,11 +301,14 @@ export function resolveDbPath(
   const override = pick(env, DB_PATH_ENV_VAR,);
   if (override) {
     if (isProtectedSystemPath(override,)) {
-      console.warn(`LOOP_LORE_DB_PATH points to a protected system directory (${override}); falling back to default`,);
+      process.stderr.write(
+        `LOOP_LORE_DB_PATH points to a protected system directory (${override}); falling back to default\n`,
+      );
     } else {
       return override;
     }
   }
+
   return path.join(resolveInstanceDir(env, server,), SQLITE_FILE_NAME,);
 }
 
@@ -310,6 +327,7 @@ export function findLegacyDb(legacyDataDir: string, dbPath: string,): string | n
   if (candidate === dbPath) {
     return null;
   }
+
   try {
     return existsSync(candidate,) ? candidate : null;
   } catch {
@@ -346,5 +364,6 @@ export function findFirstLegacyDb(dbPath: string, dirs: readonly string[] = LEGA
       return found;
     }
   }
+
   return null;
 }

@@ -4,6 +4,7 @@
 // src/config/load/env.ts — Environment variable application
 
 import { isWellFormedBcp47, } from "../../../../i18n/src/bcp47";
+import { jsonStringifyOr, } from "../../utils";
 import { type Config, PROVIDER_AUTH_MODES, type ProviderAuthMode, type ProviderInstanceConfig, } from "../schema";
 import { coerceValue, getTypeOfPath, parseFiniteNumber, setByPath, } from "./parse";
 
@@ -28,10 +29,11 @@ export function applyEnvironmentOverrides(config: Config, environmentMap: Record
       ) {
         throw new Error(
           `Environment variable ${environmentVariable} must be a non-negative finite number, got ${
-            JSON.stringify(environmentValue,)
+            jsonStringifyOr(environmentValue,)
           }`,
         );
       }
+
       const coerced = coerceValue(environmentValue, targetType,);
       setByPath(result, configPath, coerced,);
     }
@@ -123,6 +125,7 @@ export function applyProviderEnvVars(config: Config,): void {
       `LLM_PROVIDER_AUTH_MODE: unknown auth mode "${authModeRaw}". Expected one of: ${PROVIDER_AUTH_MODES.join(", ",)}`,
     );
   }
+
   const authMode = authModeRaw as ProviderAuthMode | undefined;
   // Name only: the credential VALUE stays in the process/instance env and is
   // resolved at provider construction (subscriptionCredentialEnv), never

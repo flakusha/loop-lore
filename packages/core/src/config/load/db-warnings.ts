@@ -89,7 +89,9 @@ export function warnDatabaseSafety(key: string, message: string, meta: Record<st
     logger.warn(message, meta,);
     return;
   }
-  console.warn(message,);
+
+  // Pre-logger fallback: stderr twin of the logger transport
+  process.stderr.write(`${message}\n`,);
 }
 
 /**

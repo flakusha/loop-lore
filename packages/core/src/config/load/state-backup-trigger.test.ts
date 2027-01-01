@@ -64,6 +64,7 @@ describe("backupStateBeforeSlugChange", () => {
     expect(() => {
       backup = backupStateBeforeSlugChange({ LOOP_LORE_STATE_DIR: root, LOOP_LORE_INSTANCE: "beta", },);
     },).not.toThrow();
+
     expect(backup,).toBeNull();
     expect(fs.readFileSync(path.join(root, LAST_SLUG_MARKER,), "utf8",).trim(),).toBe("beta",);
   });
@@ -75,6 +76,7 @@ describe("backupStateBeforeSlugChange", () => {
       undefined,
       { skipFirstBootPromotion: true, },
     );
+
     expect(backup,).toBeNull();
     expect(fs.existsSync(path.join(root, LAST_SLUG_MARKER,),),).toBe(false,);
   });
@@ -85,6 +87,7 @@ describe("backupStateBeforeSlugChange", () => {
       { LOOP_LORE_STATE_DIR: root, },
       { host: "localhost", port: 0, },
     );
+
     expect(backup,).toBeNull();
     expect(fs.existsSync(path.join(root, LAST_SLUG_MARKER,),),).toBe(false,);
   });

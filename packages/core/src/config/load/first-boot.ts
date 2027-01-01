@@ -91,6 +91,7 @@ export class FirstBootContentionError extends Error {
     super(
       `first boot: winner's ${FIRST_BOOT_FILE} in ${directory} never became readable after retry (${attempts}x${intervalMs}ms); re-run to adopt it`,
     );
+
     this.name = "FirstBootContentionError";
     this.directory = directory;
     this.attempts = attempts;
@@ -180,6 +181,7 @@ export function hasAnyConfigFile(directory: string,): boolean {
   if (local && isUsableLocalConfig(directory, local.path,)) {
     return true;
   }
+
   if (findConfigFile(directory,) ?? findConfigFile(directory, DEFAULT_CONFIG_FILES,)) {
     return true;
   }
@@ -191,6 +193,7 @@ export function hasAnyConfigFile(directory: string,): boolean {
     path.join(directory, "env.toml",),
     path.join(directory, "configs", "env.toml",),
   ];
+
   if (mainRoot && mainRoot !== directory) {
     candidates.push(
       path.join(mainRoot, "env.yaml",),
@@ -199,6 +202,7 @@ export function hasAnyConfigFile(directory: string,): boolean {
       path.join(mainRoot, "configs", "env.toml",),
     );
   }
+
   for (const candidate of candidates) {
     if (fs.existsSync(candidate,)) { return true; }
   }
@@ -210,6 +214,7 @@ export function hasAnyConfigFile(directory: string,): boolean {
 
   return false;
 }
+
 /**
  * Refuse a final-component symlink at the promotion path: an attacker who
  * plants config.local.yaml as a symlink would otherwise choose where the
@@ -224,6 +229,7 @@ function assertPromotionPathNotSymlink(target: string, phase: "publish" | "read"
   } catch {
     return;
   }
+
   if (stat.isSymbolicLink()) {
     throw new Error(
       `first boot: refusing to ${phase} ${FIRST_BOOT_FILE} through a symlink at ${target}; remove the link so promotion can write a real file`,
@@ -244,6 +250,7 @@ function reclaimStaleClaim(target: string,): void {
   } catch {
     return;
   }
+
   if (stat.isSymbolicLink() || stat.size !== 0) { return; }
   if (Date.now() - stat.mtimeMs <= FIRST_BOOT_STALE_CLAIM_MS) { return; }
   // ponytail: lstat/unlink is racy, but only a stub older than the threshold
@@ -281,6 +288,7 @@ export function writeFirstBootFile(directory: string, secrets: FirstBootSecrets,
   } finally {
     fs.closeSync(tmpFd,);
   }
+
   fs.chmodSync(tmp, 0o600,);
   // Claim the target itself with O_EXCL, then atomically rename the complete
   // tmp over the zero-byte claim. A loser either fails the claim (EEXIST) or
@@ -296,9 +304,11 @@ export function writeFirstBootFile(directory: string, secrets: FirstBootSecrets,
     } catch {
       /* already gone */
     }
+
     if (error instanceof Error && "code" in error && error.code === "EEXIST") { return "existed"; }
     throw error;
   }
+
   fs.closeSync(claim,);
   fs.renameSync(tmp, target,);
   fs.chmodSync(target, 0o600,);
@@ -345,14 +355,18 @@ function generateMissingPiiSecrets(config: Config,): FirstBootSecrets {
   if (isMissingSecret(() => resolveNsfwPiiSecret(config.nsfw,))) {
     generated.nsfwPiiSecret = generatePiiSecret();
   }
+
   if (isMissingSecret(() => resolveReporterHashSecret(config.nsfw,))) {
     generated.reporterHashSecret = generatePiiSecret();
   }
+
   if (isMissingSecret(() => resolveTelemetryPiiSecret(config.observability?.telemetry,))) {
     generated.telemetryPiiSecret = generatePiiSecret();
   }
+
   return generated;
 }
+
 /**
  * Bounded re-read of the winner's promotion file for a boot that lost the
  * publish claim. Parse failures (claim stub visible before the rename,
@@ -379,11 +393,13 @@ export function readWinnerFirstBootSecrets(
     if (attempt > 0) {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4,),), 0, 0, intervalMs,);
     }
+
     try {
       fs.statSync(target,);
     } catch {
       continue;
     }
+
     assertPromotionPathNotSymlink(target, "read",);
     const mode = fs.statSync(target,).mode & 0o777;
     if ((mode & 0o077) !== 0) {
@@ -393,12 +409,14 @@ export function readWinnerFirstBootSecrets(
         }); chmod 0600 or delete it so secrets regenerate`,
       );
     }
+
     try {
       const secrets = extractWinnerSecrets(Bun.YAML.parse(fs.readFileSync(target, "utf8",),), target,);
       if (Object.keys(secrets,).length > 0) { return secrets; }
     } catch {
       /* torn or claim-stub content: check growth below, retry within budget */
     }
+
     // On YAML parse failure check size/mtime stability: retry while the file
     // is still growing (slow writer) and equally while it is stable (the
     // winner's rename may simply not have landed yet); fail after the budget.
@@ -410,6 +428,7 @@ export function readWinnerFirstBootSecrets(
             String(now.size,)
           } bytes); waiting for the winner's publish`,
         );
+
         lastSize = now.size;
         lastMtimeMs = now.mtimeMs;
       }
@@ -417,6 +436,7 @@ export function readWinnerFirstBootSecrets(
       /* vanished mid-read; retry */
     }
   }
+
   throw new FirstBootContentionError(directory, attempts, intervalMs,);
 }
 
@@ -443,25 +463,32 @@ export function publishOrAdoptFirstBootSecretsWithOutcome(
     log.info(
       `first boot: generated boot secrets in ${FIRST_BOOT_FILE} (chmod 0600); GET /api/v1/setup/state reports remaining setup`,
     );
+
     return { config: deepMerge(config, firstBootPatch(generated,),), promotion: "created", };
   }
+
   log.info(
     `first boot: ${FIRST_BOOT_FILE} already exists (concurrent boot won); discarding this boot's secrets and adopting the winner's`,
   );
+
   const winner = readWinnerFirstBootSecrets(directory,);
   const adopted: FirstBootSecrets = {};
   if (generated.nsfwPiiSecret !== undefined && winner.nsfwPiiSecret !== undefined) {
     adopted.nsfwPiiSecret = winner.nsfwPiiSecret;
   }
+
   if (generated.reporterHashSecret !== undefined && winner.reporterHashSecret !== undefined) {
     adopted.reporterHashSecret = winner.reporterHashSecret;
   }
+
   if (generated.telemetryPiiSecret !== undefined && winner.telemetryPiiSecret !== undefined) {
     adopted.telemetryPiiSecret = winner.telemetryPiiSecret;
   }
+
   if (generated.byoKeyEncryptionKey !== undefined && winner.byoKeyEncryptionKey !== undefined) {
     adopted.byoKeyEncryptionKey = winner.byoKeyEncryptionKey;
   }
+
   return { config: deepMerge(config, firstBootPatch(adopted,),), promotion: "existed-adopted", };
 }
 
@@ -516,6 +543,7 @@ export function ensureFirstBootPiiSecretsWithOutcome(
   if (isMissingByoKeyEncryptionKey(config,)) {
     generated.byoKeyEncryptionKey = generatePiiSecret();
   }
+
   if (Object.keys(generated,).length === 0) {
     // Nothing to promote. Dev stays on its skipped path; otherwise when the
     // promotion file already exists this is a post-first-boot (service
@@ -525,6 +553,7 @@ export function ensureFirstBootPiiSecretsWithOutcome(
       : fs.existsSync(path.join(promotionDirectory, FIRST_BOOT_FILE,),)
       ? "existed-restart"
       : "skipped-operator-config";
+
     lastFirstBootPromotion = promotion;
     return { config, promotion, };
   }

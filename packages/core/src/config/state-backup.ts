@@ -31,6 +31,7 @@ function reclaimStaleClaim(claimPath: string,): void {
   } catch {
     return;
   }
+
   if (stat.isSymbolicLink()) { return; }
   let content = "";
   try {
@@ -38,6 +39,7 @@ function reclaimStaleClaim(claimPath: string,): void {
   } catch {
     return;
   }
+
   const pid = Number(content,);
   if (Number.isInteger(pid,) && pid > 0 && String(pid,) === content) {
     try {
@@ -46,9 +48,11 @@ function reclaimStaleClaim(claimPath: string,): void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ESRCH") { return; }
     }
+
     fs.unlinkSync(claimPath,);
     return;
   }
+
   if (content !== "") { return; }
   if (Date.now() - stat.mtimeMs <= BACKUP_STALE_CLAIM_MS) { return; }
   // ponytail: lstat/unlink is racy, but only a legacy stub older than the
@@ -64,6 +68,7 @@ function acquireClaim(claimPath: string,): boolean {
     } catch {
       return false;
     }
+
     try {
       const fd = fs.openSync(claimPath, "wx", 0o600,);
       try {
@@ -71,14 +76,17 @@ function acquireClaim(claimPath: string,): boolean {
       } finally {
         fs.closeSync(fd,);
       }
+
       return true;
     } catch (error) {
       const contention = error instanceof Error && "code" in error && error.code === "EEXIST";
       if (!contention) { return false; }
     }
   }
+
   return false;
 }
+
 /** Large runtime state dirs excluded from snapshots (lossless shards stay on disk). */
 const EXCLUDED_SNAPSHOT_DIRS: readonly string[] = ["harness",];
 
@@ -109,10 +117,12 @@ function treeSignature(dir: string,): string | null {
         }
       }
     };
+
     walk(dir,);
   } catch {
     return null;
   }
+
   return `${maxMtime}:${bytes}:${files}`;
 }
 
@@ -135,15 +145,18 @@ export function snapshot(
   } catch {
     return null;
   }
+
   const claimPath = path.join(backupRoot, `.${slug}.claim`,);
   if (!acquireClaim(claimPath,)) {
-    console.warn(`state backup for ${slug} skipped: another instance holds the backup claim; continuing`,);
+    process.stderr.write(`state backup for ${slug} skipped: another instance holds the backup claim; continuing\n`,);
     return null;
   }
+
   try {
     const slugPattern = new RegExp(
       `^${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&",)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z(?:-\\d+)?$`,
     );
+
     const listBackups = (): string[] => {
       try {
         return fs.readdirSync(backupRoot,).filter((e,) => slugPattern.test(e,)).sort();
@@ -151,6 +164,7 @@ export function snapshot(
         return [];
       }
     };
+
     const current = treeSignature(instanceDir,);
     const latest = listBackups().at(-1,);
     if (current !== null && latest) {
@@ -158,8 +172,11 @@ export function snapshot(
         if (fs.readFileSync(path.join(backupRoot, `.${slug}.sig`,), "utf8",) === current) {
           return path.join(backupRoot, latest,);
         }
-      } catch {}
+      } catch {
+        // No stored signature yet (first backup) — fall through and back up
+      }
     }
+
     const ts = new Date().toISOString().replace(/[:.]/g, "-",);
     const base = path.join(backupRoot, `${slug}-${ts}`,);
     let dest = base;
@@ -171,16 +188,24 @@ export function snapshot(
         recursive: true,
         filter: (src,) => !excludedFromSnapshot(instanceDir, src,),
       },);
+
       try {
         fs.chmodSync(tmp, 0o700,);
-      } catch {}
+      } catch {
+        // chmod best-effort — rename below is the commit point
+      }
+
       fs.renameSync(tmp, dest,);
     } catch {
       try {
         fs.rmSync(tmp, { recursive: true, force: true, },);
-      } catch {}
+      } catch {
+        // temp cleanup after a failed copy — nothing to recover
+      }
+
       return null;
     }
+
     try {
       if (current !== null) {
         // Unique temp name + rename: a concurrent writer cannot leave a torn or
@@ -190,17 +215,24 @@ export function snapshot(
         fs.writeFileSync(sigTmp, current, { mode: 0o600, },);
         fs.renameSync(sigTmp, sigPath,);
       }
-    } catch {}
+    } catch {
+      // Signature persistence is best-effort — the backup itself already succeeded
+    }
+
     const keep = options?.keep ?? 3;
     const removeBackup = options?.removeBackup ??
       ((dir: string,) => fs.rmSync(dir, { recursive: true, force: true, },));
+
     try {
       const entries = listBackups();
       while (entries.length > Math.max(1, keep,)) {
         const old = entries.shift()!;
         removeBackup(path.join(backupRoot, old,),);
       }
-    } catch {}
+    } catch {
+      // Retention pruning is best-effort — leftovers are pruned on a later boot
+    }
+
     return dest;
   } finally {
     try {
@@ -208,7 +240,9 @@ export function snapshot(
       if (fs.readFileSync(claimPath, "utf8",).trim() === String(process.pid,)) {
         fs.unlinkSync(claimPath,);
       }
-    } catch {}
+    } catch {
+      // Claim release is best-effort — a stale claim only delays the next backup
+    }
   }
 }
 
@@ -221,6 +255,7 @@ export function restore(backupPath: string, targetDir: string, options?: { force
       return false;
     }
   }
+
   try {
     fs.cpSync(backupPath, targetDir, { recursive: true, },);
     return true;

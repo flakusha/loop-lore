@@ -478,6 +478,7 @@ describe("safeFetch — fetchImpl seam", () => {
       expect("fetchImpl" in (init ?? {}),).toBe(false,);
       return Response.json({ hello: "seam", },);
     }) as typeof fetch;
+
     await withMockFetch(
       mock(() => {
         globalCalls++;
@@ -487,10 +488,12 @@ describe("safeFetch — fetchImpl seam", () => {
         const result = await safeFetch<{ hello: string }>("https://example.com/seam", {
           fetchImpl: stub,
         },);
+
         expect(result.ok,).toBe(true,);
         if (result.ok) { expect(result.data,).toEqual({ hello: "seam", },); }
       },
     );
+
     expect(globalCalls,).toBe(0,);
     expect(capturedUrl,).toBe("https://example.com/seam",);
   });
@@ -499,9 +502,11 @@ describe("safeFetch — fetchImpl seam", () => {
     const failing = (async (_url: string | URL | Request, _init?: RequestInit,): Promise<Response> => {
       throw new Error("pool down",);
     }) as typeof fetch;
+
     const result = await safeFetch("https://example.com/seam", {
       fetchImpl: failing,
     },);
+
     expect(result.ok,).toBe(false,);
     if (!result.ok) { expect(result.error.message,).toBe("pool down",); }
   });
@@ -514,6 +519,7 @@ describe("safeFetch — fetchImpl seam", () => {
           stream: true,
           includeErrorBody: true,
         },);
+
         expect(result.ok,).toBe(false,);
         if (!result.ok) {
           expect(result.status,).toBe(503,);
@@ -541,6 +547,7 @@ describe("errorDetail — rejection body rendering", () => {
     expect(
       errorDetail(Object.assign(new Error("down",), { body: { error: "busy", }, },), "unknown",),
     ).toBe(`{"error":"busy"}`,);
+
     expect(errorDetail(new Error("down",), "unknown",),).toBe("unknown",);
   });
 });
@@ -578,6 +585,7 @@ describe("safeFetch - redirect policy", () => {
         parseJson: false,
         redirect: "follow",
       },);
+
       expect(calls[0]?.redirect,).toBe("follow",);
       expect(result.ok,).toBe(true,);
       if (result.ok) { expect(result.data,).toBe("final: https://trusted.example/redirect",); }
@@ -591,6 +599,7 @@ describe("safeFetch - redirect policy", () => {
         parseJson: false,
         redirect: "error",
       },);
+
       expect(calls[0]?.redirect,).toBe("error",);
       expect(result.ok,).toBe(false,);
     },);

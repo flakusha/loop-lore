@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { PROMPT_PURPOSES, } from "../../../../../src/prompts/purposes";
-import { jsonStringifyOr, } from "../../utils/safe-json";
+import { jsonStringifyOr, } from "../../utils";
 import {
   type ChatFormatTemplate,
   type MergeStrategy,

@@ -5,8 +5,7 @@
 // the per-instance env file (<instanceDir>/env).
 
 import { afterEach, beforeEach, expect, test, } from "bun:test";
-import fs from "node:fs";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { loadInstanceEnvFile, parseInstanceEnvContent, } from "./instance-env";
@@ -23,6 +22,7 @@ test("parse: comments, blanks, export prefix, quotes, invalid lines", () => {
     "9BAD=nope",
     "  SPACED = padded  ",
   ].join("\n",),);
+
   expect(entries,).toEqual([
     { key: "HONKBOX_API_KEY", value: "abc123", },
     { key: "HONKBOX_BASE_URL", value: "http://127.0.0.1:9010/v1", },
@@ -50,6 +50,7 @@ afterEach(() => {
       process.env[key] = value;
     }
   }
+
   rmSync(stateRoot, { recursive: true, force: true, },);
 },);
 

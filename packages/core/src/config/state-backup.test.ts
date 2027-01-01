@@ -154,6 +154,7 @@ describe("snapshot", () => {
     expect(snapshot(path.join(root, "missing",), root, "alpha",),).toBeNull();
     expect(backupNames(root,),).toEqual([],);
   });
+
   test("explicit keep override rotates down to the requested count", async () => {
     const root = tempRoot();
     const instanceDir = path.join(root, "alpha",);
@@ -164,6 +165,7 @@ describe("snapshot", () => {
       await Bun.sleep(2,);
       taken.push(snapshot(instanceDir, root, "alpha", { keep: 1, },)!,);
     }
+
     expect(backupNames(root,),).toEqual([path.basename(taken[2]!,),],);
   });
 
@@ -192,7 +194,7 @@ describe("snapshot", () => {
     const root = tempRoot();
     const instanceDir = path.join(root, "alpha",);
     writeFixture(instanceDir,);
-    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    const warn = spyOn(process.stderr, "write",).mockImplementation(() => true);
     try {
       let loser: string | null | undefined;
       const winner = snapshot(instanceDir, root, "alpha", {
@@ -200,6 +202,7 @@ describe("snapshot", () => {
           loser = snapshot(instanceDir, root, "alpha",);
         },
       },);
+
       expect(winner,).not.toBeNull();
       expect(loser,).toBeNull();
       expect(backupNames(root,),).toEqual([path.basename(winner!,),],);
@@ -239,7 +242,7 @@ describe("snapshot", () => {
     fs.writeFileSync(claim, `${process.pid}\n`, { mode: 0o600, },);
     const stale = new Date(Date.now() - BACKUP_STALE_CLAIM_MS - 60_000,);
     fs.utimesSync(claim, stale, stale,);
-    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    const warn = spyOn(process.stderr, "write",).mockImplementation(() => true);
     try {
       const dest = snapshot(instanceDir, root, "alpha",);
       expect(dest,).toBeNull();
@@ -269,6 +272,7 @@ describe("snapshot", () => {
         },
       },);
     },).not.toThrow();
+
     expect(removals,).toBe(1,);
     expect(dest,).not.toBeNull();
     expect(fs.existsSync(dest!,),).toBe(true,);
@@ -332,6 +336,7 @@ describe("backupStateBeforeSlugChange", () => {
     ) {
       expect(fs.existsSync(path.join(backup!, rel,),),).toBe(true,);
     }
+
     expect(fs.existsSync(path.join(backup!, "loop-lore.db.lock",),),).toBe(false,);
     expect(fs.existsSync(path.join(backup!, "env.claim",),),).toBe(false,);
     expect(fs.existsSync(path.join(root, "beta",),),).toBe(false,);
@@ -344,6 +349,7 @@ describe("backupStateBeforeSlugChange", () => {
       { LOOP_LORE_STATE_DIR: root, },
       { host: "localhost", port: 0, },
     );
+
     expect(backup,).toBeNull();
     expect(fs.existsSync(path.join(root, LAST_SLUG_MARKER,),),).toBe(false,);
     expect(fs.existsSync(path.join(root, "backups",),),).toBe(false,);
@@ -356,6 +362,7 @@ describe("backupStateBeforeSlugChange", () => {
       undefined,
       { skipFirstBootPromotion: true, },
     );
+
     expect(backup,).toBeNull();
     expect(fs.existsSync(path.join(root, LAST_SLUG_MARKER,),),).toBe(false,);
     expect(backupNames(root,),).toEqual([],);
@@ -364,7 +371,7 @@ describe("backupStateBeforeSlugChange", () => {
   test("failed backup logs a warning and boot continues", () => {
     const root = tempRoot();
     fs.writeFileSync(path.join(root, LAST_SLUG_MARKER,), "missing\n",);
-    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    const warn = spyOn(process.stderr, "write",).mockImplementation(() => true);
     try {
       let backup: string | null = "unset" as unknown as string;
       expect(() => {
@@ -372,6 +379,7 @@ describe("backupStateBeforeSlugChange", () => {
           { LOOP_LORE_STATE_DIR: root, LOOP_LORE_INSTANCE: "beta", },
         );
       },).not.toThrow();
+
       expect(backup,).toBeNull();
       expect(warn,).toHaveBeenCalled();
       expect(String(warn.mock.calls[0]?.[0],),).toContain("failed",);

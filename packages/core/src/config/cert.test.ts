@@ -105,8 +105,10 @@ describe("ensureTlsCerts — instance anchoring (F10)", () => {
   afterEach(() => {
     if (savedState === undefined) { delete process.env[ENV_STATE]; }
     else { process.env[ENV_STATE] = savedState; }
+
     if (savedInstance === undefined) { delete process.env[ENV_INSTANCE]; }
     else { process.env[ENV_INSTANCE] = savedInstance; }
+
     rmSync(stateRoot, { recursive: true, force: true, },);
   },);
 
@@ -360,6 +362,7 @@ describe("ensureTlsCerts — generation path", () => {
     expect(() => ensureTlsCerts({ key: keyPath, cert: certPath, },)).toThrow(
       /OpenSSL ran but certificate generation failed \(tried: openssl \(failed\)\)\. Check the certificate paths and permissions/,
     );
+
     expect(binaries,).toEqual(["openssl",],);
   });
 });
@@ -412,6 +415,7 @@ describe("ensureTlsCerts — OpenSSL classification", () => {
         cert: join(tempDir, "w", "c.pem",),
       },)
     ).toThrow(/slproweb\.com\/products\/Win32OpenSSL\.html/,);
+
     expect(tried,).toEqual(["openssl.exe", "openssl",],);
   });
 
@@ -424,6 +428,7 @@ describe("ensureTlsCerts — OpenSSL classification", () => {
         expect(cmd[0],).toBe("openssl.exe",);
         throw Object.assign(new Error("not found",), { code: "ENOENT", },);
       }
+
       expect(cmd[0],).toBe("openssl",);
       return { success: false, stdout: Buffer.from("",), stderr: Buffer.from("err",), exitCode: 1, };
     }) as unknown as SpawnSync;
@@ -452,6 +457,7 @@ describe("ensureTlsCerts — OpenSSL classification", () => {
         cert: join(tempDir, "p", "c.pem",),
       },)
     ).toThrow(/OpenSSL is not installed/,);
+
     expect(tried,).toEqual(["openssl",],);
   });
 

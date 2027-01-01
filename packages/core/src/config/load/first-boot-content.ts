@@ -27,6 +27,7 @@ export function renderFirstBootYaml(secrets: FirstBootSecrets,): string {
     "# This file is gitignored and chmod 0600. Edit values freely; deleting it",
     "# restores fresh-clone behavior (secrets regenerate on next boot).",
   ];
+
   if (secrets.nsfwPiiSecret !== undefined || secrets.reporterHashSecret !== undefined) {
     lines.push("nsfw:",);
     if (secrets.nsfwPiiSecret !== undefined) { lines.push(`  piiSecret: "${secrets.nsfwPiiSecret}"`,); }
@@ -34,12 +35,15 @@ export function renderFirstBootYaml(secrets: FirstBootSecrets,): string {
       lines.push(`  reporterHashSecret: "${secrets.reporterHashSecret}"`,);
     }
   }
+
   if (secrets.telemetryPiiSecret !== undefined) {
     lines.push("observability:", "  telemetry:", `    piiSecret: "${secrets.telemetryPiiSecret}"`,);
   }
+
   if (secrets.byoKeyEncryptionKey !== undefined) {
     lines.push("byoKey:", `  encryptionKey: "${secrets.byoKeyEncryptionKey}"`,);
   }
+
   return `${lines.join("\n",)}\n`;
 }
 
@@ -57,9 +61,11 @@ export function firstBootPatch(secrets: FirstBootSecrets,): Record<string, unkno
   if (secrets.telemetryPiiSecret !== undefined) {
     patch["observability"] = { telemetry: { piiSecret: secrets.telemetryPiiSecret, }, };
   }
+
   if (secrets.byoKeyEncryptionKey !== undefined) {
     patch["byoKey"] = { encryptionKey: secrets.byoKeyEncryptionKey, };
   }
+
   return patch;
 }
 
@@ -76,6 +82,7 @@ export function extractWinnerSecrets(parsed: unknown, target: string,): FirstBoo
   if (parsed === null || typeof parsed !== "object") {
     throw new Error(`first boot: ${target} parsed to empty; retrying the winner's publish`,);
   }
+
   const root = parsed as Record<string, unknown>;
   const secrets: FirstBootSecrets = {};
   const take = (holder: unknown, key: string,): string | undefined => {
@@ -85,8 +92,10 @@ export function extractWinnerSecrets(parsed: unknown, target: string,): FirstBoo
     if (typeof value !== "string" || value.length === 0) {
       throw new Error(`first boot: ${target} holds a non-string secret; retrying the winner's publish`,);
     }
+
     return value;
   };
+
   const nsfwHolder = root["nsfw"];
   const pii = take(nsfwHolder, "piiSecret",);
   if (pii !== undefined) { secrets.nsfwPiiSecret = pii; }
@@ -96,6 +105,7 @@ export function extractWinnerSecrets(parsed: unknown, target: string,): FirstBoo
   const telemetry = telemetryHolder !== null && typeof telemetryHolder === "object"
     ? (telemetryHolder as Record<string, unknown>)["telemetry"]
     : undefined;
+
   const telemetryPii = take(telemetry, "piiSecret",);
   if (telemetryPii !== undefined) { secrets.telemetryPiiSecret = telemetryPii; }
   const byoKeyEncryptionKey = take(root["byoKey"], "encryptionKey",);

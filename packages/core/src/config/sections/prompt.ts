@@ -200,21 +200,25 @@ export class PromptSection {
       PROMPT_DEFAULTS.loreMaxConvergentEvents,
       1000,
     );
+
     this.memoryFetchLimit = clampPromptCount(this.memoryFetchLimit, PROMPT_DEFAULTS.memoryFetchLimit,);
     this.memoryOtherParticipantLimit = clampPromptCount(
       this.memoryOtherParticipantLimit,
       PROMPT_DEFAULTS.memoryOtherParticipantLimit,
       100,
     );
+
     this.memorySemanticWindowMessages = clampPromptCount(
       this.memorySemanticWindowMessages,
       PROMPT_DEFAULTS.memorySemanticWindowMessages,
       50,
     );
+
     this.memorySemanticMinScore = clampPromptRatio(this.memorySemanticMinScore,);
     if (!isCompactionModelRole(this.compactionModelRole,)) {
       this.compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
     }
+
     if (!isLorePrefilterMode(this.lorePrefilter,)) {
       this.lorePrefilter = PROMPT_DEFAULTS.lorePrefilter;
     }

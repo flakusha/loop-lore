@@ -67,10 +67,12 @@ describe("warnDatabaseSafety", () => {
     const record = (message: string,) => {
       messages.push(message,);
     };
+
     const stub = {
       warn: record,
       child: () => ({ warn: record, }),
     } as unknown as Logger;
+
     const previous = createLogger();
     setGlobalLogger(stub,);
     try {

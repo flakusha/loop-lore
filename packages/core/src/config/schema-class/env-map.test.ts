@@ -28,6 +28,7 @@ describe("envMap", () => {
       NSFW_FLAG_REPORTER_HASH_SECRET: "primary-secret",
       NSFW_MODERATION_HMAC_SECRET: "legacy-secret",
     },);
+
     try {
       const config = structuredClone(createConfigSchema().defaults,);
       const result = applyEnvironmentOverrides(config as never, envMap(),);
@@ -43,6 +44,7 @@ describe("envMap", () => {
       RAG_ENABLED: "false",
       RAG_TOPK: "3",
     },);
+
     try {
       const config = structuredClone(createConfigSchema().defaults,);
       const result = applyEnvironmentOverrides(config as never, envMap(),);

@@ -5,8 +5,7 @@
 // per-instance env file (<instanceDir>/env).
 
 import { afterEach, beforeEach, expect, test, } from "bun:test";
-import fs from "node:fs";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
+import fs, { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { resetEffectiveServerBindForTests, } from "../state-dir";
@@ -64,6 +63,7 @@ test("production seeder writes all PII/BYOK secrets with 0600 file and 0700 dir"
     "SERVER_ENCRYPTION_KEY",
     ...PROD_SECRETS,
   ],);
+
   expect(statSync(envFilePath(),).mode & 0o777,).toBe(0o600,);
   expect(statSync(path.dirname(envFilePath(),),).mode & 0o777,).toBe(0o700,);
   const entries = parsedMap(readFileSync(envFilePath(), "utf8",),);
@@ -92,6 +92,7 @@ test("explicit process env and config PII secrets are preserved without regenera
     "SERVER_ENCRYPTION_KEY",
     "BYO_KEY_ENCRYPTION_KEY",
   ],);
+
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.includes("NSFW_PII_SECRET",),).toBe(false,);
   expect(content.includes("NSFW_FLAG_REPORTER_HASH_SECRET",),).toBe(false,);
@@ -114,6 +115,7 @@ test("reporter-hash fallback env wins over a generated reporter secret", () => {
     LOOP_LORE_INSTANCE: "inst-pii",
     NSFW_PII_SECRET: "pii-env-secret-0123456789abcdef0123456789",
   };
+
   const seededPii = seedInstanceEnvFile(viaPii, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },);
   expect(seededPii,).not.toContain("NSFW_FLAG_REPORTER_HASH_SECRET",);
   expect(viaPii["NSFW_FLAG_REPORTER_HASH_SECRET"],).toBeUndefined();
@@ -129,6 +131,7 @@ test("re-boot reuses every seeded secret without rewriting the env file", () => 
   expect(seedInstanceEnvFile(second, SERVER, { auth: { required: true, }, }, { seedProdSecrets: true, },),).toEqual(
     [],
   );
+
   expect(readFileSync(envFilePath(), "utf8",),).toBe(before,);
   for (
     const key of [
@@ -155,6 +158,7 @@ test("fresh instance seeds auth secrets and admin credentials mode 0600", () => 
     "AUTH_ADMIN_PASSWORD",
     "SERVER_ENCRYPTION_KEY",
   ],);
+
   expect(fs.existsSync(envFilePath(),),).toBe(true,);
   expect(statSync(envFilePath(),).mode & 0o777,).toBe(0o600,);
 
@@ -163,6 +167,7 @@ test("fresh instance seeds auth secrets and admin credentials mode 0600", () => 
   for (const key of seeded) {
     expect(entries.has(key,),).toBe(true,);
   }
+
   expect(entries.get("AUTH_ADMIN_USERNAME",),).toBe("admin",);
   expect((entries.get("AUTH_JWT_SECRET",) ?? "").length,).toBeGreaterThanOrEqual(32,);
   expect((entries.get("AUTH_CSRF_SECRET",) ?? "").length,).toBeGreaterThanOrEqual(32,);
@@ -172,6 +177,7 @@ test("fresh instance seeds auth secrets and admin credentials mode 0600", () => 
   for (const key of seeded) {
     expect(env[key],).toBe(entries.get(key,),);
   }
+
   expect(env["AUTH_REQUIRED"],).toBe("true",);
 });
 
@@ -218,6 +224,7 @@ test("process env key is skipped and wins over generated value", () => {
     AUTH_REQUIRED: "true",
     AUTH_JWT_SECRET: "operator-secret",
   };
+
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual([
@@ -226,6 +233,7 @@ test("process env key is skipped and wins over generated value", () => {
     "AUTH_ADMIN_PASSWORD",
     "SERVER_ENCRYPTION_KEY",
   ],);
+
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.includes("AUTH_JWT_SECRET",),).toBe(false,);
   expect(env["AUTH_JWT_SECRET"],).toBe("operator-secret",);
@@ -243,6 +251,7 @@ test("partial file keeps existing line and appends only missing keys", () => {
     "AUTH_ADMIN_PASSWORD",
     "SERVER_ENCRYPTION_KEY",
   ],);
+
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.startsWith(original,),).toBe(true,);
   const appended = content.slice(original.length,);
@@ -300,6 +309,7 @@ test("existing unrelated key is preserved when seeding", () => {
     "AUTH_ADMIN_PASSWORD",
     "SERVER_ENCRYPTION_KEY",
   ],);
+
   const content = readFileSync(envFilePath(), "utf8",);
   expect(content.startsWith("HONKBOX_API_KEY=keep-me\n",),).toBe(true,);
   expect(parsedMap(content,).get("HONKBOX_API_KEY",),).toBe("keep-me",);
@@ -364,6 +374,7 @@ test("SERVER_ENCRYPTION_KEY is seeded even when encryption is disabled", () => {
   expect(seedInstanceEnvFile(viaConfig, SERVER, { encryption: { enabled: true, }, },),).toEqual([
     "SERVER_ENCRYPTION_KEY",
   ],);
+
   expect(viaConfig["AUTH_JWT_SECRET"],).toBeUndefined();
 });
 
@@ -397,18 +408,20 @@ test("unwritable instance dir warns and returns without throwing", () => {
   mkdirSync(instanceDir, { recursive: true, },);
   chmodSync(instanceDir, 0o500,);
   const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
-  const originalWarn = console.warn;
+  const originalWrite = process.stderr.write;
   const warnings: string[] = [];
-  console.warn = (...args: unknown[]) => {
-    warnings.push(args.join(" ",),);
-  };
+  process.stderr.write = ((chunk: unknown,) => {
+    warnings.push(String(chunk,),);
+    return true;
+  }) as typeof process.stderr.write;
+
   let seeded: string[] = [];
   try {
     expect(() => {
       seeded = seedInstanceEnvFile(env, SERVER,);
     },).not.toThrow();
   } finally {
-    console.warn = originalWarn;
+    process.stderr.write = originalWrite;
     chmodSync(instanceDir, 0o700,);
   }
 
@@ -449,11 +462,13 @@ test("concurrent seeds keep one intact file and every caller agrees with it", as
       stderr: "pipe",
     },)
   );
+
   // Release all children together so their seed calls overlap.
   for (const proc of procs) {
     proc.stdin?.write("go\n",);
     proc.stdin?.end();
   }
+
   for (const proc of procs) {
     const code = await proc.exited;
     const stderr = code === 0 ? "" : await new Response(proc.stderr,).text();
@@ -465,8 +480,10 @@ test("concurrent seeds keep one intact file and every caller agrees with it", as
     if (line === "" || line.startsWith("#",)) { continue; }
     expect(line,).toMatch(/^[A-Za-z_][A-Za-z0-9_]*=.*$/,);
   }
+
   const keys = content.split("\n",).filter((line,) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(line,))
     .map((line,) => line.slice(0, line.indexOf("=",),));
+
   expect(keys.length,).toBeGreaterThan(0,);
   expect(new Set(keys,).size,).toBe(keys.length,);
   expect(content.endsWith("\n",),).toBe(true,);

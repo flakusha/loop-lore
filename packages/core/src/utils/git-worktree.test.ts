@@ -151,6 +151,7 @@ describe("findMainRepoRoot", () => {
       join(worktreeDir, ".git",),
       `gitdir: ${join(mainDir, ".git", "worktrees", "br",)}\n`,
     );
+
     try {
       expect(findMainRepoRoot(worktreeDir,),).toBe(mainDir,);
     } finally {

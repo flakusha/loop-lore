@@ -132,6 +132,7 @@ export function compileSafeRegExp(
   const key = flags.includes("g",) || flags.includes("y",)
     ? undefined
     : `${maxLength}\0${flags}\0${pattern}`;
+
   if (key !== undefined) {
     const cached = compiledRegexCache.get(key,);
     if (cached !== undefined) { return cached; }
@@ -147,6 +148,7 @@ export function compileSafeRegExp(
       flags,
       err: error,
     },);
+
     compiled = null;
   }
 
@@ -154,8 +156,10 @@ export function compileSafeRegExp(
     if (compiledRegexCache.size >= MAX_CACHED_REGEXPS) {
       compiledRegexCache.delete(compiledRegexCache.keys().next().value!,);
     }
+
     compiledRegexCache.set(key, compiled,);
   }
+
   return compiled;
 }
 

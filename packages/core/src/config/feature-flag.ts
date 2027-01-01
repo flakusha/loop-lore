@@ -8,6 +8,7 @@
 // flag lands in process.env before any config module reads it. Importing it is
 // a no-op unless `--feature` is present in argv.
 
+import { jsonStringifyOr, } from "../utils";
 import { FEATURE_PROFILES, type FeatureProfile, } from "./schema/features";
 
 /** CLI flag selecting the capability profile. */
@@ -25,9 +26,10 @@ const PROFILE_ENV_VAR = "FEATURES_PROFILE";
 function checkFeatureFlag(raw: string,): FeatureProfile {
   if (raw.trim() === "" || raw.startsWith("-",) || !(FEATURE_PROFILES as readonly string[]).includes(raw,)) {
     throw new Error(
-      `invalid ${FEATURE_FLAG} ${JSON.stringify(raw,)}: expected one of ${FEATURE_PROFILES.join(", ",)}`,
+      `invalid ${FEATURE_FLAG} ${jsonStringifyOr(raw,)}: expected one of ${FEATURE_PROFILES.join(", ",)}`,
     );
   }
+
   return raw as FeatureProfile;
 }
 
@@ -47,11 +49,13 @@ export function parseFeatureFlag(argv: readonly string[] = process.argv.slice(2,
       if (value === undefined) {
         throw new Error(`invalid ${FEATURE_FLAG}: flag requires a value`,);
       }
+
       found = checkFeatureFlag(value,);
     } else if (arg?.startsWith(`${FEATURE_FLAG}=`,)) {
       found = checkFeatureFlag(arg.slice(FEATURE_FLAG.length + 1,),);
     }
   }
+
   return found;
 }
 

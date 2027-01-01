@@ -28,6 +28,7 @@ describe("DH ratchet primitives", () => {
       primitives.MESSAGE_KEY_INFO,
       primitives.INITIAL_CHAIN_INFO,
     ];
+
     expect(new Set(infos,).size,).toBe(infos.length,);
     for (const info of infos) {
       const bytes = new TextEncoder().encode(info,);
@@ -67,6 +68,7 @@ describe("DH ratchet primitives", () => {
       false,
       ["encrypt",],
     );
+
     const sealed = await crypto.subtle.encrypt(
       { name: "AES-GCM", iv, },
       key,
@@ -79,6 +81,7 @@ describe("DH ratchet primitives", () => {
       nonce: primitives.toBase64(iv,),
       ciphertext: primitives.toBase64(new Uint8Array(sealed,),),
     };
+
     expect(await primitives.decryptWithMessageKey(messageKeyBytes, payload,),).toBe(plaintext,);
   });
 });
@@ -94,6 +97,7 @@ describe("E2E ratchet constants", () => {
       KEY_LENGTH: 32,
       NONCE_LENGTH: 12,
     },);
+
     expect(ratchet.EPHEMERAL_RATCHET_CONSTANTS.CHAIN_KEY_INFO,).toBe(ephemeralConstants.CHAIN_KEY_INFO,);
     expect(ephemeralConstants.CHAIN_KEY_INFO,).not.toBe(primitives.CHAIN_KEY_INFO,);
   });

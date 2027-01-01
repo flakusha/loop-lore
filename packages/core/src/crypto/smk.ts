@@ -35,6 +35,7 @@ export class SmkMissingError extends Error {
         'encryptionLevel "none".',
       options,
     );
+
     this.name = "SmkMissingError";
   }
 }
@@ -134,7 +135,7 @@ function hexToBytes(hex: string,): Uint8Array {
   if (cleaned.length % 2 !== 0) { throw new TypeError("Hex string must have even length",); }
   const bytes = new Uint8Array(cleaned.length / 2,);
   for (let index = 0; index < bytes.length; index++) {
-    const val = Number.parseInt(cleaned.slice(index * 2, index * 2 + 2,), 16,);
+    const val = Number(`0x${cleaned.slice(index * 2, index * 2 + 2,)}`,);
     if (Number.isNaN(val,)) {
       throw new TypeError(
         `Invalid hex byte at position ${index * 2}: "${cleaned.slice(index * 2, index * 2 + 2,)}"`,

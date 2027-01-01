@@ -97,6 +97,7 @@ describe("harness.acp config section", () => {
     expect(() => validateHarnessQueue(structuredClone(HARNESS_DEFAULTS.queue,),)).not.toThrow();
     expect(() => validateHarnessQueue({ ...structuredClone(HARNESS_DEFAULTS.queue,), maxConcurrent: 0, } as never,))
       .toThrow(/maxConcurrent/,);
+
     expect(
       () =>
         validateHarnessQueue({
@@ -126,6 +127,7 @@ describe("harness.acp config section", () => {
       ...structuredClone(defaultQueue,),
       maxConcurrent: HARNESS_QUEUE_MAX_CONCURRENT_CEILING,
     };
+
     expect(() => validateHarnessQueue(atCeiling,)).not.toThrow();
     expect(() => validateHarnessQueue({ ...atCeiling, maxConcurrent: atCeiling.maxConcurrent + 1, },)).toThrow(
       `harness.queue.maxConcurrent must be an integer between 1 and ${HARNESS_QUEUE_MAX_CONCURRENT_CEILING}`,
@@ -149,26 +151,31 @@ describe("harness.acp config section", () => {
         delete (queue.rateLimit as Partial<HarnessQueueConfig["rateLimit"]>).urgent;
       },),)
     ).toThrow(/rateLimit\.urgent must be an object/,);
+
     expect(() =>
       validateHarnessQueue(withQueue((queue,) => {
         queue.rateLimit.normal.enabled = "yes" as never;
       },),)
     ).toThrow(/enabled must be a boolean/,);
+
     expect(() =>
       validateHarnessQueue(withQueue((queue,) => {
         queue.rateLimit.normal.baseDelayMs = -1;
       },),)
     ).toThrow(/baseDelayMs must be a non-negative integer/,);
+
     expect(() =>
       validateHarnessQueue(withQueue((queue,) => {
         queue.rateLimit.normal.maxDelayMs = -1;
       },),)
     ).toThrow(/maxDelayMs must be a non-negative integer/,);
+
     expect(() =>
       validateHarnessQueue(withQueue((queue,) => {
         queue.rateLimit.normal.respectResetAt = "yes" as never;
       },),)
     ).toThrow(/respectResetAt must be a boolean/,);
+
     expect(() =>
       validateHarnessQueue(withQueue((queue,) => {
         queue.rateLimit.normal.maxTotalWaitMs = -1;
@@ -183,12 +190,14 @@ describe("harness.acp config section", () => {
       expect(policy.baseDelayMs,).toBeLessThanOrEqual(policy.maxDelayMs,);
       expect(policy.maxTotalWaitMs,).toBeGreaterThanOrEqual(policy.maxDelayMs,);
     }
+
     expect(() =>
       validateHarnessQueue({
         maxConcurrent: 2,
         rateLimit: structuredClone(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,),
       },)
     ).not.toThrow();
+
     const defaultQueue = HARNESS_DEFAULTS.queue;
     if (!defaultQueue) { throw new Error("HARNESS_DEFAULTS.queue is required",); }
     expect(defaultQueue.rateLimit,).toEqual(HARNESS_QUEUE_RATE_LIMIT_DEFAULTS,);
@@ -243,6 +252,7 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ transport: "sdk", },),],),)).toThrow(
       /transport "sdk" is not implemented/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ transport: "websocket", },),],),)).toThrow(
       /is not implemented/,
     );
@@ -297,6 +307,7 @@ describe("harness.acp config section", () => {
       "openclaw",
       "antigravity",
     ],);
+
     for (const flavor of HARNESS_FLAVORS) {
       expect(() => validateAcpProfiles(acp([profile({ harness: flavor, },),],),)).not.toThrow();
     }
@@ -314,6 +325,7 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ strategy: "best-of", },),],),)).toThrow(
       /strategy "best-of" is not implemented/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ strategy: "split", },),],),)).toThrow(
       /strategy "split" is not implemented/,
     );
@@ -357,9 +369,11 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ tosGrayzoneAcknowledged: "yes", },),],),)).toThrow(
       /tosGrayzoneAcknowledged must be a boolean/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ tosGrayzoneAcknowledged: 1, },),],),)).toThrow(
       /tosGrayzoneAcknowledged must be a boolean/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ tosGrayzoneAcknowledged: null, },),],),)).toThrow(
       /tosGrayzoneAcknowledged must be a boolean/,
     );
@@ -381,6 +395,7 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ generationProvider: "", },),],),)).toThrow(
       /generationProvider must be a non-empty string/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ generationProvider: 1, },),],),)).toThrow(
       /generationProvider must be a non-empty string/,
     );
@@ -500,20 +515,25 @@ describe("harness.acp config section", () => {
       args: ["--stdio",],
       env: [{ name: "TOKEN", value: "x", },],
     };
+
     expect(() => validateAcpProfiles(acp([profile({ mcpServers: [validServer,], },),],),)).not.toThrow();
     expect(() => validateAcpProfiles(acp([profile({ mcpServers: "fs", },),],),)).toThrow(
       /mcpServers must be an array/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ mcpServers: [{ command: "bun", },], },),],),)).toThrow(
       /missing a non-empty name/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ mcpServers: [{ name: "fs", },], },),],),)).toThrow(
       /missing a command/,
     );
+
     expect(() =>
       validateAcpProfiles(acp([profile({ mcpServers: [{ name: "fs", command: "bun", args: [1,], },], },),],),)
     )
       .toThrow(/args must be a string array/,);
+
     expect(() =>
       validateAcpProfiles(
         acp([profile({ mcpServers: [{ name: "fs", command: "bun", env: [{ name: "K", },], },], },),],),
@@ -527,9 +547,11 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: "/tmp", },),],),)).toThrow(
       /additionalDirectories must be an array/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: ["",], },),],),)).toThrow(
       /additionalDirectories must be non-empty paths/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ additionalDirectories: ["relative/dir",], },),],),)).toThrow(
       /additionalDirectories must be absolute/,
     );
@@ -563,6 +585,7 @@ describe("harness auth modes (HARNESS_AUTH_MODES frozen contract)", () => {
     expect(() => validateAcpProfiles(acp([profile({ authMode: "API-KEY", },),],),)).toThrow(
       /unknown authMode "API-KEY"/,
     );
+
     expect(() => validateAcpProfiles(acp([profile({ authMode: "Local", },),],),)).toThrow(/unknown authMode "Local"/,);
   });
 });
@@ -649,6 +672,7 @@ describe("harness.transcripts config validation", () => {
       { kind: "omp", enabled: true, roots: [process.cwd(),], },
       { kind: "omp", enabled: true, roots: [process.cwd(),], },
     ];
+
     expect(() => validateHarnessTranscripts(dupKind,)).toThrow(/duplicate source kind "omp"/,);
 
     const badEnabled = base();
@@ -678,6 +702,7 @@ describe("harness.transcripts config validation", () => {
     missingRoot.sources = [
       { kind: "omp", enabled: true, roots: [`${process.cwd()}/__missing_transcript_root__`,], },
     ];
+
     expect(() => validateHarnessTranscripts(missingRoot,)).toThrow(/does not exist/,);
 
     const fileRoot = base();

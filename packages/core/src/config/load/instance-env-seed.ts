@@ -44,6 +44,7 @@ export function seedInstanceEnvFile(
   if (authRequired) {
     required.push("AUTH_JWT_SECRET", "AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",);
   }
+
   // Standard-tier chats are the default and fail closed without the server
   // master key, so seed one on first start — otherwise an empty instance
   // cannot create a chat until an operator generates SERVER_ENCRYPTION_KEY by
@@ -73,7 +74,9 @@ export function seedInstanceEnvFile(
       if (!existing.has(key,)) { existing.set(key, value,); }
       if (value.trim() !== "" && !existingNonBlank.has(key,)) { existingNonBlank.set(key, value,); }
     }
-  } catch {}
+  } catch {
+    // File missing or unreadable — treat as a fresh instance and seed below
+  }
 
   // resolveReporterHashSecret accepts these env fallbacks; an operator value
   // there must win over a generated reporter secret. Captured before adoption
@@ -103,18 +106,23 @@ export function seedInstanceEnvFile(
       key === "TELEMETRY_PII_SECRET" ||
       key === "BYO_KEY_ENCRYPTION_KEY"
     ) { value = crypto.randomBytes(48,).toString("base64",); }
+
     if (key === "AUTH_JWT_SECRET" || key === "AUTH_CSRF_SECRET") {
       value = crypto.randomBytes(48,).toString("base64",);
     } else if (key === "AUTH_ADMIN_USERNAME") { value = "admin"; }
     else if (key === "AUTH_ADMIN_PASSWORD") { value = crypto.randomBytes(24,).toString("base64",); }
     else if (key === "SERVER_ENCRYPTION_KEY") { value = crypto.randomBytes(32,).toString("hex",); }
+
     toSeed.push({ key, value, },);
   }
+
   if (toSeed.length === 0) { return []; }
 
   try {
     fs.mkdirSync(instanceDir, { recursive: true, mode: 0o700, },);
-  } catch {}
+  } catch {
+    // mkdir races are harmless — the write below surfaces real failures
+  }
 
   const toSeedMap = new Map(toSeed.map((x,) => [x.key, x.value,]),);
   const handled = new Set<string>();
@@ -136,8 +144,10 @@ export function seedInstanceEnvFile(
         handled.add(key,);
         continue;
       }
+
       lines.push(line,);
     }
+
     const remaining = toSeed.filter((x,) => !handled.has(x.key,));
     if (remaining.length > 0) {
       lines.push("",);
@@ -145,6 +155,7 @@ export function seedInstanceEnvFile(
       for (const { key, value, } of remaining) { lines.push(`${key}=${value}`,); }
     }
   }
+
   lines.push("",);
   const tmp = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
   let wrote = false;
@@ -152,7 +163,10 @@ export function seedInstanceEnvFile(
     fs.writeFileSync(tmp, lines.join("\n",), { mode: 0o600, },);
     try {
       fs.chmodSync(tmp, 0o600,);
-    } catch {}
+    } catch {
+      // chmod best-effort — writeFileSync already created the file 0600
+    }
+
     if (filePresent) {
       fs.renameSync(tmp, filePath,);
       wrote = true;
@@ -165,37 +179,47 @@ export function seedInstanceEnvFile(
       }
     }
   } catch (error) {
-    console.warn(`loop-lore: could not seed instance env file at ${filePath}: ${(error as Error).message}`,);
+    process.stderr.write(`loop-lore: could not seed instance env file at ${filePath}: ${(error as Error).message}\n`,);
     return [];
   } finally {
     try {
       fs.unlinkSync(tmp,);
-    } catch {}
+    } catch {
+      // temp cleanup — nothing to recover
+    }
   }
+
   try {
     fs.chmodSync(filePath, 0o600,);
-  } catch {}
+  } catch {
+    // chmod best-effort — content is already persisted
+  }
 
   if (wrote && existingContent.trim() === "") {
-    console.warn(
-      `loop-lore: auto-seeded instance env file at ${filePath} with keys: ${toSeed.map((x,) => x.key).join(", ",)}`,
+    process.stderr.write(
+      `loop-lore: auto-seeded instance env file at ${filePath} with keys: ${toSeed.map((x,) => x.key).join(", ",)}\n`,
     );
   }
 
   let finalContent = "";
   try {
     finalContent = fs.readFileSync(filePath, "utf8",);
-  } catch {}
+  } catch {
+    // Final read is optional — env adoption above already captured the values
+  }
+
   const finalValues = new Map<string, string>();
   for (const { key, value, } of parseInstanceEnvContent(finalContent,)) {
     if (!finalValues.has(key,)) { finalValues.set(key, value,); }
   }
+
   for (const key of required) {
     const value = finalValues.get(key,);
     if (value !== undefined && value.trim() !== "" && (env[key] === undefined || env[key] === "")) {
       env[key] = value;
     }
   }
+
   return wrote ? toSeed.map((x,) => x.key) : [];
 }
 

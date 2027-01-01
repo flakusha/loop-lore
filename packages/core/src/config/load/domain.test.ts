@@ -48,6 +48,7 @@ describe("loadDomainConfigs", () => {
       path.join(mainRoot, "configs", "config.server.yaml",),
       "server:\n  port: 4321\n",
     );
+
     writeFileSync(
       path.join(worktree, "configs", "config.server.yaml",),
       "server:\n  port: 9876\n",
@@ -67,6 +68,7 @@ describe("DOMAINS", () => {
       const canonical = DOMAIN_ALIASES[section] ?? section;
       expect(domains,).toContain(canonical,);
     }
+
     for (
       const domain of [
         "assistant",
@@ -90,6 +92,7 @@ describe("DOMAINS", () => {
     ) {
       expect(domains,).toContain(domain,);
     }
+
     expect(domains,).not.toContain("transport",);
   });
 
@@ -116,6 +119,7 @@ describe("DOMAIN_ALIASES", () => {
       db: "database",
       byoKey: "byokey",
     },);
+
     const domains: string[] = [...DOMAINS,];
     for (const [alias, canonical,] of Object.entries(DOMAIN_ALIASES,)) {
       expect(domains,).not.toContain(alias,);

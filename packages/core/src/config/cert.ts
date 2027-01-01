@@ -53,6 +53,7 @@ function restrictGeneratedKeyMode(keyPath: string,): void {
     if (process.platform !== "win32") {
       throw error;
     }
+
     getTlsLog().warn("Could not restrict generated TLS key permissions (best effort on Windows)",);
   }
 }

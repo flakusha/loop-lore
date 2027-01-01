@@ -96,12 +96,17 @@ export function explicitConfigFile(cwd: string,): { path: string; ext: string } 
   if (!raw) { return null; }
   const resolved = path.resolve(cwd, raw,);
   if (isProtectedSystemPath(resolved,)) {
-    console.warn(`LOOP_LORE_CONFIG points to a protected system directory (${resolved}); falling back to default`,);
+    process.stderr.write(
+      `LOOP_LORE_CONFIG points to a protected system directory (${resolved}); falling back to default\n`,
+    );
+
     return null;
   }
+
   if (!fs.existsSync(resolved,)) {
     throw new Error(`Explicit config file does not exist: ${resolved}`,);
   }
+
   return { path: resolved, ext: resolved.split(".",).pop() as string, };
 }
 

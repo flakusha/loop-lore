@@ -11,7 +11,7 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../../src/db/schema";
-import { jsonStringifyOr, } from "../../utils/safe-json";
+import { jsonStringifyOr, } from "../../utils";
 import type { LogEntry, Transport, } from "../types";
 
 /** */

@@ -132,6 +132,7 @@ describe("ensureActorKey", () => {
 
     const row = await db.selectFrom("actor_keys",).select("id",).where("actor_id", "=", "actor-absent-xyz",)
       .executeTakeFirst();
+
     expect(row,).toBeUndefined();
   });
 });

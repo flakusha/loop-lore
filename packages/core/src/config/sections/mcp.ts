@@ -69,6 +69,7 @@ function validateServer(name: string, raw: unknown,): void {
     if (!hasCommand) {
       throw new Error(`${prefix}: transport "stdio" requires command`,);
     }
+
     validateCommand(prefix, entry.command,);
     validateStringArray(prefix, "args", entry.args,);
     validateStringMap(prefix, "env", entry.env,);

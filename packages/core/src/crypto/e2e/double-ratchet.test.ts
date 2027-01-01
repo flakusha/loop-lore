@@ -268,9 +268,11 @@ describe("deriveChainKey — direct KAT + boundaries", () => {
     expect(hex(await deriveChainKey(ascending32(), 1,),),).toBe(
       "9e80778ffa23e8ffe5205d9f27c3fc90846c0be93652868bb0eaf030713280ef",
     );
+
     expect(hex(await deriveChainKey(ascending32(), 255,),),).toBe(
       "4cb7cfeee085c14d14f801b1dc09b9381ca648c7909bcce5efe9a86e64a79366",
     );
+
     expect(hex(await deriveChainKey(ascending32(), 256,),),).toBe(
       "af5737ca039bf097bdfb0ddd109c9ef198fc3a874f13dbadca82897c89a0ef5d",
     );

@@ -202,6 +202,7 @@ describe("applyEnvironmentOverrides", () => {
       FEDERATION_SEEDS: '["http://127.0.0.1:7001"]',
       FEDERATION_PEERS: '[{"origin": "http://127.0.0.1:7001"}]',
     },);
+
     try {
       const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
       expect(result.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
@@ -399,6 +400,7 @@ describe("applyProviderEnvVars", () => {
       LLM_PROVIDER_SUBSCRIPTION_CREDENTIAL_ENV: "MY_SUB_TOKEN",
       MY_SUB_TOKEN: "super-secret-sub-value",
     },);
+
     try {
       const config = freshConfig();
       applyProviderEnvVars(config,);
@@ -415,6 +417,7 @@ describe("applyProviderEnvVars", () => {
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
       LLM_PROVIDER_AUTH_MODE: "bogus-mode",
     },);
+
     try {
       const config = freshConfig();
       expect(() => applyProviderEnvVars(config,)).toThrow(/LLM_PROVIDER_AUTH_MODE/,);
@@ -641,6 +644,7 @@ describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", ()
         LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
         LLM_PROVIDER_AUTH_MODE: mode,
       },);
+
       try {
         const config = freshConfig();
         applyProviderEnvVars(config,);
@@ -656,6 +660,7 @@ describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", ()
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
       LLM_PROVIDER_AUTH_MODE: " Subscription ",
     },);
+
     try {
       const config = freshConfig();
       applyProviderEnvVars(config,);
@@ -670,6 +675,7 @@ describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", ()
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
       LLM_PROVIDER_AUTH_MODE: "bogus",
     },);
+
     try {
       expect(() => applyProviderEnvVars(freshConfig(),)).toThrow(
         'LLM_PROVIDER_AUTH_MODE: unknown auth mode "bogus". Expected one of: api-key, subscription, subscription-signin',
@@ -687,6 +693,7 @@ describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", ()
         LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
         LLM_PROVIDER_AUTH_MODE: mode,
       },);
+
       try {
         const config = freshConfig();
         if (ok) {
@@ -706,6 +713,7 @@ describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", ()
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
       LLM_PROVIDER_AUTH_MODE: "",
     },);
+
     try {
       expect(() => applyProviderEnvVars(freshConfig(),)).toThrow(/unknown auth mode ""/,);
     } finally {
@@ -718,6 +726,7 @@ describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", ()
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
       LLM_PROVIDER_AUTH_MODE: undefined,
     },);
+
     try {
       const config = freshConfig();
       applyProviderEnvVars(config,);

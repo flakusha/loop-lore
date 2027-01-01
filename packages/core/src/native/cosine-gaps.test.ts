@@ -49,14 +49,17 @@ function fakeCosineTopK(
     for (let j = 0; j < dims; j++) {
       score += _query[j]! * matrix[row * dims + j]!;
     }
+
     if (score >= minScore) { hits.push({ index: row, score, },); }
   }
+
   hits.sort((a, b,) => b.score - a.score || a.index - b.index);
   const count = Math.min(hits.length, outCap,);
   for (let i = 0; i < count; i++) {
     outIdx[i] = hits[i]!.index;
     outScores[i] = hits[i]!.score;
   }
+
   return count;
 }
 
@@ -92,6 +95,7 @@ describeOrSkipIsolated("cosine gaps — native path", () => {
       minScore: 0.1,
       outCap: 5,
     },);
+
     expect(hits.length,).toBeLessThanOrEqual(5,);
     expect(hits.map((hit,) => hit.index),).toEqual(
       cosineTopKFallback(query, matrix, { minScore: 0.1, limit: 5, },).map((hit,) => hit.index),

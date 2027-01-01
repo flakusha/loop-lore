@@ -351,6 +351,7 @@ describe("wrap-sender-key primitives — direct KAT + boundaries", () => {
     expect(hex(k64,),).toBe(
       "ec78296063b2e64172f6809018ef6a9cdd072c957ac22d76aa2a72112dcd429bc5b2f029bea53ee1d2bd38a5278c5162b9de0e71e30f48bf7f6ada353f737785",
     );
+
     expect(hex(k32,).startsWith(hex(k16,),),).toBeTrue();
     expect(hex(k64,).startsWith(hex(k32,),),).toBeTrue();
   });
@@ -365,6 +366,7 @@ describe("wrap-sender-key primitives — direct KAT + boundaries", () => {
     expect(hex(wrapAad("bob",),),).toBe(
       "6c6f6f702d6c6f72652d6532652d73656e6465722d6b65792d6161642d76313a626f62",
     );
+
     expect(new TextDecoder().decode(wrapAad("bob",),),).toBe(
       "loop-lore-e2e-sender-key-aad-v1:bob",
     );
@@ -374,6 +376,7 @@ describe("wrap-sender-key primitives — direct KAT + boundaries", () => {
     expect(hex(wrapAad("actrü-🙂",),),).toBe(
       "6c6f6f702d6c6f72652d6532652d73656e6465722d6b65792d6161642d76313a61637472c3bc2df09f9982",
     );
+
     expect(hex(wrapAad("",),),).toBe(
       "6c6f6f702d6c6f72652d6532652d73656e6465722d6b65792d6161642d76313a",
     );

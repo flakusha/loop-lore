@@ -87,6 +87,7 @@ describe("cosineTopK — native vs fallback parity", () => {
     for (let row = 0; row < rows; row++) {
       matrix[row * 2] = row % 4 === 0 ? 0.75 : 0.25 + row * 0.001;
     }
+
     const opts = { minScore: 0.25, limit: 7, };
     const nativeHits = cosineTopK(query, matrix, opts,);
     const fallbackHits = cosineTopKFallback(query, matrix, opts,);

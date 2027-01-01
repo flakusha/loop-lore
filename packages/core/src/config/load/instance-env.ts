@@ -33,15 +33,18 @@ export function parseInstanceEnvContent(content: string,): Array<{ key: string; 
     if (line === "" || line.startsWith("#",)) {
       continue;
     }
+
     const body = line.startsWith("export ",) ? line.slice("export ".length,).trim() : line;
     const eq = body.indexOf("=",);
     if (eq <= 0) {
       continue;
     }
+
     const key = body.slice(0, eq,).trim();
     if (!ENV_KEY_RE.test(key,)) {
       continue;
     }
+
     let value = body.slice(eq + 1,).trim();
     if (value.length >= 2) {
       const quote = value[0];
@@ -49,8 +52,10 @@ export function parseInstanceEnvContent(content: string,): Array<{ key: string; 
         value = value.slice(1, -1,);
       }
     }
+
     entries.push({ key, value, },);
   }
+
   return entries;
 }
 
@@ -71,6 +76,7 @@ export function loadInstanceEnvFile(
   if (slug === null) {
     return [];
   }
+
   const filePath = path.join(resolveStateRoot(env,), slug, INSTANCE_ENV_FILE,);
   let content: string;
   try {
@@ -78,6 +84,7 @@ export function loadInstanceEnvFile(
   } catch {
     return [];
   }
+
   const loaded: string[] = [];
   for (const { key, value, } of parseInstanceEnvContent(content,)) {
     if (env[key] === undefined) {
@@ -85,5 +92,6 @@ export function loadInstanceEnvFile(
       loaded.push(key,);
     }
   }
+
   return loaded;
 }

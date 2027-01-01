@@ -29,6 +29,7 @@ describe("mergeMissingConfigKeys", () => {
       nsfw: { piiSecret: "default", reporterHashSecret: "hash", },
       server: { port: 3000, host: "localhost", },
     };
+
     const existing = { server: { port: 8080, }, nsfw: { piiSecret: "user", }, };
     const before = structuredClone(existing,);
     const { merged, addedKeys, } = mergeMissingConfigKeys({ defaults, existing, },);
@@ -48,6 +49,7 @@ describe("mergeMissingConfigKeys", () => {
       defaults: { server: { port: 3000, host: "localhost", }, },
       existing,
     },);
+
     expect(addedKeys,).toEqual([],);
     expect(merged,).toEqual(existing,);
     expect(merged,).not.toBe(existing,);
@@ -60,6 +62,7 @@ describe("mergeMissingConfigKeys", () => {
       existing,
       migrations: { "server.httpPort": "server.port", },
     },);
+
     expect(merged,).toEqual({ server: { port: 9000, }, },);
     expect(addedKeys,).toEqual(["server.port",],);
     expect(Object.keys(CONFIG_KEY_MIGRATIONS,),).toEqual([],);
@@ -72,6 +75,7 @@ describe("mergeMissingConfigKeys", () => {
       custom: { operatorKey: "keep", },
       generation: { providers: { sd: ["mine",], }, },
     };
+
     const { merged, addedKeys, } = mergeMissingConfigKeys({ defaults, existing, },);
     expect(addedKeys,).toEqual([],);
     expect(readConfigPath(merged, "custom.operatorKey",).value,).toBe("keep",);
@@ -90,16 +94,19 @@ describe("appendMissingYamlKeys", () => {
       "  # trailing note",
       "",
     ].join("\n",);
+
     const added = {
       "nsfw.reporterHashSecret": "new-hash",
       "server.host": "localhost",
       "observability.telemetry.piiSecret": "new-secret",
     };
+
     const result = appendMissingYamlKeys({ original, added, },);
 
     for (const line of original.split("\n",)) {
       if (line !== "") { expect(result,).toContain(line,); }
     }
+
     expect(result.startsWith("# operator comment - keep me\n",),).toBe(true,);
     expect(result,).toContain(UPGRADE_COMMENT_MARKER,);
     type ParsedUpgrade = Record<
@@ -149,6 +156,7 @@ describe("readConfigPath and fillMissingConfigPaths", () => {
       original: 'nsfw:\n  piiSecret: "user"\n',
       added: addedValues(merged, addedKeys,),
     },);
+
     expect(result,).toContain("  reporterHashSecret: hash",);
   });
 });

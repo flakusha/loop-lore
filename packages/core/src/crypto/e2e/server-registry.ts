@@ -25,7 +25,7 @@ import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { DB, } from "../../../../../src/db/schema";
 import { uid, } from "../../../../../src/utils";
-import { safeJsonParse, safeJsonStringify, } from "../../utils/safe-json";
+import { safeJsonParse, safeJsonStringify, } from "../../utils";
 
 const DEFAULT_ALGORITHM = "ECDH-P256" as const;
 

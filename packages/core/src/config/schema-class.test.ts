@@ -295,6 +295,7 @@ describe("ConfigSchema", () => {
     expect(Object.keys(autoStart,).sort(),).toEqual(
       ["comfyui", "honkbox", "llamaCpp", "llamaSwap", "sdCpp",],
     );
+
     // Spot-check the previously omitted entries describe real knobs.
     const comfyui = autoStart.comfyui as { required: string[] };
     expect(comfyui.required,).toEqual(["enabled", "binary", "args",],);

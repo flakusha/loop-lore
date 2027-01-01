@@ -42,6 +42,7 @@ export function safeParseFloat(text: string,): NumberResult {
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(trimmed,)) {
     return { ok: false, error: new TypeError(`Not a valid finite number: "${text}"`,), };
   }
+
   const asNumber = Number(trimmed,);
   if (!Number.isFinite(asNumber,)) {
     return { ok: false, error: new TypeError(`Not a valid finite number: "${text}"`,), };

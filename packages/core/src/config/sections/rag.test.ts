@@ -84,6 +84,7 @@ describe("rag section validation", () => {
     expect(() => validate(ragConfig({ topK: 0, },),)).toThrow("Invalid rag.topK: 0. Must be a positive integer",);
     expect(() => validate(ragConfig({ retrieveTimeoutMs: 1.5, },),))
       .toThrow("Invalid rag.retrieveTimeoutMs: 1.5. Must be a positive integer",);
+
     expect(() => validate(ragConfig({ queryPerMin: 0, },),))
       .toThrow("Invalid rag.queryPerMin: 0. Must be a positive integer",);
   });
@@ -104,6 +105,7 @@ describe("rag section validation", () => {
     expect(() => validate(ragConfig({ lexicalWeight: 0, vectorWeight: 0, },),)).not.toThrow();
     expect(() => validate(ragConfig({ lexicalWeight: -0.1, },),))
       .toThrow("Invalid rag.lexicalWeight: -0.1. Must be a non-negative number",);
+
     expect(() => validate(ragConfig({ vectorWeight: -1, },),))
       .toThrow("Invalid rag.vectorWeight: -1. Must be a non-negative number",);
   });

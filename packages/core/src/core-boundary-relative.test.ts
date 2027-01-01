@@ -179,6 +179,7 @@ function sourceFiles(dir: string,): string[] {
     if (entry.isDirectory()) { found.push(...sourceFiles(path,),); }
     else if (/\.tsx?$/.test(entry.name,)) { found.push(path,); }
   }
+
   return found;
 }
 
@@ -188,6 +189,7 @@ function relativeSpecs(text: string,): string[] {
     const spec = match[1];
     if (spec) { specs.push(spec,); }
   }
+
   return specs;
 }
 

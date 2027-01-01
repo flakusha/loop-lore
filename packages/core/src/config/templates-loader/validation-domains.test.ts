@@ -24,6 +24,7 @@ function expectThrowExact(
     expect((error as Error).message,).toBe(message,);
     return;
   }
+
   throw new Error(`expected ${expected.name}: ${message}`,);
 }
 
@@ -83,6 +84,7 @@ describe("validateCharacterConfig", () => {
     for (const entry of [null, undefined, 42, "Hero", true,]) {
       expectThrowExact({ templates: [entry,], }, Error, "templates[0] must be an object",);
     }
+
     expectThrowExact(
       { templates: [{ name: "Hero", }, null,], },
       Error,
@@ -98,6 +100,7 @@ describe("validateCharacterConfig", () => {
         "templates[0].name must be a non-empty string",
       );
     }
+
     expectThrowExact(
       { templates: [{ name: "Hero", }, { name: "", },], },
       TypeError,
@@ -133,6 +136,7 @@ describe("validateCharacterConfig", () => {
         `templates[0].content_rating must be one of ${RATING_LIST}, got ${JSON.stringify(rating,)}`,
       );
     }
+
     expectThrowExact(
       { templates: [{ name: "Hero", }, { name: "Hero 2", content_rating: "bogus", },], },
       TypeError,

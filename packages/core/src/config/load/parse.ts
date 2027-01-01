@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // src/config/load/parse.ts — Config parsing & object helpers
+import { jsonStringifyOr, safeJsonParse, } from "../../utils";
 
 /**
  * @param base
@@ -106,25 +107,27 @@ export function coerceValue(value: string, targetType: string,): unknown {
 
       default: {
         // A boolean path must never receive a raw string: reject unknown literals.
-        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to boolean`,);
+        throw new Error(`Cannot coerce ${jsonStringifyOr(value,)} to boolean`,);
       }
     }
   }
+
   if (targetType === "array") {
     const trimmed = value.trim();
     if (trimmed === "") { return []; }
     if (trimmed.startsWith("[",)) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(trimmed,) as unknown;
-      } catch (error) {
-        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to array: ${(error as Error).message}`,);
+      const parsed = safeJsonParse<unknown>(trimmed,);
+      if (!parsed.ok) {
+        throw new Error(`Cannot coerce ${jsonStringifyOr(value,)} to array: ${parsed.error.message}`,);
       }
-      if (!Array.isArray(parsed,)) {
-        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to array`,);
+
+      if (!Array.isArray(parsed.value,)) {
+        throw new Error(`Cannot coerce ${jsonStringifyOr(value,)} to array`,);
       }
-      return parsed;
+
+      return parsed.value;
     }
+
     return trimmed.split(",",).map((entry,) => entry.trim()).filter((entry,) => entry !== "");
   }
 

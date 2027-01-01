@@ -37,6 +37,7 @@ export function loadDomainConfigs(
     : mainRoot && mainRoot !== directory
     ? [path.join(mainRoot, "configs",), path.join(directory, "configs",),]
     : [path.join(directory, "configs",),];
+
   let config = baseConfig;
 
   for (const dir of dirs) {

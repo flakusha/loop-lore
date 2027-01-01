@@ -34,6 +34,7 @@ if (ISOLATED_RUN) {
       if (!stub.includeCosine && "ll_cosine_topk" in symbols) {
         throw new Error("symbol not found: ll_cosine_topk",);
       }
+
       return {
         symbols: {
           ll_version: () => (stub.mode === "mismatch" ? 999 : (0 << 16) | (5 << 8)),

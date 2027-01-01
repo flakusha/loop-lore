@@ -181,6 +181,7 @@ export function resolveNativeBinaryPath(cargoTargetDir?: string,): string | null
   const targetRoot = cargoTargetDir?.trim()
     ? resolve(cargoTargetDir.trim(),)
     : join(repoRoot, "target",);
+
   const debugCandidate = join(targetRoot, "debug", fileName,);
   const releaseCandidate = join(targetRoot, "release", fileName,);
   return existsSync(releaseCandidate,) ? releaseCandidate : debugCandidate;
@@ -215,6 +216,7 @@ export function getNativeModule(): {
       // core table so blake3/zstd/gguf keep working and cosine falls back to TS.
       symbols = dlopen(binaryPath, CORE_SYMBOLS as any,).symbols as unknown as Record<string, unknown>;
     }
+
     const handle = symbols as unknown as NativeBaseSymbols & Partial<NativeCosineSymbols>;
     const version = handle.ll_version();
     if (version !== REQUIRED_ABI_VERSION) {

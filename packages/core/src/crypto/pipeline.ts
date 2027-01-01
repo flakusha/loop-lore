@@ -13,7 +13,7 @@
 import { decodeContent, encodeContent, } from "../../../../src/content";
 import type { ContentEncoding, } from "../../../../src/content/types";
 import { getChildLogger, } from "../logger";
-import { safeJsonParse, safeJsonStringify, } from "../utils/safe-json";
+import { safeJsonParse, safeJsonStringify, } from "../utils";
 import type { CompressThenEncryptOpts, EncryptedPayload, PipelineConfig, } from "./pipeline-types";
 
 const IV_LENGTH = 12;

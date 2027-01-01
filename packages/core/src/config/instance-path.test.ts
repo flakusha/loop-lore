@@ -29,6 +29,7 @@ describe("resolveInstancePath", () => {
     expect(resolveInstancePath(`${DATA_DIR_PLACEHOLDER}/sub`, opts,),).toBe(
       path.join(INSTANCE_DIR, "sub",),
     );
+
     expect(resolveInstancePath(`${DATA_DIR_PLACEHOLDER}/sub/deep/file.db`, opts,),).toBe(
       path.join(INSTANCE_DIR, "sub/deep/file.db",),
     );
@@ -38,6 +39,7 @@ describe("resolveInstancePath", () => {
     expect(resolveInstancePath("custom/state.db", opts,),).toBe(
       path.join(INSTANCE_DIR, "custom/state.db",),
     );
+
     expect(resolveInstancePath("./relative", opts,),).toBe(
       path.join(INSTANCE_DIR, "relative",),
     );
@@ -47,6 +49,7 @@ describe("resolveInstancePath", () => {
     expect(resolveInstancePath(`${DATA_DIR}/cache/thumbs`, opts,),).toBe(
       path.join(INSTANCE_DIR, "cache/thumbs",),
     );
+
     expect(resolveInstancePath(DATA_DIR, opts,),).toBe(INSTANCE_DIR,);
   });
 

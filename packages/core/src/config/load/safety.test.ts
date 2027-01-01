@@ -49,6 +49,7 @@ describe("soloModeDisallowedReason matrix", () => {
       [RUN_MODE_ENV_VAR, process.env[RUN_MODE_ENV_VAR],],
       ["AUTH_REQUIRED", process.env.AUTH_REQUIRED,],
     ],);
+
     delete process.env[RUN_MODE_ENV_VAR];
     delete process.env.AUTH_REQUIRED;
   },);
@@ -72,6 +73,7 @@ describe("soloModeDisallowedReason matrix", () => {
         const expected = mode.expected === "dev" && auth.expected === "unset"
           ? null
           : refusalMessage(mode.expected, auth.expected,);
+
         expect(soloModeDisallowedReason(),).toBe(expected,);
       });
     }
@@ -105,6 +107,7 @@ describe("solo run-mode refusal at the validateAuthSafety seam", () => {
       [RUN_MODE_ENV_VAR, process.env[RUN_MODE_ENV_VAR],],
       ["AUTH_REQUIRED", process.env.AUTH_REQUIRED,],
     ],);
+
     delete process.env[RUN_MODE_ENV_VAR];
     delete process.env.AUTH_REQUIRED;
   },);

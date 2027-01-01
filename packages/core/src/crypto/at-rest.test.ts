@@ -314,6 +314,7 @@ describe("SMK not loaded", () => {
       chatKey: testSmk,
       keyId: testKeyId,
     },);
+
     await expect(
       decryptAtRest({ database: mockDb, chatId: "chat-1", storedContent, encryptionLevel: "standard", },),
     ).rejects.toBeInstanceOf(SmkMissingError,);
@@ -326,6 +327,7 @@ describe("SMK not loaded", () => {
       plaintext: "legacy plaintext",
       encryptionLevel: "none",
     },);
+
     expect(written,).toEqual({ storedContent: "legacy plaintext", keyId: null, wasEncrypted: false, },);
     await expect(
       decryptAtRest({
@@ -348,6 +350,7 @@ describe("SMK not loaded", () => {
     await expect(assertChatKeyAvailable(dbWithLevel("standard",), "chat-1",),).rejects.toBeInstanceOf(
       SmkMissingError,
     );
+
     await expect(assertChatKeyAvailable(dbWithLevel(undefined,), "chat-1",),).rejects.toBeInstanceOf(
       SmkMissingError,
     );

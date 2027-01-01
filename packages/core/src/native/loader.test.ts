@@ -64,6 +64,7 @@ function findCargoRoot(start: string,): string {
   while (!existsSync(join(dir, "Cargo.toml",),) && dirname(dir,) !== dir) {
     dir = dirname(dir,);
   }
+
   return dir;
 }
 

@@ -24,6 +24,7 @@ const ORIGINAL = [
   "  # nested note",
   "",
 ].join("\n",);
+
 const SECRETS = {
   "nsfw.reporterHashSecret": "hash-1",
   "observability.telemetry.piiSecret": "telemetry-1",
@@ -47,6 +48,7 @@ function captureLogger(): { messages: string[]; warnings: string[]; logger: Pick
       warnings.push(String(message,),);
     },
   };
+
   return { messages, warnings, logger, };
 }
 
@@ -63,10 +65,12 @@ describe("upgradePromotedConfig", () => {
         "observability.telemetry.piiSecret",
         "byoKey.encryptionKey",
       ],);
+
       const written = fs.readFileSync(target, "utf8",);
       for (const line of ORIGINAL.split("\n",)) {
         if (line !== "") { expect(written,).toContain(line,); }
       }
+
       expect(written,).toContain("  reporterHashSecret: hash-1",);
       expect(written,).toContain("    piiSecret: telemetry-1",);
       expect(written,).toContain("byoKey:",);
@@ -91,6 +95,7 @@ describe("upgradePromotedConfig", () => {
       '  encryptionKey: "d"',
       "",
     ].join("\n",);
+
     try {
       fs.writeFileSync(target, current, { mode: 0o600, },);
       const captured = captureLogger();
@@ -161,6 +166,7 @@ describe("upgradePromotedConfig", () => {
       observability: { telemetry: { piiSecret: SECRETS["observability.telemetry.piiSecret"], }, },
       byoKey: { encryptionKey: SECRETS["byoKey.encryptionKey"], },
     };
+
     try {
       fs.writeFileSync(target, ORIGINAL, { mode: 0o600, },);
       const captured = captureLogger();
@@ -174,6 +180,7 @@ describe("upgradePromotedConfig", () => {
           },
         },
       },);
+
       expect(result.addedKeys,).toEqual([],);
       expect(fs.readFileSync(target, "utf8",),).toBe(ORIGINAL,);
       expect(captured.messages,).toEqual([],);
@@ -182,6 +189,7 @@ describe("upgradePromotedConfig", () => {
     }
   });
 });
+
 describe("createFsConfigUpgradeWriter", () => {
   test("replaces the target atomically and preserves its mode", () => {
     const { target, cleanup, } = scratch();
@@ -213,6 +221,7 @@ describe("applyConfigUpgrade", () => {
       addedKeys: ["nsfw.reporterHashSecret",],
       merged: { nsfw: { reporterHashSecret: "generated", }, },
     };
+
     const applied = applyConfigUpgrade({ config, upgraded, },);
     expect(readConfigPath(applied, "nsfw.piiSecret",).value,).toBe("env-value",);
     expect(readConfigPath(applied, "nsfw.reporterHashSecret",).value,).toBe("generated",);

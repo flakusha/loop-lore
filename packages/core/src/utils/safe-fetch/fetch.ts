@@ -10,7 +10,7 @@
  */
 import { normalizeMaxSize, } from "../safe-buffer/constants";
 import type { JsonResult, } from "../safe-json";
-import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../safe-json";
+import { jsonParseOr, jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../safe-json";
 import { DEFAULT_MAX_SIZE, DEFAULT_TIMEOUT, } from "./constants";
 import { buildAuthHeaders, } from "./headers";
 import { readTextCapped, } from "./read-text-capped";
@@ -122,11 +122,8 @@ async function readErrorBody(response: Response, maxSize: number,): Promise<unkn
 
     const contentType = response.headers.get("content-type",) ?? "";
     if (contentType.includes("json",)) {
-      try {
-        return JSON.parse(text,) as unknown;
-      } catch {
-        return text;
-      }
+      // Malformed error bodies fall back to the raw text
+      return jsonParseOr(text, text,);
     }
 
     return text;
@@ -134,6 +131,7 @@ async function readErrorBody(response: Response, maxSize: number,): Promise<unkn
     return undefined;
   }
 }
+
 /**
  * Render a safeFetch error body the way the old `await response.text()` did.
  * @param error - safeFetch rejection carrying the server's error body
@@ -316,6 +314,7 @@ export async function safeFetch<T = unknown,>(
     clearTimeout(timeoutId,);
   }
 }
+
 /**
  * Per-request proxy bypass for a URL: false for loopback hosts
  * (127.0.0.1, localhost, ::1) so local legs never leave the machine via a
@@ -329,9 +328,11 @@ export function proxyForUrl(url: string,): false | undefined {
   } catch {
     return undefined;
   }
+
   const host = hostname.endsWith(".",) ? hostname.slice(0, -1,) : hostname;
   if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]") {
     return false;
   }
+
   return undefined;
 }

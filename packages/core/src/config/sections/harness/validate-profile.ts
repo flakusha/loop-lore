@@ -55,6 +55,7 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
   if (typeof p.name !== "string" || p.name.trim() === "") {
     throw new Error("harness.acp.profiles[] entry is missing a name",);
   }
+
   if (p.name === "default") {
     throw new Error("harness.acp.profiles: default is reserved for implicit failover and cannot name a profile",);
   }
@@ -71,6 +72,7 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
       })`,
     );
   }
+
   if (p.transport !== undefined && !HARNESS_TRANSPORTS.includes(p.transport,)) {
     throw new Error(
       `harness.acp.profiles["${p.name}"].transport "${

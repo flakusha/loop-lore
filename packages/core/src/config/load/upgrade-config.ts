@@ -60,6 +60,7 @@ export function createFsConfigUpgradeWriter(): ConfigUpgradeWriter {
         } finally {
           fs.closeSync(descriptor,);
         }
+
         fs.chmodSync(temp, mode,);
         fs.renameSync(temp, target,);
       } catch (error) {
@@ -117,6 +118,7 @@ export function upgradePromotedConfig(
     log.warn("config upgrade: cannot stat promotion file", { error: String(error,), },);
     return unchanged;
   }
+
   if (stat.isSymbolicLink() || stat.size === 0) { return unchanged; }
 
   let original: string;
@@ -134,6 +136,7 @@ export function upgradePromotedConfig(
     log.warn("config upgrade: promotion file is not valid YAML", { error: String(error,), },);
     return unchanged;
   }
+
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed,)) { return unchanged; }
 
   const defaults: Record<string, unknown> = {};
@@ -142,6 +145,7 @@ export function upgradePromotedConfig(
     const secret = secrets?.[keyPath] ?? generatePiiSecret();
     setByPath(defaults, keyPath, secret,);
   }
+
   if (Object.keys(defaults,).length === 0) { return unchanged; }
 
   const { merged, addedKeys, } = mergeMissingConfigKeys({ defaults, existing: parsed, },);
@@ -152,6 +156,7 @@ export function upgradePromotedConfig(
     const value = readConfigPath(merged, keyPath,);
     if (value.found) { setByPath(added, keyPath, value.value,); }
   }
+
   const content = appendMissingYamlKeys({ original, added, },);
   const activeWriter = writer ?? createFsConfigUpgradeWriter();
   try {

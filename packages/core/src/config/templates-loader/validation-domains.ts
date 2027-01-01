@@ -6,7 +6,7 @@
 // working).
 
 import { VALID_CONTENT_RATINGS, } from "../../../../../src/characters/validator/constants";
-import { jsonStringifyOr, } from "../../utils/safe-json";
+import { jsonStringifyOr, } from "../../utils";
 
 // Single source of truth: src/characters/validator/constants.ts builds this
 // from the ContentRating enum, which is also what

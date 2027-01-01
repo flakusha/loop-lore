@@ -15,6 +15,7 @@ export function validateComfyUIModels(config: Config,): void {
     ...(config.generation.providers.video ?? []).map((provider,) => ({ provider, kind: "video", })),
     ...(config.generation.providers.sd ?? []).map((provider,) => ({ provider, kind: "image", })),
   ];
+
   for (const { provider, kind, } of providers) {
     const models = provider.models;
     if (!models) { continue; }

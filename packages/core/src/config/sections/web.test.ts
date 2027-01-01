@@ -45,6 +45,7 @@ describe("WebSection", () => {
       "allowRemote",
       "allowedOrigins",
     ],);
+
     expect(schema.required,).toContain("web",);
   });
 

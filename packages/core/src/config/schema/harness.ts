@@ -60,6 +60,7 @@ export class HarnessFsRootRequiredError extends Error {
       `harness.acp.profiles["${profile}"]: sandboxRoot is required for an fs-capable profile; ` +
         "set it to an existing directory (or set fs:false if this profile needs no filesystem)",
     );
+
     this.name = "HarnessFsRootRequiredError";
   }
 }

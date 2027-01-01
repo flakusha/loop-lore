@@ -24,6 +24,7 @@ export function validateHarnessTranscripts(transcripts: HarnessTranscriptsConfig
   if (typeof transcripts.enabled !== "boolean") {
     throw new Error("harness.transcripts.enabled must be a boolean",);
   }
+
   if (
     !Number.isInteger(transcripts.maxBytes,) || transcripts.maxBytes <= 0 ||
     transcripts.maxBytes > HARNESS_TRANSCRIPT_MAX_BYTES_CEILING
@@ -32,25 +33,32 @@ export function validateHarnessTranscripts(transcripts: HarnessTranscriptsConfig
       `harness.transcripts.maxBytes must be a positive integer <= ${HARNESS_TRANSCRIPT_MAX_BYTES_CEILING}`,
     );
   }
+
   if (!Number.isInteger(transcripts.maxTurns,) || transcripts.maxTurns <= 0 || transcripts.maxTurns > 10_000) {
     throw new Error("harness.transcripts.maxTurns must be a positive integer <= 10000",);
   }
+
   const redaction = transcripts.redaction;
   if (!redaction || typeof redaction !== "object") {
     throw new Error("harness.transcripts.redaction is required",);
   }
+
   if (redaction.mode !== "strict") {
     throw new Error('harness.transcripts.redaction.mode must be "strict"',);
   }
+
   if (redaction.redactSecrets !== true) {
     throw new Error("harness.transcripts.redaction.redactSecrets must be true",);
   }
+
   if (redaction.redactAbsoluteHomePaths !== true) {
     throw new Error("harness.transcripts.redaction.redactAbsoluteHomePaths must be true",);
   }
+
   if (!Array.isArray(transcripts.sources,)) {
     throw new Error("harness.transcripts.sources must be an array",);
   }
+
   const seenKinds = new Set<string>();
   for (const source of transcripts.sources as HarnessTranscriptSourceConfig[]) {
     validateTranscriptSource(source, seenKinds,);
@@ -67,6 +75,7 @@ function validateTranscriptSource(source: HarnessTranscriptSourceConfig, seenKin
   if (!source || typeof source !== "object") {
     throw new Error("harness.transcripts.sources[] entry must be an object",);
   }
+
   if (!HARNESS_TRANSCRIPT_SOURCE_KINDS.includes(source.kind,)) {
     throw new Error(
       `harness.transcripts.sources[]: unknown kind "${String((source as { kind?: unknown }).kind,)}" (allowed: ${
@@ -74,16 +83,20 @@ function validateTranscriptSource(source: HarnessTranscriptSourceConfig, seenKin
       })`,
     );
   }
+
   if (seenKinds.has(source.kind,)) {
     throw new Error(`harness.transcripts.sources: duplicate source kind "${source.kind}"`,);
   }
+
   seenKinds.add(source.kind,);
   if (typeof source.enabled !== "boolean") {
     throw new Error(`harness.transcripts.sources["${source.kind}"].enabled must be a boolean`,);
   }
+
   if (!Array.isArray(source.roots,)) {
     throw new Error(`harness.transcripts.sources["${source.kind}"].roots must be an array`,);
   }
+
   const seenRoots = new Set<string>();
   for (const root of source.roots) {
     validateTranscriptRoot(source.kind, root, seenRoots,);
@@ -102,16 +115,20 @@ function validateTranscriptRoot(kind: string, root: string, seenRoots: Set<strin
   if (typeof root !== "string" || root.trim() === "") {
     throw new Error(`harness.transcripts.sources["${kind}"].roots must contain non-empty paths`,);
   }
+
   if (!isAbsolute(root,)) {
     throw new Error(`harness.transcripts.sources["${kind}"].roots must be absolute (got "${root}")`,);
   }
+
   if (root.split(/[\\/]+/,).includes("..",)) {
     throw new Error(`harness.transcripts.sources["${kind}"].roots must not contain ".." traversal (got "${root}")`,);
   }
+
   const resolved = resolve(root,);
   if (seenRoots.has(resolved,)) {
     throw new Error(`harness.transcripts.sources["${kind}"].roots contains duplicate root "${root}"`,);
   }
+
   seenRoots.add(resolved,);
   let stats: Stats;
   try {
@@ -121,6 +138,7 @@ function validateTranscriptRoot(kind: string, root: string, seenRoots: Set<strin
       `harness.transcripts.sources["${kind}"].roots entry "${root}" does not exist (resolved to "${resolved}")`,
     );
   }
+
   if (!stats.isDirectory()) {
     throw new Error(`harness.transcripts.sources["${kind}"].roots entry "${root}" is not a directory`,);
   }

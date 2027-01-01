@@ -21,6 +21,7 @@ function captureWarnings(): { warnings: string[]; restore: () => void } {
       };
     },
   },) as unknown as Logger;
+
   const previous = (() => {
     try {
       return getLogger();
@@ -28,6 +29,7 @@ function captureWarnings(): { warnings: string[]; restore: () => void } {
       return null;
     }
   })();
+
   setGlobalLogger(stub,);
   return { warnings, restore: () => setGlobalLogger(previous as Logger,), };
 }

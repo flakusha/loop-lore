@@ -41,6 +41,7 @@ describe("resolveStateRoot", () => {
       LOOP_LORE_STATE_DIR: "/srv/custom-state",
       XDG_STATE_HOME: "/xdg",
     };
+
     expect(resolveStateRoot(env,),).toBe("/srv/custom-state",);
   });
 
@@ -171,7 +172,7 @@ describe("resolveInstanceSlug effective server bind", () => {
 
   test("resolveInstanceSlug warns once per process on stderr", () => {
     resetPortWarningForTests();
-    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    const warn = spyOn(process.stderr, "write",).mockImplementation(() => true);
     try {
       resolveInstanceSlug({ PORT: "4000", },);
       resolveInstanceSlug({ PORT: "4000", },);
@@ -184,7 +185,7 @@ describe("resolveInstanceSlug effective server bind", () => {
 
   test("resolveInstanceSlug with a disagreeing PORT stays silent and uses the bind", () => {
     resetPortWarningForTests();
-    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    const warn = spyOn(process.stderr, "write",).mockImplementation(() => true);
     try {
       expect(resolveInstanceSlug({ PORT: "4000", }, { port: 7169, },),).toBe("port-7169",);
       expect(warn,).not.toHaveBeenCalled();
@@ -212,11 +213,13 @@ describe("effective server bind shared across path resolvers", () => {
     } finally {
       resetEffectiveServerBindForTests();
     }
+
     expect(getEffectiveServerBind(),).toBeUndefined();
     // after reset, no stored bind and no env bind -> default slug
     expect(resolveInstanceDir(env,),).toBe(
       path.join("/xdg", APP_STATE_DIR_NAME, DEFAULT_INSTANCE_SLUG,),
     );
+
     expect(resolveDbPath(env,),).toBe(
       path.join("/xdg", APP_STATE_DIR_NAME, DEFAULT_INSTANCE_SLUG, SQLITE_FILE_NAME,),
     );
@@ -231,6 +234,7 @@ describe("resolveDbPath precedence", () => {
       LOOP_LORE_INSTANCE: "main",
       LOOP_LORE_STATE_DIR: "/override",
     };
+
     expect(resolveDbPath(env,),).toBe("/tmp/explicit.db",);
   });
 
@@ -302,6 +306,7 @@ describe("findFirstLegacyDb", () => {
     expect(LEGACY_DATA_DIRS,).toContain(LEGACY_DATA_DIR,);
     expect(LEGACY_DATA_DIRS.some((dir,) => dir.endsWith(path.join("loop-lore-data",),) && !dir.includes("packages",)),)
       .toBe(true,);
+
     expect(LEGACY_DATA_DIRS.some((dir,) => dir.endsWith(path.sep + "data",)),).toBe(true,);
   });
 });

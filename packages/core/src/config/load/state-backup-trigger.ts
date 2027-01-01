@@ -31,7 +31,10 @@ function writeMarker(markerPath: string, slug: string,): void {
   fs.writeFileSync(tmp, slug + "\n", { mode: 0o600, },);
   try {
     fs.chmodSync(tmp, 0o600,);
-  } catch {}
+  } catch {
+    // chmod best-effort — writeFileSync already created the marker 0600
+  }
+
   fs.renameSync(tmp, markerPath,);
 }
 
@@ -62,16 +65,18 @@ export function backupStateBeforeSlugChange(
       writeMarker(markerPath, slug,);
       return null;
     }
+
     const backup = snapshot(path.join(stateRoot, previous,), stateRoot, previous,);
     writeMarker(markerPath, slug,);
     if (backup === null) {
-      console.warn(
-        `state backup before instance slug change (${previous} -> ${slug}) failed; continuing`,
+      process.stderr.write(
+        `state backup before instance slug change (${previous} -> ${slug}) failed; continuing\n`,
       );
     }
+
     return backup;
   } catch (error) {
-    console.warn(`state backup before instance slug change failed: ${String(error,)}; continuing`,);
+    process.stderr.write(`state backup before instance slug change failed: ${String(error,)}; continuing\n`,);
     return null;
   }
 }

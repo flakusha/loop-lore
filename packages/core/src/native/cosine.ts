@@ -68,6 +68,7 @@ export function cosineTopKFallback(
     for (let j = 0; j < dims; j++) { score += query[j]! * matrix[base + j]!; }
     if (score >= minScore) { hits.push({ index: row, score, },); }
   }
+
   hits.sort((a, b,) => b.score - a.score || a.index - b.index);
   return hits.length > limit ? hits.slice(0, limit,) : hits;
 }
@@ -111,11 +112,13 @@ export function cosineTopK(
       outScores,
       cap,
     );
+
     if (count >= 0 && count <= cap) {
       const hits: CosineHit[] = [];
       for (let i = 0; i < count; i++) {
         hits.push({ index: outIdx[i]!, score: outScores[i]!, },);
       }
+
       return hits;
     }
     // ABI contract violation at runtime — never trust the binary; degrade.

@@ -22,6 +22,7 @@ describe("isComfyUIModelName", () => {
     for (const name of ["model.safetensors", "model.GGUF", "clip.SFT",] as const) {
       expect(isComfyUIModelName("clip", name,),).toBe(true,);
     }
+
     for (const name of ["model.ckpt", "model.pt", "model.bin", "model.pth", "model.onnx",] as const) {
       expect(isComfyUIModelName("clip", name,),).toBe(false,);
     }
@@ -34,6 +35,7 @@ describe("isComfyUIModelName", () => {
         expect(isComfyUIModelName(role, `model${ext}`,),).toBe(true,);
         expect(isComfyUIModelName(role, `model${ext.toUpperCase()}`,),).toBe(true,);
       }
+
       expect(isComfyUIModelName(role, "model.onnx",),).toBe(false,);
       expect(isComfyUIModelName(role, "model.json",),).toBe(false,);
     }

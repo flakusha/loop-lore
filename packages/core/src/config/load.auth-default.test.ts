@@ -29,6 +29,7 @@ test("production no-config loadConfig seeds all required secrets and passes vali
   const entries = new Map(
     parseInstanceEnvContent(readFileSync(envPath, "utf8",),).map((x,) => [x.key, x.value,]),
   );
+
   for (
     const key of [
       "AUTH_JWT_SECRET",
@@ -48,6 +49,7 @@ test("production no-config loadConfig seeds all required secrets and passes vali
       expect(entries.get(key,)?.length ?? 0,).toBeGreaterThanOrEqual(32,);
     }
   }
+
   expect(entries.get("SERVER_ENCRYPTION_KEY",),).toMatch(/^[0-9a-f]{64}$/,);
 
   // A second loadConfig during the same boot (eager route imports) must reuse
@@ -66,6 +68,7 @@ test("dev solo loadConfig seeds only SERVER_ENCRYPTION_KEY", () => {
   const instanceDir = resolveInstanceDir(process.env, config.server,);
   const keys = parseInstanceEnvContent(readFileSync(join(instanceDir, INSTANCE_ENV_FILE,), "utf8",),)
     .map((x,) => x.key);
+
   expect(keys,).toEqual(["SERVER_ENCRYPTION_KEY",],);
 });
 
@@ -115,6 +118,7 @@ afterEach(() => {
     if (value === undefined) { delete process.env[key]; }
     else { process.env[key] = value; }
   }
+
   rmSync(cwdDir, { recursive: true, force: true, },);
   rmSync(stateDir, { recursive: true, force: true, },);
   resetEffectiveServerBindForTests();
@@ -156,6 +160,7 @@ describe("auth.required environment-aware default", () => {
       join(cwdDir, "config.yaml",),
       `auth:\n  required: true\n  jwtSecret: "${JWT_SECRET}"\n`,
     );
+
     const config = loadConfig(cwdDir, { skipFirstBootPromotion: true, skipInstanceEnv: true, },);
     expect(config.auth.required,).toBe(true,);
   });

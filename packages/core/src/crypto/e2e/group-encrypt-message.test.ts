@@ -274,6 +274,7 @@ describe("groupPayloadRecipients — recipient parsing edges", () => {
     const perRecipient: GroupEncryptedPayload["per_recipient"] = Object.create({
       inherited: wrap,
     },) as GroupEncryptedPayload["per_recipient"];
+
     perRecipient[""] = wrap;
     perRecipient["演员-🙂"] = wrap;
 

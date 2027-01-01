@@ -22,6 +22,7 @@ describe("MCP config contract", () => {
         servers: { additionalProperties: { properties: { transport: { enum: string[] } } } };
       };
     };
+
     expect(schema.properties.servers.additionalProperties.properties.transport.enum,)
       .toEqual([...MCP_TRANSPORTS,],);
   });

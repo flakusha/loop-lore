@@ -123,6 +123,7 @@ export function formatTime(options?: {
       fractionalSecondDigits: 3,
       timeZoneName: "longOffset",
     },);
+
     const parts = fmt.formatToParts(d,);
     const get = (type: string,): number => Number(parts.find((p,) => p.type === type)?.value ?? 0,);
 
@@ -197,6 +198,7 @@ export function sqliteUtcToIso(value: string,): string {
   if (Number.isNaN(ms,)) { return ""; }
   return new Date(ms,).toISOString();
 }
+
 /** Output shapes supported by {@link serializeDate}. */
 export type DateFormat = "unix" | "iso" | "human" | "compact";
 

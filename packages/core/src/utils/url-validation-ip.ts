@@ -3,6 +3,7 @@
 
 /** IP classification helpers for URL validation (SSRF protection). */
 import { isIP, } from "node:net";
+import { parseIntOr, } from "./parse-number";
 
 /** Link-local IPv4 range (169.254.0.0/16) — cloud metadata endpoints live here. */
 const LINK_LOCAL_IPV4: { network: number; mask: number } = {
@@ -42,10 +43,10 @@ function inIPv4Range(ip: string, range: { network: number; mask: number },): boo
   const parts = ip.split(".",);
   if (parts.length !== 4) { return false; }
 
-  const a = parseInt(parts[0]!, 10,);
-  const b = parseInt(parts[1]!, 10,);
-  const c = parseInt(parts[2]!, 10,);
-  const d = parseInt(parts[3]!, 10,);
+  const a = parseIntOr(parts[0]!, Number.NaN,);
+  const b = parseIntOr(parts[1]!, Number.NaN,);
+  const c = parseIntOr(parts[2]!, Number.NaN,);
+  const d = parseIntOr(parts[3]!, Number.NaN,);
   if (isNaN(a,) || isNaN(b,) || isNaN(c,) || isNaN(d,)) { return false; }
 
   // Use unsigned arithmetic to avoid sign extension issues
@@ -97,8 +98,8 @@ function embeddedIPv4(ip: string,): string | undefined {
 
   const hextets = tail.split(":",);
   if (hextets.length !== 2) { return undefined; }
-  const high = parseInt(hextets[0]!, 16,);
-  const low = parseInt(hextets[1]!, 16,);
+  const high = Number(`0x${hextets[0]!}`,);
+  const low = Number(`0x${hextets[1]!}`,);
   if (Number.isNaN(high,) || Number.isNaN(low,)) { return undefined; }
   return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
 }
@@ -109,7 +110,7 @@ function embeddedIPv4(ip: string,): string | undefined {
  */
 function firstHextet(ip: string,): number | null {
   const first = (ip.split(":",)[0] ?? "").padStart(4, "0",).slice(0, 4,);
-  const bits = parseInt(first || "0", 16,);
+  const bits = Number(`0x${first || "0"}`,);
   return Number.isNaN(bits,) ? null : bits;
 }
 

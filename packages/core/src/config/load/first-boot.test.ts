@@ -61,6 +61,7 @@ function emptyEnv(): () => void {
     saved.set(key, process.env[key],);
     delete process.env[key];
   }
+
   return () => {
     for (const [key, value,] of saved) {
       if (value === undefined) { delete process.env[key]; }
@@ -153,9 +154,11 @@ describe("first-boot content codec", () => {
     expect(firstBootPatch({ telemetryPiiSecret: "t", },),).toEqual({
       observability: { telemetry: { piiSecret: "t", }, },
     },);
+
     expect(firstBootPatch({ byoKeyEncryptionKey: "k".repeat(32,), },),).toEqual({
       byoKey: { encryptionKey: "k".repeat(32,), },
     },);
+
     expect(firstBootPatch({},),).toEqual({},);
   });
 
@@ -166,6 +169,7 @@ describe("first-boot content codec", () => {
       telemetryPiiSecret: "t",
       byoKeyEncryptionKey: "b".repeat(64,),
     };
+
     const parsed = Bun.YAML.parse(renderFirstBootYaml(secrets,),);
 
     expect(extractWinnerSecrets(parsed, "config.local.yaml",),).toEqual(secrets,);
@@ -608,6 +612,7 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
         telemetryPiiSecret: generatePiiSecret(),
         byoKeyEncryptionKey: generatePiiSecret(),
       };
+
       writeFileSync(join(dir, FIRST_BOOT_FILE,), renderFirstBootYaml(winnerSecrets,), { mode: 0o600, },);
       const loserGenerated = {
         nsfwPiiSecret: "L".repeat(64,),
@@ -615,11 +620,13 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
         telemetryPiiSecret: "N".repeat(64,),
         byoKeyEncryptionKey: "O".repeat(64,),
       };
+
       const { config, promotion, } = publishOrAdoptFirstBootSecretsWithOutcome(
         dir,
         freshConfig(),
         loserGenerated,
       );
+
       expect(promotion,).toBe("existed-adopted",);
       expect(config.nsfw.piiSecret,).toBe(winnerSecrets.nsfwPiiSecret,);
       expect(config.nsfw.reporterHashSecret,).toBe(winnerSecrets.reporterHashSecret,);
@@ -661,12 +668,14 @@ describe("publishOrAdoptFirstBootSecrets (concurrent loser)", () => {
         nsfw: { piiSecret: string; reporterHashSecret: string };
         observability: { telemetry: { piiSecret: string } };
       };
+
       // The loser generated its own values before losing the claim.
       const loserGenerated = {
         nsfwPiiSecret: "L".repeat(64,),
         reporterHashSecret: "M".repeat(64,),
         telemetryPiiSecret: "N".repeat(64,),
       };
+
       const adopted = publishOrAdoptFirstBootSecrets(dir, freshConfig(), loserGenerated,);
       expect(adopted.nsfw.piiSecret,).toBe(winner.nsfw.piiSecret,);
       expect(adopted.nsfw.reporterHashSecret,).toBe(winner.nsfw.reporterHashSecret,);
@@ -693,6 +702,7 @@ describe("publishOrAdoptFirstBootSecrets (concurrent loser)", () => {
         reporterHashSecret: generatePiiSecret(),
         telemetryPiiSecret: generatePiiSecret(),
       };
+
       writeFileSync(target, 'nsfw:\n  piiSecret: "partial', { mode: 0o600, },);
       chmodSync(target, 0o600,);
       // Slow winner: lands the complete file while the loser is retrying.
@@ -706,11 +716,13 @@ describe("publishOrAdoptFirstBootSecrets (concurrent loser)", () => {
         stdout: "ignore",
         stderr: "ignore",
       },);
+
       const adopted = publishOrAdoptFirstBootSecrets(dir, freshConfig(), {
         nsfwPiiSecret: "L".repeat(64,),
         reporterHashSecret: "M".repeat(64,),
         telemetryPiiSecret: "N".repeat(64,),
       },);
+
       await writer.exited;
       expect(adopted.nsfw.piiSecret,).toBe(winnerSecrets.nsfwPiiSecret,);
       expect(adopted.nsfw.reporterHashSecret,).toBe(winnerSecrets.reporterHashSecret,);
@@ -735,6 +747,7 @@ describe("publishOrAdoptFirstBootSecrets (concurrent loser)", () => {
       } catch (error) {
         thrown = error;
       }
+
       expect(thrown,).toBeInstanceOf(FirstBootContentionError,);
       expect((thrown as Error).message,).toContain(FIRST_BOOT_FILE,);
       expect((thrown as Error).message,).toContain("3x5ms",);
@@ -815,6 +828,7 @@ describe("per-instance first-boot secrets", () => {
       telemetryPiiSecret: generatePiiSecret(),
       byoKeyEncryptionKey: generatePiiSecret(),
     };
+
     const legacyYaml = renderFirstBootYaml(legacySecrets,);
     try {
       writeFileSync(legacy, legacyYaml, { mode: 0o600, },);
@@ -853,6 +867,7 @@ describe("per-instance first-boot secrets", () => {
       expect(resolveFirstBootInstanceDir({ host: "127.0.0.1", port: 8421, },),).toBe(
         join(stateRoot, "port-8421-127.0.0.1",),
       );
+
       process.env["LOOP_LORE_INSTANCE"] = "named";
       expect(resolveFirstBootInstanceDir({ host: "127.0.0.1", port: 8421, },),).toBe(
         join(stateRoot, "named",),
@@ -860,8 +875,10 @@ describe("per-instance first-boot secrets", () => {
     } finally {
       if (previousStateDir === undefined) { delete process.env["LOOP_LORE_STATE_DIR"]; }
       else { process.env["LOOP_LORE_STATE_DIR"] = previousStateDir; }
+
       if (previousInstance === undefined) { delete process.env["LOOP_LORE_INSTANCE"]; }
       else { process.env["LOOP_LORE_INSTANCE"] = previousInstance; }
+
       rmSync(stateRoot, { recursive: true, force: true, },);
       restore();
     }

@@ -54,12 +54,15 @@ export function migrateLegacyFirstBootFile(
   } catch {
     return "absent";
   }
+
   if (stat.isSymbolicLink()) {
     log.warn(
       `first boot: refusing to migrate ${legacy} through a symlink; remove the link so secrets stay instance-scoped`,
     );
+
     return "absent";
   }
+
   if (!stat.isFile()) { return "absent"; }
 
   fs.mkdirSync(promotionDirectory, { recursive: true, mode: 0o700, },);
@@ -76,9 +79,11 @@ export function migrateLegacyFirstBootFile(
     } catch {
       /* already gone */
     }
+
     log.warn(`first boot: could not migrate ${legacy} to ${target}; generating fresh secrets (${String(error,)})`,);
     return "existed";
   }
+
   log.info(`first boot: migrated ${fileName} from ${configDirectory} to ${target} (chmod 0600)`,);
   return "moved";
 }

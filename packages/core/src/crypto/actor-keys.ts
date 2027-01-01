@@ -142,6 +142,7 @@ export async function ensureActorKey({ database, actorId, smk, }: EnsureActorKey
     .select("id",)
     .where("id", "=", actorId,)
     .executeTakeFirst();
+
   if (!actor) { return ""; }
 
   const existing = await database

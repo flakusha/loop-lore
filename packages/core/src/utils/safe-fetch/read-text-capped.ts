@@ -32,6 +32,7 @@ export async function readTextCapped(response: Response, maxSize: number,): Prom
       } catch {
         // Cancel is best-effort: the size error below is what matters.
       }
+
       return null;
     }
 

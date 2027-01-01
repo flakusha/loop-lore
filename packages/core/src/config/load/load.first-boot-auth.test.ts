@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
-import fs from "node:fs";
-import { mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import fs, { mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { createLogger, } from "../../logger";
@@ -49,6 +48,7 @@ afterEach(() => {
     if (value === undefined) { delete process.env[key]; }
     else { process.env[key] = value; }
   }
+
   rmSync(cwdDir, { recursive: true, force: true, },);
   rmSync(stateDir, { recursive: true, force: true, },);
 },);
@@ -160,6 +160,7 @@ describe("loadConfig first-boot auth bootstrap", () => {
     console.warn = (...args: unknown[]) => {
       warnings.push(args.join(" ",),);
     };
+
     let authRequired: boolean | undefined;
     try {
       authRequired = loadConfig(cwdDir,).auth.required;

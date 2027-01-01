@@ -36,6 +36,7 @@ function validateRecommendedContextTokens(value: number | undefined | null,): vo
   const valid = Number.isInteger(value,) &&
     (value === RECOMMENDED_CONTEXT_AUTO ||
       (value >= RECOMMENDED_CONTEXT_BOUNDS.min && value <= RECOMMENDED_CONTEXT_BOUNDS.max));
+
   if (!valid) {
     throw new Error(
       `Invalid prompt.recommendedContextTokens: ${String(value,)}. ` +
@@ -43,6 +44,7 @@ function validateRecommendedContextTokens(value: number | undefined | null,): vo
     );
   }
 }
+
 /**
  * Feature profiles gate surfaces; an explicit unknown value is boot-rot.
  * @param config - Merged config to check.
@@ -70,17 +72,21 @@ function validateComfyUIAutoStart(config: Config,): void {
   if (typeof cfg.enabled !== "boolean") {
     throw new Error("generation.autoStart.comfyui.enabled must be a boolean",);
   }
+
   if (typeof cfg.binary !== "string" || cfg.binary.trim() === "") {
     throw new Error("generation.autoStart.comfyui.binary must be a non-empty string",);
   }
+
   if (!Array.isArray(cfg.args,) || !cfg.args.every((arg,) => typeof arg === "string")) {
     throw new Error("generation.autoStart.comfyui.args must be an array of strings",);
   }
+
   if (cfg.baseUrl !== undefined && (typeof cfg.baseUrl !== "string" || !/^https?:\/\/.+:\d+/.test(cfg.baseUrl,))) {
     throw new Error(
       `generation.autoStart.comfyui.baseUrl must be an http(s) URL with an explicit port: "${String(cfg.baseUrl,)}"`,
     );
   }
+
   if (
     cfg.readinessTimeoutMs !== undefined && (!Number.isFinite(cfg.readinessTimeoutMs,) || cfg.readinessTimeoutMs <= 0)
   ) {
@@ -232,6 +238,7 @@ export const validate = (config: Config,): void => {
       validateProviderAuth(p,);
       validateModelPricing(p,);
     }
+
     if (p?.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
       throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
     }
@@ -371,6 +378,7 @@ function validateProviderAuth(p: ProviderInstanceConfig,): void {
       `Provider "${p.name}" unknown authMode "${p.authMode}" (allowed: ${PROVIDER_AUTH_MODES.join(", ",)})`,
     );
   }
+
   if (p.subscriptionCredentialEnv !== undefined && !ENV_VAR_NAME.test(p.subscriptionCredentialEnv,)) {
     throw new Error(
       `Provider "${p.name}" subscriptionCredentialEnv must be an env var name, got "${p.subscriptionCredentialEnv}"`,

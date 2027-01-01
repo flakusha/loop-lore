@@ -19,7 +19,7 @@ import { mkdirSync, writeFileSync, } from "node:fs";
 import { dirname, resolve, } from "node:path";
 import { fileURLToPath, } from "node:url";
 import { createLogger, } from "../logger";
-import { safeJsonStringify, } from "../utils/safe-json";
+import { safeJsonStringify, } from "../utils";
 import { tomlSchema, } from "./toml-schema";
 
 const __dirname = dirname(fileURLToPath(import.meta.url,),);

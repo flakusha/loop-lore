@@ -20,6 +20,7 @@ function withLoopLoreConfig(value: string | undefined,): () => void {
   const prev = process.env.LOOP_LORE_CONFIG;
   if (value === undefined) { delete process.env.LOOP_LORE_CONFIG; }
   else { process.env.LOOP_LORE_CONFIG = value; }
+
   return () => {
     if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
     else { process.env.LOOP_LORE_CONFIG = prev; }

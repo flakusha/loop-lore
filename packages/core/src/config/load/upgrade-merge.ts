@@ -27,6 +27,7 @@ export function readConfigPath(object: object, dotPath: string,): { found: boole
     if (typeof next !== "object" || next === null || Array.isArray(next,)) {
       return { found: true, value: next, };
     }
+
     current = next;
   }
 
@@ -42,6 +43,7 @@ function deletePath(object: object, dotPath: string,): void {
     if (typeof next !== "object" || next === null || Array.isArray(next,)) { return; }
     current = next;
   }
+
   Reflect.deleteProperty(current, parts.at(-1,) ?? "",);
 }
 
@@ -169,6 +171,7 @@ function findSection(lines: string[], path: string,): { start: number; end: numb
       stack.pop();
       top = stack.at(-1,);
     }
+
     stack.push({ indent, key: match[2] ?? "", },);
     if (stack.length === parts.length && stack.every((entry, at,) => entry.key === parts[at])) {
       return { start: index, end: sectionEnd(lines, index + 1, indent,), indent, };
@@ -215,6 +218,7 @@ export function appendMissingYamlKeys({ original, added, }: AppendYamlKeysOption
         break;
       }
     }
+
     const group = groups.get(parent,) ?? { tree: {}, parent, };
     const relative = parent === "" ? parts : parts.slice(parent.split(".",).length,);
     setByPath(group.tree, relative.join(".",), value,);
@@ -230,9 +234,11 @@ export function appendMissingYamlKeys({ original, added, }: AppendYamlKeysOption
       insertions.push({ index: lines.length, lines: block, },);
       continue;
     }
+
     const childLines = lines.slice(section.start + 1, section.end,);
     const childIndent = childLines.map((line,) => line.length - line.trimStart().length)
       .find((indent,) => indent > section.indent) ?? section.indent + 2;
+
     const block = [`${" ".repeat(childIndent,)}${UPGRADE_COMMENT_MARKER}`,];
     renderTree(tree, " ".repeat(childIndent,), block,);
     insertions.push({ index: section.end, lines: block, },);

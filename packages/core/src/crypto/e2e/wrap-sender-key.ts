@@ -38,7 +38,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../../src/db/schema";
 import { uid, } from "../../../../../src/utils";
-import { safeJsonStringify, } from "../../utils/safe-json";
+import { safeJsonStringify, } from "../../utils";
 import {
   hkdfExpandToBytes,
   KEY_LENGTH,

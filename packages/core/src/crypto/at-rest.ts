@@ -33,7 +33,7 @@
 import type { Kysely, } from "kysely";
 import { DEFAULT_ENCRYPTION_LEVEL, type EncryptionLevel, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
-import { safeJsonParse, } from "../utils/safe-json";
+import { safeJsonParse, } from "../utils";
 import { deriveChatKeyForChat, getChatKeyById, } from "./chat-keys";
 import {
   compressThenEncrypt,

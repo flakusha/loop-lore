@@ -29,6 +29,7 @@ function arrayNodes(node: JSONSchema,): JSONSchema[] {
     const items = current.items;
     if (items && typeof items === "object") { visit(items as JSONSchema,); }
   };
+
   visit(node,);
 
   return found;

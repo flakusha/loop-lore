@@ -6,6 +6,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../../src/db/schema";
+import { toDate, } from "../../utils/date";
 
 /**
  * Find actor keys that have expired based on rotation days config.
@@ -20,7 +21,7 @@ export async function findExpiredKeys(
 ): Promise<string[]> {
   if (rotationDays <= 0) { return []; }
 
-  const cutoff = new Date(Date.now() - rotationDays * 24 * 60 * 60 * 1000,).toISOString();
+  const cutoff = toDate(Date.now() - rotationDays * 24 * 60 * 60 * 1000,).toISOString();
 
   const expired = await database
     .selectFrom("actor_keys",)

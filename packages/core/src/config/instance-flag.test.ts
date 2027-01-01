@@ -15,6 +15,7 @@ function saveEnv(): Map<string, string | undefined> {
   ) {
     saved.set(key, process.env[key],);
   }
+
   return saved;
 }
 
@@ -30,25 +31,31 @@ describe("parseInstanceFlag", () => {
     expect(parseInstanceFlag([],),).toBeUndefined();
     expect(parseInstanceFlag(["chat", "send", "--json",],),).toBeUndefined();
   });
+
   test("space and equals forms return the name", () => {
     expect(parseInstanceFlag(["--instance", "foo",],),).toBe("foo",);
     expect(parseInstanceFlag(["--instance=foo",],),).toBe("foo",);
   });
+
   test("flag found anywhere in argv (after subcommands too)", () => {
     expect(parseInstanceFlag(["chat", "send", "--instance", "foo", "--json",],),).toBe("foo",);
   });
+
   test("missing value throws", () => {
     expect(() => parseInstanceFlag(["--instance",],)).toThrow(/requires a value/,);
   });
+
   test("empty value throws", () => {
     expect(() => parseInstanceFlag(["--instance", "",],)).toThrow(/invalid --instance/,);
     expect(() => parseInstanceFlag(["--instance=",],)).toThrow(/invalid --instance/,);
   });
+
   test("path escapes and separators throw (no silent remap)", () => {
     for (const bad of ["../", "..", "a/b", "a b",] as const) {
       expect(() => parseInstanceFlag(["--instance", bad,],)).toThrow(/invalid --instance/,);
     }
   });
+
   test("flag-like value throws (forgotten value is loud, not a weird slug)", () => {
     expect(() => parseInstanceFlag(["--instance", "--json",],)).toThrow(/invalid --instance/,);
   });
@@ -65,6 +72,7 @@ describe("applyInstanceFlag", () => {
       restoreEnv(saved,);
     }
   });
+
   test("flag wins over env and agrees on the resolved dir", () => {
     const saved = saveEnv();
     try {
