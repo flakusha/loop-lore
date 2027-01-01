@@ -152,6 +152,16 @@ describe("dispatchTranslateCommand", () => {
     expect(host.shown,).toEqual(["No stored translations for that message.",],);
   });
 
+  it("rejects unsupported locales with an error before any fetch", async () => {
+    stub({ unexpected: true, },);
+    const host = makeHost(transcript(),);
+    expect(await dispatchTranslateCommand(host, "/translate 2 xx",),).toBe(true,);
+    expect(calls,).toEqual([],);
+    expect(host.shown,).toEqual([],);
+    expect(host.errors,).toHaveLength(1,);
+    expect(host.errors[0],).toContain("Unsupported locale: xx",);
+  });
+
   it("rejects malformed input with usage before any fetch", async () => {
     stub({ unexpected: true, },);
     const host = makeHost(transcript(),);

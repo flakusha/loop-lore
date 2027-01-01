@@ -5,9 +5,10 @@
 import { listChatAssets, } from "./api";
 import type { ArgCandidate, } from "./commands";
 import { quickEmojis, } from "./message-tools-commands";
+import { listRagDocuments, } from "./rag-config-commands";
 import type { ChatHost, } from "./types";
 
-/** Resolve candidates for `/asset-delete` and `/react`; null leaves usage hints. */
+/** Resolve candidates for `/asset-delete`, `/rag-reindex` and `/react`; null leaves usage hints. */
 export async function loadArgCandidates(
   host: ChatHost,
   command: string,
@@ -20,6 +21,18 @@ export async function loadArgCandidates(
     if (!res.ok) { return []; }
 
     return res.assets.map((asset,) => ({ value: asset.id, label: `${asset.id} ${asset.filename}`, }));
+  }
+
+  if (name === "rag-reindex") {
+    if (!host.chatId) { return []; }
+
+    const res = await listRagDocuments({ chatId: host.chatId, }, host.sessionToken,);
+    if (!res.ok) { return []; }
+
+    return res.data.map((row,) => ({
+      value: row.id,
+      label: `${row.id} ${row.title ?? row.sourceKind ?? ""}`.trim(),
+    }));
   }
 
   if (name === "react") {

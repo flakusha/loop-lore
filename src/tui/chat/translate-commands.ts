@@ -8,6 +8,7 @@
  * `/mem delete`: `<n>` is a 1-based row over the loaded transcript, so no
  * selection cache can drift when the chat changes.
  */
+import { getSupportedLocales, isLocale, } from "../../i18n/locale-registry";
 import { safeFetch as _realFetch, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { API_BASE, type CommandDescriptor, } from "./api";
@@ -164,10 +165,19 @@ export async function dispatchTranslateCommand(host: ChatHost, text: string,): P
     return true;
   }
 
+  const locale = match[2]!.toLowerCase();
+  if (!isLocale(locale,)) {
+    host.showError(
+      `Unsupported locale: ${match[2]!}. Supported: ${getSupportedLocales().join(", ",)}.`,
+    );
+
+    return true;
+  }
+
   const messageId = resolveMessage(host, match[1]!,);
   if (messageId === undefined) { return true; }
 
-  const result = await translateMessage(messageId, match[2]!, host.sessionToken,);
+  const result = await translateMessage(messageId, locale, host.sessionToken,);
   if (!result.ok) {
     host.showError(`Translate failed: ${result.error}`,);
     return true;
