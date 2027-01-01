@@ -7655,6 +7655,19 @@
     "title": "Message soft delete lets any chat member hide any member's message",
     "type": "BUG"
   },
+  "BUG-MESSAGES-QUERY-PAGINATION-FIELDS-LOST": {
+    "hash": "pending",
+    "extid": "BUG-MESSAGES-QUERY-PAGINATION-FIELDS-LOST",
+    "type": "BUG",
+    "title": "MessagesQuery lost pagination fields (page/pageSize/parentId/translateLocale)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-chat-context-optimization",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-messages-query-pagination-fields-lost.md",
+    "status": "done"
+  },
   "BUG-MIDDLEWARE-ASYNCSTORE-FAIL-DEAD-CODE": {
     "epic": "epic-middleware-request-lifecycle",
     "extid": "BUG-MIDDLEWARE-ASYNCSTORE-FAIL-DEAD-CODE",
