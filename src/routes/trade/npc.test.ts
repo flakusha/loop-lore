@@ -31,7 +31,7 @@ describe("npcTradeRoutes", () => {
     await insertUsers(db, `owner-${ownerId}`, "Trader", { id: ownerId, } as never,);
     await insertUsers(db, `stranger-${strangerId}`, "Stranger", { id: strangerId, } as never,);
     worldId = uid();
-    await insertWorlds(db, ownerId, "Trade World", { id: worldId, } as never,);
+    await insertWorlds(db, ownerId, "Trade World", { id: worldId, rpg_enabled: 1, rpg_trading: 1, } as never,);
     actorId = uid();
     await insertActors(db, "Buyer", { id: actorId, user_id: ownerId, } as never,);
   },);

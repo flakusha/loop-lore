@@ -3,8 +3,10 @@
 
 import { t, } from "elysia";
 import type { Db, } from "../../db";
+import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import type { TradeService, } from "../../services/trade";
 import { Id, } from "../../validation/schemas";
+import { jsonError, } from "../http-utils";
 import { requireWorldAccess, } from "../worlds/access";
 
 /** One line of an item transfer within a trade. */
@@ -49,5 +51,12 @@ export async function requireTradeWorldAccess(
   userId: string,
   userRole: string | null,
 ): Promise<Response | null> {
-  return requireWorldAccess(opts.database, worldId, userId, userRole,);
+  const worldErr = await requireWorldAccess(opts.database, worldId, userId, userRole,);
+  if (worldErr) { return worldErr; }
+  const gate = await checkMechanicEnabled(opts.database, worldId, RpgMechanic.Trading,);
+  if (!gate.allowed) {
+    return jsonError(gate.reason ?? "RPG trading is not enabled for this world", 403,);
+  }
+
+  return null;
 }

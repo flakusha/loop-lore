@@ -44,7 +44,15 @@ export interface WizardPrefill {
   style?: unknown;
   visibility?: unknown;
   rpgEnabled?: unknown;
+  rpgDice?: unknown;
+  rpgChecks?: unknown;
+  rpgCombat?: unknown;
   rpgXp?: unknown;
+  rpgLoot?: unknown;
+  rpgEconomy?: unknown;
+  rpgTrading?: unknown;
+  rpgTheft?: unknown;
+  rpgQuests?: unknown;
   rpgSkills?: unknown;
 }
 
@@ -58,7 +66,15 @@ export interface WorldCreateWizardState {
   style: string;
   visibility: string;
   rpgEnabled: boolean;
+  rpgDice: boolean;
+  rpgChecks: boolean;
+  rpgCombat: boolean;
   rpgXp: boolean;
+  rpgLoot: boolean;
+  rpgEconomy: boolean;
+  rpgTrading: boolean;
+  rpgTheft: boolean;
+  rpgQuests: boolean;
   rpgSkills: boolean;
   timeOfDay: string;
   weather: string;
@@ -126,7 +142,15 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
     style: "fantasy",
     visibility: "private",
     rpgEnabled: true,
+    rpgDice: true,
+    rpgChecks: true,
+    rpgCombat: true,
     rpgXp: true,
+    rpgLoot: true,
+    rpgEconomy: true,
+    rpgTrading: true,
+    rpgTheft: false,
+    rpgQuests: true,
     rpgSkills: true,
     timeOfDay: "",
     weather: "",
@@ -159,7 +183,15 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
       const visibility = str(world.visibility, "private",);
       this.visibility = visibility === "public" || visibility === "unlisted" ? visibility : "private";
       this.rpgEnabled = bool(world.rpgEnabled, true,);
+      this.rpgDice = bool(world.rpgDice, true,);
+      this.rpgChecks = bool(world.rpgChecks, true,);
+      this.rpgCombat = bool(world.rpgCombat, true,);
       this.rpgXp = bool(world.rpgXp, true,);
+      this.rpgLoot = bool(world.rpgLoot, true,);
+      this.rpgEconomy = bool(world.rpgEconomy, true,);
+      this.rpgTrading = bool(world.rpgTrading, true,);
+      this.rpgTheft = bool(world.rpgTheft, false,);
+      this.rpgQuests = bool(world.rpgQuests, true,);
       this.rpgSkills = bool(world.rpgSkills, true,);
       this.step = 0;
       this.error = "";
@@ -223,7 +255,15 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
+            rpgDice: this.kind === "rpg" && this.rpgEnabled && this.rpgDice,
+            rpgChecks: this.kind === "rpg" && this.rpgEnabled && this.rpgChecks,
+            rpgCombat: this.kind === "rpg" && this.rpgEnabled && this.rpgCombat,
             rpgXp: this.kind === "rpg" && this.rpgEnabled && this.rpgXp,
+            rpgLoot: this.kind === "rpg" && this.rpgEnabled && this.rpgLoot,
+            rpgEconomy: this.kind === "rpg" && this.rpgEnabled && this.rpgEconomy,
+            rpgTrading: this.kind === "rpg" && this.rpgEnabled && this.rpgTrading,
+            rpgTheft: this.kind === "rpg" && this.rpgEnabled && this.rpgTheft,
+            rpgQuests: this.kind === "rpg" && this.rpgEnabled && this.rpgQuests,
             rpgSkills: this.kind === "rpg" && this.rpgEnabled && this.rpgSkills,
           },),
         },);
@@ -289,7 +329,15 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
+            rpgDice: this.kind === "rpg" && this.rpgEnabled && this.rpgDice,
+            rpgChecks: this.kind === "rpg" && this.rpgEnabled && this.rpgChecks,
+            rpgCombat: this.kind === "rpg" && this.rpgEnabled && this.rpgCombat,
             rpgXp: this.kind === "rpg" && this.rpgEnabled && this.rpgXp,
+            rpgLoot: this.kind === "rpg" && this.rpgEnabled && this.rpgLoot,
+            rpgEconomy: this.kind === "rpg" && this.rpgEnabled && this.rpgEconomy,
+            rpgTrading: this.kind === "rpg" && this.rpgEnabled && this.rpgTrading,
+            rpgTheft: this.kind === "rpg" && this.rpgEnabled && this.rpgTheft,
+            rpgQuests: this.kind === "rpg" && this.rpgEnabled && this.rpgQuests,
             rpgSkills: this.kind === "rpg" && this.rpgEnabled && this.rpgSkills,
           },),
         },);

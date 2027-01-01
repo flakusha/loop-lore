@@ -47,7 +47,7 @@ describe("XP & loot (auth-gated)", () => {
     );
 
     worldId = uid();
-    await insertWorlds(db, userId, "XP World", { id: worldId, } as never,);
+    await insertWorlds(db, userId, "XP World", { id: worldId, rpg_enabled: 1, rpg_xp: 1, rpg_loot: 1, } as never,);
 
     const otherOwnerId = uid();
     await insertUsers(

@@ -56,7 +56,7 @@ describe("tradeHistoryRoutes", () => {
     );
 
     worldId = uid();
-    await insertWorlds(db, userId, "Trade World", { id: worldId, } as never,);
+    await insertWorlds(db, userId, "Trade World", { id: worldId, rpg_enabled: 1, rpg_trading: 1, } as never,);
 
     // Persona (user_id link) and companion (owner_id link) — both must pass.
     ownActorId = uid();

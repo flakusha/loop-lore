@@ -40,6 +40,9 @@ export const WorldCreateBody = t.Object({
   rpgCombat: t.Optional(Flag,),
   rpgXp: t.Optional(Flag,),
   rpgLoot: t.Optional(Flag,),
+  rpgEconomy: t.Optional(Flag,),
+  rpgTrading: t.Optional(Flag,),
+  rpgTheft: t.Optional(Flag,),
   rpgQuests: t.Optional(Flag,),
   rpgSkills: t.Optional(Flag,),
 },);
@@ -80,6 +83,9 @@ export const WorldUpdateBody = t.Object({
   rpgCombat: t.Optional(Flag,),
   rpgXp: t.Optional(Flag,),
   rpgLoot: t.Optional(Flag,),
+  rpgEconomy: t.Optional(Flag,),
+  rpgTrading: t.Optional(Flag,),
+  rpgTheft: t.Optional(Flag,),
   rpgQuests: t.Optional(Flag,),
   rpgSkills: t.Optional(Flag,),
   // Per-world prompt-budget context-share ratio (theme-4 AC5). Bounds mirror

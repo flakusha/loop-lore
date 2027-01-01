@@ -49,10 +49,14 @@ describe("requireTradeWorldAccess", () => {
 
     privateWorldId = await insertWorlds(db, ownerId, "Private Hold", {
       visibility: WorldVisibility.Private,
+      rpg_enabled: 1,
+      rpg_trading: 1,
     },);
 
     publicWorldId = await insertWorlds(db, ownerId, "Public Square", {
       visibility: WorldVisibility.Public,
+      rpg_enabled: 1,
+      rpg_trading: 1,
     },);
   },);
 
@@ -90,5 +94,20 @@ describe("requireTradeWorldAccess", () => {
 
     expect(res,).not.toBeNull();
     expect(res!.status,).toBe(404,);
+  });
+
+  test("denies when RPG trading is disabled for the world", async () => {
+    const noTradeWorld = await insertWorlds(db, ownerId, "No Trade", {
+      visibility: WorldVisibility.Public,
+      rpg_enabled: 1,
+      rpg_trading: 0,
+    },);
+
+    const res = await requireTradeWorldAccess(opts, noTradeWorld, ownerId, "user",);
+
+    expect(res,).not.toBeNull();
+    expect(res!.status,).toBe(403,);
+    const body = (await res!.json()) as { error: string };
+    expect(body.error,).toContain("trading",);
   });
 });

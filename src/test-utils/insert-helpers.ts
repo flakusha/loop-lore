@@ -1198,6 +1198,9 @@ export async function insertWorlds(
     rpg_combat?: number;
     rpg_xp?: number;
     rpg_loot?: number;
+    rpg_economy?: number;
+    rpg_trading?: number;
+    rpg_theft?: number;
     rpg_quests?: number;
     rules?: string;
     autonomy_config?: string;

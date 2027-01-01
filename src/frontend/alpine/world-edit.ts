@@ -21,7 +21,15 @@ import { worldLocations, } from "./world-locations";
       kind: "rpg",
       visibility: "private",
       rpgEnabled: true,
+      rpgDice: true,
+      rpgChecks: true,
+      rpgCombat: true,
       rpgXp: true,
+      rpgLoot: true,
+      rpgEconomy: true,
+      rpgTrading: true,
+      rpgTheft: false,
+      rpgQuests: true,
       rpgSkills: true,
       promptBudgetRatio: 1,
     },
@@ -56,7 +64,15 @@ import { worldLocations, } from "./world-locations";
           kind?: "rpg" | "chat";
           visibility?: "private" | "unlisted" | "public";
           rpg_enabled?: number;
+          rpg_dice?: number;
+          rpg_checks?: number;
+          rpg_combat?: number;
           rpg_xp?: number;
+          rpg_loot?: number;
+          rpg_economy?: number;
+          rpg_trading?: number;
+          rpg_theft?: number;
+          rpg_quests?: number;
           rpg_skills?: number;
           settings?: string;
           prompt_budget_ratio?: number;
@@ -70,7 +86,15 @@ import { worldLocations, } from "./world-locations";
             kind: data.kind ?? "rpg",
             visibility: data.visibility ?? "private",
             rpgEnabled: (data.rpg_enabled ?? 0) === 1,
+            rpgDice: (data.rpg_dice ?? 0) === 1,
+            rpgChecks: (data.rpg_checks ?? 0) === 1,
+            rpgCombat: (data.rpg_combat ?? 0) === 1,
             rpgXp: (data.rpg_xp ?? 0) === 1,
+            rpgLoot: (data.rpg_loot ?? 0) === 1,
+            rpgEconomy: (data.rpg_economy ?? 0) === 1,
+            rpgTrading: (data.rpg_trading ?? 0) === 1,
+            rpgTheft: (data.rpg_theft ?? 0) === 1,
+            rpgQuests: (data.rpg_quests ?? 0) === 1,
             rpgSkills: (data.rpg_skills ?? 0) === 1,
             promptBudgetRatio: typeof data.prompt_budget_ratio === "number" ? data.prompt_budget_ratio : 1,
           };

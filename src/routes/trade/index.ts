@@ -22,6 +22,7 @@
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
 import { getChildLogger, } from "../../logger";
+import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { TradeService, } from "../../services/trade";
 import { asError, } from "../../utils";
 import { ErrorResponse, Id, } from "../../validation/schemas";
@@ -84,6 +85,8 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",) {
         );
 
         if (worldErr) { return worldErr; }
+        const gate = await checkMechanicEnabled(database, ctx.params.worldId, RpgMechanic.Trading,);
+        if (!gate.allowed) { return jsonError(gate.reason ?? "RPG trading is not enabled for this world", 403,); }
         const actorId = ctx.query.actorId as string | undefined;
         if (!actorId) { return badRequestResponse("actorId query param required",); }
         const denied = await resolveActorAccess(database, actorId, userId,);
@@ -119,6 +122,8 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",) {
         );
 
         if (worldErr) { return worldErr; }
+        const gate = await checkMechanicEnabled(database, ctx.params.worldId, RpgMechanic.Trading,);
+        if (!gate.allowed) { return jsonError(gate.reason ?? "RPG trading is not enabled for this world", 403,); }
         const body = ctx.body as {
           buyerActorId: string;
           sellerActorId: string;

@@ -5,7 +5,18 @@
 import { describe, expect, test, } from "bun:test";
 import { applyRpgUpdates, rpgCreateFlags, toRpgFlag, } from "./world-rpg-flags";
 
-const MECHANICS = ["dice", "checks", "combat", "xp", "loot", "quests", "skills",] as const;
+const MECHANICS = [
+  "dice",
+  "checks",
+  "combat",
+  "xp",
+  "loot",
+  "economy",
+  "trading",
+  "theft",
+  "quests",
+  "skills",
+] as const;
 const KEYS = ["rpg_enabled", ...MECHANICS.map((mechanic,) => `rpg_${mechanic}`),] as const;
 
 describe("toRpgFlag", () => {
@@ -24,7 +35,7 @@ describe("toRpgFlag", () => {
 });
 
 describe("rpgCreateFlags", () => {
-  test("default-on arms every mechanic and emits only RPG keys", () => {
+  test("default-on arms safe mechanics and emits only RPG keys (theft stays off)", () => {
     expect(rpgCreateFlags({ rpgEnabled: true, },),).toEqual({
       rpg_enabled: 1,
       rpg_dice: 1,
@@ -32,6 +43,9 @@ describe("rpgCreateFlags", () => {
       rpg_combat: 1,
       rpg_xp: 1,
       rpg_loot: 1,
+      rpg_economy: 1,
+      rpg_trading: 1,
+      rpg_theft: 0,
       rpg_quests: 1,
       rpg_skills: 1,
     },);
@@ -49,6 +63,9 @@ describe("rpgCreateFlags", () => {
         rpg_combat: 0,
         rpg_xp: 0,
         rpg_loot: 0,
+        rpg_economy: 0,
+        rpg_trading: 0,
+        rpg_theft: 0,
         rpg_quests: 0,
         rpg_skills: 0,
       },);
@@ -56,7 +73,7 @@ describe("rpgCreateFlags", () => {
   });
 
   test("explicit per-mechanic values override the default", () => {
-    const flags = rpgCreateFlags({ rpgEnabled: 1, rpgDice: false, rpgCombat: 0, },);
+    const flags = rpgCreateFlags({ rpgEnabled: 1, rpgDice: false, rpgCombat: 0, rpgTheft: true, },);
     expect(flags,).toEqual({
       rpg_enabled: 1,
       rpg_dice: 0,
@@ -64,6 +81,9 @@ describe("rpgCreateFlags", () => {
       rpg_combat: 0,
       rpg_xp: 1,
       rpg_loot: 1,
+      rpg_economy: 1,
+      rpg_trading: 1,
+      rpg_theft: 1,
       rpg_quests: 1,
       rpg_skills: 1,
     },);
@@ -76,7 +96,7 @@ describe("rpgCreateFlags", () => {
 });
 
 describe("applyRpgUpdates", () => {
-  test("master switch arms all mechanics, then per-mechanic flags refine", () => {
+  test("master switch arms safe mechanics, then per-mechanic flags refine (theft stays opt-in)", () => {
     const updates: Record<string, unknown> = {};
     applyRpgUpdates({ rpgEnabled: 1, rpgDice: 0, rpgQuests: false, }, updates,);
     expect(updates,).toEqual({
@@ -86,11 +106,13 @@ describe("applyRpgUpdates", () => {
       rpg_combat: 1,
       rpg_xp: 1,
       rpg_loot: 1,
+      rpg_economy: 1,
+      rpg_trading: 1,
       rpg_quests: 0,
       rpg_skills: 1,
     },);
 
-    expect(Object.keys(updates,).sort(),).toEqual([...KEYS,].sort(),);
+    expect(Object.keys(updates,).sort(),).toEqual([...KEYS.filter((k,) => k !== "rpg_theft"),].sort(),);
   });
 
   test("an explicit rpgEnabled: 0 disarms all mechanics", () => {
@@ -105,12 +127,19 @@ describe("applyRpgUpdates", () => {
     expect(updates,).toEqual({ rpg_enabled: 1, rpg_skills: 1, },);
   });
 
+  test("a bare theft opt-in arms master but does not arm other mechanics", () => {
+    const updates: Record<string, unknown> = {};
+    applyRpgUpdates({ rpgTheft: true, }, updates,);
+    expect(updates,).toEqual({ rpg_enabled: 1, rpg_theft: 1, },);
+  });
+
   test("an explicit master false wins over a same-request mechanic opt-in", () => {
     const updates: Record<string, unknown> = {};
     applyRpgUpdates({ rpgEnabled: false, rpgLoot: 1, }, updates,);
     expect(updates.rpg_enabled,).toBe(0,);
     expect(updates.rpg_loot,).toBe(1,);
     expect(updates.rpg_dice,).toBe(0,);
+    expect(updates.rpg_theft,).toBe(0,);
   });
 
   test("ignores unrecognized values and preserves unrelated update keys", () => {

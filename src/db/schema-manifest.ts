@@ -3537,6 +3537,9 @@ export const SCHEMA = new SchemaManifest()
     prompt_budget_ratio: col("real", { notNull: true, hasDefault: true, },),
     system_prompt: col("text",),
     item_generation_approval: col("text", { notNull: true, hasDefault: true, },),
+    rpg_economy: col("integer", { notNull: true, hasDefault: true, },),
+    rpg_trading: col("integer", { notNull: true, hasDefault: true, },),
+    rpg_theft: col("integer", { notNull: true, hasDefault: true, },),
   },)
   // ── Generation & Prompts ──────────────────────────────────────────────
   .table("model_capabilities", {

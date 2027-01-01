@@ -240,6 +240,10 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
             );
 
             if (worldErr) { return worldErr; }
+            const gate = await checkMechanicEnabled(database, body.worldId, RpgMechanic.Loot,);
+            if (!gate.allowed) {
+              return jsonError(gate.reason ?? "RPG loot is not enabled for this world", 403,);
+            }
 
             // The drop may also only target the caller's own actor (or be
             // placed by admin/solo).

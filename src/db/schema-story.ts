@@ -122,6 +122,9 @@ export interface Worlds extends AuditColumns {
   rpg_combat: Generated<number>;
   rpg_xp: Generated<number>;
   rpg_loot: Generated<number>;
+  rpg_economy: Generated<number>;
+  rpg_trading: Generated<number>;
+  rpg_theft: Generated<number>;
   rpg_quests: Generated<number>;
   rules: Generated<string>;
   autonomy_config: Generated<string>;
