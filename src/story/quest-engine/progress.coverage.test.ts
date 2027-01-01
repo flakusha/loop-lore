@@ -63,7 +63,12 @@ beforeEach(async () => {
   creatorId = uid();
   await insertActors(db, "Quest Giver", { id: creatorId, owner_id: userId, } as never,);
   worldId = uid();
-  await insertWorlds(db, userId, "Quest World", { id: worldId, } as never,);
+  await insertWorlds(db, userId, "Quest World", {
+    id: worldId,
+    rpg_enabled: 1,
+    rpg_quests: 1,
+  } as never,);
+
   chatId = uid();
   await insertChats(db, "Quest Chat", userId, { id: chatId, } as never,);
 },);
@@ -197,6 +202,14 @@ describe("processEvent", () => {
     } as never,);
 
     expect(await engine.processEvent(worldId, chatId, [transferEvent("Iron Sword",),],),).toEqual([],);
+  });
+
+  test("disabled rpg_quests skips progress for active quests", async () => {
+    const id = await createCollectionQuest();
+    await db.updateTable("worlds",).set({ rpg_quests: 0, },).where("id", "=", worldId,).execute();
+    expect(await engine.processEvent(worldId, chatId, [transferEvent("Iron Sword",),],),).toEqual([],);
+    const row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.progress,).toBe(0,);
   });
 });
 

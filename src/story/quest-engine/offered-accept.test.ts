@@ -104,7 +104,12 @@ beforeEach(async () => {
   assigneeId = uid();
   await insertActors(db, "Hero", { id: assigneeId, owner_id: userId, } as never,);
   worldId = uid();
-  await insertWorlds(db, userId, "Quest World", { id: worldId, } as never,);
+  await insertWorlds(db, userId, "Quest World", {
+    id: worldId,
+    rpg_enabled: 1,
+    rpg_quests: 1,
+  } as never,);
+
   chatId = uid();
   await insertChats(db, "Quest Chat", userId, { id: chatId, } as never,);
 },);
@@ -303,6 +308,25 @@ describe("applyEvents production wiring", () => {
     await applyEvents({ db, worldId, events: [event,], chatId, },);
     row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
     expect(row.progress,).toBeGreaterThan(0,);
+  });
+
+  test("disabled rpg_quests skips quest progress but still records the timeline event", async () => {
+    const id = await createQuest({},);
+    await db.updateTable("worlds",).set({ rpg_quests: 0, },).where("id", "=", worldId,).execute();
+    const event = transferEvent("iron sword",);
+    const results = await applyEvents({ db, worldId, events: [event,], chatId, },);
+    expect(results[0]?.applied,).toBe(true,);
+    const row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.progress,).toBe(0,);
+    const timeline = await db.selectFrom("world_timeline_events",).select(["description",],).where(
+      "world_id",
+      "=",
+      worldId,
+    )
+      .execute();
+
+    expect(timeline,).toHaveLength(1,);
+    expect(timeline[0]?.description,).toBe("picked up loot",);
   });
 });
 

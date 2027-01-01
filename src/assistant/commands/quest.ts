@@ -14,6 +14,7 @@
 import { sql, } from "kysely";
 import { registerContentVersion, } from "../../db/content-version";
 import { QuestStatus, QuestType, } from "../../db/enums-story";
+import { checkQuestsEnabled, } from "../../story/quest-engine/gate";
 import { awardQuestCompletionXp, } from "../../story/quest-engine/xp";
 import { requireQuestTransition, } from "../../story/shared/story-utils";
 import { uid, } from "../../utils";
@@ -58,6 +59,14 @@ registerCommand("quest", async (args, ctx,): Promise<CommandResult> => {
 
   // Resolve world from the active chat (chat.world_id), not the chat type
   const worldId = ctx.activeChat?.worldId ?? "default";
+
+  const gate = await checkQuestsEnabled(db, worldId,);
+  if (!gate.allowed) {
+    return {
+      systemMessage: `**RPG not enabled:** ${gate.reason ?? "this mechanic is disabled"}.`,
+      handled: true,
+    };
+  }
 
   switch (action) {
     case "list": {

@@ -10,6 +10,7 @@
  */
 import { selectActiveQuests, } from "../shared/story-utils";
 import type { WorldEvent, } from "../types";
+import { checkQuestsEnabled, } from "./gate";
 import { applyProgress, calculateProgress, } from "./progress-steps";
 import type { QuestProgressEntry, QuestState, } from "./types";
 
@@ -54,6 +55,9 @@ export async function processEvent(
   chatId: string,
   events: WorldEvent[],
 ): Promise<QuestProgressEntry[]> {
+  const gate = await checkQuestsEnabled(state.db, worldId,);
+  if (!gate.allowed) { return []; }
+
   const activeQuests = await selectActiveQuests(state.db, worldId,);
 
   const results: QuestProgressEntry[] = [];

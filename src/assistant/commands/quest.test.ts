@@ -27,9 +27,14 @@ beforeAll(async () => {
 
 /** Ensure a worlds row exists for the given id (FK target for quests). */
 const knownWorlds = new Set<string>();
-async function ensureWorld(worldId: string,): Promise<void> {
+async function ensureWorld(worldId: string, enabled = true,): Promise<void> {
   if (knownWorlds.has(worldId,)) { return; }
-  await insertWorlds(db, "user-1", `World ${worldId}`, { id: worldId, } as never,);
+  await insertWorlds(db, "user-1", `World ${worldId}`, {
+    id: worldId,
+    rpg_enabled: enabled ? 1 : 0,
+    rpg_quests: enabled ? 1 : 0,
+  } as never,);
+
   knownWorlds.add(worldId,);
 }
 
@@ -79,6 +84,7 @@ async function seedQuest(
 
 describe("/quest list", () => {
   it("defaults to listing when no subcommand is given", async () => {
+    await ensureWorld("empty-world",);
     const result = await questHandler()([], ctxFor("empty-world",),);
     expect(result.handled,).toBe(true,);
     expect(result.systemMessage,).toContain("No active quests in this world.",);
@@ -124,6 +130,7 @@ describe("/quest list", () => {
   });
 
   it("falls back to the default world when the chat has none", async () => {
+    await ensureWorld("default",);
     await seedQuest("world-elsewhere", "Elsewhere quest", {},);
     const result = await questHandler()([], ctxFor(undefined,),);
     expect(result.systemMessage,).toContain("No active quests in this world.",);
@@ -132,6 +139,7 @@ describe("/quest list", () => {
 
 describe("/quest create", () => {
   it("returns usage when the description is empty", async () => {
+    await ensureWorld("w",);
     const result = await questHandler()(["create",], ctxFor("w",),);
     expect(result.systemMessage,).toContain("Usage: /quest create <description>",);
     expect(result.action,).toBeUndefined();
@@ -161,6 +169,7 @@ describe("/quest create", () => {
 
 describe("/quest status", () => {
   it("returns usage when no name is given", async () => {
+    await ensureWorld("w",);
     const result = await questHandler()(["status",], ctxFor("w",),);
     expect(result.systemMessage,).toContain("Usage: /quest status <quest name>",);
   });
@@ -212,6 +221,7 @@ describe("/quest status", () => {
 
 describe("/quest complete", () => {
   it("returns usage when no name is given", async () => {
+    await ensureWorld("w",);
     const result = await questHandler()(["complete",], ctxFor("w",),);
     expect(result.systemMessage,).toContain("Usage: /quest complete <quest name>",);
   });
@@ -255,13 +265,40 @@ describe("/quest complete", () => {
 
 describe("/quest unknown subcommand", () => {
   it("prints the usage block", async () => {
+    await ensureWorld("w",);
     const result = await questHandler()(["frobnicate",], ctxFor("w",),);
     expect(result.systemMessage,).toContain("Usage: /quest [list|create|status|complete]",);
     expect(result.handled,).toBe(true,);
   });
 
   it("normalizes subcommand case", async () => {
+    await ensureWorld("world-normalize",);
     const result = await questHandler()(["LIST",], ctxFor("world-normalize",),);
     expect(result.systemMessage,).toContain("**Active Quests",);
+  });
+});
+
+describe("/quest disabled world", () => {
+  it("denies list, create, status, and complete without touching quests", async () => {
+    const worldId = "world-disabled";
+    await ensureWorld(worldId, false,);
+    const id = await seedQuest(worldId, "Hidden quest", { status: QuestStatus.Active, progress: 0, target: 1, },);
+    const before = await db.selectFrom("quests",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
+
+    for (const args of [["list",], ["create", "Should not create",], ["status", "Hidden",], ["complete", "Hidden",],]) {
+      const result = await questHandler()(args, ctxFor(worldId,),);
+      expect(result.handled,).toBe(true,);
+      expect(result.systemMessage,).toStartWith("**RPG not enabled:**",);
+      expect(result.systemMessage,).not.toContain("Hidden quest",);
+      expect(result.systemMessage,).not.toContain("Should not create",);
+      expect(result.action,).toBeUndefined();
+    }
+
+    const quests = await db.selectFrom("quests",).selectAll().where("world_id", "=", worldId,).execute();
+    expect(quests,).toHaveLength(1,);
+    const after = quests[0]!;
+    expect(after.status,).toBe(before.status,);
+    expect(after.progress,).toBe(before.progress,);
+    expect(after.completed_at,).toBe(before.completed_at,);
   });
 });

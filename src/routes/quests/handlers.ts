@@ -10,8 +10,8 @@ import type { QuestCategory as QuestCategoryEnum, QuestType as QuestTypeEnum, } 
 import type { DB, } from "../../db/schema";
 import { getChildLogger, getLogger, } from "../../logger";
 import { notifyQuestUpdate, } from "../../notifications/service";
-import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { QuestEngine, } from "../../story/quest-engine";
+import { checkQuestsEnabled, } from "../../story/quest-engine/gate";
 import { QuestPrerequisitesError, QuestStateError, } from "../../story/quest-engine/lifecycle";
 import type { QuestConfig, } from "../../story/types";
 import { can, } from "../../users/permissions";
@@ -34,7 +34,7 @@ import {
  * @returns 403 response when quests are disabled, else null
  */
 async function questGate(database: Kysely<DB>, worldId: string,): Promise<Response | null> {
-  const gate = await checkMechanicEnabled(database, worldId, RpgMechanic.Quests,);
+  const gate = await checkQuestsEnabled(database, worldId,);
   if (gate.allowed) { return null; }
   return jsonError({
     message: gate.reason ?? "RPG quests mechanics are not enabled for this world",
