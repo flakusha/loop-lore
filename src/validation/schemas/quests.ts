@@ -24,7 +24,7 @@ const QuestWorldChange = t.Object({
   description: t.String(),
 },);
 
-const QuestRewardSchema = t.Object({
+export const QuestRewardSchema = t.Object({
   xp: t.Optional(t.Number(),),
   items: t.Optional(t.Array(QuestRewardItem,),),
   worldChanges: t.Optional(t.Array(QuestWorldChange,),),
@@ -32,12 +32,21 @@ const QuestRewardSchema = t.Object({
   unlockQuests: t.Optional(t.Array(t.String(),),),
 },);
 
+export const QuestNarrativeHookSchema = t.Object({
+  progress: t.Number({ minimum: 0, },),
+  narrative: t.String({ minLength: 1, },),
+},);
+
 export const QuestUpdateBody = t.Object({
   name: t.Optional(t.String(),),
   description: t.Optional(t.Nullable(t.String(),),),
   priority: t.Optional(t.Integer(),),
+  target: t.Optional(t.Integer({ minimum: 1, },),),
   deadline: t.Optional(t.Nullable(t.String(),),),
-  rewards: t.Optional(QuestRewardSchema,),
+  rewards: t.Optional(t.Nullable(QuestRewardSchema,),),
+  narrativeHooks: t.Optional(t.Nullable(t.Array(QuestNarrativeHookSchema,),),),
+  giverActorId: t.Optional(t.Nullable(t.String(),),),
+  assigneeActorId: t.Optional(t.Nullable(t.String(),),),
 },);
 
 // Handler (src/routes/quests/handlers.ts handleProgress) and the quests view

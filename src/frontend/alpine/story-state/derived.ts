@@ -122,6 +122,15 @@ export function activeQuests(quests: StoryQuest[],): StoryQuest[] {
 }
 
 /**
+ * Offered quests (status `offered`): awaiting acceptance.
+ * @param quests all loaded world quests
+ * @returns only the offered rows
+ */
+export function offeredQuests(quests: StoryQuest[],): StoryQuest[] {
+  return quests.filter((q,) => q.status === "offered");
+}
+
+/**
  * Completed quests (status `completed`): the quest history.
  * @param quests all loaded world quests
  * @returns only the completed rows

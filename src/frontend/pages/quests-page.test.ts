@@ -113,6 +113,11 @@ function questRow(overrides: Partial<QuestRow> = {},): QuestRow {
     target: 5,
     world_id: "w1",
     created_at: "2026-01-02T03:04:05.000Z",
+    giver_actor_id: null,
+    assignee_actor_id: null,
+    deadline: null,
+    rewards: "{}",
+    narrative_hooks: "[]",
     ...overrides,
   };
 }
@@ -132,6 +137,13 @@ function page() {
     editName: string;
     editDescription: string;
     editPriority: number;
+    editTarget: number;
+    editGiverActorId: string;
+    editAssigneeActorId: string;
+    editDeadline: string;
+    editRewardXp: number;
+    editRewardItems: string;
+    editObjectives: string;
     worldOptions: { id: string; name: string }[];
     readonly totalPages: number;
     init(): Promise<void>;
@@ -148,12 +160,22 @@ function page() {
     createType: string;
     createCategory: string;
     createPriority: number;
+    createTarget: number;
+    createGiverActorId: string;
+    createAssigneeActorId: string;
+    createDeadline: string;
+    createRewardXp: number;
+    createRewardItems: string;
+    createObjectives: string;
     confirmDeleteQuest: string;
     advanceDelta: number;
     createQuest(): Promise<void>;
     deleteQuest(questId: string,): Promise<void>;
     saveQuest(questId: string,): Promise<void>;
+    acceptQuest(questId: string, assigneeActorId?: string,): Promise<void>;
     advanceQuest(questId: string,): Promise<void>;
+    questRewards(q: QuestRow,): string[];
+    questObjectives(q: QuestRow,): { progress: number; narrative: string }[];
   };
 }
 
@@ -356,6 +378,12 @@ describeOrSkip("questsPage — write actions", () => {
       type: "collection",
       category: "side",
       priority: 0,
+      target: 10,
+      giverActorId: null,
+      assigneeActorId: null,
+      deadline: null,
+      rewards: null,
+      narrativeHooks: [],
     },);
 
     expect(p.showCreateForm,).toBe(false,);
@@ -421,7 +449,18 @@ describeOrSkip("questsPage — write actions", () => {
     await p.saveQuest("q1",);
     const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
     expect(put.url,).toBe("/api/v1/quests/q1",);
-    expect(JSON.parse(String(put.opts?.body,),),).toEqual({ name: "Renamed", description: null, priority: 0, },);
+    expect(JSON.parse(String(put.opts?.body,),),).toEqual({
+      name: "Renamed",
+      description: null,
+      priority: 0,
+      target: 5,
+      giverActorId: null,
+      assigneeActorId: null,
+      deadline: null,
+      rewards: null,
+      narrativeHooks: [],
+    },);
+
     expect(p.expandedQuest,).toBe("",);
     expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Quest updated", },],);
 
@@ -462,6 +501,124 @@ describeOrSkip("questsPage — write actions", () => {
 
     await p.advanceQuest("q1",);
     expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+  });
+
+  test("createQuest sends giver/assignee/deadline/target/rewards/objectives", async () => {
+    await loadModule();
+    const p = page();
+    p.worldId = "w1";
+    p.createName = "Relic Hunt";
+    p.createDescription = "Find it";
+    p.createGiverActorId = " npc-1 ";
+    p.createAssigneeActorId = "hero-1";
+    p.createDeadline = "2027-02-01";
+    p.createTarget = 4;
+    p.createRewardXp = 50;
+    p.createRewardItems = "gem: 2\ncoin: 5";
+    p.createObjectives = "2: Find the cave\n4: Return home";
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "POST"
+        ? jsonResponse({ id: "q1", },)
+        : jsonResponse({ data: [], total: 0, },);
+
+    await p.createQuest();
+
+    const post = fetchCalls.find((c,) => c.opts?.method === "POST")!;
+    expect(JSON.parse(String(post.opts?.body,),),).toEqual({
+      name: "Relic Hunt",
+      description: "Find it",
+      type: "collection",
+      category: "side",
+      priority: 5,
+      target: 4,
+      giverActorId: "npc-1",
+      assigneeActorId: "hero-1",
+      deadline: "2027-02-01",
+      rewards: { xp: 50, items: [{ itemId: "gem", quantity: 2, }, { itemId: "coin", quantity: 5, },], },
+      narrativeHooks: [{ progress: 2, narrative: "Find the cave", }, { progress: 4, narrative: "Return home", },],
+    },);
+
+    expect(p.createObjectives,).toBe("",);
+    expect(p.createRewardItems,).toBe("",);
+  });
+
+  test("expandQuest seeds extended edit fields and saveQuest persists them", async () => {
+    await loadModule();
+    const p = page();
+    p.quests = [questRow({
+      giver_actor_id: "npc-1",
+      assignee_actor_id: "hero-1",
+      deadline: "2027-02-01T00:00:00.000Z",
+      target: 8,
+      rewards: JSON.stringify({ xp: 10, loreUnlocks: ["secret",], },),
+      narrative_hooks: JSON.stringify([{ progress: 4, narrative: "Halfway", },],),
+    },),];
+
+    p.expandQuest("q1",);
+    expect(p.editGiverActorId,).toBe("npc-1",);
+    expect(p.editAssigneeActorId,).toBe("hero-1",);
+    expect(p.editDeadline,).toBe("2027-02-01",);
+    expect(p.editTarget,).toBe(8,);
+    expect(p.editRewardXp,).toBe(10,);
+    expect(p.editObjectives,).toBe("4: Halfway",);
+
+    p.editRewardXp = 20;
+    p.editRewardItems = "gem: 1";
+    p.editObjectives = "3: Step one";
+    p.editDeadline = "";
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "PUT" ? jsonResponse({},) : jsonResponse({ data: [], total: 0, },);
+
+    await p.saveQuest("q1",);
+    const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
+    expect(JSON.parse(String(put.opts?.body,),),).toEqual({
+      name: "Find the Relic",
+      description: "old text",
+      priority: 5,
+      target: 8,
+      giverActorId: "npc-1",
+      assigneeActorId: "hero-1",
+      deadline: null,
+      rewards: { xp: 20, loreUnlocks: ["secret",], items: [{ itemId: "gem", quantity: 1, },], },
+      narrativeHooks: [{ progress: 3, narrative: "Step one", },],
+    },);
+  });
+
+  test("questRewards and questObjectives render parsed card chips and milestones", async () => {
+    await loadModule();
+    const p = page();
+    const q = questRow({
+      rewards: JSON.stringify({ xp: 100, items: [{ itemId: "gem", quantity: 2, },], },),
+      narrative_hooks: JSON.stringify([{ progress: 3, narrative: "Find it", },],),
+    },);
+
+    expect(p.questRewards(q,),).toEqual(["+100 XP", "gem \u00d72",],);
+    expect(p.questObjectives(q,),).toEqual([{ progress: 3, narrative: "Find it", },],);
+  });
+
+  test("acceptQuest POSTs accept, toasts success, reloads and handles errors", async () => {
+    await loadModule();
+    const p = page();
+    p.worldId = "w1";
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "POST" ? jsonResponse({ accepted: true, },) : jsonResponse({ data: [], total: 0, },);
+
+    await p.acceptQuest("q1", "hero-1",);
+    const post = fetchCalls.find((c,) => c.opts?.method === "POST")!;
+    expect(post.url,).toBe("/api/v1/quests/q1/accept",);
+    expect(JSON.parse(String(post.opts?.body,),),).toEqual({ assigneeActorId: "hero-1", },);
+    expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Quest accepted", },],);
+
+    fetchImpl = async () => jsonResponse({ message: "not offered", }, 409,);
+    await p.acceptQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "not offered", },);
+
+    fetchImpl = async () => {
+      throw new Error("offline",);
+    };
+
+    await p.acceptQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Failed to accept quest", },);
   });
 
   test("goToWorld sets the query string; loadWorlds swallows network errors", async () => {

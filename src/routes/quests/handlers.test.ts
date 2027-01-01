@@ -216,6 +216,34 @@ describe("quest handlers", () => {
       expect(row!.name,).toBe("Created Quest",);
       expect(row!.target,).toBe(7,);
     });
+
+    test("persists giver/assignee, deadline, rewards, objectives and priority", async () => {
+      const res = await handleCreateQuest(db, "world-1", "owner", "user", {
+        name: "Offered Quest",
+        type: "rescue",
+        category: "side",
+        description: "Find them",
+        priority: 9,
+        target: 4,
+        deadline: "2027-02-01",
+        rewards: { xp: 50, items: [{ itemId: "gem", quantity: 2, },], },
+        narrativeHooks: [{ progress: 2, narrative: "Reach the ridge", },],
+        giverActorId: "owner",
+        assigneeActorId: "other",
+      },);
+
+      expect(res.status,).toBe(201,);
+      const body = await jsonOf(res,);
+      const row = await db.selectFrom("quests",).selectAll().where("id", "=", body.id as string,).executeTakeFirst();
+      expect(row!.status,).toBe("offered",);
+      expect(row!.giver_actor_id,).toBe("owner",);
+      expect(row!.assignee_actor_id,).toBe("other",);
+      expect(row!.deadline,).toBe("2027-02-01",);
+      expect(row!.priority,).toBe(9,);
+      expect(row!.target,).toBe(4,);
+      expect(JSON.parse(row!.rewards,),).toEqual({ xp: 50, items: [{ itemId: "gem", quantity: 2, },], },);
+      expect(JSON.parse(row!.narrative_hooks,),).toEqual([{ progress: 2, narrative: "Reach the ridge", },],);
+    });
   });
 
   describe("handleQuest", () => {
@@ -242,6 +270,40 @@ describe("quest handlers", () => {
       const row = await db.selectFrom("quests",).selectAll().where("id", "=", "quest-2",).executeTakeFirst();
       expect(row!.priority,).toBe(9,);
       expect(row!.rewards,).toContain("100",);
+    });
+
+    test("PATCH persists giver/assignee/target/objectives and clears nullable fields", async () => {
+      await handleQuest(db, "PATCH", "quest-2", "owner", "user", {
+        giverActorId: "owner",
+        assigneeActorId: "other",
+        deadline: "2027-03-01",
+        target: 12,
+        rewards: { xp: 75, items: [{ itemId: "coin", quantity: 3, },], },
+        narrativeHooks: [{ progress: 6, narrative: "Find the key", },],
+      },);
+
+      let row = await db.selectFrom("quests",).selectAll().where("id", "=", "quest-2",).executeTakeFirst();
+      expect(row!.giver_actor_id,).toBe("owner",);
+      expect(row!.assignee_actor_id,).toBe("other",);
+      expect(row!.deadline,).toBe("2027-03-01",);
+      expect(row!.target,).toBe(12,);
+      expect(JSON.parse(row!.rewards,),).toEqual({ xp: 75, items: [{ itemId: "coin", quantity: 3, },], },);
+      expect(JSON.parse(row!.narrative_hooks,),).toEqual([{ progress: 6, narrative: "Find the key", },],);
+
+      await handleQuest(db, "PATCH", "quest-2", "owner", "user", {
+        giverActorId: null,
+        assigneeActorId: null,
+        deadline: null,
+        rewards: null,
+        narrativeHooks: null,
+      },);
+
+      row = await db.selectFrom("quests",).selectAll().where("id", "=", "quest-2",).executeTakeFirst();
+      expect(row!.giver_actor_id,).toBeNull();
+      expect(row!.assignee_actor_id,).toBeNull();
+      expect(row!.deadline,).toBeNull();
+      expect(row!.rewards,).toBe("{}",);
+      expect(row!.narrative_hooks,).toBe("[]",);
     });
 
     test("PATCH with no body fields leaves row unchanged", async () => {

@@ -3255,7 +3255,18 @@
     "typeDiscovery": "Discovery",
     "typeSocial": "Social",
     "typeComposite": "Composite",
-    "categoryLabel": "Category"
+    "categoryLabel": "Category",
+    "target": "Target",
+    "giver": "Giver",
+    "assignee": "Assignee",
+    "deadline": "Deadline",
+    "rewards": "Rewards",
+    "rewardXp": "XP reward",
+    "rewardItems": "Reward items",
+    "rewardItemsPlaceholder": "itemId: quantity, one per line",
+    "objectives": "Objectives",
+    "objectivesPlaceholder": "progress: objective, one per line",
+    "accept": "Accept Quest"
   },
   "chats": {
     "filterPlaceholder": "筛选…",
@@ -3727,7 +3738,8 @@
       "active": "Active",
       "completed": "Completed",
       "failed": "Failed",
-      "abandoned": "Abandoned"
+      "abandoned": "Abandoned",
+      "offered": "Offered"
     },
     "worldStatesList": "World States",
     "addState": "Add State",
@@ -3760,7 +3772,12 @@
     "thresholdMaxRegenerations": "Max regenerations",
     "configSave": "Save configuration",
     "configSaved": "Story configuration saved",
-    "configSaveFailed": "Story configuration save failed"
+    "configSaveFailed": "Story configuration save failed",
+    "offeredQuests": "Offered Quests",
+    "acceptQuest": "Accept",
+    "questGiver": "Giver",
+    "questAssignee": "Assignee",
+    "questDeadline": "Deadline"
   },
   "crypto": {
     "encryptionNotConfigured": "Encryption not configured",
@@ -4206,7 +4223,9 @@
     "failedUpdateTimeline": "Failed to update timeline",
     "failedDeleteTimeline": "Failed to delete timeline",
     "timelineDeleted": "Timeline deleted",
-    "confirmDeleteTimeline": "Delete this timeline branch?"
+    "confirmDeleteTimeline": "Delete this timeline branch?",
+    "questAccepted": "Quest accepted",
+    "failedAcceptQuest": "Failed to accept quest"
   },
   "status": {
     "characterResponding": "角色正在回复……",

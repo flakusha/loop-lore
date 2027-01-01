@@ -193,6 +193,66 @@ describe("quest routes", () => {
     expect(missing.status,).toBe(404,);
   });
 
+  test("POST world quests persists UI fields and accept transitions offered quest", async () => {
+    const fullWorldId = "56565656-5656-4565-8565-565656565656";
+    await insertWorlds(db, "owner", "Full Quest World", {
+      id: fullWorldId as never,
+      rpg_enabled: 1,
+      rpg_quests: 1,
+    },);
+
+    const authed = makeApp(db, "owner", "user",);
+    const created = await authed.handle(
+      postJson(`http://localhost/api/worlds/${fullWorldId}/quests`, {
+        name: "Offered rescue",
+        type: "rescue",
+        category: "side",
+        description: "Save the scout",
+        priority: 8,
+        target: 3,
+        deadline: "2027-02-01",
+        rewards: { xp: 40, items: [{ itemId: "gem", quantity: 1, },], },
+        narrativeHooks: [{ progress: 1, narrative: "Find the trail", },],
+        giverActorId: "owner",
+      },),
+    );
+
+    expect(created.status,).toBe(201,);
+    const createdBody = await created.json() as { id: string };
+    const quest = await authed.handle(new Request(`http://localhost/api/quests/${createdBody.id}`,),);
+    const questBody = await quest.json() as QuestRow & {
+      giver_actor_id: string | null;
+      narrative_hooks: string;
+      target: number;
+    };
+
+    expect(questBody.status,).toBe("offered",);
+    expect(questBody.priority,).toBe(8,);
+    expect(questBody.target,).toBe(3,);
+    expect(questBody.deadline,).toBe("2027-02-01",);
+    expect(questBody.giver_actor_id,).toBe("owner",);
+    expect(JSON.parse(questBody.rewards ?? "{}",),).toEqual({
+      xp: 40,
+      items: [{ itemId: "gem", quantity: 1, },],
+    },);
+
+    expect(JSON.parse(questBody.narrative_hooks,),).toEqual([{ progress: 1, narrative: "Find the trail", },],);
+
+    const accepted = await authed.handle(
+      postJson(`http://localhost/api/quests/${createdBody.id}/accept`, { assigneeActorId: "owner", },),
+    );
+
+    expect(accepted.status,).toBe(200,);
+    const acceptedBody = await accepted.json() as {
+      quest: QuestRow & { assignee_actor_id: string | null };
+      accepted: boolean;
+    };
+
+    expect(acceptedBody.accepted,).toBe(true,);
+    expect(acceptedBody.quest.status,).toBe("active",);
+    expect(acceptedBody.quest.assignee_actor_id,).toBe("owner",);
+  });
+
   test("GET quest returns the seeded quest", async () => {
     const res = await makeApp(db, "owner", "user",).handle(
       new Request(`http://localhost/api/quests/${QUEST_ID}`,),

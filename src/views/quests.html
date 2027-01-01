@@ -112,16 +112,90 @@
                     </select>
                   </label>
                 </div>
-                <label class="form-label" style="font-size: 12px; margin-top: var(--space-3)">
-                  {{{t("quests.priority")}}}
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
+                  <label class="form-label" style="font-size: 12px">
+                    {{{t("quests.priority")}}}
+                    <input
+                      class="form-input"
+                      type="number"
+                      min="1"
+                      max="10"
+                      style="font-size: 13px"
+                      x-model="createPriority"
+                    />
+                  </label>
+                  <label class="form-label" style="font-size: 12px">
+                    {{{t("quests.target")}}}
+                    <input
+                      class="form-input"
+                      type="number"
+                      min="1"
+                      style="font-size: 13px"
+                      x-model="createTarget"
+                    />
+                  </label>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
+                  <label class="form-label" style="font-size: 12px">
+                    {{{t("quests.giver")}}}
+                    <input
+                      class="form-input"
+                      style="font-size: 13px"
+                      x-model="createGiverActorId"
+                      data-testid="create-giver"
+                    />
+                  </label>
+                  <label class="form-label" style="font-size: 12px">
+                    {{{t("quests.assignee")}}}
+                    <input
+                      class="form-input"
+                      style="font-size: 13px"
+                      x-model="createAssigneeActorId"
+                      data-testid="create-assignee"
+                    />
+                  </label>
+                </div>
+                <label class="form-label" style="font-size: 12px">
+                  {{{t("quests.deadline")}}}
                   <input
                     class="form-input"
-                    type="number"
-                    min="1"
-                    max="10"
+                    type="date"
                     style="font-size: 13px"
-                    x-model="createPriority"
+                    x-model="createDeadline"
+                    data-testid="create-deadline"
                   />
+                </label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
+                  <label class="form-label" style="font-size: 12px">
+                    {{{t("quests.rewardXp")}}}
+                    <input
+                      class="form-input"
+                      type="number"
+                      min="0"
+                      style="font-size: 13px"
+                      x-model="createRewardXp"
+                    />
+                  </label>
+                  <label class="form-label" style="font-size: 12px">
+                    {{{t("quests.rewardItems")}}}
+                    <textarea
+                      class="form-input form-textarea"
+                      rows="2"
+                      style="font-size: 13px"
+                      :placeholder="t('quests.rewardItemsPlaceholder')"
+                      x-model="createRewardItems"
+                    ></textarea>
+                  </label>
+                </div>
+                <label class="form-label" style="font-size: 12px">
+                  {{{t("quests.objectives")}}}
+                  <textarea
+                    class="form-input form-textarea"
+                    rows="2"
+                    style="font-size: 13px"
+                    :placeholder="t('quests.objectivesPlaceholder')"
+                    x-model="createObjectives"
+                  ></textarea>
                 </label>
                 <div style="display: flex; gap: var(--space-2); justify-content: flex-end">
                   <button class="btn btn-secondary btn-xs" @click="showCreateForm = false">
@@ -173,7 +247,7 @@
                               ></span>
                               <span
                                 style="font-size: 10px; padding: 1px 5px; border-radius: 3px"
-                                :style="{background: q.status === 'active' ? '#28a74522' : '#6c757d22', color: q.status === 'active' ? '#28a745' : '#6c757d'}"
+                                :style="{background: q.status === 'active' ? '#28a74522' : (q.status === 'offered' ? '#fd7e1422' : '#6c757d22'), color: q.status === 'active' ? '#28a745' : (q.status === 'offered' ? '#fd7e14' : '#6c757d')}"
                                 x-text="q.status"
                               ></span>
                             </div>
@@ -189,6 +263,23 @@
                               ></span>
                               <span x-text="t('quests.created') + ': ' + formatDate(q.created_at)"></span>
                             </div>
+                            <div
+                              x-show="q.giver_actor_id || q.assignee_actor_id || q.deadline"
+                              style="display: flex; gap: var(--space-4); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2); flex-wrap: wrap"
+                            >
+                              <span
+                                x-show="q.giver_actor_id"
+                                x-text="t('quests.giver') + ': ' + q.giver_actor_id"
+                              ></span>
+                              <span
+                                x-show="q.assignee_actor_id"
+                                x-text="t('quests.assignee') + ': ' + q.assignee_actor_id"
+                              ></span>
+                              <span
+                                x-show="q.deadline"
+                                x-text="t('quests.deadline') + ': ' + formatDate(q.deadline)"
+                              ></span>
+                            </div>
                             <div style="height: 4px; background: var(--border-default, #e9ecef); border-radius: 2px; overflow: hidden">
                               <div
                                 style="height: 100%; background: #28a745; border-radius: 2px; transition: width 0.3s"
@@ -196,9 +287,51 @@
                               >
                               </div>
                             </div>
+                            <div
+                              x-show="questObjectives(q).length > 0"
+                              style="margin-top: var(--space-2); font-size: 12px"
+                            >
+                              <span style="font-size: 11px; color: var(--text-secondary)">
+                                {{{t("quests.objectives")}}}:
+                              </span>
+                              <ul style="margin: 2px 0 0 16px; padding: 0">
+                                <template x-for="(objective, objectiveIdx) in questObjectives(q)" :key="objectiveIdx">
+                                  <li
+                                    :style="{textDecoration: q.progress >= objective.progress ? 'line-through' : 'none'}"
+                                    x-text="objective.progress + ': ' + objective.narrative"
+                                  >
+                                  </li>
+                                </template>
+                              </ul>
+                            </div>
+                            <div
+                              x-show="questRewards(q).length > 0"
+                              style="display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-top: var(--space-2); font-size: 11px"
+                            >
+                              <span style="color: var(--text-secondary)">{{{t("quests.rewards")}}}:</span>
+                              <template x-for="(reward, rewardIdx) in questRewards(q)" :key="rewardIdx">
+                                <span
+                                  style="padding: 1px 6px; border-radius: 3px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef)"
+                                  x-text="reward"
+                                ></span>
+                              </template>
+                            </div>
                           </div>
                         </div>
                       </button>
+
+                      <div
+                        x-show="q.status === 'offered'"
+                        style="margin-top: var(--space-2)"
+                      >
+                        <button
+                          class="btn btn-primary btn-xs"
+                          @click="acceptQuest(q.id, q.assignee_actor_id || undefined)"
+                          data-testid="quest-accept-button"
+                        >
+                          {{{t("quests.accept")}}}
+                        </button>
+                      </div>
 
                       <!-- Expanded edit form -->
                       <div
@@ -229,7 +362,7 @@
                               </div>
                             </div>
                           </label>
-                          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
+                          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2)">
                             <label class="form-label" style="font-size: 11px">
                               {{{t("quests.priority")}}}
                               <input
@@ -239,6 +372,16 @@
                                 max="10"
                                 style="font-size: 13px"
                                 x-model="editPriority"
+                              />
+                            </label>
+                            <label class="form-label" style="font-size: 11px">
+                              {{{t("quests.target")}}}
+                              <input
+                                class="form-input"
+                                type="number"
+                                min="1"
+                                style="font-size: 13px"
+                                x-model="editTarget"
                               />
                             </label>
                             <label class="form-label" style="font-size: 11px">
@@ -252,6 +395,52 @@
                               />
                             </label>
                           </div>
+                          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
+                            <label class="form-label" style="font-size: 11px">
+                              {{{t("quests.giver")}}}
+                              <input class="form-input" style="font-size: 13px" x-model="editGiverActorId" />
+                            </label>
+                            <label class="form-label" style="font-size: 11px">
+                              {{{t("quests.assignee")}}}
+                              <input class="form-input" style="font-size: 13px" x-model="editAssigneeActorId" />
+                            </label>
+                          </div>
+                          <label class="form-label" style="font-size: 11px">
+                            {{{t("quests.deadline")}}}
+                            <input class="form-input" type="date" style="font-size: 13px" x-model="editDeadline" />
+                          </label>
+                          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
+                            <label class="form-label" style="font-size: 11px">
+                              {{{t("quests.rewardXp")}}}
+                              <input
+                                class="form-input"
+                                type="number"
+                                min="0"
+                                style="font-size: 13px"
+                                x-model="editRewardXp"
+                              />
+                            </label>
+                            <label class="form-label" style="font-size: 11px">
+                              {{{t("quests.rewardItems")}}}
+                              <textarea
+                                class="form-input form-textarea"
+                                rows="2"
+                                style="font-size: 13px"
+                                :placeholder="t('quests.rewardItemsPlaceholder')"
+                                x-model="editRewardItems"
+                              ></textarea>
+                            </label>
+                          </div>
+                          <label class="form-label" style="font-size: 11px">
+                            {{{t("quests.objectives")}}}
+                            <textarea
+                              class="form-input form-textarea"
+                              rows="2"
+                              style="font-size: 13px"
+                              :placeholder="t('quests.objectivesPlaceholder')"
+                              x-model="editObjectives"
+                            ></textarea>
+                          </label>
                           <div style="display: flex; gap: var(--space-2); flex-wrap: wrap">
                             <button class="btn btn-primary btn-xs" @click="saveQuest(q.id)">
                               {{{t("common.save")}}}

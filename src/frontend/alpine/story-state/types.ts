@@ -33,6 +33,12 @@ export interface StoryQuest {
   rewards?: string;
   /** Narrative-hook milestone JSON (`{ progress, narrative }[]`) string. */
   narrative_hooks?: string;
+  /** Actor offering the quest (nullable). */
+  giver_actor_id?: string | null;
+  /** Actor the quest is assigned/offered to (nullable). */
+  assignee_actor_id?: string | null;
+  /** Deadline timestamp (nullable). */
+  deadline?: string | null;
 }
 
 /** A narrative-hook milestone parsed from a quest's `narrative_hooks`. */
@@ -240,6 +246,8 @@ export interface StoryStateComponent {
   questProgressPct(quest: StoryQuest,): number;
   /** Only the `active` quests (quest log). */
   activeQuests(): StoryQuest[];
+  /** Only the `offered` quests awaiting acceptance. */
+  offeredQuests(): StoryQuest[];
   /** Only the `completed` quests (quest history). */
   completedQuests(): StoryQuest[];
   questMilestones(quest: StoryQuest,): QuestMilestone[];
@@ -264,6 +272,7 @@ export interface StoryStateComponent {
   escalateToMe(): Promise<void>;
   injectNarration(): Promise<void>;
   createQuest(name: string,): Promise<void>;
+  acceptQuest(questId: string, assigneeActorId?: string,): Promise<void>;
   deleteQuest(questId: string,): Promise<void>;
   notify(message: string, type?: string,): void;
   _activeChatId(): string | null;

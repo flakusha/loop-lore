@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 272
+// size-allow: 300
 
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
@@ -157,15 +157,19 @@ export async function handleCreateQuest(
     worldId,
     creatorId: userId!,
     name: body.name as string,
-    description: (body.description as string) ?? null,
+    description: typeof body.description === "string" ? body.description : null,
     type: (body.type as QuestTypeEnum) ?? "collection",
     category: (body.category as QuestCategoryEnum) ?? "side",
     config: (body.config ?? {}) as QuestConfig,
     target: Number(body.target,) || 10,
     priority: Number(body.priority,) || 0,
-    deadline: (body.deadline as string) ?? undefined,
-    rewards: (body.rewards as Record<string, unknown> | undefined) ?? undefined,
-    narrativeHooks: (body.narrativeHooks as { progress: number; narrative: string }[]) ?? undefined,
+    deadline: typeof body.deadline === "string" ? body.deadline : undefined,
+    rewards: body.rewards && typeof body.rewards === "object"
+      ? body.rewards as Record<string, unknown>
+      : undefined,
+    narrativeHooks: Array.isArray(body.narrativeHooks,)
+      ? body.narrativeHooks as { progress: number; narrative: string }[]
+      : undefined,
     giverActorId: typeof body.giverActorId === "string" ? body.giverActorId : undefined,
     assigneeActorId: typeof body.assigneeActorId === "string" ? body.assigneeActorId : undefined,
   },);
@@ -201,10 +205,28 @@ export async function handleQuest(
   if (body?.name != null) { updates.name = body.name; }
   if (body?.description !== undefined) { updates.description = body.description; }
   if (body?.priority != null) { updates.priority = body.priority; }
+  if (typeof body?.target === "number" && Number.isFinite(body.target,)) {
+    updates.target = body.target;
+  }
+
   if (body?.deadline !== undefined) { updates.deadline = body.deadline; }
-  if (body?.rewards != null) {
-    const r = safeJsonStringify(body.rewards,);
+  if (body?.giverActorId !== undefined) {
+    updates.giver_actor_id = typeof body.giverActorId === "string" ? body.giverActorId : null;
+  }
+
+  if (body?.assigneeActorId !== undefined) {
+    updates.assignee_actor_id = typeof body.assigneeActorId === "string" ? body.assigneeActorId : null;
+  }
+
+  if (body?.rewards !== undefined) {
+    const r = safeJsonStringify(body.rewards ?? {},);
     if (r.ok) { updates.rewards = r.value; }
+  }
+
+  if (body?.narrativeHooks !== undefined) {
+    const hooks = Array.isArray(body.narrativeHooks,) ? body.narrativeHooks : [];
+    const r = safeJsonStringify(hooks,);
+    if (r.ok) { updates.narrative_hooks = r.value; }
   }
 
   if (Object.keys(updates,).length > 0) {

@@ -8,6 +8,54 @@
 -->
 <div class="gm-quests-tab" data-testid="gm-quests-tab">
   <div class="gm-section">
+    <h4 class="gm-section-title" x-show="offeredQuests().length > 0">{{{t("story.offeredQuests")}}}</h4>
+    <div class="gm-quests gm-quests-offered" x-show="offeredQuests().length > 0" role="list">
+      <template x-for="quest in offeredQuests()" :key="quest.id">
+        <div class="gm-quest-row is-offered" role="listitem">
+          <div class="gm-quest-head">
+            <span class="gm-quest-name" x-text="quest.name"></span>
+            <span
+              class="gm-quest-status is-offered"
+              x-text="t('story.questStatus.offered')"
+            ></span>
+            <button
+              class="btn btn-primary btn-xs gm-quest-accept"
+              @click="acceptQuest(quest.id, quest.assignee_actor_id || undefined)"
+              :data-testid="'gm-quests-accept-' + quest.id"
+            >
+              {{{t("story.acceptQuest")}}}
+            </button>
+            <button
+              class="btn-icon gm-quest-delete"
+              :title="t('story.deleteQuest')"
+              :aria-label="t('story.deleteQuest')"
+              @click="deleteQuest(quest.id)"
+              :data-testid="'gm-quests-delete-' + quest.id"
+            >
+              &times;
+            </button>
+          </div>
+          <div
+            class="gm-quest-meta"
+            x-show="quest.giver_actor_id || quest.assignee_actor_id || quest.deadline"
+            style="display: flex; gap: var(--space-3); flex-wrap: wrap; font-size: 11px; color: var(--text-secondary)"
+          >
+            <span
+              x-show="quest.giver_actor_id"
+              x-text="t('story.questGiver') + ': ' + quest.giver_actor_id"
+            ></span>
+            <span
+              x-show="quest.assignee_actor_id"
+              x-text="t('story.questAssignee') + ': ' + quest.assignee_actor_id"
+            ></span>
+            <span
+              x-show="quest.deadline"
+              x-text="t('story.questDeadline') + ': ' + quest.deadline"
+            ></span>
+          </div>
+        </div>
+      </template>
+    </div>
     <h4 class="gm-section-title">{{{t("story.activeQuests")}}}</h4>
     <div class="gm-quests" x-show="activeQuests().length > 0" role="list">
       <template x-for="quest in activeQuests()" :key="quest.id">
@@ -32,6 +80,24 @@
             >
               &times;
             </button>
+          </div>
+          <div
+            class="gm-quest-meta"
+            x-show="quest.giver_actor_id || quest.assignee_actor_id || quest.deadline"
+            style="display: flex; gap: var(--space-3); flex-wrap: wrap; font-size: 11px; color: var(--text-secondary)"
+          >
+            <span
+              x-show="quest.giver_actor_id"
+              x-text="t('story.questGiver') + ': ' + quest.giver_actor_id"
+            ></span>
+            <span
+              x-show="quest.assignee_actor_id"
+              x-text="t('story.questAssignee') + ': ' + quest.assignee_actor_id"
+            ></span>
+            <span
+              x-show="quest.deadline"
+              x-text="t('story.questDeadline') + ': ' + quest.deadline"
+            ></span>
           </div>
           <div class="gm-quest-bar">
             <div
@@ -78,6 +144,24 @@
               x-text="quest.progress + '/' + (quest.target ?? '?') + ' · ' + questProgressPct(quest) + '%'"
             ></span>
           </div>
+          <div
+            class="gm-quest-meta"
+            x-show="quest.giver_actor_id || quest.assignee_actor_id || quest.deadline"
+            style="display: flex; gap: var(--space-3); flex-wrap: wrap; font-size: 11px; color: var(--text-secondary)"
+          >
+            <span
+              x-show="quest.giver_actor_id"
+              x-text="t('story.questGiver') + ': ' + quest.giver_actor_id"
+            ></span>
+            <span
+              x-show="quest.assignee_actor_id"
+              x-text="t('story.questAssignee') + ': ' + quest.assignee_actor_id"
+            ></span>
+            <span
+              x-show="quest.deadline"
+              x-text="t('story.questDeadline') + ': ' + quest.deadline"
+            ></span>
+          </div>
           <div class="gm-quest-bar">
             <div
               class="gm-quest-bar-fill"
@@ -85,6 +169,22 @@
               :class="quest.status === 'completed' ? 'is-complete' : (quest.status === 'failed' ? 'is-failed' : '')"
             >
             </div>
+          </div>
+          <ul class="gm-quest-milestones" x-show="questMilestones(quest).length > 0">
+            <template x-for="(milestone, milestoneIdx) in questMilestones(quest)" :key="milestoneIdx">
+              <li
+                class="gm-quest-milestone"
+                :class="milestone.progress <= quest.progress ? 'is-reached' : ''"
+                x-text="milestone.narrative"
+              >
+              </li>
+            </template>
+          </ul>
+          <div class="gm-quest-rewards" x-show="questRewardChips(quest).length > 0">
+            <span class="gm-quest-rewards-label">{{{t("story.questRewards")}}}</span>
+            <template x-for="(reward, rewardIdx) in questRewardChips(quest)" :key="rewardIdx">
+              <span class="gm-quest-reward-chip" x-text="reward"></span>
+            </template>
           </div>
         </div>
       </template>

@@ -11,6 +11,9 @@
  */
 
 import { parseIntOr, } from "../../utils/parse-number";
+import { apiFetch, } from "../htmx";
+import { jsonBody, } from "../json";
+import { log as rootLog, } from "../logger";
 import { fetchNpcState, putNpcState, } from "./npc-state-api";
 import { fetchStoryTurnById, } from "./turn-by-id-api";
 import type {
@@ -19,6 +22,8 @@ import type {
   StoryStateComponent,
 } from "./types";
 import { createWorldState, fetchWorldStates, } from "./world-states-api";
+
+const log = rootLog.child({ module: "story-state", },);
 
 /** Roles allowed to manage world state (mirrors the backend owner/GM gate). */
 const MANAGER_ROLES = new Set(["admin", "solo",],);
@@ -55,6 +60,33 @@ export function npcPatchFromDraft(
 
 /** Backend mutation methods for the story-state component (bound via `this`). */
 export const mutations = {
+  /**
+   * Accept an offered quest, optionally binding an assignee actor.
+   * @param {StoryStateComponent} this
+   * @param questId
+   * @param assigneeActorId
+   * @returns {Promise<void>}
+   */
+  async acceptQuest(this: StoryStateComponent, questId: string, assigneeActorId?: string,): Promise<void> {
+    try {
+      const res = await apiFetch(`/api/v1/quests/${questId}/accept`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody(assigneeActorId ? { assigneeActorId, } : {},),
+      },);
+
+      if (res.ok) {
+        await this._loadQuests();
+        this.notify("Quest accepted",);
+      } else {
+        this.notify("Quest acceptance failed", "error",);
+      }
+    } catch (error) {
+      log.warn("Quest acceptance failed", { questId, error, },);
+      this.notify("Quest acceptance failed", "error",);
+    }
+  },
+
   /**
    * True when the viewer may create world states (owner/GM gate, best-effort
    * mirror of the backend `can(userRole, "admin.world") || owner` check).

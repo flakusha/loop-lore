@@ -22,6 +22,7 @@ import {
   activeChatId,
   activeQuests as activeQuestsOf,
   completedQuests as completedQuestsOf,
+  offeredQuests as offeredQuestsOf,
   parseQuestBanners,
   qualityClass as qualityClassTier,
   questMilestones as questMilestonesOf,
@@ -187,6 +188,10 @@ const log = rootLog.child({ module: "story-state", },);
 
     activeQuests(): StoryQuest[] {
       return activeQuestsOf(this.quests,);
+    },
+
+    offeredQuests(): StoryQuest[] {
+      return offeredQuestsOf(this.quests,);
     },
 
     completedQuests(): StoryQuest[] {

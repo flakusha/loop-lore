@@ -170,15 +170,17 @@ describeOrSkip("storyState", () => {
       expect(s.turnForMessage("nope",),).toBeNull();
     });
 
-    test("activeQuests/completedQuests split the log from the history", () => {
+    test("active/offered/completed splits the log, offers, and history", () => {
       const s = makeState();
       s.quests = [
         { id: "a", status: "active", } as never,
+        { id: "o", status: "offered", } as never,
         { id: "c", status: "completed", } as never,
         { id: "f", status: "failed", } as never,
       ];
 
       expect(s.activeQuests().map((q,) => q.id),).toEqual(["a",],);
+      expect(s.offeredQuests().map((q,) => q.id),).toEqual(["o",],);
       expect(s.completedQuests().map((q,) => q.id),).toEqual(["c",],);
     });
   },);
@@ -469,6 +471,29 @@ describeOrSkip("storyState", () => {
       (s as unknown as { _worldId: string | null })._worldId = "world-1";
       await s.createQuest(" ".repeat(3,),);
       expect(fetchCalls,).toEqual([],);
+    });
+
+    test("acceptQuest POSTs accept with optional assignee and reloads quests", async () => {
+      const s = makeState();
+      s.chatId = "chat-1";
+      (s as unknown as { _worldId: string | null })._worldId = "world-1";
+      let call = 0;
+      fetchHandler = (_url, _opts,) => {
+        call++;
+        if (call === 1) {
+          return Response.json({ quest: { id: "q1", status: "active", }, accepted: true, }, { status: 200, },);
+        }
+
+        return Response.json({
+          data: [{ id: "q1", name: "Offered quest", type: "collection", status: "active", progress: 0, },],
+        }, { status: 200, },);
+      };
+
+      await s.acceptQuest("q1", "hero-1",);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/quests/q1/accept",);
+      expect(fetchCalls[0]?.opts.method,).toBe("POST",);
+      expect(JSON.parse(fetchCalls[0]?.opts.body as string,),).toEqual({ assigneeActorId: "hero-1", },);
+      expect(s.quests[0]?.status,).toBe("active",);
     });
 
     test("deleteQuest removes locally on success", async () => {
@@ -796,6 +821,26 @@ describeOrSkip("storyState quest error paths", () => {
 
     await s.createQuest("Side quest",);
     expect(toasts[0],).toBe("Quest creation failed",);
+  });
+
+  test("acceptQuest notifies an error on non-ok and network failure", async () => {
+    const s = makeState();
+    s.chatId = "chat-1";
+    const toasts: string[] = [];
+    s.notify = (message: string,) => {
+      toasts.push(message,);
+    };
+
+    mockFetch(409, {},);
+    await s.acceptQuest("q1",);
+    expect(toasts.at(-1,),).toBe("Quest acceptance failed",);
+
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await s.acceptQuest("q1",);
+    expect(toasts.at(-1,),).toBe("Quest acceptance failed",);
   });
 
   test("deleteQuest notifies an error on non-ok and keeps the quest", async () => {
