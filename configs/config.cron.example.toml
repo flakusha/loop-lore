@@ -1,0 +1,15 @@
+# Cron configuration example
+# Domain: cron — internal scheduled tasks (Bun.cron registry)
+
+[cron]
+enabled = true
+jobs = {} # per-job overrides keyed by name, e.g. telemetry.retention = { enabled, schedule }
+
+[cron.grading]
+enabled = true
+
+[cron.asyncOffload]
+minAgeMinutes = 5
+ttlHours = 24
+deleteExpiredAfterHours = 48
+maxDirBytes = 1073741824 # 1 GiB

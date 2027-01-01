@@ -18,7 +18,7 @@
  * on the handled paths.
  * ponytail: the OCR page cap below is the synthesis OCR-budget pin for v1;
  * the budget split detail stays open at design time, so this is a fixed
- * constant (F4-tunable later), not config.
+ * constant, not config.
  */
 import fs from "node:fs/promises";
 import { join, } from "node:path";

@@ -1,0 +1,16 @@
+# Seeding configuration example (YAML)
+# Domain: seeding — seeded users and content on startup
+# Twin of config.seeding.example.toml
+
+seeding:
+  enabled: false
+  users: []
+  # seedData: # characters / worlds / chats owned by seeded users (by username)
+  # environments: # per-NODE_ENV overrides replacing users / seedData
+
+# Example user (password may reference an env var as "${VAR_NAME}"):
+# users:
+#   - username: alice
+#     password: "${SEED_ALICE_PASSWORD}"
+#     role: user
+#     seedActor: true # default true — mirror actor row so the user can own content

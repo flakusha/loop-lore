@@ -2,6 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { readdirSync, readFileSync, } from "node:fs";
+import { dirname, resolve, } from "node:path";
+import { fileURLToPath, } from "node:url";
+
+import { parseFileContent, } from "../packages/core/src/config/load/parse";
 import { collectConfigSurface, renderReport, } from "./check-config-surface-parity.js";
 
 describe("collectConfigSurface", () => {
@@ -88,5 +93,66 @@ describe("collectConfigSurface", () => {
     expect(lines.some((l,) => l.startsWith("loader: missing (schema sections with no entry): rag",)),).toBe(true,);
     expect(lines.some((l,) => l.startsWith("loader: extra (no schema section): transport",)),).toBe(true,);
     expect(lines,).toContain("drift detected (advisory; run with --strict to fail)",);
+  });
+});
+
+// Live-surface drift: every Config section must ship per-domain examples in
+// both formats, unless explicitly listed here as not-yet-covered. Adding a
+// section without examples (or covering an exempt section) fails this test.
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url,),), "..",);
+/** File-domain aliases, mirroring ALIASES in check-config-surface-parity.ts. */
+const FILE_DOMAIN: Record<string, string> = { db: "database", byoKey: "byokey", };
+const NO_EXAMPLE_YET = new Set([
+  "assistant",
+  "ageGate",
+  "web",
+  "dynamicResponse",
+  "templates",
+  "characters",
+  "items",
+  "frontend",
+  "features",
+  "integrations",
+  "harness",
+  "mcp",
+  "prompt",
+],);
+
+function exampleDomains(extension: string,): Set<string> {
+  const domains = new Set<string>();
+  for (const name of readdirSync(resolve(ROOT, "configs",),)) {
+    const match = name.match(/^config\.(.+)\.example\.(yaml|yml|toml)$/,);
+    if (match && match[2] === extension) { domains.add(match[1]!,); }
+  }
+  return domains;
+}
+
+function schemaSections(): string[] {
+  const text = readFileSync(resolve(ROOT, "packages/core/src/config/schema/config.ts",), "utf8",);
+  const body = text.slice(text.indexOf("export interface Config {",),);
+  return [...body.slice(0, body.indexOf("\n}",),).matchAll(/^ {2}(\w+)(?:\?)?:/gm,),].map((m,) => m[1]!);
+}
+
+describe("per-domain config examples (live surface)", () => {
+  test("every Config section has yaml+toml examples or is explicitly exempt", () => {
+    const sections = schemaSections();
+    const yaml = exampleDomains("yaml",);
+    const toml = exampleDomains("toml",);
+    const covered = (section: string,): boolean => {
+      const domain = FILE_DOMAIN[section] ?? section;
+      return yaml.has(domain,) && toml.has(domain,);
+    };
+    expect(sections.filter((s,) => !covered(s,) && !NO_EXAMPLE_YET.has(s,)),).toEqual([],);
+    expect([...NO_EXAMPLE_YET,].filter((s,) => covered(s,) || !sections.includes(s,)),).toEqual([],);
+  });
+
+  test("tail sections parse via the loader parser and yaml/toml twins agree", () => {
+    for (const section of ["observability", "idempotency", "hooks", "cron", "seeding", "federation", "testing",]) {
+      const dir = resolve(ROOT, "configs",);
+      const yaml = parseFileContent(readFileSync(resolve(dir, `config.${section}.example.yaml`,), "utf8",), "yaml",);
+      const toml = parseFileContent(readFileSync(resolve(dir, `config.${section}.example.toml`,), "utf8",), "toml",);
+      expect(yaml,).toHaveProperty(section,);
+      expect(toml,).toEqual(yaml,);
+    }
   });
 });

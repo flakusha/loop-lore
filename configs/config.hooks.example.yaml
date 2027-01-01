@@ -1,0 +1,12 @@
+# Hooks configuration example (YAML)
+# Domain: hooks — mood/emotion detection, NSFW gating, moderation flags
+# Twin of config.hooks.example.toml
+
+hooks:
+  enableMoodHooks: true
+  enableEmotionHooks: true
+  enableNsfwHooks: true
+  enableModerationHooks: true
+  enableModerationLlmClassifier: true # AUX LLM moderation classifier
+  enableImmersionGate: true # fictional-consistency gate (not content policy)
+  enableImmersionLlmClassifier: false # opt-in LLM audit of immersion verdicts

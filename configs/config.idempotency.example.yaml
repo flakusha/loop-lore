@@ -1,0 +1,9 @@
+# Idempotency configuration example (YAML)
+# Domain: idempotency — cached responses for re-fired mutating requests
+# Twin of config.idempotency.example.toml
+
+idempotency:
+  enabled: true
+  backend: table # memory (single-instance) | table (shared)
+  ttlMs: 86400000 # 24h
+  bypassHeader: true # honor X-Idempotency-Bypass: 1
