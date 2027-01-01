@@ -5,7 +5,7 @@
 <div x-data="adminResources()" style="padding: var(--space-6)" data-testid="admin-resources-panel">
   <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4)">
     <div>
-      <h3 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.resources.title")}}}</h3>
+      <h2 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.resources.title")}}}</h2>
       <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px">{{{t("admin.resources.help")}}}</div>
     </div>
     <div style="display: flex; gap: var(--space-2)">
@@ -48,9 +48,9 @@
     style="margin-bottom: var(--space-5); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
     data-testid="admin-inference-section"
   >
-    <h4 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
+    <h3 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
       {{{t("admin.resources.inferenceTitle")}}}
-    </h4>
+    </h3>
     <div
       x-show="!loading && inferenceResources.length === 0"
       class="empty-state"
@@ -135,9 +135,9 @@
       style="margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
       data-testid="admin-inference-form"
     >
-      <h5 style="font-size: 12px; font-weight: 600; margin: 0 0 var(--space-2)">
+      <h4 style="font-size: 12px; font-weight: 600; margin: 0 0 var(--space-2)">
         {{{t("admin.resources.addInference")}}}
-      </h5>
+      </h4>
       <div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end">
         <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
           {{{t("admin.resources.kind")}}}
@@ -221,9 +221,9 @@
     style="margin-bottom: var(--space-5); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
     data-testid="admin-storage-section"
   >
-    <h4 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
+    <h3 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
       {{{t("admin.resources.storageTitle")}}}
-    </h4>
+    </h3>
     <div
       x-show="!loading && storageResources.length === 0"
       class="empty-state"
@@ -304,9 +304,9 @@
       style="margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
       data-testid="admin-storage-form"
     >
-      <h5 style="font-size: 12px; font-weight: 600; margin: 0 0 var(--space-2)">
+      <h4 style="font-size: 12px; font-weight: 600; margin: 0 0 var(--space-2)">
         {{{t("admin.resources.addStorage")}}}
-      </h5>
+      </h4>
       <div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end">
         <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
           {{{t("admin.resources.kind")}}}
@@ -368,9 +368,9 @@
     style="padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
     data-testid="admin-backups-section"
   >
-    <h4 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
+    <h3 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
       {{{t("admin.resources.backupsTitle")}}}
-    </h4>
+    </h3>
     <div style="display: grid; gap: var(--space-2); max-width: 680px">
       <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
         {{{t("admin.resources.resourceType")}}}

@@ -5,7 +5,7 @@
 <div x-data="adminMfa()" style="padding: var(--space-6)" data-testid="mfa-panel">
   <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4)">
     <div>
-      <h3 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.mfa.title")}}}</h3>
+      <h2 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.mfa.title")}}}</h2>
       <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px">{{{t("admin.mfa.help")}}}</div>
     </div>
     <div style="display: flex; gap: var(--space-2)">
@@ -47,7 +47,7 @@
     data-testid="mfa-email"
   >
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3)">
-      <h4 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.mfa.email.title")}}}</h4>
+      <h3 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.mfa.email.title")}}}</h3>
       <span
         style="font-size: 12px"
         x-text="config.email.configured ? t('admin.mfa.configured') : t('admin.mfa.notConfigured')"
@@ -83,7 +83,7 @@
     data-testid="mfa-messenger"
   >
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3)">
-      <h4 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.mfa.messenger.title")}}}</h4>
+      <h3 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.mfa.messenger.title")}}}</h3>
       <span
         style="font-size: 12px"
         x-text="config.messenger.tokenConfigured ? t('admin.mfa.tokenConfigured') : t('admin.mfa.tokenMissing')"

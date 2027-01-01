@@ -20,7 +20,7 @@
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
         <div>
-          <h3 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.templatesPanel.title")}}}</h3>
+          <h2 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.templatesPanel.title")}}}</h2>
           <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px">
             <span x-text="t('admin.templatesPanel.builtinCount', { count: builtinCount })"></span> · <span
               x-text="t('admin.templatesPanel.customCount', { count: customCount })"
@@ -58,7 +58,7 @@
         <div style="margin-bottom: var(--space-6); padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
             <div>
-              <h4 style="font-size: 14px; font-weight: 600; margin: 0" x-text="selectedProfile.name"></h4>
+              <h3 style="font-size: 14px; font-weight: 600; margin: 0" x-text="selectedProfile.name"></h3>
               <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px">
                 <span x-text="selectedProfile.id"></span>
                 · <span x-text="selectedProfile.promptFormat + ' ' + t('admin.templatesPanel.format')"></span> · <span
@@ -279,7 +279,7 @@
           @click.self="showCreateModal = false"
         >
           <div style="background: var(--bg-primary, #fff); border-radius: 8px; padding: var(--space-6); width: 100%; max-width: 480px; display: grid; gap: var(--space-4)">
-            <h3 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.templatesPanel.createProfile")}}}</h3>
+            <h2 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.templatesPanel.createProfile")}}}</h2>
             <div>
               <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
               >{{{t("admin.templatesPanel.profileId")}}}</label>

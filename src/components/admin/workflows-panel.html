@@ -11,7 +11,7 @@
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); gap: var(--space-3); flex-wrap: wrap">
         <div>
-          <h3 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.workflowsPanel.title")}}}</h3>
+          <h2 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.workflowsPanel.title")}}}</h2>
           <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px">
             <span x-text="t('admin.workflowsPanel.count', { count: workflowTotal })"></span>
             <span x-show="!comfyuiReachable" style="color: var(--color-warning, #856404)">
@@ -248,11 +248,11 @@
           @click.self="closeWorkflowForm()"
         >
           <div style="background: var(--bg-primary, #fff); border-radius: 8px; padding: var(--space-6); width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto; display: grid; gap: var(--space-4)">
-            <h3
+            <h2
               style="font-size: 16px; font-weight: 600; margin: 0"
               x-text="workflowForm.id ? t('admin.workflowsPanel.editWorkflow') : t('admin.workflowsPanel.newWorkflow')"
             >
-            </h3>
+            </h2>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
               <div>

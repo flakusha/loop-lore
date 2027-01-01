@@ -258,6 +258,30 @@ Partly landed — this ticket stays open, re-scoped to the remainder only. Re-ve
 
 Remaining scope (only open AC): proper heading hierarchy — settings/admin sections still start at `h3` under the page `h1` (h2 level skipped, per the Implementation Notes); `<h3>` elements remain in shipped views (e.g. `src/views/blog.html`, `src/views/notifications.html`, `src/views/world-detail.html`). Audit each view heading outline, fix skipped levels, and check the box with the owning change.
 
+## Resolution (next-0101f lane A, 2027-01-01)
+
+Partly landed — ticket stays **In Progress**; the heading AC above stays unchecked because its settings half remains (see Deferrals). Headings only: no text, class, attribute, or style changes.
+
+Fixed in this lane, per file (before → after):
+
+- `src/views/age-gate.html:15` — lone `h2` with no `h1` on the page → `h1` (inline style preserved).
+- `src/views/notifications.html:72` — `h1` (`:20`) → filters `h3` → `h2`.
+- `src/views/world-detail.html:151,232,251` — `h1` (`:14`) → timeline-modal `h3` → `h2`, map-zones `h3` → `h2`, map-group `h4` → `h3`.
+- Admin panels composed under the single `h1` in `src/views/admin.html:14` (no intervening `h2`): every top-level tab panel whose first heading was `h3` shifted down one level (`h3`→`h2`, `h4`→`h3`, `h5`→`h4`, open and close tags): `agent-actions-panel.html`, `analytics-panel.html` (plan-named), `asset-review-panel.html`, `character-approvals-panel.html`, `db-backup-panel.html` (plan-named), `harness-queue-panel.html`, `health-panel.html` (plan-named), `local-models-panel.html`, `lora-panel.html`, `mfa-panel.html`, `models-panel.html`, `overview-panel.html`, `resources-panel.html`, `review-panel.html`, `system-panel.html`, `templates-panel.html`, `watchdog-panel.html`, `workflows-panel.html`, `worktree-grants-panel.html` (nested in `users-panel.html:145`, which has no heading of its own). `worlds-panel.html:135` detail-name `h4` → `h3` (panel has no title heading; follows the shifted overview `h2`).
+
+Audited, intentionally unchanged:
+
+- `integration-tokens-panel.html` — nested inside `system-panel.html:702`; its `h3` now follows shifted system `h2` sections, so no level is skipped in the composed outline.
+- `honkbox-status-panel.html:7` — nested sibling after `local-models-panel.html` in the same tab (`admin.html:225`); its lone `h4` follows the shifted local-models `h3` subsection headings, so no skip. Semantically it reads as a subsection rather than a sibling section; noted, not re-leveled.
+- Panels already starting at `h2` (`agent-tokens`, `character-overrides`, `config-schema`, `sd-templates`) and panels with no headings (`audit`, `builder`, `chats`, `plugins`, `users`, `world-events` — tab buttons carry the section name) have no skip and were left alone.
+
+Deferrals (why the AC stays open):
+
+- Settings half of the AC: `src/components/settings/keys-panel.html:80,119,148` and `notifications-panel.html:10,18` still start at `h3` under the `src/views/settings.html:23` `h1`. Those files were outside this lane's owned set; same one-level shift applies when a lane owns them.
+- `src/views/blog.html` outline (`h1` → `h2` → `h3`) already has no skip; untouched.
+
+Verification: before/after `grep '<h[1-6]'` outlines recorded in `.tmp/intercom/FIXED-next-0101f-A-a11y.md`; no CSS/test pins on the changed heading tags were found (`src/public/css` has no bare `h1`–`h6` rules; tests reference headings by id/class/text only); targeted tests 115 pass / 0 fail (age-gate ×2 suites, world-license, admin-models role-hints, focus traps); `markuplint` passes every edited file (the `lint:html` gate's 7 errors are pre-existing in untouched files).
+
 ## Related Tasks
 
 - TASK-keyboard-navigation.md

@@ -11,7 +11,7 @@
     <div style="padding: var(--space-6)">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
         <div style="display: flex; align-items: center; gap: var(--space-3)">
-          <h3 style="font-size: 16px; font-weight: 600" x-text="t('admin.healthPanel.title')"></h3>
+          <h2 style="font-size: 16px; font-weight: 600" x-text="t('admin.healthPanel.title')"></h2>
           <span
             style="font-size: 12px; padding: 2px 8px; border-radius: 4px"
             :style="{background: healthStatus === 'ok' ? '#28a74522' : '#dc354522', color: healthStatus === 'ok' ? '#28a745' : '#dc3545'}"
@@ -61,7 +61,7 @@
       >
         {{{t("admin.healthPanel.lastChecked")}}} <span x-text="healthTimestamp"></span>
       </div>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)" x-text="t('admin.providers')"></h3>
+      <h2 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)" x-text="t('admin.providers')"></h2>
       <div style="font-size: 11px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-2)">
         {{{t("admin.healthPanel.note")}}}
       </div>
@@ -129,7 +129,7 @@
       <!-- AUX Generation Telemetry -->
       <div style="margin-top: var(--space-8)">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
-          <h3 style="font-size: 14px; font-weight: 600" x-text="t('admin.healthPanel.auxTitle')"></h3>
+          <h2 style="font-size: 14px; font-weight: 600" x-text="t('admin.healthPanel.auxTitle')"></h2>
           <button
             class="btn btn-secondary btn-xs"
             @click="loadAuxTelemetry()"

@@ -148,7 +148,7 @@
     @keydown.escape.window="showCreate = false"
   >
     <div class="modal" @click.stop>
-      <h3 id="timeline-modal-title" x-text="t('worlds.createTimeline')"></h3>
+      <h2 id="timeline-modal-title" x-text="t('worlds.createTimeline')"></h2>
       <form @submit.prevent="createTimeline()">
         <div class="form-group">
           <label for="tl-name" x-text="t('worlds.timelineName')"></label>
@@ -229,7 +229,7 @@
       <!-- Map zones (READ-ONLY, 063): list maps, click a tile to resolve its zone -->
       <div class="world-page" x-data="worldMapZones('{{worldId}}')" x-init="init()" data-testid="world-map-zones">
         <div class="panel">
-          <h3 x-text="t('worlds.mapZonesTitle')"></h3>
+          <h2 x-text="t('worlds.mapZonesTitle')"></h2>
           <p x-show="loading" x-text="t('worlds.loading')"></p>
           <p
             x-show="loadError"
@@ -248,7 +248,7 @@
           </p>
           <template x-for="group in groups" :key="group.map.id">
             <div class="map-zone-block">
-              <h4 x-text="group.map.name"></h4>
+              <h3 x-text="group.map.name"></h3>
               <svg
                 class="map-zone-svg"
                 :viewBox="`0 0 ${group.map.width} ${group.map.height}`"

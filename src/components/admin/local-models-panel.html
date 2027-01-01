@@ -3,14 +3,14 @@
 
 <!-- Local models tab — sd.cpp/ComfyUI discovery from admin-models/sd.ts, llama-swap from admin-llama-swap.ts. -->
 <div style="padding: var(--space-6)" data-testid="local-models-panel">
-  <h3 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.localModels.title")}}}</h3>
+  <h2 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.localModels.title")}}}</h2>
   <div style="font-size: 12px; color: var(--text-secondary); margin: 4px 0 var(--space-5)">
     {{{t("admin.localModels.help")}}}
   </div>
 
   <section style="margin-bottom: var(--space-6)" data-testid="local-models-sdcpp">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3)">
-      <h4 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.sdcpp.title")}}}</h4>
+      <h3 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.sdcpp.title")}}}</h3>
       <button
         class="btn btn-secondary btn-xs"
         @click="loadSdCppDiscovery()"
@@ -168,7 +168,7 @@
   </section>
   <section style="margin-bottom: var(--space-6)" data-testid="local-models-comfy">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3)">
-      <h4 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.comfy.title")}}}</h4>
+      <h3 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.comfy.title")}}}</h3>
       <button
         class="btn btn-secondary btn-xs"
         @click="loadComfyDiscovery()"
@@ -309,7 +309,7 @@
   </section>
   <section x-data="adminLlamaSwap()" data-testid="local-models-llama-swap">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3)">
-      <h4 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.llamaSwap.title")}}}</h4>
+      <h3 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.llamaSwap.title")}}}</h3>
       <button
         class="btn btn-secondary btn-xs"
         @click="loadStatus()"
@@ -428,7 +428,7 @@
   </section>
   <section x-data="adminLlamaServer()" data-testid="local-models-llama-server">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3)">
-      <h4 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.llamaServer.title")}}}</h4>
+      <h3 style="font-size: 13px; font-weight: 600; margin: 0">{{{t("admin.localModels.llamaServer.title")}}}</h3>
       <button
         class="btn btn-secondary btn-xs"
         @click="loadStatus()"
