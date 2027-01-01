@@ -23,6 +23,7 @@ import { locationCreationTool, } from "../../../../src/generation/tools/create-l
 import { worldCreationTool, } from "../../../../src/generation/tools/create-world";
 import { giveItemTool, } from "../../../../src/generation/tools/give-item";
 import { placeItemTool, } from "../../../../src/generation/tools/place-item";
+import { rpgInventoryListTool, rpgTradeBalanceTool, } from "../../../../src/generation/tools/rpg-inventory";
 import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
 import { askUserTool, } from "../../../../src/harness/ask-user-tool";
 import { optInExternalTools, } from "../../../../src/harness/web-tools";
@@ -126,6 +127,8 @@ export async function loadAllPlugins(db: Kysely<DB>, opts: LoadAllPluginsOpts = 
     itemCreationTool,
     placeItemTool,
     giveItemTool,
+    rpgInventoryListTool,
+    rpgTradeBalanceTool,
     skillsTool,
     askUserTool,
   ];
