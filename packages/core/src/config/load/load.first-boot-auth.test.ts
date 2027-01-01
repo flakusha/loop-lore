@@ -155,17 +155,18 @@ describe("loadConfig first-boot auth bootstrap", () => {
   test("unwritable project dir warns and boots with in-memory auth required", () => {
     if (typeof process.getuid === "function" && process.getuid() === 0) { return; }
     fs.chmodSync(cwdDir, 0o500,);
-    const originalWarn = console.warn;
+    const originalWrite = process.stderr.write;
     const warnings: string[] = [];
-    console.warn = (...args: unknown[]) => {
-      warnings.push(args.join(" ",),);
-    };
+    process.stderr.write = ((chunk: unknown,) => {
+      warnings.push(String(chunk,),);
+      return true;
+    }) as typeof process.stderr.write;
 
     let authRequired: boolean | undefined;
     try {
       authRequired = loadConfig(cwdDir,).auth.required;
     } finally {
-      console.warn = originalWarn;
+      process.stderr.write = originalWrite;
       fs.chmodSync(cwdDir, 0o700,);
     }
 

@@ -14,8 +14,7 @@
  * `/transfer`, `/convert-group`, `/delete-chat`, `/owners remove`,
  * `/invite revoke`, `/keys rotate`, `/keys revoke`.
  */
-import {
-} from "../security-api";
+import {} from "../security-api";
 import { type CommandDescriptor, } from "./api";
 import {
   addOwner,

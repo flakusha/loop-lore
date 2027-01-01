@@ -234,7 +234,7 @@ describe("prompt config integration", () => {
 
 describe("lore prefilter mode guard", () => {
   test("every declared mode passes the guard", () => {
-    for (const mode of ["auto", "off"] as const) {
+    for (const mode of ["auto", "off",] as const) {
       expect(isLorePrefilterMode(mode,),).toBe(true,);
     }
   });
