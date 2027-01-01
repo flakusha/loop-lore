@@ -90,8 +90,11 @@ export function computeSendBlocked(inputs: SendGateInputs,): SendBlockedReason |
   const blockingStrategies = new Set<string>([TurnStrategy.RoundRobin, TurnStrategy.SceneBased,],);
   if (!inputs.turnStrategy || !blockingStrategies.has(inputs.turnStrategy,)) { return null; }
   if (inputs.turnOrder.length === 0) { return null; }
-  const inOrder = inputs.turnOrder.includes(resolvedActorId,);
   const isCurrent = inputs.currentActorIdForTurn === resolvedActorId;
+  // An impersonated character is excluded from the AI-eligible turnOrder, so
+  // a human driving the current speaker does not need order membership.
+  const impersonatingCurrent = inputs.impersonatingActorId === resolvedActorId && isCurrent;
+  const inOrder = inputs.turnOrder.includes(resolvedActorId,) || impersonatingCurrent;
   if (!inOrder || !isCurrent) { return "not_your_turn"; }
   return null;
 }

@@ -263,6 +263,47 @@ describe("computeSendBlocked", () => {
     },),).toBe("not_your_turn",);
   });
 
+  test("allows impersonating the current actor even when excluded from turnOrder", () => {
+    // The server turn-order view omits impersonated actors from the
+    // AI-eligible order, while currentActorId is the effective character.
+    expect(computeSendBlocked({
+      ...base,
+      userActorId: "actor-1",
+      impersonatingActorId: "actor-2",
+      currentActorIdForTurn: "actor-2",
+      turnOrder: ["actor-1",],
+    },),).toBeNull();
+
+    // Wrong current speaker is still blocked.
+    expect(computeSendBlocked({
+      ...base,
+      userActorId: "actor-1",
+      impersonatingActorId: "actor-2",
+      currentActorIdForTurn: "actor-1",
+      turnOrder: ["actor-1",],
+    },),).toBe("not_your_turn",);
+
+    // Non-impersonated users still need turnOrder membership.
+    expect(computeSendBlocked({
+      ...base,
+      userActorId: "actor-2",
+      impersonatingActorId: null,
+      currentActorIdForTurn: "actor-2",
+      turnOrder: ["actor-1",],
+    },),).toBe("not_your_turn",);
+  });
+
+  test("allows impersonating the current actor under scene_based when excluded from turnOrder", () => {
+    expect(computeSendBlocked({
+      ...base,
+      turnStrategy: TurnStrategy.SceneBased,
+      userActorId: "actor-1",
+      impersonatingActorId: "actor-2",
+      currentActorIdForTurn: "actor-2",
+      turnOrder: ["actor-1",],
+    },),).toBeNull();
+  });
+
   test("treats an empty turn order as 'order not yet computed' → allow", () => {
     expect(computeSendBlocked({
       ...base,
