@@ -198,8 +198,9 @@ export async function enforceTurnSendGate(
       .where("chat_id", "=", chatId,)
       .execute();
 
+    const participantById = new Map(participants.map((p,) => [p.actor_id, p,]),);
     eligibleActorIds = Array.from(participants, (p,) => p.actor_id,);
-    sendingActorId = participants.find((p,) => p.actor_id === actorId)?.impersonate_actor_id ?? actorId;
+    sendingActorId = participantById.get(actorId,)?.impersonate_actor_id ?? actorId;
 
     const lastMessage = await database
       .selectFrom("messages",)
@@ -211,7 +212,11 @@ export async function enforceTurnSendGate(
       .limit(1,)
       .executeTakeFirst();
 
-    currentSpeakerId = lastMessage?.actor_id ?? null;
+    // Messages store the real sender in actor_id, so map through the
+    // participant's impersonation to compare speaking identities.
+    const rawSpeakerId = lastMessage?.actor_id ?? null;
+    const speakerParticipant = rawSpeakerId ? participantById.get(rawSpeakerId,) : undefined;
+    currentSpeakerId = speakerParticipant?.impersonate_actor_id ?? rawSpeakerId;
   }
 
   const verdict = evaluateTurnSendGate({

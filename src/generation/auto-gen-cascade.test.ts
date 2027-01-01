@@ -13,6 +13,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { insertLocations, insertWorlds, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { triggerGroupCascade, } from "./auto-gen";
 import type { GenDeps, } from "./auto-gen";
@@ -207,6 +208,9 @@ async function createGroupChat(
     maxTurns?: number;
     autoAdvance?: number;
     storyState?: string | null;
+    worldId?: string;
+    locationId?: string;
+    timelineId?: string;
   } = {},
 ): Promise<string> {
   const chatId = uid();
@@ -221,6 +225,9 @@ async function createGroupChat(
       max_turns: opts.maxTurns ?? 3,
       auto_advance: opts.autoAdvance ?? 0,
       story_state: opts.storyState ?? null,
+      world_id: opts.worldId ?? null,
+      current_location_id: opts.locationId ?? null,
+      ...(opts.timelineId ? { timeline_id: opts.timelineId, } : {}),
     },)
     .execute();
 
@@ -936,5 +943,75 @@ describe("triggerGroupCascade edge cases", () => {
       .execute();
 
     expect(messages,).toHaveLength(1,);
+  });
+
+  test("sibling-chat impersonation scope excludes the actor from cascade eligibility", async () => {
+    const worldId = await insertWorlds(db, userId, "Cascade Scope", { id: uid(), },);
+    const locId = await insertLocations(db, worldId, "Here", { id: uid(), },);
+    const farLocId = await insertLocations(db, worldId, "Far", { id: uid(), },);
+
+    const alice = await createAiActor(db, "Alice",);
+    const bob = await createAiActor(db, "Bob",);
+    const carol = await createAiActor(db, "Carol",);
+
+    const seedChat = async (
+      timelineId: string,
+      locationId: string,
+    ): Promise<string> => {
+      const chatId = await createGroupChat(db, userId, {
+        maxTurns: 5,
+        autoAdvance: 1,
+        worldId,
+        locationId,
+        timelineId,
+      },);
+
+      for (const actor of [alice, bob, carol,]) { await addParticipant(db, chatId, actor,); }
+      await insertMessage(db, chatId, bob, "hello",);
+      return chatId;
+    };
+
+    const chatId = await seedChat("prime", locId,);
+    const altChatId = await seedChat("alt", locId,);
+    const farChatId = await seedChat("prime", farLocId,);
+
+    // Sibling chat in the same world+location+timeline impersonates Alice.
+    const siblingId = await createGroupChat(db, userId, {
+      worldId,
+      locationId: locId,
+      timelineId: "prime",
+    },);
+
+    await db.updateTable("chat_participants",)
+      .set({ impersonate_actor_id: alice, },)
+      .where("chat_id", "=", siblingId,)
+      .where("actor_id", "=", userId,)
+      .execute();
+
+    const runCascade = async (targetChatId: string,): Promise<void> => {
+      mockStartGenerationTracking.mockClear();
+      await triggerGroupCascade({
+        database: db,
+        config: makeConfig(),
+        chatId: targetChatId,
+        userId,
+        aiContent: "@Alice take the lead",
+        previousActorId: bob,
+        depth: 0,
+        deps: createMockDeps(),
+      },);
+    };
+
+    // In scope: Alice is excluded, so the @mention is ignored and auto-advance
+    // picks another participant; generation starts for that actor.
+    await runCascade(chatId,);
+    expect(mockStartGenerationTracking,).toHaveBeenCalledTimes(1,);
+
+    // Outside the scope (timeline / location): Alice stays eligible and the
+    // mention selects her directly.
+    await runCascade(altChatId,);
+    expect(mockStartGenerationTracking,).toHaveBeenCalledTimes(1,);
+    await runCascade(farChatId,);
+    expect(mockStartGenerationTracking,).toHaveBeenCalledTimes(1,);
   });
 });

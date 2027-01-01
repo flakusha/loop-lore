@@ -29,9 +29,11 @@ import {
   insertActors,
   insertChatParticipants,
   insertChats,
+  insertLocations,
   insertMessages,
   insertModelRoleOverrides,
   insertUsers,
+  insertWorlds,
 } from "../test-utils/insert-helpers";
 import { MockLLMProvider, } from "../test-utils/mock-provider";
 import { TURN_SELECTION_STOP, } from "../turning/classifier-selection";
@@ -279,6 +281,78 @@ describe("skip cooldown + mute parity (turn-talkativity-skip AC6 / moderation AC
       for (let attempt = 0; attempt < 3; attempt++) {
         expect(await selectNextGroupActor({ db, chatId, },),).toBe(max,);
       }
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("sibling-chat impersonation excludes in scope; other timeline/location stays eligible", async () => {
+    const { db, userId, } = await seedUser();
+    try {
+      const worldId = uid();
+      await insertWorlds(db, userId, "Scope World", { id: worldId, },);
+      const locId = uid();
+      const farLocId = uid();
+      await insertLocations(db, worldId, "Here", { id: locId, },);
+      await insertLocations(db, worldId, "Far", { id: farLocId, },);
+
+      const luna = uid();
+      const max = uid();
+      for (const [id, name,] of [[luna, "Luna",], [max, "Max",],] as const) {
+        await insertActors(db, name, {
+          id,
+          actor_type: ActorType.Character,
+          agent_type: AgentType.Ai,
+        },);
+      }
+
+      const seedGroupChat = async (
+        id: string,
+        timelineId: string,
+        locationId: string,
+      ): Promise<void> => {
+        await insertChats(db, `Scope ${id}`, userId, {
+          id,
+          type: ChatType.Group,
+          turn_strategy: TurnStrategy.RoundRobin,
+          world_id: worldId,
+          current_location_id: locationId,
+          timeline_id: timelineId,
+        },);
+
+        await insertChatParticipants(db, id, luna,);
+        await insertChatParticipants(db, id, max,);
+      };
+
+      const chatId = uid();
+      const altChat = uid();
+      const farChat = uid();
+      await seedGroupChat(chatId, "prime", locId,);
+      await seedGroupChat(altChat, "alt", locId,);
+      await seedGroupChat(farChat, "prime", farLocId,);
+
+      // Sibling chat in the same world+location+timeline impersonates Luna.
+      const siblingId = uid();
+      await insertChats(db, "Sibling", userId, {
+        id: siblingId,
+        type: ChatType.Group,
+        world_id: worldId,
+        current_location_id: locId,
+        timeline_id: "prime",
+      },);
+
+      await insertChatParticipants(db, siblingId, max, { impersonate_actor_id: luna, },);
+
+      // The mention cannot select the excluded actor -> falls through to strategy.
+      expect(await selectNextGroupActor({ db, chatId, userMessage: "@Luna", },),).toBe(max,);
+      // Another timeline or another location is outside the scope.
+      expect(await selectNextGroupActor({ db, chatId: altChat, userMessage: "@Luna", },),).toBe(
+        luna,
+      );
+
+      expect(await selectNextGroupActor({ db, chatId: farChat, userMessage: "@Luna", },),).toBe(
+        luna,
+      );
     } finally {
       await db.destroy();
     }

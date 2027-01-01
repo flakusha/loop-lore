@@ -207,6 +207,42 @@ describe("enforceTurnSendGate", () => {
     expect(await enforceTurnSendGate(db, chat, ownerId,),).toBeNull();
   });
 
+  test("strict group turn order maps impersonated user messages to the character", async () => {
+    const chat = await insertChats(db, "Strict Impersonated", ownerId, {
+      type: "group",
+      turn_strategy: TurnStrategy.RoundRobin,
+    },);
+
+    for (const id of [ownerId, otherId,]) {
+      await db.insertInto("chat_participants",).values({ chat_id: chat, actor_id: id, role_in_chat: "member", },)
+        .execute();
+    }
+
+    await db.updateTable("chat_participants",).set({ impersonate_actor_id: otherId, },)
+      .where("chat_id", "=", chat,).where("actor_id", "=", ownerId,).execute();
+
+    // A user's impersonated send persists actor_id = real user, not the
+    // impersonated character.
+    await insertMessages(db, chat, ownerId, MessageRole.User, "spoken as other",);
+
+    // Sending as the expected impersonated character passes.
+    expect(await enforceTurnSendGate(db, chat, ownerId,),).toBeNull();
+
+    // A different participant is still blocked, and the reported current
+    // speaker is the effective impersonated identity.
+    const thirdId = uid();
+    await insertUsers(db, "third", "Third", { id: thirdId, } as never,);
+    await insertActor(thirdId, "Third",);
+    await db.insertInto("chat_participants",).values({ chat_id: chat, actor_id: thirdId, role_in_chat: "member", },)
+      .execute();
+
+    expect(await reasonOf(await enforceTurnSendGate(db, chat, thirdId,),),).toEqual({
+      status: 409,
+      reason: "not_your_turn",
+      speaker: otherId,
+    },);
+  });
+
   test("freeform group and direct chats do not claim a turn", async () => {
     const freeform = await insertChats(db, "Freeform", ownerId, {
       type: "group",

@@ -27,7 +27,10 @@ import { fetchSkipCooldowns, } from "../turning/skip-cooldown";
 import { TurnManager, } from "../turning/turn-manager";
 import type { GroupTurnContext, } from "../turning/types";
 import { safeJsonParse, } from "../utils";
+import { fetchImpersonatedActorIds, } from "./impersonation-scope";
 import { extractMentionedActorIds, } from "./mention-parser";
+
+export { fetchImpersonatedActorIds, } from "./impersonation-scope";
 
 const log: Logger = new Proxy({} as Logger, {
   /**
@@ -59,55 +62,6 @@ export interface TurnSelectorOptions {
 }
 
 /**
- * Actor IDs currently impersonated in this chat's scope.
- *
- * Excluded from AI turn selection — a user impersonating a character drives
- * that character's turns, not the LLM. Scope mirrors updateImpersonation()
- * (chat/service/participants.ts): chats sharing the same world AND
- * current_location_id AND timeline_id; detached chats fall back to world
- * level (still timeline-scoped); world-less chats to the chat itself.
- * @param db
- * @param chatId
- * @returns Impersonated actor IDs in scope.
- */
-export async function fetchImpersonatedActorIds(db: Kysely<DB>, chatId: string,): Promise<Set<string>> {
-  const chat = await db
-    .selectFrom("chats",)
-    .select(["world_id", "current_location_id", "timeline_id",],)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  let impersonatedQuery = db
-    .selectFrom("chat_participants",)
-    .innerJoin("chats", "chats.id", "chat_participants.chat_id",)
-    .select("chat_participants.impersonate_actor_id",)
-    .where("chat_participants.impersonate_actor_id", "is not", null,);
-
-  if (chat?.world_id) {
-    impersonatedQuery = impersonatedQuery.where("chats.world_id", "=", chat.world_id,);
-    if (chat.current_location_id) {
-      impersonatedQuery = impersonatedQuery
-        .where("chats.current_location_id", "=", chat.current_location_id,);
-    }
-
-    // Timeline scope is unconditional (NOT NULL DEFAULT 'prime'), exactly
-    // as in updateImpersonation(): without it, impersonating a character
-    // in one timeline suppresses their AI turns in every other timeline
-    // of the same world+location.
-    impersonatedQuery = impersonatedQuery
-      .where("chats.timeline_id", "=", chat.timeline_id,);
-  } else {
-    impersonatedQuery = impersonatedQuery.where("chat_participants.chat_id", "=", chatId,);
-  }
-
-  const rows = await impersonatedQuery.execute();
-
-  return new Set(
-    rows.map((r,) => r.impersonate_actor_id).filter((id,): id is string => id !== null),
-  );
-}
-
-/**
  * Select the next actor to generate in a group chat.
  * @param options
  * @returns Actor ID to generate as, or null if no generation should occur
@@ -118,7 +72,15 @@ export async function selectNextGroupActor(options: TurnSelectorOptions,): Promi
   // Fetch chat config
   const chat = await db
     .selectFrom("chats",)
-    .select(["type", "mode", "turn_strategy", "story_state",],)
+    .select([
+      "type",
+      "mode",
+      "turn_strategy",
+      "story_state",
+      "world_id",
+      "current_location_id",
+      "timeline_id",
+    ],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -151,7 +113,7 @@ export async function selectNextGroupActor(options: TurnSelectorOptions,): Promi
   const now = Date.now();
   // Impersonated actors never auto-generate — the impersonating user speaks
   // for them, not the LLM (parity with group-cascade.ts).
-  const impersonatedActorIds = await fetchImpersonatedActorIds(db, chatId,);
+  const impersonatedActorIds = await fetchImpersonatedActorIds(db, chatId, chat,);
   for (const p of participants) {
     // Outbound mute enforcement (TASK-chat-feature-moderation AC3): a
     // muted actor never generates, so they are not mention-eligible.

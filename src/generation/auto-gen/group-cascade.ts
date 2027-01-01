@@ -6,6 +6,7 @@
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { fetchImpersonatedActorIds, } from "../../group-chat/impersonation-scope";
 import { extractMentionedActorIds, } from "../../group-chat/mention-parser";
 import { selectNextGroupActor, } from "../../group-chat/turn-selector";
 import { getLogger, } from "../../logger";
@@ -129,7 +130,14 @@ export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void
   // Fetch chat cascade config
   const chat = await database
     .selectFrom("chats",)
-    .select(["max_turns", "auto_advance", "story_state",],)
+    .select([
+      "max_turns",
+      "auto_advance",
+      "story_state",
+      "world_id",
+      "current_location_id",
+      "timeline_id",
+    ],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -170,19 +178,10 @@ export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void
     .where("actors.agent_type", "!=", "none",)
     .execute();
 
-  // Collect actor IDs being impersonated in this chat so we exclude them
-  // from AI turn selection — a user who is impersonating a character should
-  // drive that character's turns, not the LLM.
-  const impersonatedRows = await database
-    .selectFrom("chat_participants",)
-    .select(["impersonate_actor_id",],)
-    .where("chat_id", "=", chatId,)
-    .where("impersonate_actor_id", "is not", null,)
-    .execute();
-
-  const impersonatedActorIds = new Set(
-    impersonatedRows.map((r,) => r.impersonate_actor_id),
-  );
+  // Collect actor IDs impersonated in this chat's world+location+timeline
+  // scope so we exclude them from AI turn selection — a user who is
+  // impersonating a character should drive that character's turns, not the LLM.
+  const impersonatedActorIds = await fetchImpersonatedActorIds(database, chatId, chat,);
 
   const aiParticipantsRaw: (typeof participants)[number][] = [];
   for (const p of participants) {

@@ -13,7 +13,8 @@ import type { Kysely, } from "kysely";
 import { isMuted, } from "../../chat/moderation";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { fetchImpersonatedActorIds, selectNextGroupActor, } from "../../group-chat/turn-selector";
+import { fetchImpersonatedActorIds, } from "../../group-chat/impersonation-scope";
+import { selectNextGroupActor, } from "../../group-chat/turn-selector";
 import { getLogger, } from "../../logger";
 
 /** */
