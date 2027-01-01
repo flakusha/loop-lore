@@ -26,6 +26,7 @@ import { ErrorResponse, } from "../../validation/schemas";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { createGm, latestOpenTurn, loadChat, notFound, parseGmConfig, } from "./helpers";
+import { plotBeatRoutes, } from "./plot-beats";
 
 /** Body accepted by POST /story/step. */
 const StepBody = t.Object({ forceActorId: t.Optional(t.String(),), },);
@@ -76,6 +77,7 @@ export function storyOrchestrationRoutes(
   const db = opts.database;
 
   return new Elysia({ name: "story-orchestration", },)
+    .use(plotBeatRoutes({ database: db, }, prefix,),)
     .get(
       `${prefix}/chats/:id/story/state`,
       (ctx,) =>
