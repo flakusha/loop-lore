@@ -5,7 +5,7 @@
  * Prompt-section budget resolution (1.0.0 THEME 4 AC5).
  *
  * Composes the global clamped `prompt.loreTokenBudget` /
- * `prompt.memoryTokenBudget` config with the per-world context-share
+ * `prompt.memoryTokenBudget` / `prompt.itemsTokenBudget` config with the per-world context-share
  * ratio (`worlds.prompt_budget_ratio`, migration 101):
  *
  *   effective = clamp(configBudget * worldRatio)
@@ -26,7 +26,7 @@ import { toNumberOr, } from "../../utils/parse-number";
 import type { AssembleContext, } from "./types";
 
 /** Prompt sections whose token budget honours the per-world ratio. */
-export type BudgetSection = "lore" | "memory" | "rag";
+export type BudgetSection = "lore" | "memory" | "items" | "rag";
 
 /**
  * Read the world's context-share ratio; neutral (1) when the chat has no
@@ -66,14 +66,16 @@ export async function resolveSectionBudget(
     ? ctx.config?.prompt?.loreTokenBudget
     : section === "memory"
     ? ctx.config?.prompt?.memoryTokenBudget
+    : section === "items"
+    ? ctx.config?.prompt?.itemsTokenBudget
     : resolveRagConfig(ctx.config?.rag,).maxTokens;
 
-  // The rag budget has no editable system-config key; config is its only source.
-  const key = section === "rag"
-    ? undefined
-    : section === "lore"
+  // Rag and items budgets have no editable system-config key; config is their only source.
+  const key = section === "lore"
     ? EDITABLE_SYSTEM_CONFIG_KEYS.loreTokenBudget
-    : EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget;
+    : section === "memory"
+    ? EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget
+    : undefined;
 
   const stored = key !== undefined ? await getConfigValue(ctx.db, key,) : undefined;
   const parsed = stored ? toNumberOr(stored, Number.NaN,) : undefined;

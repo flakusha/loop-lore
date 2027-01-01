@@ -3,9 +3,9 @@
 
 // src/config/sections/prompt.ts — Prompt-assembly budget config section
 //
-// Replaces the hardcoded 1024-token caps in the lore and memories prompt
-// sections (1.0.0 THEME 4 AC5 slice): operators tune how many tokens world
-// lore and injected memories may occupy per prompt. Values outside the
+// Replaces the hardcoded 1024-token caps in the lore, memories, and items
+// prompt sections (1.0.0 THEME 4 AC5 slice): operators tune how many tokens
+// world lore, injected memories, and carried/visible items may occupy. Values outside the
 // bounds are rejected at load (validate) and clamped defensively at
 // construction, so a hand-built Config can never explode a prompt either.
 
@@ -153,6 +153,7 @@ export function effectivePromptBudget(
 export const PROMPT_DEFAULTS = {
   loreTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
   memoryTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
+  itemsTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
   recommendedContextTokens: RECOMMENDED_CONTEXT_AUTO,
   // Candidate/cap defaults mirror the historical hardcoded limits so
   // behavior is unchanged until an operator configures them.
@@ -171,6 +172,7 @@ export const PROMPT_DEFAULTS = {
 export class PromptSection {
   loreTokenBudget = PROMPT_DEFAULTS.loreTokenBudget;
   memoryTokenBudget = PROMPT_DEFAULTS.memoryTokenBudget;
+  itemsTokenBudget = PROMPT_DEFAULTS.itemsTokenBudget;
   recommendedContextTokens = PROMPT_DEFAULTS.recommendedContextTokens;
   loreMaxCandidates = PROMPT_DEFAULTS.loreMaxCandidates;
   loreMaxSteerings = PROMPT_DEFAULTS.loreMaxSteerings;
@@ -189,6 +191,7 @@ export class PromptSection {
     Object.assign(this, overrides,);
     this.loreTokenBudget = clampPromptBudget(this.loreTokenBudget,);
     this.memoryTokenBudget = clampPromptBudget(this.memoryTokenBudget,);
+    this.itemsTokenBudget = clampPromptBudget(this.itemsTokenBudget,);
     this.recommendedContextTokens = clampRecommendedContextTokens(this.recommendedContextTokens,);
     this.loreMaxCandidates = clampPromptCount(this.loreMaxCandidates, PROMPT_DEFAULTS.loreMaxCandidates,);
     this.loreMaxSteerings = clampPromptCount(this.loreMaxSteerings, PROMPT_DEFAULTS.loreMaxSteerings, 100,);
@@ -236,6 +239,13 @@ export const promptMeta = {
       default: PROMPT_DEFAULTS.memoryTokenBudget,
       description: `Token budget for injected memories (${PROMPT_BUDGET_BOUNDS.min}-${PROMPT_BUDGET_BOUNDS.max}); ` +
         "pinned memories are never dropped",
+    },
+    itemsTokenBudget: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.itemsTokenBudget,
+      description:
+        `Token budget for the carried/visible items prompt section (${PROMPT_BUDGET_BOUNDS.min}-${PROMPT_BUDGET_BOUNDS.max}); ` +
+        "lines beyond the cap are dropped in render order",
     },
     recommendedContextTokens: {
       type: "integer",
@@ -295,6 +305,7 @@ export const promptMeta = {
   required: [
     "loreTokenBudget",
     "memoryTokenBudget",
+    "itemsTokenBudget",
     "recommendedContextTokens",
     "loreMaxCandidates",
     "loreMaxSteerings",

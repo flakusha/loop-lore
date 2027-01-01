@@ -28,19 +28,24 @@ describe("PromptSection", () => {
     const prompt = new PromptSection();
     expect(prompt.loreTokenBudget,).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(prompt.memoryTokenBudget,).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
+    expect(prompt.itemsTokenBudget,).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(PROMPT_DEFAULTS.loreTokenBudget,).toBe(1024,);
+    expect(PROMPT_DEFAULTS.itemsTokenBudget,).toBe(1024,);
   });
 
   test("constructor clamps overrides into bounds", () => {
     expect(new PromptSection({ loreTokenBudget: 10, },).loreTokenBudget,).toBe(PROMPT_BUDGET_BOUNDS.min,);
     expect(new PromptSection({ loreTokenBudget: 1_000_000, },).loreTokenBudget,).toBe(PROMPT_BUDGET_BOUNDS.max,);
     expect(new PromptSection({ memoryTokenBudget: -5, },).memoryTokenBudget,).toBe(PROMPT_BUDGET_BOUNDS.min,);
+    expect(new PromptSection({ itemsTokenBudget: 10, },).itemsTokenBudget,).toBe(PROMPT_BUDGET_BOUNDS.min,);
+    expect(new PromptSection({ itemsTokenBudget: 1_000_000, },).itemsTokenBudget,).toBe(PROMPT_BUDGET_BOUNDS.max,);
   });
 
   test("in-bounds overrides pass through", () => {
-    const prompt = new PromptSection({ loreTokenBudget: 2048, memoryTokenBudget: 256, },);
+    const prompt = new PromptSection({ loreTokenBudget: 2048, memoryTokenBudget: 256, itemsTokenBudget: 512, },);
     expect(prompt.loreTokenBudget,).toBe(2048,);
     expect(prompt.memoryTokenBudget,).toBe(256,);
+    expect(prompt.itemsTokenBudget,).toBe(512,);
   });
 
   test("clampPromptBudget falls back to the default on non-finite values", () => {
@@ -171,10 +176,12 @@ describe("prompt config integration", () => {
   test("promptMeta documents the context window key", () => {
     expect(promptMeta.properties.loreTokenBudget.default,).toBe(1024,);
     expect(promptMeta.properties.memoryTokenBudget.default,).toBe(1024,);
+    expect(promptMeta.properties.itemsTokenBudget.default,).toBe(1024,);
     expect(promptMeta.properties.recommendedContextTokens.default,).toBe(RECOMMENDED_CONTEXT_AUTO,);
     expect(promptMeta.required,).toEqual([
       "loreTokenBudget",
       "memoryTokenBudget",
+      "itemsTokenBudget",
       "recommendedContextTokens",
       "loreMaxCandidates",
       "loreMaxSteerings",

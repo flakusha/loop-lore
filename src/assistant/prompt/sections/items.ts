@@ -10,11 +10,12 @@
  */
 import { type Kysely, } from "kysely";
 import { estimateTokens, } from "../../../chat/token-utils";
+import { clampPromptBudget, } from "../../../config/sections/prompt";
 import { type DB, } from "../../../db/schema";
 import { ITEM_DESCRIPTION_MAX_LENGTH, } from "../../../validation/schemas/story-items";
 import { wrapSection, } from "../../xml-utils";
+import { resolveSectionBudget, } from "../budgets";
 import type { SectionBuilder, } from "../types";
-import { MAX_ITEM_TOKENS, } from "./lore-budget";
 
 /** One renderable item line before budgeting. */
 interface ItemLine {
@@ -99,15 +100,15 @@ function renderLine(line: ItemLine,): string {
 }
 
 /**
- * Drop lines that would push the running token estimate past
- * {@link MAX_ITEM_TOKENS}; remaining lines keep their render order.
+ * Drop lines that would push the running token estimate past `budget`;
+ * remaining lines keep their render order.
  */
-function withinBudget(lines: string[],): string[] {
+function withinBudget(lines: string[], budget: number,): string[] {
   const kept: string[] = [];
   let total = 0;
   for (const line of lines) {
     const cost = estimateTokens(line,);
-    if (total + cost > MAX_ITEM_TOKENS) { continue; }
+    if (total + cost > budget) { continue; }
     total += cost;
     kept.push(line,);
   }
@@ -138,13 +139,17 @@ export const itemsSection: SectionBuilder = {
       return [];
     }
 
+    const budget = ctx.itemsTokenBudget !== undefined
+      ? clampPromptBudget(ctx.itemsTokenBudget,)
+      : await resolveSectionBudget(ctx, "items",);
+
     const groups: string[] = [];
-    const budgetedCarried = withinBudget(carriedLines,);
+    const budgetedCarried = withinBudget(carriedLines, budget,);
     if (budgetedCarried.length > 0) {
       groups.push("Carried:", ...budgetedCarried,);
     }
 
-    const budgetedVisible = withinBudget(visibleLines,);
+    const budgetedVisible = withinBudget(visibleLines, budget,);
     if (budgetedVisible.length > 0) {
       groups.push("Visible here:", ...budgetedVisible,);
     }

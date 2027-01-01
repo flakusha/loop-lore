@@ -3902,6 +3902,11 @@
           "default": 1024,
           "description": "Token budget for injected memories (128-8192); pinned memories are never dropped"
         },
+        "itemsTokenBudget": {
+          "type": "integer",
+          "default": 1024,
+          "description": "Token budget for the carried/visible items prompt section (128-8192); lines beyond the cap are dropped in render order"
+        },
         "recommendedContextTokens": {
           "type": "integer",
           "default": 0,
@@ -3964,6 +3969,7 @@
       "required": [
         "loreTokenBudget",
         "memoryTokenBudget",
+        "itemsTokenBudget",
         "recommendedContextTokens",
         "loreMaxCandidates",
         "loreMaxSteerings",

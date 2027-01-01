@@ -21,10 +21,12 @@ export const MAX_LORE_TOKENS = 1024;
 
 /**
  * Default token budget for the items section (item-mechanics wave, Lane A).
- * Lines beyond the cap are dropped in render order (carried items first,
- * then visible-here items), mirroring the lore/memories budget convention.
+ * The runtime cap is `prompt.itemsTokenBudget` (clamped into bounds by
+ * `clampPromptBudget`, resolved via `resolveSectionBudget`); this constant
+ * is the unconfigured fallback. Lines beyond the cap are dropped in render
+ * order (carried items first, then visible-here items).
  */
-export const MAX_ITEM_TOKENS = 1024;
+export const MAX_ITEM_TOKENS = PROMPT_DEFAULTS.itemsTokenBudget;
 
 /** Per-entry gate outcome: admitted, how many keys matched, and why. */
 export interface EntryAdmission {

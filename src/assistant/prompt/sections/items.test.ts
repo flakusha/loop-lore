@@ -6,6 +6,7 @@ import { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { estimateTokens, } from "../../../chat/token-utils";
+import { PromptSection, } from "../../../config/sections/prompt";
 import type { DB, } from "../../../db/schema";
 import { createLogger, } from "../../../logger";
 import { createTestDb, resetTestDb, } from "../../../test-utils/create-test-db";
@@ -260,5 +261,28 @@ describe("itemsSection", () => {
     expect(total,).toBeLessThanOrEqual(MAX_ITEM_TOKENS,);
     expect(content,).toContain("- Item 00 x1:",);
     expect(content,).not.toContain(`- Item ${String(lines.length,).padStart(2, "0",)} x1:`,);
+  });
+
+  test("prompt.itemsTokenBudget config override caps the section", async () => {
+    const description = "x".repeat(400,);
+    for (let i = 0; i < 12; i++) {
+      await insertActorItems(db, "actor-1", `Item ${String(i,).padStart(2, "0",)}`, "tool", {
+        id: `ai-${i}`,
+        description,
+        quantity: 1,
+      },);
+    }
+
+    const content = await contentOf(ctx({
+      config: { prompt: new PromptSection({ itemsTokenBudget: 128, },), } as AssembleContext["config"],
+    },),);
+
+    const lines = content.split("\n",).filter((l,) => l.startsWith("- ",));
+    const total = lines.reduce((sum, l,) => sum + estimateTokens(l,), 0,);
+
+    expect(total,).toBeLessThanOrEqual(128,);
+    expect(lines.length,).toBeLessThan(12,);
+    expect(content,).toContain("- Item 00 x1:",);
+    expect(content,).not.toContain("- Item 01 x1:",);
   });
 });

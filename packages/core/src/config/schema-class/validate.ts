@@ -313,7 +313,7 @@ export const validate = (config: Config,): void => {
   // Prompt token budgets must sit inside the clamp bounds (sections/prompt.ts
   // clamps defensively; load-time validation surfaces the misconfiguration).
   const { min: budgetMin, max: budgetMax, } = PROMPT_BUDGET_BOUNDS;
-  for (const field of ["loreTokenBudget", "memoryTokenBudget",] as const) {
+  for (const field of ["loreTokenBudget", "memoryTokenBudget", "itemsTokenBudget",] as const) {
     const value = config.prompt[field];
     if (!Number.isFinite(value,) || value < budgetMin || value > budgetMax) {
       throw new Error(

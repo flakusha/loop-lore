@@ -196,6 +196,7 @@
   "INTEGRATIONS_BLENDER_BINARYPATH": "integrations.blender.binaryPath",
   "PROMPT_LORETOKENBUDGET": "prompt.loreTokenBudget",
   "PROMPT_MEMORYTOKENBUDGET": "prompt.memoryTokenBudget",
+  "PROMPT_ITEMSTOKENBUDGET": "prompt.itemsTokenBudget",
   "PROMPT_RECOMMENDEDCONTEXTTOKENS": "prompt.recommendedContextTokens",
   "PROMPT_LOREMAXCANDIDATES": "prompt.loreMaxCandidates",
   "PROMPT_LOREMAXSTEERINGS": "prompt.loreMaxSteerings",

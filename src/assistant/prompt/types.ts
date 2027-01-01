@@ -320,6 +320,12 @@ export interface AssembleContext {
   params: PromptParams;
   isStory: boolean;
   tokenBudget: number;
+  /**
+   * Pre-resolved items-section token budget (clamped by `clampPromptBudget`).
+   * When set, the items section uses it instead of resolving
+   * `prompt.itemsTokenBudget` via `resolveSectionBudget`; direct callers/tests.
+   */
+  itemsTokenBudget?: number;
   /** Application config (optional) — available to config-driven sections. */
   config?: Config;
   /**

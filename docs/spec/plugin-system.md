@@ -5,11 +5,12 @@
 
 # Plugin System Specification
 
-Status: implemented. The plugin loader (`src/plugins/`) loads core/community/local plugins; core and community plugins ship under `packages/plugins/`. Sandboxing is not implemented.
+Status: implemented. The plugin loader (`src/plugins/`) loads core/community/local plugins; core and community plugins ship under `packages/plugins/`. Provenance verification and out-of-process tool isolation exist (`plugin-provenance.ts`, `worker-host.ts`, `sandbox-runner.ts`), but the strict trust mode and subprocess sandbox mode are not wired into production config — both default off (see below).
 
 ## Implemented
 
-- Plugin types: core (`plugins/core/`, bundled read-only), community (`plugins/community/`, signature required), local (`plugins/local/`, no verification).
+- Plugin types: core (`plugins/core/`, bundled read-only), community (`plugins/community/`, provenance verified), local (`plugins/local/`, no verification).
+- Provenance (`packages/plugins/src/plugins/plugin-provenance.ts`): `verifyPluginProvenance` checks the manifest hash format, signature, known publisher, and Ed25519 signature against the configured keyring, yielding tier `catalog-signed` or `local-unsigned` (core/local resolve to their own tiers unconditionally). The registry gate (`registry.ts`) runs `canEnablePlugin` at registration, stamps `trustTier` and `provenance.signatureStatus`, and refuses registration when denied. Denial only happens in `strict` trust mode; the shipped default is `permissive`, where an unverified community plugin registers as `local-unsigned`. No production code calls `setPluginTrustConfig` — strict mode is currently test-only.
 - Plugin manifest: `plugin.ts`/`.js` exporting the `Plugin` interface; `PluginContext` provided on `onLoad()`.
 - Naming: plugins kebab-case, tools snake_case, agent roles kebab-case, events dot-separated (`chat.message.created`).
 - UI component mount points: web-capable components (`type` `web`/`both`) render as inert host containers (`data-plugin-component` / `data-plugin-location` plus HTML-escaped `props` JSON) at `chat.header` / `chat.sidebar` / `chat.composer` (`src/views/chat.html`) and `admin.dashboard` (`src/views/admin.html`); `GET /api/v1/plugins/ui-components` (admin) lists them with an optional `?location=` filter. TUI-only components are never mounted into web views.
@@ -56,13 +57,24 @@ run-time `data:` imports) for the whole process. `executePluginTool` re-evaluate
 the tag on every invocation, so a tool cannot be grandfathered in by having run
 before it was tagged.
 
-Plugin tools still run in-process with full filesystem and network access. The
-tag is neither a sandbox nor a boundary; stronger isolation is future work
-(gated on `Bun.ModuleGraph` leaving `experimental`).
+Tool isolation is separate from the policy tag. `toolIsolationFor`
+(`tool-policy.ts`) routes community tools — and local tools whose manifest sets
+`isolateTools` — out of process in `executePluginTool` (`tool-executor.ts`);
+core and non-isolated local tools still run in-process with full filesystem and
+network access. The default runner is a throwaway worker thread
+(`worker-host.ts`, empty env, JSON bridge carrying only actor/chat ids). The
+opt-in subprocess runner (`sandbox-runner.ts`) adds an empty environment, no
+db handle, an allowlisted capability RPC, and stdout/stderr/RPC/timeout/
+concurrency quotas that kill the child on breach; it is selected by
+`setCommunitySandboxMode`, which no production code calls, so the worker path
+is the production default. Neither runner is an OS sandbox: there is no
+portable memory cap. The strict-codegen tag remains a process requirement,
+not an isolation boundary.
 
 ## Not implemented / aspirational
 
-- Security model: sandboxing (Firecracker/WASM), network/file allowlists, per-execution resource limits, declared-permission grants, signed community publishers.
+- Security model: OS-level sandboxing (Firecracker/WASM), a portable per-execution memory cap, network/file allowlists for in-process tools, declared-permission grants.
+- Production wiring for strict trust mode and the subprocess sandbox mode (setters exist; no production caller sets them).
 - Standard tool categories.
 
 ## Epics
