@@ -38,15 +38,8 @@ export const QuestNarrativeHookSchema = t.Object({
 },);
 
 export const QuestUpdateBody = t.Object({
-  name: t.Optional(t.String(),),
-  description: t.Optional(t.Nullable(t.String(),),),
-  priority: t.Optional(t.Integer(),),
-  target: t.Optional(t.Integer({ minimum: 1, },),),
-  deadline: t.Optional(t.Nullable(t.String(),),),
-  rewards: t.Optional(t.Nullable(QuestRewardSchema,),),
-  narrativeHooks: t.Optional(t.Nullable(t.Array(QuestNarrativeHookSchema,),),),
-  giverActorId: t.Optional(t.Nullable(t.String(),),),
   assigneeActorId: t.Optional(t.Nullable(t.String(),),),
+  rewards: t.Optional(t.Record(t.String(), t.Unknown(),),),
 },);
 
 // Handler (src/routes/quests/handlers.ts handleProgress) and the quests view

@@ -27,6 +27,12 @@ import {
   jsonResponse,
 } from "../http-utils";
 
+import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
+
 /**
  * Fail-closed world gate for the `rpg_quests` mechanic.
  * @param database
@@ -80,6 +86,15 @@ export async function checkWorldAccess(
   return !(!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId));
 }
 
+async function questMechanicDenied(database: Kysely<DB>, worldId: string,) {
+  const gate = await checkMechanicEnabled(database, worldId, RpgMechanic.Quests,);
+  return gate.allowed
+    ? null
+    : jsonError({
+      message: gate.reason ?? "RPG quests not enabled for this world",
+      status: HttpStatus.Forbidden,
+    },);
+}
 /** Quest statuses accepted by the optional `status` list filter. */
 const QUEST_STATUS_VALUES: readonly string[] = [
   QuestStatus.Offered,
@@ -148,6 +163,7 @@ export async function handleCreateQuest(
     return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
   }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, worldId,);
   if (denied) { return denied; }
 
@@ -188,6 +204,7 @@ export async function handleQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, questRow.world_id,);
   if (denied) { return denied; }
 
@@ -259,6 +276,7 @@ export async function handleAbandonQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, questRow.world_id,);
   if (denied) { return denied; }
 
@@ -277,6 +295,7 @@ export async function handleAcceptQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, questRow.world_id,);
   if (denied) { return denied; }
 
@@ -325,6 +344,9 @@ export async function handleProgress(
     const progress = await engine.getChatProgress(questId, chatId,);
     return jsonResponse(progress ?? { questId, chatId, progress: 0, },);
   }
+
+  const denied = await questMechanicDenied(database, questRow.world_id,);
+  if (denied) { return denied; }
 
   const delta = Number(body?.delta,) || 1;
   const sourceMessageId = body?.sourceMessageId as string | undefined;

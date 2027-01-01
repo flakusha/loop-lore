@@ -99,6 +99,7 @@ describe("quest routes", () => {
     await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
     await insertUsers(db, "stranger", "Stranger", { id: "stranger" as never, },);
     await insertActors(db, "Owner", { id: "owner" as never, actor_type: "user" as never, },);
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     await insertWorlds(db, "owner", "Quest World", {
       id: WORLD_ID as never,
       rpg_enabled: 1,
