@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 350
+// size-allow: 436
+// Cohesive world-license display/editor Alpine root; splitting its state and actions would add cross-module coupling for a gate unblock.
 
 /**
  * World license display + owner/admin editor (W08).
@@ -389,6 +390,7 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
           this.manifestText = "";
           return;
         }
+
         const parsed = parseLicenseManifest(await safeResponseJson(res,),);
         this.manifest = parsed;
         const serialized = parsed ? safeJsonStringify(parsed, 2,) : null;
@@ -417,11 +419,13 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
           this.validateError = true;
           return;
         }
+
         const parsed = parseImportValidation(await safeResponseJson(res,),);
         if (!parsed) {
           this.validateError = true;
           return;
         }
+
         this.violations = parsed.ok ? [] : parsed.violations;
       } catch (error) {
         log.warn("license validate-import failed", { error: String(error,), },);

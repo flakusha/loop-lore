@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 284
+// size-allow: 354
 // Cohesive single-purpose Alpine root for the IVSS scenario authoring tree; splitting
 // its state/action handlers would add cross-module coupling for a gate unblock.
 

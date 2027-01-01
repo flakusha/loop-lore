@@ -16,7 +16,20 @@ if (ISOLATED) {
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
       if (!fetchHandler) { return new Response("{}", { status: 200, },); }
-      return fetchHandler(url, opts ?? {},);
+      const response = await fetchHandler(url, opts ?? {},);
+      if (!response.ok) {
+        const text = await response.text();
+        let body: unknown = text;
+        try {
+          body = JSON.parse(text,);
+        } catch {
+          // plain-text body stays as-is
+        }
+
+        throw Object.assign(new Error(`HTTP ${response.status}`,), { status: response.status, body, },);
+      }
+
+      return response;
     },
   }),);
 }

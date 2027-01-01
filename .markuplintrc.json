@@ -228,7 +228,7 @@
         }
       }
     },
-    "src/views/{admin,blog,config,layout,notifications,personas,quests,settings,world-detail,world-edit}.html": {
+    "src/views/{admin,blog,config,layout,notifications,nsfw-moderation,personas,quests,settings,world-detail,world-edit}.html": {
       "rules": {
         "require-owned-elements": {
           "severity": "off",
@@ -240,7 +240,7 @@
         }
       }
     },
-    "src/components/admin/{analytics-panel,audit-panel,chats-panel,health-panel,models-panel,system-panel,users-panel,world-events-panel,worlds-panel,workflows-panel}.html": {
+    "src/components/admin/{agent-tokens-panel,analytics-panel,audit-panel,character-overrides-panel,chats-panel,config-schema-panel,health-panel,models-panel,sd-templates-panel,system-panel,users-panel,world-events-panel,worlds-panel,workflows-panel}.html": {
       "rules": {
         "require-owned-elements": {
           "severity": "off",

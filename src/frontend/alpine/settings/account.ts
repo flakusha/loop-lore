@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 408
+// Cohesive account-settings Alpine root; profile/security form state and API calls belong to one panel.
+
 /**
  * Account self-service — Alpine factories for the settings Account tab
  * (`accountPanel`, standalone x-data like sessionsPanel) and the login

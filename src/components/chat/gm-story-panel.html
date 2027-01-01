@@ -164,7 +164,8 @@
       {{{t("story.configSave")}}}
     </button>
     <p aria-live="polite" data-testid="gm-config-status">
-      <span x-show="storyConfigStatusKey" x-text="storyConfigStatusKey ? t(storyConfigStatusKey) : "></span>
+      <!-- i18n-dynamic-key: only story.configSaved / story.configSaveFailed (set by saveStoryConfig) -->
+      <span x-show="storyConfigStatusKey" x-text="storyConfigStatusKey ? t(storyConfigStatusKey) : ''"></span>
     </p>
   </form>
 </div>

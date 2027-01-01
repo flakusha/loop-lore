@@ -73,12 +73,14 @@
             </tr>
           </thead>
           <tbody>
-            <tr x-for="row in modAudit" :key="row.id">
-              <td style="font-size: 12px; white-space: nowrap" x-text="row.createdAt"></td>
-              <td style="font-size: 12px" x-text="row.actionType"></td>
-              <td style="font-size: 12px" x-text="row.performedBy"></td>
-              <td style="font-size: 12px" x-text="row.reason"></td>
-            </tr>
+            <template x-for="row in modAudit" :key="row.id">
+              <tr>
+                <td style="font-size: 12px; white-space: nowrap" x-text="row.createdAt"></td>
+                <td style="font-size: 12px" x-text="row.actionType"></td>
+                <td style="font-size: 12px" x-text="row.performedBy"></td>
+                <td style="font-size: 12px" x-text="row.reason"></td>
+              </tr>
+            </template>
             <tr x-show="!modAudit.length">
               <td
                 colspan="4"
@@ -180,46 +182,48 @@
             </tr>
           </thead>
           <tbody>
-            <tr x-for="appeal in modAppeals" :key="appeal.id">
-              <td style="font-size: 12px; white-space: nowrap" x-text="appeal.createdAt"></td>
-              <td style="font-size: 12px" x-text="appeal.userId"></td>
-              <td style="font-size: 12px" x-text="appeal.reason"></td>
-              <td>
-                <input
-                  :aria-label="t('admin.nsfwAudit.reviewNote')"
-                  class="form-input"
-                  type="text"
-                  x-model="modReviewNotes[appeal.id]"
-                  :disabled="modBusy"
-                />
-              </td>
-              <td style="white-space: nowrap">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="modBusy"
-                  @click="reviewAppeal(appeal.id, 'approved')"
-                  x-text="t('admin.nsfwAudit.approve')"
-                >
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="modBusy"
-                  @click="reviewAppeal(appeal.id, 'denied')"
-                  x-text="t('admin.nsfwAudit.deny')"
-                >
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="modBusy"
-                  @click="executeAppeal(appeal.id)"
-                  x-text="t('admin.nsfwAudit.execute')"
-                >
-                </button>
-              </td>
-            </tr>
+            <template x-for="appeal in modAppeals" :key="appeal.id">
+              <tr>
+                <td style="font-size: 12px; white-space: nowrap" x-text="appeal.createdAt"></td>
+                <td style="font-size: 12px" x-text="appeal.userId"></td>
+                <td style="font-size: 12px" x-text="appeal.reason"></td>
+                <td>
+                  <input
+                    :aria-label="t('admin.nsfwAudit.reviewNote')"
+                    class="form-input"
+                    type="text"
+                    x-model="modReviewNotes[appeal.id]"
+                    :disabled="modBusy"
+                  />
+                </td>
+                <td style="white-space: nowrap">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :disabled="modBusy"
+                    @click="reviewAppeal(appeal.id, 'approved')"
+                    x-text="t('admin.nsfwAudit.approve')"
+                  >
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :disabled="modBusy"
+                    @click="reviewAppeal(appeal.id, 'denied')"
+                    x-text="t('admin.nsfwAudit.deny')"
+                  >
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :disabled="modBusy"
+                    @click="executeAppeal(appeal.id)"
+                    x-text="t('admin.nsfwAudit.execute')"
+                  >
+                  </button>
+                </td>
+              </tr>
+            </template>
             <tr x-show="!modAppeals.length">
               <td
                 colspan="5"

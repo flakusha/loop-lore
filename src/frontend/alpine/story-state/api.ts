@@ -25,11 +25,16 @@ const log = rootLog.child({ module: "story-state-api", },);
  * @returns {Promise<StoryChatDetail | null>}
  */
 export async function fetchChatDetail(chatId: string,): Promise<StoryChatDetail | null> {
-  const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
-  if (!res.ok) { return null; }
-  const parsedJson: unknown = await safeResponseJson(res,);
-  if (parsedJson === null) { throw new Error("Malformed JSON response",); }
-  return parsedJson as StoryChatDetail;
+  try {
+    const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
+    if (!res.ok) { return null; }
+    const parsedJson: unknown = await safeResponseJson(res,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    return parsedJson as StoryChatDetail;
+  } catch (error) {
+    log.warn("Chat detail load failed", { chatId, error, },);
+    return null;
+  }
 }
 
 /**
@@ -56,11 +61,16 @@ export async function fetchWorldName(worldId: string,): Promise<string | null> {
  * @returns {Promise<StoryTurnRow[]>}
  */
 export async function fetchStoryTurns(chatId: string,): Promise<StoryTurnRow[]> {
-  const res = await apiFetch(`/api/v1/chats/${chatId}/story-turns?pageSize=50`,);
-  if (!res.ok) { return []; }
-  const data = await safeResponseJson(res,) as { data?: StoryTurnRow[] };
-  if (data === null) { throw new Error("Malformed JSON response",); }
-  return data.data ?? [];
+  try {
+    const res = await apiFetch(`/api/v1/chats/${chatId}/story-turns?pageSize=50`,);
+    if (!res.ok) { return []; }
+    const data = await safeResponseJson(res,) as { data?: StoryTurnRow[] };
+    if (data === null) { throw new Error("Malformed JSON response",); }
+    return data.data ?? [];
+  } catch (error) {
+    log.warn("Story turns load failed", { chatId, error, },);
+    return [];
+  }
 }
 
 /** Rows per request when walking the world quest log. */
@@ -80,22 +90,27 @@ const QUEST_PAGE_SIZE = 100;
  */
 export async function fetchQuests(worldId: string,): Promise<StoryQuest[]> {
   const quests: StoryQuest[] = [];
-  for (let page = 1;; page++) {
-    const res = await apiFetch(
-      `/api/v1/worlds/${worldId}/quests?pageSize=${QUEST_PAGE_SIZE}&page=${page}`,
-    );
+  try {
+    for (let page = 1;; page++) {
+      const res = await apiFetch(
+        `/api/v1/worlds/${worldId}/quests?pageSize=${QUEST_PAGE_SIZE}&page=${page}`,
+      );
 
-    // A mid-walk failure keeps what was already collected rather than
-    // throwing away a partial log; the next refresh retries from page 1.
-    if (!res.ok) { return quests; }
-    const body = await safeResponseJson(res,) as { data?: StoryQuest[]; pagination?: { total?: number } };
-    if (body === null) { throw new Error("Malformed JSON response",); }
-    const rows = body.data ?? [];
-    quests.push(...rows,);
-    // Two independent stop conditions: a short page means the last page, and
-    // `total` bounds the walk so a server that ignores `page` cannot spin.
-    if (rows.length < QUEST_PAGE_SIZE) { return quests; }
-    if ((body.pagination?.total ?? 0) <= quests.length) { return quests; }
+      // A mid-walk failure keeps what was already collected rather than
+      // throwing away a partial log; the next refresh retries from page 1.
+      if (!res.ok) { return quests; }
+      const body = await safeResponseJson(res,) as { data?: StoryQuest[]; pagination?: { total?: number } };
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      const rows = body.data ?? [];
+      quests.push(...rows,);
+      // Two independent stop conditions: a short page means the last page, and
+      // `total` bounds the walk so a server that ignores `page` cannot spin.
+      if (rows.length < QUEST_PAGE_SIZE) { return quests; }
+      if ((body.pagination?.total ?? 0) <= quests.length) { return quests; }
+    }
+  } catch (error) {
+    log.warn("Quests load failed", { worldId, error, },);
+    return quests;
   }
 }
 

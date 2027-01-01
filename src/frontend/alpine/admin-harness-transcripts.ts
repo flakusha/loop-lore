@@ -16,15 +16,15 @@ import { formatRunTs, textOrDash, } from "./admin-harness-format";
 import { t, } from "./i18n";
 
 /** `GET /api/v1/harness/transcripts/sources` */
-export const TRANSCRIPT_SOURCES_URL = "/api/v1/harness/transcripts/sources";
+const TRANSCRIPT_SOURCES_URL = "/api/v1/harness/transcripts/sources";
 /** `GET /api/v1/harness/transcripts/sessions?source=` */
-export const TRANSCRIPT_SESSIONS_URL = "/api/v1/harness/transcripts/sessions";
+const TRANSCRIPT_SESSIONS_URL = "/api/v1/harness/transcripts/sessions";
 /** `POST /api/v1/harness/transcripts/preview` */
 export const TRANSCRIPT_PREVIEW_URL = "/api/v1/harness/transcripts/preview";
 /** `POST /api/v1/harness/transcripts/import` */
 export const TRANSCRIPT_IMPORT_URL = "/api/v1/harness/transcripts/import";
 /** `GET /api/v1/harness/transcripts/imports/:id` */
-export const TRANSCRIPT_IMPORTS_URL = "/api/v1/harness/transcripts/imports";
+const TRANSCRIPT_IMPORTS_URL = "/api/v1/harness/transcripts/imports";
 
 /** One configured transcript source, pre-formatted for the picker. */
 export interface HarnessTranscriptSourceRow {
@@ -88,7 +88,7 @@ function truncate(text: string, cap = PREVIEW_TEXT_CAP,): string {
 }
 
 /** Shape the sources body into picker rows. */
-export function buildTranscriptSourceRows(body: unknown,): HarnessTranscriptSourceRow[] {
+function buildTranscriptSourceRows(body: unknown,): HarnessTranscriptSourceRow[] {
   return asRecords(asRecord(body,).sources,).map((src,) => ({
     kind: asString(src.kind,),
     enabled: src.enabled === true,
@@ -101,7 +101,7 @@ export function buildTranscriptSourceRows(body: unknown,): HarnessTranscriptSour
 }
 
 /** Shape the sessions body into table rows. */
-export function buildTranscriptSessionRows(body: unknown,): HarnessTranscriptSessionRow[] {
+function buildTranscriptSessionRows(body: unknown,): HarnessTranscriptSessionRow[] {
   return asRecords(asRecord(body,).sessions,).map((s,) => {
     const locator = asString(s.locator,);
     const sessionId = asString(s.sessionId,);
@@ -131,7 +131,7 @@ export function filterTranscriptSessions(
 }
 
 /** Render a preview body as plain lines: header, then per-turn text/tool counts. */
-export function buildPreviewLines(body: unknown,): string[] {
+function buildPreviewLines(body: unknown,): string[] {
   const preview = asRecord(body,);
   const source = asRecord(preview.source,);
   const lines: string[] = [];

@@ -33,21 +33,23 @@
   <p x-show="!agentTokens.length" x-text="t('admin.agentTokens.empty')"></p>
   <table x-show="agentTokens.length">
     <tbody>
-      <tr x-for="row in agentTokens" :key="row.id">
-        <td x-text="row.id"></td>
-        <td x-text="row.scope"></td>
-        <td x-text="row.expiresAt"></td>
-        <td x-text="tokenState(row)"></td>
-        <td>
-          <button
-            type="button"
-            x-show="!row.revokedAt"
-            @click="beginRevoke(row)"
-            x-text="t('admin.agentTokens.revoke')"
-          >
-          </button>
-        </td>
-      </tr>
+      <template x-for="row in agentTokens" :key="row.id">
+        <tr>
+          <td x-text="row.id"></td>
+          <td x-text="row.scope"></td>
+          <td x-text="row.expiresAt"></td>
+          <td x-text="tokenState(row)"></td>
+          <td>
+            <button
+              type="button"
+              x-show="!row.revokedAt"
+              @click="beginRevoke(row)"
+              x-text="t('admin.agentTokens.revoke')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
     </tbody>
   </table>
   <form @submit.prevent="beginRevokeById()">

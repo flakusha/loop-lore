@@ -5066,29 +5066,6 @@
     "loadMoreFailed": "Failed to load more journal entries."
   },
 
-  "harnessTranscripts": {
-    "title": "External transcripts",
-    "description": "Browse, preview and import external harness session transcripts. Previews are redacted by the server.",
-    "source": "Source",
-    "search": "Search",
-    "searchPlaceholder": "Filter loaded sessions...",
-    "empty": "No sessions found",
-    "column": {
-      "session": "Session",
-      "workspace": "Workspace",
-      "format": "Format",
-      "updated": "Updated",
-      "actions": "Actions"
-    },
-    "preview": "Preview",
-    "import": "Import",
-    "turns": "Turns",
-    "truncated": "Preview truncated",
-    "closePreview": "Close preview",
-    "statusLoaded": "Sessions loaded",
-    "statusPreviewed": "Preview loaded",
-    "statusImported": "Transcript imported"
-  },
   "harnessQueue": {
     "tab": "Harness Queue",
     "title": "Harness turn queue",

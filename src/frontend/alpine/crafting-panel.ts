@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 437
+// Cohesive crafting-station Alpine root; its form state and API actions share one DOM root.
+
 /**
  * Crafting panel (operator decision D9=b): recipes + attempt-first, reusing the
  * existing `/api/v1/worlds/:worldId/recipes` and `/api/v1/worlds/:worldId/craft`

@@ -10,28 +10,30 @@
   <p x-show="!csValues.length" x-text="t('admin.configSchema.empty')"></p>
   <table x-show="csValues.length">
     <tbody>
-      <tr x-for="entry in csValues" :key="entry.key">
-        <td x-text="entry.key"></td>
-        <td>
-          <input
-            type="text"
-            x-model="csDrafts[entry.key]"
-            :disabled="!isEditableKey(entry.key)"
-            :placeholder="entry.value"
-            :aria-label="entry.key"
-          />
-        </td>
-        <td>
-          <button
-            type="button"
-            x-show="isEditableKey(entry.key)"
-            @click="saveValue(entry.key)"
-            :disabled="csBusy"
-            x-text="t('admin.configSchema.save')"
-          >
-          </button>
-        </td>
-      </tr>
+      <template x-for="entry in csValues" :key="entry.key">
+        <tr>
+          <td x-text="entry.key"></td>
+          <td>
+            <input
+              type="text"
+              x-model="csDrafts[entry.key]"
+              :disabled="!isEditableKey(entry.key)"
+              :placeholder="entry.value"
+              :aria-label="entry.key"
+            />
+          </td>
+          <td>
+            <button
+              type="button"
+              x-show="isEditableKey(entry.key)"
+              @click="saveValue(entry.key)"
+              :disabled="csBusy"
+              x-text="t('admin.configSchema.save')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
     </tbody>
   </table>
   <h3 x-text="t('admin.configSchema.schemaHeading')"></h3>
@@ -44,11 +46,13 @@
       </tr>
     </thead>
     <tbody>
-      <tr x-for="field in csFields" :key="field.path">
-        <td x-text="field.path"></td>
-        <td x-text="field.type"></td>
-        <td x-text="field.description"></td>
-      </tr>
+      <template x-for="field in csFields" :key="field.path">
+        <tr>
+          <td x-text="field.path"></td>
+          <td x-text="field.type"></td>
+          <td x-text="field.description"></td>
+        </tr>
+      </template>
     </tbody>
   </table>
 </section>

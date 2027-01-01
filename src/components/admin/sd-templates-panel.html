@@ -29,52 +29,54 @@
   <p x-show="!sdTemplates.length" x-text="t('admin.sdTemplates.empty')"></p>
   <table x-show="sdTemplates.length">
     <tbody>
-      <tr x-for="row in sdTemplates" :key="row.id">
-        <td x-text="row.id"></td>
-        <td>
-          <span x-show="sdEditingId !== row.id" x-text="row.name"></span>
-          <input x-show="sdEditingId === row.id" type="text" x-model="sdEditName" aria-label="Name" />
-        </td>
-        <td>
-          <span x-show="sdEditingId !== row.id" x-text="row.description"></span>
-          <input x-show="sdEditingId === row.id" type="text" x-model="sdEditDescription" aria-label="Description" />
-        </td>
-        <td>
-          <textarea x-show="sdEditingId === row.id" x-model="sdEditContent" rows="4" aria-label="Content"></textarea>
-          <span x-show="sdEditingId !== row.id" x-text="row.content.slice(0, 120)"></span>
-        </td>
-        <td>
-          <button
-            type="button"
-            x-show="sdEditingId !== row.id"
-            @click="beginEdit(row)"
-            x-text="t('admin.sdTemplates.edit')"
-          >
-          </button>
-          <button
-            type="button"
-            x-show="sdEditingId === row.id"
-            @click="saveEdit()"
-            :disabled="sdBusy"
-            x-text="t('admin.sdTemplates.save')"
-          >
-          </button>
-          <button
-            type="button"
-            x-show="sdEditingId === row.id"
-            @click="cancelEdit()"
-            x-text="t('admin.sdTemplates.cancel')"
-          >
-          </button>
-          <button
-            type="button"
-            x-show="sdEditingId !== row.id"
-            @click="beginDelete(row)"
-            x-text="t('admin.sdTemplates.delete')"
-          >
-          </button>
-        </td>
-      </tr>
+      <template x-for="row in sdTemplates" :key="row.id">
+        <tr>
+          <td x-text="row.id"></td>
+          <td>
+            <span x-show="sdEditingId !== row.id" x-text="row.name"></span>
+            <input x-show="sdEditingId === row.id" type="text" x-model="sdEditName" aria-label="Name" />
+          </td>
+          <td>
+            <span x-show="sdEditingId !== row.id" x-text="row.description"></span>
+            <input x-show="sdEditingId === row.id" type="text" x-model="sdEditDescription" aria-label="Description" />
+          </td>
+          <td>
+            <textarea x-show="sdEditingId === row.id" x-model="sdEditContent" rows="4" aria-label="Content"></textarea>
+            <span x-show="sdEditingId !== row.id" x-text="row.content.slice(0, 120)"></span>
+          </td>
+          <td>
+            <button
+              type="button"
+              x-show="sdEditingId !== row.id"
+              @click="beginEdit(row)"
+              x-text="t('admin.sdTemplates.edit')"
+            >
+            </button>
+            <button
+              type="button"
+              x-show="sdEditingId === row.id"
+              @click="saveEdit()"
+              :disabled="sdBusy"
+              x-text="t('admin.sdTemplates.save')"
+            >
+            </button>
+            <button
+              type="button"
+              x-show="sdEditingId === row.id"
+              @click="cancelEdit()"
+              x-text="t('admin.sdTemplates.cancel')"
+            >
+            </button>
+            <button
+              type="button"
+              x-show="sdEditingId !== row.id"
+              @click="beginDelete(row)"
+              x-text="t('admin.sdTemplates.delete')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
     </tbody>
   </table>
   <div x-show="sdDeleteTarget">

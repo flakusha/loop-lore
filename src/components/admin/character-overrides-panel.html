@@ -58,23 +58,25 @@
   <p x-show="!ovOverrides.length" x-text="t('admin.characterOverrides.empty')"></p>
   <table x-show="ovOverrides.length">
     <tbody>
-      <tr x-for="row in ovOverrides" :key="row.id">
-        <td x-text="row.actor_id"></td>
-        <td x-text="row.action"></td>
-        <td x-text="row.visibility_override || ''"></td>
-        <td x-text="row.license_override || ''"></td>
-        <td x-text="row.reason || ''"></td>
-        <td>
-          <button type="button" @click="selectOverride(row.id)" x-text="t('admin.characterOverrides.view')"></button>
-          <button
-            type="button"
-            @click="deleteOverride(row.id)"
-            :disabled="ovBusy"
-            x-text="t('admin.characterOverrides.delete')"
-          >
-          </button>
-        </td>
-      </tr>
+      <template x-for="row in ovOverrides" :key="row.id">
+        <tr>
+          <td x-text="row.actor_id"></td>
+          <td x-text="row.action"></td>
+          <td x-text="row.visibility_override || ''"></td>
+          <td x-text="row.license_override || ''"></td>
+          <td x-text="row.reason || ''"></td>
+          <td>
+            <button type="button" @click="selectOverride(row.id)" x-text="t('admin.characterOverrides.view')"></button>
+            <button
+              type="button"
+              @click="deleteOverride(row.id)"
+              :disabled="ovBusy"
+              x-text="t('admin.characterOverrides.delete')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
     </tbody>
   </table>
   <div x-show="ovSelected">

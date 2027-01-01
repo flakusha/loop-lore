@@ -4391,7 +4391,7 @@
     "rag-docs": "List RAG documents (/rag-docs [worldId])",
     "rag-reindex": "Re-embed a RAG document (/rag-reindex <document-id>)",
     "transcribe": "Transcribe a local WAV voice file (/transcribe <path>)",
-    "voice-note": "Upload a local audio file as a chat voice note (/voice-note <path>)",
+    "voice-note": "Upload a local audio file as a voice note and send it (/voice-note <path>)",
     "gameState": "Show story game-state overrides (/game-state [history])",
     "locationState": "Show or set location state (/location-state <id> [set key=value])",
     "listTranslations": "List stored translations of the nth message (/translations <n>)",
@@ -4438,8 +4438,7 @@
     "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
-    "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
-    "voice-note": "Upload a local audio file as a voice note and send it (/voice-note <path>)"
+    "travel": "Travel to another location (/travel <to-id> <mode> confirm)"
   },
   "participants": {
     "title": "Participants",
@@ -5513,12 +5512,12 @@
         "pressTwiceToQuit": "Pressione duas vezes para sair",
         "search": "Pesquisar conversas, mensagens, recursos e personagens",
         "notifications": "Notificações",
-        "messageActions": "Message actions",
-        "copyMessageTranscript": "Copy message / transcript",
-        "transcriptScrollPage": "Scroll transcript by page",
-        "transcriptJump": "Jump transcript top / bottom",
-        "transcriptHalfPage": "Scroll transcript by half page",
-        "transcriptSelect": "Select transcript range"
+        "messageActions": "Ações da mensagem",
+        "copyMessageTranscript": "Copiar mensagem / transcrição",
+        "transcriptScrollPage": "Rolar a transcrição por página",
+        "transcriptJump": "Ir para o topo / fim da transcrição",
+        "transcriptHalfPage": "Rolar a transcrição em meia página",
+        "transcriptSelect": "Selecionar intervalo da transcrição"
       }
     }
   },
@@ -6612,31 +6611,9 @@
       "failed": "**Criação de {kind} falhou.** Nada foi salvo — tente novamente em instantes."
     }
   },
-
   "harnessTranscripts": {
-    "title": "External transcripts",
-    "description": "Browse, preview and import external harness session transcripts. Previews are redacted by the server.",
-    "source": "Source",
-    "search": "Search",
-    "searchPlaceholder": "Filter loaded sessions...",
-    "empty": "No sessions found",
-    "column": {
-      "session": "Session",
-      "workspace": "Workspace",
-      "format": "Format",
-      "updated": "Updated",
-      "actions": "Actions"
-    },
-    "preview": "Preview",
-    "import": "Import",
-    "turns": "Turns",
-    "truncated": "Preview truncated",
-    "closePreview": "Close preview",
-    "statusLoaded": "Sessions loaded",
-    "statusPreviewed": "Preview loaded",
-    "statusImported": "Transcript imported"
+    "column": {}
   },
-
   "account": {
     "title": "Account security",
     "description": "Manage sign-in factors, authenticator app and password.",

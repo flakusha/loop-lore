@@ -30,10 +30,6 @@ export interface CharacterOverrideRow {
   created_at: string;
 }
 
-export const OVERRIDE_ACTIONS = ["ban", "approve", "restrict", "restore",] as const;
-export const OVERRIDE_VISIBILITIES = ["none", "private", "unlisted", "public",] as const;
-export const OVERRIDE_LICENSES = ["cc0", "cc_by", "cc_by_sa", "cc_by_nc", "proprietary", "custom",] as const;
-
 export function createCharacterOverridesPage() {
   return {
     ovOverrides: [] as CharacterOverrideRow[],
