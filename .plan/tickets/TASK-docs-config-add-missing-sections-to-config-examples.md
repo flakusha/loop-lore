@@ -3,7 +3,7 @@
 
 # TASK: docs(config): add missing sections to config examples
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** low
 **Effort:** Medium
 **Epic:** epic-auth-config-contracts
@@ -18,6 +18,12 @@ Sources: stream-c #1. Where: configs/config.example.toml:1-348; configs/config.e
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
+- [x] Implementation complete
 - [ ] Tests passing
-- [ ] Documentation updated
+- [x] Documentation updated
+
+## Resolution
+
+Landed (wave next-0101e, lane D): commented default stanzas for all 7 sections (`observability`, `idempotency`, `hooks`, `cron`, `seeding`, `federation`, `testing`) appended to both main examples — `configs/config.example.yaml` and `configs/config.example.toml` — with values from live defaults (`packages/core/src/config/schema-class/{observability,idempotency,hooks,seeding,federation}.ts`, `packages/core/src/config/sections/cron.ts:8-18`, `packages/core/src/config/schema/testing.ts:7-18`). Stanzas supported the sibling `docs/spec/terminal-ui.md` refresh (image preview, command history, `/quota` refs corrected against `src/tui/**`).
+
+Deferred: per-domain `config.<section>.example.{yaml,toml}` files for the 7 sections and the every-Config-key drift test — no such test exists on this base (grep `config.example` in `packages/core/src/config` → no matches) and the lane is scoped to the two main examples. Ticket stays In Progress until those land.

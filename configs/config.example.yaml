@@ -354,3 +354,76 @@ frontend:
 #           good:
 #             model: kiro/claude-sonnet-4-6
 #             capabilities: [tools, thinking]
+
+# ── Observability (health probes / metrics / telemetry PII) ──
+# Opt-in probes; all default off. piiSecret is env-only (TELEMETRY_PII_SECRET)
+# and required in production.
+# observability:
+#   health:
+#     liveness: false
+#     readiness: false
+#   metrics:
+#     enabled: false
+#   telemetry:
+#     piiSecret: "" # env-only: TELEMETRY_PII_SECRET
+
+# ── Idempotency (response replay for retried mutating calls) ──
+# idempotency:
+#   enabled: true
+#   backend: table # table | memory
+#   ttlMs: 86400000 # 24h
+#   bypassHeader: true
+
+# ── Hooks (fast review & trigger system) ──
+# hooks:
+#   enableMoodHooks: true
+#   enableEmotionHooks: true
+#   enableNsfwHooks: true
+#   enableModerationHooks: true
+#   enableModerationLlmClassifier: true
+#   enableImmersionGate: true
+#   enableImmersionLlmClassifier: false # opt-in LLM audit of immersion verdicts
+
+# ── Cron (internal scheduled tasks) ──
+# cron:
+#   enabled: true
+#   grading:
+#     enabled: true
+#   jobs: {}
+#   asyncOffload:
+#     minAgeMinutes: 5
+#     ttlHours: 24
+#     deleteExpiredAfterHours: 48
+#     maxDirBytes: 1073741824 # 1 GiB spill bound
+
+# ── Seeding (first-boot users/content; off by default) ──
+# seeding:
+#   enabled: false
+#   users: []
+#   # seedData: {}        # content owned by seeded users
+#   # environments: {}    # per-NODE_ENV users/seedData overrides
+
+# ── Federation (mesh interconnect; opt-in, off by default) ──
+# meshPsk is env-only (MESH_PSK).
+# federation:
+#   enabled: false
+#   nodeRole: instance # instance | relay
+#   seeds: []
+#   peers: []
+#   # peers:
+#   #   - origin: "https://peer.example.com"
+#   #     sharedTokenEnv: "PEER_TOKEN" # env var name; token never written to config
+#   meshPsk: "" # env-only: MESH_PSK
+#   duplication:
+#     mode: trusted # trusted | listed | none
+#     peers: []
+#   workloadOffload:
+#     classes: []
+
+# ── Testing (external-server e2e only; all fields optional) ──
+# testing:
+#   llamaModel: "/path/to/model.gguf"
+#   sdModel: "/path/to/model.safetensors"
+#   llamaPort: 9011
+#   sdPort: 9010
+#   llamaSwapConfig: "/path/to/llama-swap.yaml"
