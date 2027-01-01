@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 408
+// size-allow: 411
 // Cohesive account-settings Alpine root; profile/security form state and API calls belong to one panel.
 
 /**
@@ -130,14 +130,18 @@ export function accountPanel(): AccountPanelState {
 
     async init() {
       // Best-effort: /auth/me may not carry email; omit the display then.
+      let role = "";
       try {
         const res = await requestFn()(`${BASE}/me`, { headers: { Accept: "application/json", }, },);
-        this.currentEmail = str(asRecord(await safeResponseJson(res,),).email,);
+        const body = asRecord(await safeResponseJson(res,),);
+        this.currentEmail = str(body.email,);
+        role = str(body.role,);
       } catch {
         this.currentEmail = "";
       }
 
-      await this.load();
+      // Solo identity has no session; MFA endpoints reject it with 401.
+      if (role !== "solo") { await this.load(); }
     },
 
     async load() {

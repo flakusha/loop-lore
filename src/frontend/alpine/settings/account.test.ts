@@ -71,6 +71,15 @@ describe("accountPanel load", () => {
     expect(s.error,).not.toBeNull();
     expect(s.factors,).toHaveLength(0,);
   });
+
+  test("solo identity skips the session-only factor list", async () => {
+    route("GET", "/auth/me", { role: "solo", email: "solo@example.com", },);
+    const s = accountPanel();
+    await s.init();
+    expect(s.currentEmail,).toBe("solo@example.com",);
+    expect(s.error,).toBeNull();
+    expect(calls.some((call,) => call.url.includes("/auth/factors",)),).toBe(false,);
+  });
 });
 
 describe("accountPanel delivery enrollment", () => {
