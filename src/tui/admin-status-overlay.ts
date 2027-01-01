@@ -50,6 +50,24 @@ import { LOCAL_SERVER_STARTING, } from "./local-server";
  * values, tokens or secrets. Stale loads are dropped before any repaint.
  */
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 361
+// Cohesive admin-status overlay view; rendering and key handling stay together.
+/**
+ * Admin dashboard: six independent GETs plus one confirmed cron run. Each
+ * section degrades to its own line: a non-admin sees "admin only" instead of a
+ * wall of HTTP errors. Only counts, states and names are rendered — no config
+ * values, tokens or secrets. Stale loads are dropped before any repaint.
+ */
+/**
+ * Admin dashboard: six independent GETs plus one confirmed cron run. Each
+ * section degrades to its own line: a non-admin sees "admin only" instead of a
+ * wall of HTTP errors. Only counts, states and names are rendered — no config
+ * values, tokens or secrets. Stale loads are dropped before any repaint.
+ */
+
 /** Construction options for {@link AdminStatusOverlay}. */
 export interface AdminStatusOverlayOptions {
   sessionToken?: string;
