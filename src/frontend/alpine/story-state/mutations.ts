@@ -26,6 +26,20 @@ import { safeResponseJson, } from "../../../utils";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import { clearStoryTurnCacheEntry, fetchStoryTurnById, } from "./turn-by-id-api";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Story-state mutation methods (world-states CRUD, NPC-state GET/PUT with
+ * optimistic update, story turn by-id lookup).
+ *
+ * Spread into the story-state component record alongside `loaders`; methods
+ * use `this` and write component state directly. Deterministic helpers are
+ * exported for colocated tests.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Story-state mutation methods (world-states CRUD, NPC-state GET/PUT with
  * optimistic update, story turn by-id lookup).

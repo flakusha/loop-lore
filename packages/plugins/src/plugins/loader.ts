@@ -63,6 +63,30 @@ import { planAddTool, planAdvanceTool, planListTool, } from "../../../../src/gen
  * @module plugin-loader
  */
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
+// dispatch, shutdown.
+/**
+ * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
+ *
+ * Discovery order: core → community → local.
+ * Shutdown: reverse order (local → community → core).
+ * @module plugin-loader
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
+// dispatch, shutdown.
+/**
+ * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
+ *
+ * Discovery order: core → community → local.
+ * Shutdown: reverse order (local → community → core).
+ * @module plugin-loader
+ */
+
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];
 /** Whether {@link loadAllPlugins} already ran since the last unload. */
