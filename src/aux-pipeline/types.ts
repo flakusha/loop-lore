@@ -29,7 +29,8 @@ export type AuxTaskName =
   | "image-prompt"
   | "minimax-prompt"
   | "battle-summary"
-  | "context-compaction";
+  | "context-compaction"
+  | "growth-assist";
 
 /** Per-call options for `callAux`. All optional — runner defaults apply. */
 export interface AuxCallOptions {

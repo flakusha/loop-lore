@@ -1,0 +1,95 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Pending review: placement requests (075) and pending definitions (074) -->
+<div
+  style="margin-bottom: var(--space-4); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: 6px"
+  data-testid="item-review-panel"
+>
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">
+    <h4 style="margin: 0">{{{t("worlds.items.pendingReview")}}}</h4>
+    <button class="btn btn-secondary btn-xs" @click="loadItemReview()" x-text="t('common.retry')"></button>
+  </div>
+
+  <div x-show="loadingPendingReview" class="form-label">{{{t("worlds.items.loadingPendingReview")}}}</div>
+
+  <div
+    x-show="!loadingPendingReview && pendingReviewError"
+    role="alert"
+    data-testid="item-review-error"
+    style="padding: var(--space-2); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545)"
+  >
+    <span x-text="pendingReviewError"></span>
+  </div>
+
+  <div x-show="!loadingPendingReview && !pendingReviewError">
+    <div style="font-weight: 600; margin-bottom: var(--space-1)">{{{t("worlds.items.pendingPlacements")}}}</div>
+    <div x-show="pendingPlacements.length === 0" class="form-label">{{{t("worlds.items.noPendingPlacements")}}}</div>
+    <template x-for="p in pendingPlacements" :key="p.id">
+      <div
+        :data-testid="'pending-placement-row-' + p.id"
+        style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--border-default)"
+      >
+        <span style="font-size: var(--fs-base-sm)">
+          <span x-text="pendingItemName(p.item_id)"></span>
+          <span
+            x-text="' · ' + (p.kind === 'actor' ? (p.actor_id || 'actor') : (locName(p.location_id) || 'location')) + ' ×' + p.quantity"
+          ></span>
+          <span class="muted" x-text="' · ' + p.requested_by_role"></span>
+        </span>
+        <span style="display: flex; gap: var(--space-1)">
+          <button
+            class="btn btn-primary btn-xs"
+            data-testid="approve-placement"
+            :disabled="resolvingPlacementId === p.id"
+            @click="approvePlacement(p.id)"
+            x-text="t('worlds.items.approvePlacement')"
+          >
+          </button>
+          <button
+            class="btn btn-danger btn-xs"
+            data-testid="reject-placement"
+            :disabled="resolvingPlacementId === p.id"
+            @click="rejectPlacement(p.id)"
+            x-text="t('worlds.items.rejectPlacement')"
+          >
+          </button>
+        </span>
+      </div>
+    </template>
+
+    <div style="font-weight: 600; margin: var(--space-3) 0 var(--space-1)">
+      {{{t("worlds.items.pendingDefinitions")}}}
+    </div>
+    <div x-show="pendingDefinitions.length === 0" class="form-label">{{{t("worlds.items.noPendingDefinitions")}}}</div>
+    <template x-for="d in pendingDefinitions" :key="d.id">
+      <div
+        :data-testid="'pending-definition-row-' + d.id"
+        style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--border-default)"
+      >
+        <span style="font-size: var(--fs-base-sm)">
+          <span x-text="d.name"></span>
+          <span class="muted" x-text="' · ' + d.category + ' · ' + d.rarity"></span>
+        </span>
+        <span style="display: flex; gap: var(--space-1)">
+          <button
+            class="btn btn-primary btn-xs"
+            data-testid="approve-definition"
+            :disabled="resolvingDefinitionId === d.id"
+            @click="approveDefinition(d.id)"
+            x-text="t('worlds.items.approveDefinition')"
+          >
+          </button>
+          <button
+            class="btn btn-danger btn-xs"
+            data-testid="reject-definition"
+            :disabled="resolvingDefinitionId === d.id"
+            @click="rejectDefinition(d.id)"
+            x-text="t('worlds.items.rejectDefinition')"
+          >
+          </button>
+        </span>
+      </div>
+    </template>
+  </div>
+</div>

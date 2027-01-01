@@ -93,6 +93,7 @@ describe("usesForTaskType", () => {
       "minimax-prompt",
       "battle-summary",
       "context-compaction",
+      "growth-assist",
     ] as const;
 
     for (const task of auxNames) {

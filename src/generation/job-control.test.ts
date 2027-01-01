@@ -207,6 +207,44 @@ describe("generation job control", () => {
     expect(cancelRes.status,).toBe(200,);
   });
 
+  test("defer and retry refuse a job whose chat is paused; cancel still stops it", async () => {
+    await fixture.db.insertInto("users",)
+      .values({ id: "user-a", username: "user-a", display_name: "A", role: "user", status: "active", settings: "{}", },)
+      .execute();
+
+    await fixture.db.insertInto("chats",)
+      .values({
+        id: "chat-paused",
+        name: "Paused",
+        type: "direct",
+        mode: "direct",
+        created_by: "user-a",
+        story_state: JSON.stringify({ isPaused: true, },),
+      },)
+      .execute();
+
+    const submit = mock(async () => new Response(JSON.stringify({ data: { jobId: "new-job", }, },), { status: 202, },));
+    const deps = { database: fixture.db, submit, };
+
+    const pending = makeJob("user-a", { chatId: "chat-paused", },);
+    storeVideoJob(pending,);
+    const deferRes = await handleJobDefer(pending.id, "user-a", { scheduledFor: Date.now() + 120_000, }, fixture.db,);
+    expect(deferRes.status,).toBe(409,);
+    expect(await deferRes.json(),).toMatchObject({ error: "Chat is paused - resume to generate", code: "CONFLICT", },);
+    expect(getVideoJob(pending.id,)?.deferred,).toBeUndefined();
+
+    const terminal = makeJob("user-a", { chatId: "chat-paused", status: "failed", },);
+    storeVideoJob(terminal,);
+    const retryRes = await handleJobRetry(terminal.id, "user-a", deps,);
+    expect(retryRes.status,).toBe(409,);
+    expect(submit,).not.toHaveBeenCalled();
+
+    const cancel = mock(async () => {},);
+    const cancellable = makeJob("user-a", { chatId: "chat-paused", cancel, },);
+    storeVideoJob(cancellable,);
+    expect((await handleJobCancel(cancellable.id, "user-a",)).status,).toBe(200,);
+  });
+
   test("control routes require an authenticated caller", async () => {
     const job = makeJob("user-a",);
     storeVideoJob(job,);

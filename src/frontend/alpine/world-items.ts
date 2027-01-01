@@ -10,6 +10,7 @@ import { log as rootLog, } from "./logger";
 import { worldItemsBulk, type WorldItemsBulkState, } from "./world-items-bulk";
 import { worldItemsGenerate, type WorldItemsGenerateState, } from "./world-items-generate";
 import { worldItemsInstances, type WorldItemsInstancesState, } from "./world-items-instances";
+import { worldItemsReview, type WorldItemsReviewState, } from "./world-items-review";
 import type { WorldEditState, } from "./world-types";
 
 const log = rootLog.child({ module: "world-items", },);
@@ -27,16 +28,19 @@ export const worldItems:
   & WorldItemsInstancesState
   & WorldItemsLoadTokens
   & WorldItemsBulkState
+  & WorldItemsReviewState
   & ThisType<
     & WorldEditState
     & WorldItemsGenerateState
     & WorldItemsInstancesState
     & WorldItemsLoadTokens
     & WorldItemsBulkState
+    & WorldItemsReviewState
   > = {
     ...worldItemsBulk,
     ...worldItemsGenerate,
     ...worldItemsInstances,
+    ...worldItemsReview,
     _itemsLoadToken: 0,
     itemsError: "",
     items: [],

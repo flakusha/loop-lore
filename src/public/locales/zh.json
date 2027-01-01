@@ -2717,7 +2717,21 @@
       "rarRare": "稀有",
       "rarEpic": "史诗",
       "rarLegendary": "传说",
-      "rarUnique": "唯一"
+      "rarUnique": "唯一",
+      "pendingReview": "Pending review",
+      "loadingPendingReview": "Loading pending review…",
+      "pendingPlacements": "Pending placement requests",
+      "pendingDefinitions": "Pending item definitions",
+      "noPendingPlacements": "No pending placement requests",
+      "noPendingDefinitions": "No pending item definitions",
+      "approvePlacement": "Approve placement",
+      "rejectPlacement": "Reject placement",
+      "approveDefinition": "Approve definition",
+      "rejectDefinition": "Reject definition",
+      "placementApproved": "Placement approved",
+      "placementRejected": "Placement rejected",
+      "definitionApproved": "Definition approved",
+      "definitionRejected": "Definition rejected"
     },
     "npcs": {
       "npcs": "NPC",

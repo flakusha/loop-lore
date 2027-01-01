@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import type { Kysely, } from "kysely";
-import { checkChatAccess, } from "../../chat/service";
-import { CancelReason, CancelSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
-import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
-import { cancelGenerationByChat, } from "../cancellation-manager";
-import { chatPausedResponse, isChatPaused, } from "../chat-pause";
-import { isGenerationHeld, } from "../global-hold";
+import type { Kysely, } from "kysely";
 import type { RetryFromPointResponse, } from "../types";
+import { CancelReason, CancelSource, } from "../../db/enums";
+import { cancelGenerationByChat, } from "../cancellation-manager";
+import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
+import { chatPausedResponse, isChatPaused, } from "../chat-pause";
+import { chatPausedResponse, } from "../chat-hold";
+import { checkChatAccess, } from "../../chat/service";
+import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
+import { isGenerationHeld, } from "../global-hold";
 
 // ── Route: Retry with step-from-point ──────────────────────
 
@@ -70,6 +70,7 @@ export async function handleRetryGeneration(
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Per-chat pause hold: refused after auth so non-members keep the 403
   // (no pause oracle) and before any story-point charge or cancellation.
   if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }

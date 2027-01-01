@@ -1014,4 +1014,48 @@ describe("triggerGroupCascade edge cases", () => {
     await runCascade(farChatId,);
     expect(mockStartGenerationTracking,).toHaveBeenCalledTimes(1,);
   });
+
+  test("concurrent triggers for the same chat coalesce to one cascade", async () => {
+    const chatId = await createGroupChat(db, userId, { maxTurns: 2, autoAdvance: 1, },);
+    const alice = await createAiActor(db, "Alice",);
+    const bob = await createAiActor(db, "Bob",);
+    await addParticipant(db, chatId, alice,);
+    await addParticipant(db, chatId, bob,);
+    await insertMessage(db, chatId, alice, "hello everyone",);
+
+    mockStartGenerationTracking.mockClear();
+    const gate = Promise.withResolvers<void>();
+    const firstEntered = Promise.withResolvers<void>();
+    let entered = 0;
+    const deps = createMockDeps();
+    const baseCall = deps.callWithFailover!;
+    deps.callWithFailover = (async (...args: unknown[]) => {
+      entered += 1;
+      firstEntered.resolve();
+      await gate.promise;
+      return (baseCall as (...a: unknown[]) => unknown)(...args,);
+    }) as GenDeps["callWithFailover"];
+
+    const opts = {
+      database: db,
+      config: makeConfig(),
+      chatId,
+      userId,
+      aiContent: "hello everyone",
+      previousActorId: alice,
+      depth: 0,
+      deps,
+    };
+
+    const first = triggerGroupCascade(opts,);
+    await firstEntered.promise;
+    const second = triggerGroupCascade(opts,);
+    await Promise.resolve();
+    expect(entered,).toBe(1,);
+
+    gate.resolve();
+    await Promise.all([first, second,],);
+    expect(entered,).toBe(1,);
+    expect(mockStartGenerationTracking,).toHaveBeenCalledTimes(1,);
+  });
 });

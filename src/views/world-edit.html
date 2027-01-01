@@ -59,7 +59,7 @@
               <button
                 class="world-edit-tab"
                 :class="{ active: activeTab === 'items' }"
-                @click="activeTab = 'items'; loadItems()"
+                @click="activeTab = 'items'; loadItems(); loadItemReview()"
               >
                 Items
               </button>

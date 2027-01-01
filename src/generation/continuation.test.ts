@@ -285,6 +285,20 @@ describe("handleContinueGeneration", () => {
     expect(response.status,).toBe(422,);
   });
 
+  test("returns 409 when the chat is paused", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "chat-1",)
+      .execute();
+
+    const body = { messageId: "msg-1", chatId: "chat-1", actorId: "actor-1", };
+    const response = await handleContinueGeneration(body, testDb, "user-1",);
+    const data = (await response.json()) as Record<string, unknown>;
+    expect(response.status,).toBe(409,);
+    expect(data.error,).toBe("Chat is paused - resume to generate",);
+    expect(data.code,).toBe("CONFLICT",);
+  });
+
   test("returns continue response with metadata on success", async () => {
     storePartialContent("attempt-cont-1", "Partial response so far...",);
 
@@ -454,6 +468,18 @@ describe("handleRetryGeneration", () => {
     const data = (await response.json()) as Record<string, unknown>;
     expect(response.status,).toBe(400,);
     expect(data.error,).toContain("chatId",);
+  });
+
+  test("returns 409 when the chat is paused", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "chat-1",)
+      .execute();
+
+    const response = await handleRetryGeneration({ chatId: "chat-1", }, testDb, "user-1",);
+    const data = (await response.json()) as Record<string, unknown>;
+    expect(response.status,).toBe(409,);
+    expect(data.error,).toBe("Chat is paused - resume to generate",);
   });
 
   test("returns retry response with defaults when no step specified", async () => {

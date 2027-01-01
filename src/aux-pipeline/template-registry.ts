@@ -219,4 +219,12 @@ export const AUX_CLASSIFICATION_TASKS: Readonly<Record<AuxTaskName, Classificati
     // Bounded prose: short output, hard timeout so it never blocks the command.
     call: { timeoutMs: 1500, maxTokens: 200, temperature: 0.3, },
   },),
+  "growth-assist": defineClassificationTask({
+    task: "growth-assist",
+    purpose: "summarize", // bounded proposal JSON from recent chat context
+    labels: ["arc_stage_proposed", "observation", "trait_drifted",],
+    preferClassifier: false,
+    // Off the chat hot path; one small structured proposal.
+    call: { timeoutMs: 10_000, maxTokens: 300, temperature: 0, },
+  },),
 };

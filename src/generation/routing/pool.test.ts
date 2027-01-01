@@ -488,6 +488,7 @@ describe("surfaceClass", () => {
       "minimax-prompt",
       "battle-summary",
       "context-compaction",
+      "growth-assist",
     ];
 
     const expected: readonly (readonly [TaskType, SurfaceClass,])[] = [

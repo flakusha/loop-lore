@@ -66,6 +66,28 @@ beforeEach(async () => {
   },).execute();
 },);
 
+describe("handleRegenerate - per-chat hold", () => {
+  test("409s a paused chat and allows it again after resume", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", CHAT,)
+      .execute();
+
+    const paused = await handleRegenerate({ chatId: CHAT, }, testDb, { userId: USER, userRole: "user", }, config,);
+    const body = await paused.json() as { error?: string; code?: string };
+    expect(paused.status,).toBe(409,);
+    expect(body.error,).toBe("Chat is paused - resume to generate",);
+    expect(body.code,).toBe("CONFLICT",);
+
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: false, },), },)
+      .where("id", "=", CHAT,)
+      .execute();
+
+    const resumed = await handleRegenerate({ chatId: CHAT, }, testDb, { userId: USER, userRole: "user", }, config,);
+    expect(resumed.status,).toBe(200,);
+  });
+});
 describe("handleRegenerate - age gate", () => {
   test("DENIES an unpassed minor with 403 and ALLOWS an adult who passed", async () => {
     initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);

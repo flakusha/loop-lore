@@ -39,6 +39,7 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
         "chat-title",
         "context-compaction",
         "gm-tool",
+        "growth-assist",
         "image-prompt",
         "immersion-audit",
         "injection-check",

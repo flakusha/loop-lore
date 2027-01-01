@@ -116,6 +116,30 @@ describe("handleRetryGeneration attempt scoping", () => {
     }
   });
 
+  test("409s a paused chat and keeps unpaused behavior unchanged", async () => {
+    const s = await seed();
+    try {
+      await s.db.updateTable("chats",)
+        .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+        .where("id", "=", s.chatB,)
+        .execute();
+
+      const paused = await handleRetryGeneration({ chatId: s.chatB, }, s.db, s.ownerB,);
+      expect(paused.status,).toBe(409,);
+      expect(await paused.json(),).toMatchObject({ error: "Chat is paused - resume to generate", code: "CONFLICT", },);
+
+      await s.db.updateTable("chats",)
+        .set({ story_state: JSON.stringify({ isPaused: false, },), },)
+        .where("id", "=", s.chatB,)
+        .execute();
+
+      const resumed = await handleRetryGeneration({ chatId: s.chatB, }, s.db, s.ownerB,);
+      expect(resumed.status,).toBe(200,);
+    } finally {
+      await destroyTestDb(s.fixture,);
+    }
+  });
+
   test("resolves an own-chat attempt with the metadata needed to re-dispatch", async () => {
     const s = await seed();
     try {

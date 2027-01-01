@@ -15,6 +15,7 @@ import { isTelemetryEnabled, record as recordTelemetryEvent, } from "../../telem
 import { asError, } from "../../utils";
 import { isGenerationHeld, } from "../global-hold";
 import { storyStateIsPaused, watchChatPause, } from "./cascade-pause-watcher";
+import { runCascadeSingleFlight, } from "./cascade-single-flight";
 import { createDefaultDeps, type GenDeps, } from "./deps";
 import { filterPassedActors, } from "./pass-filter";
 
@@ -118,11 +119,20 @@ async function resolveNextCascadeActor(
 }
 
 /**
- * Run one group-chat cascade step.
+ * Run one group-chat cascade step, serialized per chat (R32 single-flight).
  * @param opts Group cascade options.
  * @returns Resolves when cascade completes.
  */
-export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void> {
+export function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void> {
+  return runCascadeSingleFlight(opts.chatId, opts.depth, () => runGroupCascade(opts,),);
+}
+
+/**
+ * Unlocked cascade step body; callers go through {@link triggerGroupCascade}.
+ * @param opts Group cascade options.
+ * @returns Resolves when cascade completes.
+ */
+async function runGroupCascade(opts: GroupCascadeOpts,): Promise<void> {
   const { database, config, chatId, userId, aiContent, previousActorId, depth, } = opts;
   const d = { ...createDefaultDeps(), ...opts.deps, };
   const log = getLogger().child({ module: "auto-gen-cascade", },);
