@@ -84,6 +84,7 @@ messages:
 prompt:
   recommendedContextTokens: 0
   # recommendedContextTokens: 4096  # prune earlier than the model window
+  # itemsTokenBudget: 1024  # tokens reserved for the carried/visible items section
 
 # ── RAG (retrieval over uploaded documents) ──
 rag:

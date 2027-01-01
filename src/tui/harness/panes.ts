@@ -46,7 +46,7 @@ export const PANE_LABELS: Record<PaneFocus, string> = {
 };
 
 export const PANE_HINTS: Record<PaneFocus, string> = {
-  runs: "[Enter] detail  [f] files  [/] filters  [Tab] next  [Esc] close",
+  runs: "[Enter] detail  [f] files  [/] filter  [Tab] next  [Esc] close",
   pending: "[a] approve  [d] deny  [Tab] next",
   queue: "[n] enqueue  [x] cancel  [p] bump  [P] exact  [/] filter  [Tab]",
   escalations: "[a] approve  [d] deny  [Tab] next",

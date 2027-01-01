@@ -29,7 +29,6 @@ import {
   enqueueQueueTurn,
   type GradingRunRow,
   type HarnessQueueFilters,
-  type HarnessRunFilters,
   type LedgerRow,
   loadRunDetail,
   loadRuns,
@@ -46,7 +45,7 @@ import {
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { EnqueuePrompt, } from "./enqueue-prompt";
 import { PendingEscalations, } from "./escalations";
-import { formatFilterPairs, parseQueueFilters, parseRunFilters, } from "./filters";
+import { formatFilterPairs, parseQueueFilters, } from "./filters";
 import { FILES_KEY, HarnessFiles, } from "./harness-files";
 import { HarnessGrading, } from "./harness-grading";
 import { HarnessLedger, } from "./harness-ledger";
@@ -99,7 +98,7 @@ export {
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 /** Inline prompts the overlay can open over the pane body. */
-type PromptMode = "run-filter" | "queue-filter" | "priority";
+type PromptMode = "queue-filter" | "priority";
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -140,8 +139,6 @@ export class HarnessView implements Component, Focusable {
     reloadQueue: () => this.queue.load(this.sessionToken, this.queueFilters,),
   },); /** Stats block, loaded on every refresh whether or not runs exist. */
   private statsLines: string[] = [];
-  /** Server-side run filters, editable from the runs pane. */
-  private runFilters: HarnessRunFilters = {};
   /** Server-side queue filters, editable from the queue pane. */
   private queueFilters: HarnessQueueFilters = {};
   /** Inline prompt for filters or exact priority, when open. */
@@ -332,9 +329,7 @@ export class HarnessView implements Component, Focusable {
         }
 
         lines.push(...this.enqueuePrompt.render(inner,),);
-        if (this.promptMode === "queue-filter" || this.promptMode === "priority") {
-          lines.push(...this.renderPrompt(inner,),);
-        }
+        if (this.promptMode !== null) { lines.push(...this.renderPrompt(inner,),); }
 
         break;
       }
@@ -441,7 +436,6 @@ export class HarnessView implements Component, Focusable {
         }
 
         lines.push(...this.detailLines, ...this.usageLines, ...this.statsLines,);
-        if (this.promptMode === "run-filter") { lines.push(...this.renderPrompt(inner,),); }
         break;
       }
     }
@@ -695,7 +689,7 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? formatUsage(usage.data.items ?? [],).split("\n",) : [];
 
-    const result = await loadRuns(this.runsLimit, this.sessionToken, this.runFilters,);
+    const result = await loadRuns(this.runsLimit, this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.runs = [];
@@ -873,10 +867,7 @@ export class HarnessView implements Component, Focusable {
   private startPrompt(mode: PromptMode,): void {
     this.promptMode = mode;
     this.promptError = null;
-    if (mode === "run-filter") {
-      this.promptInput.setValue(formatFilterPairs({ ...this.runFilters, },),);
-      this.promptInput.prompt = "run filters key=value...: ";
-    } else if (mode === "queue-filter") {
+    if (mode === "queue-filter") {
       this.promptInput.setValue(formatFilterPairs({ ...this.queueFilters, },),);
       this.promptInput.prompt = "queue filters key=value...: ";
     } else {
@@ -892,10 +883,7 @@ export class HarnessView implements Component, Focusable {
     this.promptMode = null;
     this.promptError = null;
     try {
-      if (mode === "run-filter") {
-        this.runFilters = parseRunFilters(raw,);
-        await this.refresh();
-      } else if (mode === "queue-filter") {
+      if (mode === "queue-filter") {
         this.queueFilters = parseQueueFilters(raw,);
         await this.queue.load(this.sessionToken, this.queueFilters,);
       } else if (mode === "priority") {

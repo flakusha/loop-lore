@@ -33,7 +33,6 @@ const DEFAULT_ROUTE_TOP_K = 8;
  * landed without it; RagRouteOpts.queryLimiter overrides in tests.
  */
 const QUERY_LIMIT_WINDOW_MS = 60_000;
-const QUERY_LIMIT_MAX_REQUESTS = 60;
 
 function stringField(value: unknown,): string | undefined {
   if (typeof value !== "string") { return undefined; }
@@ -305,4 +304,4 @@ export function ragQueryRoutes(opts: RagQueryRoutesOpts, prefix = "/api",) {
 }
 
 // Shared with the remaining routes in rag.ts (config, retrieve, upload/list).
-export { DEFAULT_ROUTE_TOP_K, MAX_ROUTE_TOP_K, QUERY_LIMIT_MAX_REQUESTS, QUERY_LIMIT_WINDOW_MS, stringField, };
+export { DEFAULT_ROUTE_TOP_K, MAX_ROUTE_TOP_K, QUERY_LIMIT_WINDOW_MS, stringField, };

@@ -86,6 +86,7 @@ idempotencyExpiryHours = 24
 # is registered the safe 32K fallback applies. A positive value caps the window.
 recommendedContextTokens = 0
 # recommendedContextTokens = 4096  # prune earlier than the model window
+# itemsTokenBudget = 1024  # tokens reserved for the carried/visible items section
 
 # ── RAG (retrieval over uploaded documents) ──
 [rag]
