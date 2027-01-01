@@ -170,8 +170,6 @@ describeOrSkip("storyState", () => {
       expect(s.turnForMessage("nope",),).toBeNull();
     });
 
-// hint: Structural and logic conflict. Both design and behavior differ.
-
     test("active/offered/completed splits the log, offers, and history", () => {
       const s = makeState();
       s.quests = [

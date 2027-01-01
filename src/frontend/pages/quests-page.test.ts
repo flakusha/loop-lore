@@ -137,7 +137,7 @@ function page() {
     editName: string;
     editDescription: string;
     editPriority: number;
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
     editTarget: number;
     editGiverActorId: string;
     editAssigneeActorId: string;
@@ -380,7 +380,7 @@ describeOrSkip("questsPage — write actions", () => {
       category: "side",
       priority: 0,
       target: 10,
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
       giverActorId: null,
       assigneeActorId: null,
       deadline: null,
@@ -472,7 +472,7 @@ describeOrSkip("questsPage — write actions", () => {
     const p = page();
     p.quests = [questRow({ deadline: "2027-01-01T00:00:00.000Z", rewards: '{"xp": 10}', },),];
     p.expandQuest("q1",);
-    expect(p.editDeadline,).toBe("2027-01-01T00:00:00.000Z",);
+    expect(p.editDeadline,).toBe("2027-01-01",);
     expect(p.editRewards,).toBe('{"xp": 10}',);
     p.editDeadline = "2027-05-01T00:00:00.000Z";
     p.editRewards = '{"xp": 25}';
@@ -485,8 +485,12 @@ describeOrSkip("questsPage — write actions", () => {
       name: "Find the Relic",
       description: "old text",
       priority: 5,
+      target: 5,
+      giverActorId: null,
+      assigneeActorId: null,
       deadline: "2027-05-01T00:00:00.000Z",
       rewards: { xp: 25, },
+      narrativeHooks: [],
     },);
   });
 
@@ -506,7 +510,7 @@ describeOrSkip("questsPage — write actions", () => {
 
     fetchImpl = async () => jsonResponse({}, 409,);
     await p.acceptQuest("q1",);
-    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Failed to accept quest", },);
   });
 
   test("quest card helpers render reward chips and milestones", async () => {
@@ -560,7 +564,7 @@ describeOrSkip("questsPage — write actions", () => {
       name: "Renamed",
       description: null,
       priority: 0,
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
       target: 5,
       giverActorId: null,
       assigneeActorId: null,

@@ -27,11 +27,9 @@ import {
   jsonResponse,
 } from "../http-utils";
 
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 300
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -160,8 +158,6 @@ export async function handleCreateQuest(
     return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, worldId,);
   if (denied) { return denied; }
 
@@ -202,8 +198,6 @@ export async function handleQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, questRow.world_id,);
   if (denied) { return denied; }
 
@@ -275,8 +269,6 @@ export async function handleAbandonQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, questRow.world_id,);
   if (denied) { return denied; }
 
@@ -295,8 +287,6 @@ export async function handleAcceptQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const denied = await questGate(database, questRow.world_id,);
   if (denied) { return denied; }
 

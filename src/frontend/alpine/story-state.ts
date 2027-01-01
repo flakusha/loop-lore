@@ -335,12 +335,12 @@ const log = rootLog.child({ module: "story-state", },);
      * @param {string} questId
      * @returns {Promise<void>}
      */
-    async acceptQuest(questId: string,): Promise<void> {
+    async acceptQuest(questId: string, assigneeActorId?: string,): Promise<void> {
       try {
         const res = await apiFetch(`/api/v1/quests/${questId}/accept`, {
           method: "POST",
           headers: { "Content-Type": "application/json", },
-          body: jsonBody({},),
+          body: jsonBody(assigneeActorId ? { assigneeActorId, } : {},),
         },);
 
         if (res.ok) {

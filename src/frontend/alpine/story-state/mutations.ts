@@ -16,10 +16,10 @@ import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import { fetchNpcState, putNpcState, } from "./npc-state-api";
 import type {
+  LocationStateDraft,
   NpcStateDraft,
   NpcStatePatch,
   StoryStateComponent,
-  LocationStateDraft,
   StoryWorldState,
 } from "./types";
 import { createWorldState, fetchWorldStates, } from "./world-states-api";

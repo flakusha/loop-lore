@@ -4,9 +4,10 @@
 // size-allow: 320
 
 // Quests Page component (quests.html)
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
 import { formatDisplayDate, } from "../alpine/chat-utils/time";
-import { jsonBody, } from "../alpine/json";
+import { jsonBody, jsonParseOr, } from "../alpine/json";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, getThrownErrorMessage, } from "../fe-fetch";
 import { showToast, t, } from "../ui";
@@ -69,7 +70,6 @@ export function parseJsonInput(
   const ok = kind === "array" ? Array.isArray(value,) : isObject;
   return ok ? { value, invalid: false, } : { invalid: true, };
 }
-// hint: Structural and logic conflict. Both design and behavior differ.
 
 globalThis.questsPage = function() {
   return {
@@ -98,6 +98,9 @@ globalThis.questsPage = function() {
     createRewardXp: 0,
     createRewardItems: "",
     createObjectives: "",
+    createRewards: "",
+    createNarrativeHooks: "",
+    createConfig: "",
 
     confirmDeleteQuest: "",
 
@@ -193,7 +196,15 @@ globalThis.questsPage = function() {
 
     async createQuest() {
       if (!this.createName.trim()) { return; }
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
+      const rewardsParsed = parseJsonInput(this.createRewards ?? "", "object",);
+      const hooksParsed = parseJsonInput(this.createNarrativeHooks ?? "", "array",);
+      const configParsed = parseJsonInput(this.createConfig ?? "", "object",);
+      if (rewardsParsed.invalid || hooksParsed.invalid || configParsed.invalid) {
+        showToast("error", "Enter valid JSON.",);
+        return;
+      }
+
       try {
         const body: Record<string, unknown> = {
           name: this.createName.trim(),
@@ -205,8 +216,13 @@ globalThis.questsPage = function() {
           giverActorId: this.createGiverActorId.trim() || null,
           assigneeActorId: this.createAssigneeActorId.trim() || null,
           deadline: this.createDeadline.trim() || null,
-          rewards: buildQuestRewards(this.createRewardXp, this.createRewardItems,),
-          narrativeHooks: parseObjectivesInput(this.createObjectives,),
+          rewards: this.createRewards?.trim()
+            ? (rewardsParsed.value ?? null)
+            : buildQuestRewards(this.createRewardXp, this.createRewardItems,),
+          narrativeHooks: this.createNarrativeHooks?.trim()
+            ? hooksParsed.value
+            : parseObjectivesInput(this.createObjectives,),
+          ...(configParsed.value !== undefined ? { config: configParsed.value, } : {}),
         };
 
         const res = await feFetch(`/api/v1/worlds/${encodeURIComponent(this.worldId,)}/quests`, {
@@ -228,6 +244,9 @@ globalThis.questsPage = function() {
           this.createRewardXp = 0;
           this.createRewardItems = "";
           this.createObjectives = "";
+          this.createRewards = "";
+          this.createNarrativeHooks = "";
+          this.createConfig = "";
           await this.loadQuests();
         } else {
           showToast("error", await getErrorMessage(res, t("toasts.failedCreateQuest",),),);
@@ -257,13 +276,15 @@ globalThis.questsPage = function() {
     editName: "",
     editDescription: "",
     editPriority: 5,
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
     editTarget: 10,
     editGiverActorId: "",
     editAssigneeActorId: "",
     editDeadline: "",
     editRewardXp: 0,
     editRewardItems: "",
+    editRewards: "",
+    editRewardsSeed: "",
     editObjectives: "",
     advanceDelta: 1,
 
@@ -289,11 +310,13 @@ globalThis.questsPage = function() {
         this.editName = q.name;
         this.editDescription = q.description || "";
         this.editPriority = q.priority;
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
         this.editTarget = q.target;
         this.editGiverActorId = q.giver_actor_id ?? "";
         this.editAssigneeActorId = q.assignee_actor_id ?? "";
         this.editDeadline = (q.deadline ?? "").slice(0, 10,);
+        this.editRewards = q.rewards ?? "";
+        this.editRewardsSeed = q.rewards ?? "";
         this.editRewardXp = parseQuestRewards(q.rewards,).xp ?? 0;
         this.editRewardItems = formatRewardItemsInput(q.rewards,);
         this.editObjectives = formatObjectivesInput(q.narrative_hooks,);
@@ -301,8 +324,13 @@ globalThis.questsPage = function() {
     },
 
     async saveQuest(questId: string,) {
-// hint: Structural and logic conflict. Both design and behavior differ.
       const existing = this.quests.find((x: QuestRow,) => x.id === questId);
+      const editRewardsParsed = parseJsonInput(this.editRewards ?? "", "object",);
+      if (editRewardsParsed.invalid) {
+        showToast("error", "Enter valid JSON.",);
+        return;
+      }
+      const parsedRewards = editRewardsParsed.value as Record<string, unknown> | undefined;
       try {
         const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}`, {
           method: "PUT",
@@ -315,7 +343,9 @@ globalThis.questsPage = function() {
             giverActorId: this.editGiverActorId.trim() || null,
             assigneeActorId: this.editAssigneeActorId.trim() || null,
             deadline: this.editDeadline.trim() || null,
-            rewards: buildQuestRewards(this.editRewardXp, this.editRewardItems, existing?.rewards,),
+            rewards: this.editRewards !== this.editRewardsSeed && parsedRewards && Object.keys(parsedRewards,).length
+              ? parsedRewards
+              : buildQuestRewards(this.editRewardXp, this.editRewardItems, existing?.rewards,),
             narrativeHooks: parseObjectivesInput(this.editObjectives,),
           },),
         },);
@@ -340,7 +370,6 @@ globalThis.questsPage = function() {
       return parseQuestObjectives(q.narrative_hooks,);
     },
 
-// hint: Structural and logic conflict. Both design and behavior differ.
     async acceptQuest(questId: string, assigneeActorId?: string,) {
       try {
         const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}/accept`, {

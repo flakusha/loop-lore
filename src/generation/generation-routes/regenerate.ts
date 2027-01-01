@@ -27,8 +27,6 @@ import { isValidRegenStyle, type RegenStyle, VALID_REGEN_STYLES, } from "../smar
 
 // ── Route: Regenerate (validator) ─────────────────────────
 
-import { chatPausedResponse, } from "../chat-hold";
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // ── Route: Regenerate (validator) ─────────────────────────
@@ -229,8 +227,7 @@ export async function handleRegenerate(
   if (consentRejection) { return consentRejection; }
 
   // Per-chat hold mirrors primary validation order: auth -> age -> consent -> chat pause.
-  const paused = await chatPausedResponse(db, chatId,);
-  if (paused) { return paused; }
+  if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }
 
   // Opt-in story-point spend: caller decides whether the reroll costs a point.
   const chargeErr = await chargeStoryPointsForChat(db, chatId, body, authUserId, "reroll",);

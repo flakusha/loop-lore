@@ -29,8 +29,6 @@ import {
   resumeVideoJob,
 } from "./video-jobs";
 
-import { chatPausedResponse, } from "./chat-hold";
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -121,7 +119,7 @@ export async function handleJobDefer(
   const job = getVideoJob(jobId,);
   if (!job || job.ownerId !== userId) { return notFound(); }
   const db = database ?? getDatabase();
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
   if (await isGenerationHeld(db,)) {
     return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
       status: 409,
@@ -192,10 +190,6 @@ export async function handleJobRetry(
   if (!userId) { return unauthorized(); }
   const job = getVideoJob(jobId,);
   if (!job || job.ownerId !== userId) { return notFound(); }
-  if (job.chatId) {
-    const paused = await chatPausedResponse(deps.database, job.chatId,);
-    if (paused) { return paused; }
-  }
 
   if (await isGenerationHeld(deps.database,)) {
     return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {

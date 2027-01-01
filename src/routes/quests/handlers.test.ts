@@ -64,8 +64,6 @@ describe("quest handlers", () => {
       await insertActors(db, name, { id: id as never, actor_type: "user" as never, },);
     }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
     await insertWorlds(db, "owner", "Quest World", {
       id: "world-1" as never,
       rpg_enabled: 1,
@@ -395,7 +393,7 @@ describe("handleAcceptQuest", () => {
     await insertUsers(db, "other", "Other", { id: "other" as never, },);
     await insertActors(db, "Owner Actor", { id: "owner" as never, actor_type: "user" as never, },);
     await insertActors(db, "Hero", { id: "hero" as never, actor_type: "user" as never, },);
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+
     await insertWorlds(db, "owner", "Accept World", {
       id: "world-acc" as never,
       rpg_enabled: 1,

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import type { ContinueResponse, } from "../types";
-import type { DB, } from "../../db/schema";
 import type { Kysely, } from "kysely";
 import { GenerationStatus, } from "../../db/enums";
+import type { DB, } from "../../db/schema";
 import { chatPausedResponse, isChatPaused, } from "../chat-pause";
-import { chatPausedResponse, } from "../chat-hold";
+import type { ContinueResponse, } from "../types";
+
 import { checkChatAccess, } from "../../chat/service";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { getPartialContent, } from "../continuation";
@@ -75,7 +75,6 @@ export async function handleContinueGeneration(
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Per-chat pause hold: refused after auth so non-members keep the 403
   // (no pause oracle) and before any continuation work.
   if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }
