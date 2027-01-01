@@ -1002,6 +1002,37 @@ describe("semanticRecall", () => {
     expect(matches[0]?.score,).toBeCloseTo(1, 4,);
   });
 
+  test("MMR diversifies near-duplicate rerank results", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[1, 0,],];
+    // Rerank prefers the near-duplicate pair (a, b) over the orthogonal c.
+    // MMR at lambda 0.7 demotes b below c: c = 0.42, b = 0.33.
+    const vectors: [string, Float32Array, number,][] = [
+      ["mmr-a", new Float32Array([1, 0,],), 0.95,],
+      ["mmr-b", new Float32Array([1, 0,],), 0.9,],
+      ["mmr-c", new Float32Array([0, 1,],), 0.6,],
+    ];
+
+    await seedEmbeddingParents(db, vectors.map(([id,],) => id),);
+    for (const [id, vector,] of vectors) {
+      await storeEmbedding(db, id, vector, "m",);
+    }
+
+    nextRerank = {
+      results: [{ index: 0, relevance_score: 0.95, }, { index: 1, relevance_score: 0.9, }, {
+        index: 2,
+        relevance_score: 0.6,
+      },],
+    };
+
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, vectors.map(([id,],) => id), "diverse", 3, 0,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["mmr-a", "mmr-c", "mmr-b",],);
+  });
+
   test("no RERANK_MODEL keeps rerank disabled with zero fetches", async () => {
     delete process.env.RERANK_MODEL;
     nextEmbeddings = [[0.6, 0.8,],];

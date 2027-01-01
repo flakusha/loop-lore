@@ -29,6 +29,7 @@ import { resolveHonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { getLogger, } from "../logger";
 import { safeFromUint8Array, } from "../utils/safe-buffer";
 import { dot, embedText, resolveEmbedModel, } from "./embed-provider";
+import { mmrOrder, } from "./mmr";
 import {
   fetchMemoryTexts,
   honkboxRerankTarget,
@@ -386,7 +387,9 @@ export async function semanticRecall(
       reordered.push({ memoryId: match.memoryId, score, cosineScore: match.cosineScore, },);
     }
 
-    return reordered.slice(0, cappedTopK,);
+    // MMR over the reranked top-K diversifies near-duplicate memories while
+    // keeping relevance as the primary signal; missing vectors fail open to order.
+    return mmrOrder(reordered.slice(0, cappedTopK,), vectorMap,);
   } catch (error) {
     getLogger()
       .child({ module: "memory-embeddings", },)
