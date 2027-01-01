@@ -239,8 +239,9 @@ describeOrSkip("storyState", () => {
     test("keeps isStoryMode false when the chat fetch fails", async () => {
       const s = makeState();
       s.chatId = "chat-1";
+      (s as { _activeChatId(): string | null })._activeChatId = () => "chat-1";
       mockFetch(500, {},);
-      await s._loadChat();
+      await s.refresh();
       expect(s.isStoryMode,).toBe(false,);
     });
   },);
