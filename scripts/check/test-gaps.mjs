@@ -328,8 +328,9 @@ function resolveSpecifier(spec, importerId,) {
  * file reaches. Coverage needs BOTH halves: the name must appear in the
  * stripped source of a test that imports (directly, or transitively through
  * the src/ re-export graph) the file defining it. Test files are skipped as
- * subjects; generated files are excluded from BOTH sides so a name only a
- * generated helper mentions cannot mask a real gap elsewhere.
+ * subjects; generated fuzz tests currently count on both sides (there is no
+ * generated-file filter), so a name only a generated helper mentions can
+ * mask a real gap elsewhere.
  */
 function collectGaps(files,) {
   const raw = new Map(), stripped = new Map();

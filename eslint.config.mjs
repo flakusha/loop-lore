@@ -602,6 +602,22 @@ export default [
       "local/options-object-params": "off",
     },
   },
+  // Build scripts (JavaScript .mjs): same minimal surface as the .ts block
+  // above - bun/node globals so the files parse and eslint-disable comments
+  // resolve. No rule set beyond that; oxlint keeps handling the rest.
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        ...globals.bun,
+        ...globals.node,
+      },
+    },
+    rules: {
+      "unicorn/no-process-exit": "off",
+      "local/options-object-params": "off",
+    },
+  },
   // parseInt/parseFloat (bare + Number. member forms) stay banned in tests,
   // e2e and scripts; every other custom ban is off there (see the blocks
   // above).

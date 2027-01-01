@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 500
 /**
  * TUI command surface for message translations: `/translate <n> <locale>`
  * requests one translation via POST, `/translations <n>` (or
