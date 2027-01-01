@@ -17,7 +17,6 @@
  * shell's global key router.
  */
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { asError, } from "../../utils";
 import { tagsToAnsi, } from "../ansi";
 import { type ClipboardWriter, writeClipboard, } from "../clipboard";
 import { renderFramed, } from "../frame";
@@ -26,10 +25,6 @@ import { type Component, truncateToWidth, } from "../pi";
 import {
   cancelGeneration,
   generateImage as generateImageDispatch,
-  getGenerationStatus,
-  getOwnActiveCount,
-  getQuotaState,
-  getVideoJobStatus,
   loadCommands,
   loadEarlierMessages as loadEarlierMessagesDispatch,
   loadMessages as loadMessagesDispatch,
@@ -64,6 +59,25 @@ import { VnPromptRow, } from "./vn-prompt-row";
 
 import { parseImageOptions, } from "./image-options";
 import { refreshPendingHint, } from "./pending-message";
+
+import { generateImageFlow, generationStatusFlow, uploadFlow, voiceNoteFlow, } from "./index-flows";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 623
+// Cohesive TUI chat widget root; the transcript/input layout and focus handling stay in one widget.
+/**
+ * TUI Chat Widget (pi-tui)
+ *
+ * Message transcript (follow-tail ScrollView), slash-command completion strip
+ * and a single-line input framed at the bottom. The API wiring (send / load /
+ * auth headers) and the message line formatting live in sibling dispatcher
+ * modules (api / display) threaded with an explicit `ChatHost` handle.
+ *
+ * `transcript`) and asks the host to move the keyboard between them through
+ * `options.onFocusRequest`; Tab cycling lives in `handleTab`, invoked by the
+ * shell's global key router.
+ */
 
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
@@ -749,19 +763,19 @@ export class ChatWidget implements Component, ChatHost {
         return;
       }
 
-      void this.generateImageFlow(parsed.prompt, parsed.options,);
+      void generateImageFlow(this, parsed.prompt, parsed.options, () => this.onAssetsRefresh(),);
       return;
     }
 
     if (trimmed === "/gen" || trimmed.startsWith("/gen ",)) {
       this.input.setValue("",);
-      void this.generationStatusFlow(trimmed.slice("/gen".length,).trim(),);
+      void generationStatusFlow(this, trimmed.slice("/gen".length,).trim(),);
       return;
     }
 
     if (trimmed === "/quota") {
       this.input.setValue("",);
-      void this.generationStatusFlow("",);
+      void generationStatusFlow(this, "",);
       return;
     }
 
@@ -775,13 +789,13 @@ export class ChatWidget implements Component, ChatHost {
 
     if (trimmed.startsWith("/upload ",)) {
       this.input.setValue("",);
-      void this.uploadFlow(trimmed.slice("/upload ".length,),);
+      void uploadFlow(this, trimmed.slice("/upload ".length,), () => this.onAssetsRefresh(), this.linkAsset,);
       return;
     }
 
     if (trimmed === "/voice-note" || trimmed.startsWith("/voice-note ",)) {
       this.input.setValue("",);
-      void this.voiceNoteFlow(trimmed.slice("/voice-note".length,).trim(),);
+      void voiceNoteFlow(this, trimmed.slice("/voice-note".length,).trim(),);
       return;
     }
 
@@ -861,158 +875,6 @@ export class ChatWidget implements Component, ChatHost {
 
   async uploadVoiceNote(filePath: string,): Promise<UploadResult> {
     return uploadVoiceNoteDispatch(this, filePath,);
-  }
-
-  /**
-   * Link a freshly uploaded asset to the active chat.
-   * @param assetId - the uploaded asset's id
-   * @returns `true` when the link was created
-   */
-
-  private async linkUploadedAsset(assetId: string,): Promise<boolean> {
-    // Absent when the widget is built bare (unit tests, or a host without
-    // a sidebar) — the caller reports the id and skips the link step.
-    if (this.linkAsset == null) { return false; }
-    return this.linkAsset(assetId,);
-  }
-
-  /**
-   * `/image` submit flow: generate, then report the asset in-transcript.
-   * @param prompt - the image prompt
-   */
-
-  private async generateImageFlow(
-    prompt: string,
-    options?: ImageGenCommandOptions,
-  ): Promise<void> {
-    this.showTyping();
-    try {
-      const result = await this.generateImage(prompt, options,);
-      this.hideTyping();
-      if (!result.ok) {
-        this.showError(result.error,);
-        return;
-      }
-
-      // The server linked the output to the chat on persist — pull it into
-      // the sidebar now so the asset is actually there, not just promised.
-      this.onAssetsRefresh();
-      const names = result.assets.map((a,) => a.filename).join(", ",);
-      this.addMessage({
-        id: crypto.randomUUID(),
-        role: "system",
-        content: `Image ready: ${names || "(no assets returned)"} — Enter in the F2 assets sidebar attaches it.`,
-      },);
-    } catch (error) {
-      this.hideTyping();
-      this.showError(`Network error: ${asError(error,).message}`,);
-    }
-  }
-
-  /**
-   * `/gen [videoJobId]` — print active count, quota gauges and chat status,
-   * plus one video job's status when an id is supplied.
-   * @param jobId - optional video generation job id
-   */
-
-  private async generationStatusFlow(jobId: string,): Promise<void> {
-    const lines: string[] = [];
-    const active = await getOwnActiveCount(this.sessionToken,);
-    const quota = await getQuotaState(this.sessionToken,);
-    lines.push(
-      active.ok
-        ? `Active generations: ${active.data.count}`
-        : `Active generations unavailable: ${active.error}`,
-    );
-
-    if (quota.ok) {
-      const over = quota.data.resources.filter((r,) => r.overQuota);
-      lines.push(
-        `Quota resources: ${quota.data.resources.length}${over.length > 0 ? ` · ${over.length} over quota` : ""}`,
-      );
-    } else {
-      lines.push(`Quota state unavailable: ${quota.error}`,);
-    }
-
-    if (this.chatId) {
-      const status = await getGenerationStatus(this.chatId, this.sessionToken,);
-      lines.push(
-        status.ok
-          ? `This chat: ${status.data.isActive ? `generating (${status.data.generation?.status ?? "active"})` : "idle"}`
-          : `Chat status unavailable: ${status.error}`,
-      );
-    }
-
-    if (jobId) {
-      const video = await getVideoJobStatus(jobId, this.sessionToken,);
-      lines.push(
-        video.ok
-          ? `Video job ${video.data.jobId}: ${video.data.status}${video.data.error ? ` (${video.data.error})` : ""}`
-          : `Video job unavailable: ${video.error}`,
-      );
-    }
-
-    this.addMessage({ id: crypto.randomUUID(), role: "system", content: lines.join("\n",), },);
-  }
-
-  /**
-   * `/upload` submit flow: upload, link to the chat, report in-transcript.
-   * @param filePath - local path to upload
-   */
-
-  private async uploadFlow(filePath: string,): Promise<void> {
-    this.showTyping();
-    try {
-      const result = await this.uploadAsset(filePath,);
-      this.hideTyping();
-      if (!result.ok) {
-        this.showError(result.error,);
-        return;
-      }
-
-      // Uploads create unlinked assets, invisible to the chat-scoped
-      // sidebar. Linking here keeps upload-to-attach one step; failures
-      // surface inline and keep the unlinked id recoverable from the
-      // transcript line.
-      const linked = await this.linkUploadedAsset(result.assetId,);
-      this.onAssetsRefresh();
-      this.addMessage({
-        id: crypto.randomUUID(),
-        role: "system",
-        content: linked
-          ? `Uploaded ${result.assetId} — Enter in the F2 sidebar attaches it to this chat.`
-          : `Uploaded ${result.assetId} but linking to this chat failed — attach it from the Web UI.`,
-      },);
-    } catch (error) {
-      this.hideTyping();
-      this.showError(`Network error: ${asError(error,).message}`,);
-    }
-  }
-
-  /**
-   * `/voice-note <path>` submit flow: upload the audio file, then send it
-   * as a mic message (web shape) through the normal send path.
-   *
-   * Transcription is deferred: no WAV transcode (web `blobToWav`) or ffmpeg
-   * step runs in the TUI — the note sends as an attachment only.
-   * @param filePath - local path to upload (path argument only, parity with `/upload`)
-   */
-
-  private async voiceNoteFlow(filePath: string,): Promise<void> {
-    this.showTyping();
-    try {
-      const result = await this.uploadVoiceNote(filePath,);
-      this.hideTyping();
-      if (!result.ok) {
-        this.showError(result.error,);
-        return;
-      }
-
-      await this.handleSend("🎙", [{ assetId: result.assetId, label: "voice-note", order: 0, },],);
-    } catch (error) {
-      this.hideTyping();
-      this.showError(`Network error: ${asError(error,).message}`,);
-    }
   }
 
   /**

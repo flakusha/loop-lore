@@ -4,22 +4,17 @@
 // size-allow: 528
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
+// The transport seam (API_BASE / setFetch / fetchJson) lives in
+// `api-transport.ts`; the generation control-plane reads in
+// `api-generation-status.ts`.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
 import { buildImageGenOptionsBody, type ImageGenOptions, } from "../../frontend/alpine/image-gen-options";
-import { asError, safeFetch as _realFetch, } from "../../utils";
-import { getApiBase, resolveApiBase, } from "../../utils/api-base";
-import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
+import { asError, } from "../../utils";
+import { resolveApiBase, } from "../../utils/api-base";
+import { API_BASE, fetchJson, } from "./api-transport";
 import type { ChatHost, ChatMessage, } from "./types";
 
-/** Live binding: every TUI importer follows the base repointed after autostart. */
-// eslint-disable-next-line import/no-mutable-exports -- one live binding, no getter fan-out across modules
-export let API_BASE = getApiBase();
-
-/** Repoint every TUI importer after local autostart resolves. */
-export function setApiBase(base: string,): void {
-  API_BASE = base;
-}
-
+export {
 /** One row of GET /api/v1/commands, narrowed to what the TUI renders. */
 export interface CommandDescriptor {
   name: string;
@@ -39,27 +34,6 @@ export interface CommandsEnvelope {
 export type CommandListResult =
   | { ok: true; data: CommandDescriptor[] }
   | { ok: false; error: string };
-
-let _fetch = _realFetch;
-
-/** Swap the HTTP client (tests only) — mirrors the seam in `harness/api.ts`.
- * @param fn - replacement for the real `safeFetch`
- */
-export function setFetch(fn: typeof _realFetch,): void {
-  _fetch = fn;
-}
-
-/**
- * The JSON fetch seam, for modules split out of this file so a test's
- * `setFetch` still reaches them.
- * @param url - absolute request URL
- * @param options - safeFetch request options
- * @returns the parsed envelope or its failure arm
- */
-export function fetchJson<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> {
-  return _fetch<T>(url, options,);
-}
-
 /** Attachment descriptor for a message send, mirroring `MessageCreateBody`. */
 export interface MessageAttachment {
   assetId: string;
@@ -84,7 +58,7 @@ export function failureReason(
  * @param sessionToken - bearer token; omit to run anonymous
  */
 export async function cancelGeneration(chatId: string, sessionToken?: string,): Promise<void> {
-  await _fetch<unknown>(`${resolveApiBase(API_BASE,)}/api/v1/generation/cancel`, {
+  await fetchJson<unknown>(`${resolveApiBase(API_BASE,)}/api/v1/generation/cancel`, {
     method: "POST",
     auth: sessionToken ? { sessionToken, } : undefined,
     body: { chatId, },
@@ -118,7 +92,7 @@ async function fetchMessagesPage(
 ): Promise<PageFetch> {
   const { host, chatId, page, } = options;
   const url = `${resolveApiBase(API_BASE,)}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
-  const result = await _fetch<MessagesPage>(url, {
+  const result = await fetchJson<MessagesPage>(url, {
     auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
     handle401: false,
   },);
@@ -239,7 +213,7 @@ export async function loadCommands(
 ): Promise<CommandListResult> {
   try {
     const query = chatId ? `?chatId=${encodeURIComponent(chatId,)}` : "";
-    const result = await _fetch<CommandsEnvelope>(`${resolveApiBase(API_BASE,)}/api/v1/commands${query}`, {
+    const result = await fetchJson<CommandsEnvelope>(`${resolveApiBase(API_BASE,)}/api/v1/commands${query}`, {
       auth: sessionToken ? { sessionToken, } : undefined,
       handle401: false,
     },);
@@ -301,7 +275,7 @@ export async function generateImage(
   }
 
   try {
-    const result = await _fetch<{ data: GeneratedAsset[] }>(
+    const result = await fetchJson<{ data: GeneratedAsset[] }>(
       `${resolveApiBase(API_BASE,)}/api/v1/generation/image`,
       {
         method: "POST",
@@ -434,104 +408,6 @@ function unquote(token: string,): string {
     ? token.slice(1, -1,)
     : token;
 }
-
-/** Narrowed response of GET /api/v1/generation/active/me. */
-export interface ActiveGenerationCount {
-  count: number;
-}
-
-/** One resource's quota gauge from GET /api/v1/generation/quota-state. */
-export interface QuotaResourceState {
-  id: string;
-  provider: string;
-  status: string;
-  overQuota: boolean;
-  dimensions: Array<{ key: string; used: number; ceiling: number | null }>;
-}
-
-/** Narrowed response of GET /api/v1/generation/quota-state. */
-export interface QuotaState {
-  resources: QuotaResourceState[];
-  isAdmin: boolean;
-}
-
-/** Narrowed response of GET /api/v1/generation/status/:chatId. */
-export interface GenerationStatus {
-  isActive: boolean;
-  attemptId: string | null;
-  lastSeq: number | null;
-  generation: {
-    attemptId: string;
-    chatId: string;
-    actorId: string;
-    status: string;
-    elapsedMs: number;
-    chunksReceived: number;
-    charsReceived: number;
-  } | null;
-}
-
-/** Narrowed `data` of GET /api/v1/generation/video/status/:jobId. */
-export interface VideoJobStatus {
-  jobId: string;
-  status: string;
-  deferred?: boolean;
-  error?: string;
-}
-
-/** One authenticated GET against the generation control-plane routes. */
-async function getGeneration<T,>(
-  path: string,
-  sessionToken: string | undefined,
-): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  const result = await _fetch<{ data?: T } & T>(
-    `${resolveApiBase(API_BASE,)}${path}`,
-    { auth: sessionToken ? { sessionToken, } : undefined, handle401: false, },
-  );
-
-  if (!result.ok) {
-    return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message, };
-  }
-
-  const payload = result.data;
-  return {
-    ok: true,
-    data: payload !== null && typeof payload === "object" && "data" in payload && payload.data !== undefined
-      ? payload.data
-      : payload,
-  };
-}
-
-/** @returns the caller's active generation count. */
-export function getOwnActiveCount(
-  sessionToken: string | undefined,
-): Promise<{ ok: true; data: ActiveGenerationCount } | { ok: false; error: string }> {
-  return getGeneration("/api/v1/generation/active/me", sessionToken,);
-}
-
-/** @returns the caller's quota gauges. */
-export function getQuotaState(
-  sessionToken: string | undefined,
-): Promise<{ ok: true; data: QuotaState } | { ok: false; error: string }> {
-  return getGeneration("/api/v1/generation/quota-state", sessionToken,);
-}
-
-/** @returns live generation status for one chat. */
-export function getGenerationStatus(
-  chatId: string,
-  sessionToken: string | undefined,
-): Promise<{ ok: true; data: GenerationStatus } | { ok: false; error: string }> {
-  return getGeneration(`/api/v1/generation/status/${encodeURIComponent(chatId,)}`, sessionToken,);
-}
-
-/** @returns one video job's status; 404 for foreign jobs. */
-export function getVideoJobStatus(
-  jobId: string,
-  sessionToken: string | undefined,
-): Promise<{ ok: true; data: VideoJobStatus } | { ok: false; error: string }> {
-  return getGeneration(`/api/v1/generation/video/status/${encodeURIComponent(jobId,)}`, sessionToken,);
-}
-
 /** Extension -> audio mime fallback when `Bun.file().type` is empty/non-audio. */
 const AUDIO_MIME_BY_EXT: Readonly<Record<string, string>> = {
   aac: "audio/aac",
@@ -603,7 +479,7 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
   try {
     const form = new FormData();
     form.append("file", file,);
-    const result = await _fetch<{ id: string }>(`${resolveApiBase(API_BASE,)}/api/v1/assets`, {
+    const result = await fetchJson<{ id: string }>(`${resolveApiBase(API_BASE,)}/api/v1/assets`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: form,
@@ -662,7 +538,7 @@ export async function uploadVoiceNote(host: ChatHost, filePath: string,): Promis
   try {
     const form = new FormData();
     form.append("file", read.file,);
-    const result = await _fetch<{ id: string }>(
+    const result = await fetchJson<{ id: string }>(
       `${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(host.chatId,)}/voice-notes`,
       {
         method: "POST",
@@ -700,7 +576,7 @@ export async function uploadVoiceNote(host: ChatHost, filePath: string,): Promis
  */
 export async function deleteAsset(host: ChatHost, assetId: string,): Promise<DeleteResult> {
   try {
-    const result = await _fetch<unknown>(
+    const result = await fetchJson<unknown>(
       `${resolveApiBase(API_BASE,)}/api/v1/assets/${encodeURIComponent(assetId,)}`,
       {
         method: "DELETE",
@@ -754,7 +630,7 @@ export async function listChatAssets(
     pageSize: "200",
   },);
 
-  const result = await _fetch<{ data?: ChatAsset[] }>(
+  const result = await fetchJson<{ data?: ChatAsset[] }>(
     `${resolveApiBase(API_BASE,)}/api/v1/assets?${query.toString()}`,
     {
       method: "GET",
@@ -774,3 +650,29 @@ export async function listChatAssets(
 
   return { ok: true, assets: Array.isArray(result.data.data,) ? result.data.data : [], };
 }
+
+  getGenerationStatus,
+
+  getQuotaState,
+
+  getOwnActiveCount,
+
+  GenerationStatus,
+
+  QuotaState,
+
+  VideoJobStatus,
+
+export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
+
+  getVideoJobStatus,
+
+export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
+
+export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
+
+  ActiveGenerationCount,
+
+export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
+
+  QuotaResourceState,

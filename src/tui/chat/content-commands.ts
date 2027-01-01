@@ -15,8 +15,6 @@ import { parseIntOr, } from "../../utils/parse-number";
 import {
   addAssetTag,
   checkProactive,
-  type ContentResult,
-  type ContentRow,
   deleteRagDocument,
   dismissTagProposition,
   enqueueMatte,
@@ -38,24 +36,28 @@ import {
   searchGifs,
   validateBuilderGraph,
 } from "../content-api";
-import type { CommandDescriptor, } from "./api";
 import type { ChatHost, } from "./types";
 
-/** Slash descriptors for the content verbs (orchestrator wires these in). */
-export const CONTENT_COMMANDS: CommandDescriptor[] = [
-  { name: "tags", descriptionKey: "commands.tags", },
-  { name: "face-anchor", descriptionKey: "commands.faceAnchor", },
-  { name: "matte", descriptionKey: "commands.matte", },
-  { name: "review-queue", descriptionKey: "commands.reviewQueue", },
-  { name: "gif", descriptionKey: "commands.gif", },
-  { name: "rag-docs", descriptionKey: "commands.ragDocs", },
-  { name: "templates", descriptionKey: "commands.templates", },
-  { name: "personas", descriptionKey: "commands.personas", },
-  { name: "analytics", descriptionKey: "commands.analytics", },
-  { name: "proactive", descriptionKey: "commands.proactive", },
-  { name: "chains", descriptionKey: "commands.chains", },
-  { name: "blog", descriptionKey: "commands.blog", },
-];
+import {
+  analyticsRows,
+  field,
+  hasConfirm,
+  numberedRows,
+  ragDocRows,
+  report,
+  reportUnavailable,
+  system,
+} from "./content-commands-format";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 404
+// Cohesive TUI content/asset command dispatcher; the command set and its dispatch share one surface.
+/**
+ * analytics, proactive, builder chains, blog). Dispatch mirrors
+ * branch-commands: read-first, destructive verbs need a trailing `confirm`.
+ * The orchestrator registers `CONTENT_COMMANDS` + `dispatchContentCommand`.
+ */
 
 const CONTENT_NAMES: Record<string, true> = {
   tags: true,
@@ -71,61 +73,6 @@ const CONTENT_NAMES: Record<string, true> = {
   chains: true,
   blog: true,
 };
-
-/** @param host - chat widget host */
-function system(host: ChatHost, content: string,): void {
-  host.addMessage({ id: crypto.randomUUID(), role: "system", content, },);
-}
-
-/** Render one result as a system row (or an error line). */
-function report<T,>(host: ChatHost, result: ContentResult<T>, format: (data: T,) => string,): void {
-  if (!result.ok) {
-    host.showError(result.error,);
-    return;
-  }
-
-  system(host, format(result.data,),);
-}
-
-/**
- * Unavailable states (501/503/422/404 feature-gated) render inline as a
- * system row, never as an error. Returns true when it handled the result.
- * @param host - chat widget host
- * @param result - failed result
- * @param label - surface label for the inline line
- */
-function reportUnavailable<T,>(host: ChatHost, result: ContentResult<T>, label: string,): boolean {
-  if (result.ok) { return false; }
-  if (result.status === 501 || result.status === 503 || result.status === 422 || result.status === 404) {
-    system(host, `${label} unavailable: ${result.error}`,);
-    return true;
-  }
-
-  return false;
-}
-
-/** @param row - server row */
-function field(row: ContentRow, ...keys: string[]): string {
-  for (const key of keys) {
-    const value: unknown = row[key];
-    if (typeof value === "string" && value) { return value; }
-    if (typeof value === "number") { return String(value,); }
-  }
-
-  return "";
-}
-
-/** @param rows - server rows */
-function numberedRows(rows: ContentRow[], empty: string, format: (row: ContentRow,) => string,): string {
-  if (rows.length === 0) { return empty; }
-  return rows.map((row, index,) => `${index + 1}. ${format(row,)}`).join("\n",);
-}
-
-/** @param args - tokens after the verb */
-function hasConfirm(args: string[],): boolean {
-  return args[args.length - 1] === "confirm";
-}
-
 /**
  * Handle the content slash verbs.
  * @param host - chat widget host (chat id, token, transcript sinks)
@@ -488,26 +435,4 @@ export async function dispatchContentCommand(host: ChatHost, text: string,): Pro
   return true;
 }
 
-/** @param rows - RAG document rows */
-function ragDocRows(rows: ContentRow[],): string {
-  return numberedRows(
-    rows,
-    "No RAG documents.",
-    (row,) => `${field(row, "title", "sourceKey", "id",)} ${field(row, "status",)}`,
-  );
-}
-
-/** Defensive top-level rendering of the `t.Any` analytics payload. @param data - overview payload */
-function analyticsRows(data: unknown,): string {
-  if (data === null || typeof data !== "object") { return "Analytics: no data."; }
-  const lines: string[] = [];
-  for (const [key, value,] of Object.entries(data,)) {
-    if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") {
-      lines.push(`${key}: ${value}`,);
-    } else if (Array.isArray(value,)) {
-      lines.push(`${key}: ${value.length} rows`,);
-    }
-  }
-
-  return lines.length > 0 ? `Analytics:\n${lines.join("\n",)}` : "Analytics: no data.";
-}
+export { CONTENT_COMMANDS, } from "./content-commands-registry";
