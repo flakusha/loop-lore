@@ -50,6 +50,24 @@ const PLUGIN_DIRS: { origin: PluginOrigin; dir: string }[] = [{ origin: "core", 
   dir: "plugins/community",
 }, { origin: "local", dir: "plugins/local", },];
 
+/** Append operator-configured extra roots (origin `local`) after `base`. */
+function withExtraRoots(
+  base: { origin: PluginOrigin; dir: string }[],
+  extraRoots?: string[],
+): { origin: PluginOrigin; dir: string }[] {
+  const extra = (extraRoots ?? []).filter((dir,) => dir.trim() !== "").map((dir,) => ({
+    origin: "local" as const,
+    dir,
+  }));
+
+  return extra.length === 0 ? base : [...base, ...extra,];
+}
+
+/** Resolve a plugin root: absolute as-is, relative from the repo root. */
+function resolvePluginDir(dir: string,): string {
+  return isAbsolute(dir,) ? dir : join(import.meta.dir, "..", "..", "..", "..", dir,);
+}
+
 /**
  * @param pluginName
  */
@@ -87,8 +105,8 @@ export async function loadAllPlugins(db: Kysely<DB>, opts: LoadAllPluginsOpts = 
   if (allPluginsLoaded) return;
   loadOrder.length = 0;
 
-  for (const { origin, dir, } of PLUGIN_DIRS) {
-    const fullDir = join(import.meta.dir, "..", "..", "..", "..", dir,);
+  for (const { origin, dir, } of withExtraRoots(PLUGIN_DIRS, opts.roots,)) {
+    const fullDir = resolvePluginDir(dir,);
     if (!existsSync(fullDir,)) {
       log.debug({ message: `Plugin dir not found — skipping`, dir, },);
       continue;
@@ -152,6 +170,11 @@ export interface ScanAvailablePluginsOpts {
    * scan the repo tree.
    */
   roots?: { origin: PluginOrigin; dir: string }[];
+  /**
+   * Additional scan roots appended after `roots` (or the built-in
+   * defaults), with the `local` origin. Mirrors `config.plugins.roots`.
+   */
+  extraRoots?: string[];
 }
 
 /**
@@ -168,7 +191,7 @@ export interface ScanAvailablePluginsOpts {
 export async function scanAvailablePlugins(opts: ScanAvailablePluginsOpts = {},): Promise<AvailablePlugin[]> {
   const available = new Map<string, AvailablePlugin>();
 
-  for (const { origin, dir, } of opts.roots ?? PLUGIN_DIRS) {
+  for (const { origin, dir, } of withExtraRoots(opts.roots ?? PLUGIN_DIRS, opts.extraRoots,)) {
     await scanPluginRoot({ origin, dir, available, },);
   }
 
@@ -189,7 +212,7 @@ interface ScanPluginRootOpts {
  */
 async function scanPluginRoot({ origin, dir, available, }: ScanPluginRootOpts,): Promise<void> {
   const log = getLogger();
-  const fullDir = isAbsolute(dir,) ? dir : join(import.meta.dir, "..", "..", "..", "..", dir,);
+  const fullDir = resolvePluginDir(dir,);
   if (!existsSync(fullDir,)) {
     log.debug({ message: `Plugin dir not found — skipping`, dir, },);
     return;

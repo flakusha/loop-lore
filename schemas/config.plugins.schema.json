@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "loop-lore-config.plugins.schema.json",
+  "title": "Loop Lore Plugins Config",
+  "description": "Domain-specific configuration for plugins",
+  "type": "object",
+  "properties": {
+    "plugins": {
+      "type": "object",
+      "description": "Plugin loader configuration",
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional plugin scan roots, scanned after the built-in defaults with the `local` origin. Absolute paths are used as-is; relative paths resolve from the repo root. Empty/absent keeps only the defaults."
+        }
+      },
+      "required": []
+    }
+  },
+  "required": []
+}

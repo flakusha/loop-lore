@@ -65,7 +65,7 @@ export function adminSurface(opts: RegisterPluginsOpts,) {
     .use(ownerSweepRoutes(handleOpts, prefix,),)
     .use(sdTemplatesRoutes(handleOpts, prefix,),);
 
-  if (features.plugins) { app.use(pluginRoutes(handleOpts, prefix,),); }
+  if (features.plugins) { app.use(pluginRoutes(handleOpts, prefix, { extraRoots: config.plugins?.roots, },),); }
 
   app
     .use(adminCharacterOverridesRoutes(handleOpts, prefix,),)

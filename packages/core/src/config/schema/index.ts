@@ -33,6 +33,7 @@ export * from "./mcp";
 export * from "./messages";
 export * from "./nsfw";
 export * from "./observability";
+export * from "./plugins";
 export * from "./prompt";
 export * from "./providers";
 export * from "./rag";

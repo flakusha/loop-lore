@@ -25,6 +25,7 @@ import { MCP_DEFAULTS, } from "./mcp";
 import { MESSAGES_DEFAULTS, } from "./messages";
 import { NSFW_DEFAULTS, } from "./nsfw";
 import { OBSERVABILITY_DEFAULTS, } from "./observability";
+import { PLUGINS_DEFAULTS, } from "./plugins";
 import { PROMPT_DEFAULTS, } from "./prompt";
 import { RAG_DEFAULTS, } from "./rag";
 import { SERVER_DEFAULTS, } from "./server";
@@ -66,6 +67,7 @@ export const envMap = (): EnvMap => {
     features: FEATURES_DEFAULTS,
     integrations: INTEGRATIONS_DEFAULTS,
     prompt: PROMPT_DEFAULTS,
+    plugins: PLUGINS_DEFAULTS,
     rag: RAG_DEFAULTS,
     web: WEB_DEFAULTS,
   };
@@ -108,6 +110,7 @@ export const envMap = (): EnvMap => {
   add("features", s.features,);
   add("integrations", s.integrations,);
   add("prompt", s.prompt,);
+  add("plugins", s.plugins,);
   add("rag", s.rag,);
   add("web", s.web,);
 

@@ -53,6 +53,7 @@ const DOMAINS: Record<string, string[]> = {
   cron: ["cron",],
   harness: ["harness",],
   prompt: ["prompt",],
+  plugins: ["plugins",],
   rag: ["rag",],
   web: ["web",],
 };

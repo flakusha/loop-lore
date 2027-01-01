@@ -34,6 +34,7 @@ import type { McpConfig, } from "./mcp";
 import type { MessagesConfig, } from "./messages";
 import type { NsfwConfig, } from "./nsfw";
 import type { ObservabilityConfig, } from "./observability";
+import type { PluginsConfig, } from "./plugins";
 import type { PromptConfig, } from "./prompt";
 import type { RagConfig, } from "./rag";
 import type { SeedingConfig, } from "./seeding";
@@ -78,4 +79,5 @@ export interface Config {
   mcp?: McpConfig;
   prompt: PromptConfig;
   rag: RagConfig;
+  plugins?: PluginsConfig;
 }

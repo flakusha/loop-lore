@@ -19,6 +19,12 @@ export interface LoadAllPluginsOpts {
    * default and therefore the safe (fail-loud) assumption.
    */
   authRequired?: boolean;
+  /**
+   * Additional plugin scan roots, scanned after the built-in defaults
+   * (core/community/local) with the `local` origin. Absent/empty keeps
+   * only the defaults. Mirrors `config.plugins.roots`.
+   */
+  roots?: string[];
 }
 
 /**

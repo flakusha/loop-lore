@@ -29,6 +29,7 @@ import { mcp, } from "./mcp";
 import { messages, } from "./messages";
 import { nsfw, } from "./nsfw";
 import { observability, } from "./observability";
+import { plugins, } from "./plugins";
 import { prompt, } from "./prompt";
 import { rag, } from "./rag";
 import { seeding, } from "./seeding";
@@ -98,6 +99,7 @@ export const jsonSchema = (): JSONSchema => {
       integrations,
       harness,
       prompt,
+      plugins,
       rag,
       web,
     },

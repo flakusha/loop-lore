@@ -649,6 +649,7 @@ function writeFixture(root: string, dir: string, code: string,): void {
 /** Temp plugin roots created by the lifecycle suite. */
 let communityRoot = "";
 let coreRoot = "";
+let extraRoot = "";
 
 /** Scan roots covering only the suite's temp fixture dirs. */
 function fixtureScanOpts(): ScanAvailablePluginsOpts {
@@ -683,16 +684,19 @@ describe("plugin lifecycle routes — discover / install / uninstall", () => {
 
     communityRoot = mkdtempSync(join(tmpdir(), "loop-lore-mgmt-community-",),);
     coreRoot = mkdtempSync(join(tmpdir(), "loop-lore-mgmt-core-",),);
+    extraRoot = mkdtempSync(join(tmpdir(), "loop-lore-mgmt-extra-",),);
     writeFixture(communityRoot, "mgmt-fixture", FIXTURE_WITH_HOOKS,);
     writeFixture(communityRoot, "mgmt-cold", FIXTURE_COLD,);
     writeFixture(communityRoot, "mgmt-broken", FIXTURE_BROKEN,);
     writeFixture(coreRoot, "mgmt-core-fixture", FIXTURE_CORE,);
+    writeFixture(extraRoot, "mgmt-extra-fixture", FIXTURE_CORE.replace("mgmt-core-fixture", "mgmt-extra-fixture",),);
   },);
 
   afterAll(async () => {
     registry.unregisterAll();
     rmSync(communityRoot, { recursive: true, force: true, },);
     rmSync(coreRoot, { recursive: true, force: true, },);
+    rmSync(extraRoot, { recursive: true, force: true, },);
     await db.destroy();
   },);
 
@@ -711,6 +715,14 @@ describe("plugin lifecycle routes — discover / install / uninstall", () => {
 
     const fixture = body.find((p,) => p.name === "mgmt-fixture");
     expect(fixture,).toMatchObject({ origin: "community", version: "2.0.0", },);
+  });
+
+  test("scanAvailablePlugins scans extraRoots in addition to the given roots", async () => {
+    const found = await scanAvailablePlugins({ ...fixtureScanOpts(), extraRoots: [extraRoot,], },);
+    const extra = found.find((p,) => p.manifest.name === "mgmt-extra-fixture");
+    expect(extra?.origin,).toBe("local",);
+    // The explicitly given roots are still scanned alongside the extra root.
+    expect(found.some((p,) => p.manifest.name === "mgmt-core-fixture"),).toBe(true,);
   });
 
   test("discover returns 403 for non-admin", async () => {

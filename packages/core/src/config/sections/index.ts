@@ -39,6 +39,7 @@ export { LOGGING_DEFAULTS, loggingMeta, LoggingSection, } from "./logging";
 export { MCP_DEFAULTS, mcpMeta, validateMcpConfig, } from "./mcp";
 export { MESSAGES_DEFAULTS, messagesMeta, MessagesSection, } from "./messages";
 export { NSFW_DEFAULTS, nsfwMeta, NsfwSection, } from "./nsfw";
+export { PLUGINS_DEFAULTS, pluginsMeta, PluginsSection, resolvePluginsConfig, } from "./plugins";
 export {
   clampPromptBudget,
   PROMPT_BUDGET_BOUNDS,

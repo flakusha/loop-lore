@@ -601,7 +601,7 @@ export async function start() {
   // `permissions` cannot be enforced (solo mode auto-authenticates everyone
   // as the `solo` super-user).
   if (features.plugins) {
-    await loadAllPlugins(database, { authRequired: config.auth.required, },);
+    await loadAllPlugins(database, { authRequired: config.auth.required, roots: config.plugins?.roots, },);
   }
 
   // ── Pre-compress static assets + hash-inject HTML ──────

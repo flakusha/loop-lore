@@ -54,6 +54,7 @@ export const DOMAINS = [
   "harness",
   "mcp",
   "prompt",
+  "plugins",
   "rag",
 ] as const;
 

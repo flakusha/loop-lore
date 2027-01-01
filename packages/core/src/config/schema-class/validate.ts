@@ -135,6 +135,18 @@ function validateRagCaps(rag: Config["rag"],): void {
   }
 }
 
+/**
+ * Plugin scan roots must be non-empty strings when present.
+ * @param plugins - merged plugins config, when present
+ * @throws {Error} If a root is not a non-empty string.
+ */
+function validatePluginsRoots(plugins: Config["plugins"],): void {
+  if (plugins === undefined) { return; }
+  if (!Array.isArray(plugins.roots,) || plugins.roots.some((root,) => typeof root !== "string" || root.trim() === "")) {
+    throw new Error(`Invalid plugins.roots: ${String(plugins.roots,)}. Must be an array of non-empty strings`,);
+  }
+}
+
 function validatePromptCaps(prompt: Config["prompt"],): void {
   for (
     const field of [
@@ -324,6 +336,7 @@ export const validate = (config: Config,): void => {
 
   validatePromptCaps(config.prompt,);
   validateRagCaps(config.rag,);
+  validatePluginsRoots(config.plugins,);
 
   // An explicit desired context window must be a bounded integer; 0 means
   // "follow the model window" and is the shipped default.

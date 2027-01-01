@@ -35,6 +35,7 @@ import { MCP_DEFAULTS, } from "./mcp";
 import { MESSAGES_DEFAULTS, } from "./messages";
 import { NSFW_DEFAULTS, } from "./nsfw";
 import { OBSERVABILITY_DEFAULTS, } from "./observability";
+import { PLUGINS_DEFAULTS, } from "./plugins";
 import { PROMPT_DEFAULTS, } from "./prompt";
 import { RAG_DEFAULTS, } from "./rag";
 import { SEEDING_DEFAULTS, } from "./seeding";
@@ -98,6 +99,7 @@ export const createConfigSchema = () => {
     integrations: deepClone(INTEGRATIONS_DEFAULTS,),
     harness: deepClone(HARNESS_DEFAULTS,),
     prompt: deepClone(PROMPT_DEFAULTS,),
+    plugins: deepClone(PLUGINS_DEFAULTS,),
     rag: deepClone(RAG_DEFAULTS,),
     templates: deepClone(TEMPLATES_DEFAULTS,),
     characters: deepClone(CHARACTERS_DEFAULTS,),
@@ -141,6 +143,7 @@ export const createConfigSchema = () => {
         integrations: sections.integrations,
         prompt: sections.prompt,
         rag: sections.rag,
+        plugins: sections.plugins,
         web: sections.web,
       };
     },

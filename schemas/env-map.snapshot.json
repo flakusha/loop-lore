@@ -207,6 +207,7 @@
   "PROMPT_MEMORYSEMANTICMINSCORE": "prompt.memorySemanticMinScore",
   "PROMPT_COMPACTIONMODELROLE": "prompt.compactionModelRole",
   "PROMPT_LOREPREFILTER": "prompt.lorePrefilter",
+  "PLUGINS_ROOTS": "plugins.roots",
   "RAG_ENABLED": "rag.enabled",
   "RAG_TOPK": "rag.topK",
   "RAG_MINSCORE": "rag.minScore",
