@@ -20,7 +20,7 @@ import { sql, } from "kysely";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActorMemories, insertActors, insertChats, insertUsers, } from "../test-utils/insert-helpers";
-import { listAuditLog, recordAuditLog, } from "./audit";
+import { listAuditLog, purgeAuditLog, recordAuditLog, } from "./audit";
 import {
   extractAndStoreMemories,
 } from "./extraction";
@@ -52,6 +52,37 @@ async function runRaw<T,>(sqlText: string, _params: unknown[] = [],): Promise<T[
   const result = await sql<T>`${sql.raw(sqlText,)}`.execute(db,);
   return result.rows;
 }
+
+describe("memory audit — purgeAuditLog", () => {
+  test("deletes only rows older than the retention window", async () => {
+    const userId = crypto.randomUUID();
+    const actorId = crypto.randomUUID();
+    await insertUsers(db, "test-user", "Test User", { id: userId, },);
+    await insertActors(db, "test-actor", { id: actorId, user_id: userId, },);
+    await recordAuditLog(db, [
+      { memoryId: "old", actorId, action: "inject", },
+      { memoryId: "new", actorId, action: "inject", },
+    ],);
+
+    await runRaw("UPDATE memory_audit_log SET created_at = '2020-01-01T00:00:00.000Z' WHERE memory_id = 'old'",);
+
+    const deleted = await purgeAuditLog(db, { now: new Date("2026-06-01T00:00:00Z",), retentionDays: 90, },);
+
+    expect(deleted,).toBe(1,);
+    const rows = await runRaw<{ memory_id: string }>("SELECT memory_id FROM memory_audit_log",);
+    expect(rows.map((row,) => row.memory_id),).toEqual(["new",],);
+  });
+
+  test("an invalid window deletes nothing", async () => {
+    const actorId = crypto.randomUUID();
+    await insertActors(db, "test-actor", { id: actorId, },);
+    await recordAuditLog(db, [{ memoryId: "kept", actorId, action: "inject", },],);
+
+    expect(await purgeAuditLog(db, { retentionDays: 0, },),).toBe(0,);
+    const rows = await runRaw<{ id: string }>("SELECT id FROM memory_audit_log",);
+    expect(rows,).toHaveLength(1,);
+  });
+});
 
 describe("memory audit — recordAuditLog", () => {
   test("inserts one row per entry with the requested action", async () => {

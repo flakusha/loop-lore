@@ -8,7 +8,7 @@ import { chatInvites, } from "./chat-invites";
 import type { ChatState, } from "./types";
 
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -26,7 +26,14 @@ interface Toast {
 }
 
 function mockFetch(status: number, body: unknown = {},) {
-  fetchHandler = (_url, _opts,) => Response.json(body, { status, },);
+  fetchHandler = (_url, _opts,) => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    if (status === 204) { return new Response(null, { status, },); }
+    return Response.json(body, { status, },);
+  };
 }
 
 function buildCtx(
@@ -81,6 +88,26 @@ describeOrSkip("chatInvites", () => {
       expect(ctx._chatInvites,).toHaveLength(1,);
       expect(ctx._chatInvitesLoaded,).toBe(true,);
       expect(ctx._chatInvitesLoading,).toBe(false,);
+      expect(ctx._chatInvitesError,).toBe("",);
+    });
+
+    test("sets a visible error on a failed load and clears it on retry", async () => {
+      mockFetch(403, {},);
+      const ctx = buildCtx();
+      await chatInvites.loadChatInvites!.call(ctx,);
+      expect(ctx._chatInvitesError,).toBe("Failed to load",);
+      expect(ctx._chatInvitesLoading,).toBe(false,);
+
+      fetchHandler = async () => {
+        throw Object.assign(new Error("HTTP 503",), { status: 503, body: { message: "invites offline", }, },);
+      };
+
+      await chatInvites.loadChatInvites!.call(ctx,);
+      expect(ctx._chatInvitesError,).toBe("invites offline",);
+
+      mockFetch(200, { data: [], },);
+      await chatInvites.loadChatInvites!.call(ctx,);
+      expect(ctx._chatInvitesError,).toBe("",);
     });
   },);
 
@@ -106,6 +133,24 @@ describeOrSkip("chatInvites", () => {
       expect(ctx._newChatInviteMaxUses,).toBe("",);
       expect(ctx._showChatInviteForm,).toBe(false,);
       expect(toasts,).toEqual([{ type: "success", message: "Invite XYZ created and copied", },],);
+    });
+
+    test("does not prepend a stale invite after switching chats mid-response", async () => {
+      const gate = Promise.withResolvers<Response>();
+      fetchHandler = () => gate.promise as unknown as Response;
+      const toasts: Toast[] = [];
+      const ctx = buildCtx({ toasts, },);
+      ctx._newChatInviteMaxUses = "5";
+      ctx._showChatInviteForm = true;
+
+      const pending = chatInvites.createChatInvite!.call(ctx,);
+      ctx.activeChat = "chat-2";
+      gate.resolve(Response.json({ id: "i2", code: "XYZ", }, { status: 201, },),);
+      await pending;
+
+      expect(ctx._chatInvites,).toEqual([],);
+      expect(ctx._newChatInviteMaxUses,).toBe("5",);
+      expect(toasts,).toEqual([],);
     });
   },);
 

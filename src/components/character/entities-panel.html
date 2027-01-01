@@ -12,34 +12,33 @@
   x-data="actorEntitiesFactory(actorId, 'notes')"
 >
   <header class="entities-header">
-    <h4 class="entities-title" x-text="$data.config().plural"></h4>
-    <p class="entities-help">
-      Create, edit, and remove <span x-text="$data.config().plural.toLowerCase()"></span> for this character.
-    </p>
+    <h4 class="entities-title" x-init="load()" x-text="$data.config().plural"></h4>
+    <p class="entities-help" x-text="t('characters.entities.help', { name: $data.config().plural.toLowerCase() })"></p>
   </header>
 
   <!-- Search -->
   <div class="form-group">
-    <label class="form-label" :for="`ent-search-${$data._entKind}`">Search</label>
+    <label class="form-label" :for="`ent-search-${$data._entKind}`">{{{t("common.search")}}}</label>
     <input
       :id="`ent-search-${$data._entKind}`"
       type="search"
       class="form-input"
       x-model="search"
-      placeholder="Filter…"
+      :placeholder="t('common.filter')"
       :data-testid="`${$data._entKind}-search`"
     >
   </div>
 
   <!-- Loading + error -->
   <div class="entities-loading" x-show="rowsLoading" :data-testid="`${$data._entKind}-loading`">
-    <span class="spinner"></span> Loading…
+    <span class="spinner"></span> <span x-text="t('common.loading')"></span>
   </div>
   <p
     class="entities-error"
     x-show="rowsError"
     x-text="rowsError"
     :data-testid="`${$data._entKind}-error`"
+    role="alert"
   >
   </p>
 
@@ -93,8 +92,8 @@
         :disabled="busy"
         :data-testid="`${$data._entKind}-submit`"
       >
-        <span x-show="!editingId">Create</span>
-        <span x-show="editingId">Save</span>
+        <span x-show="!editingId" x-text="t('characters.entities.create')"></span>
+        <span x-show="editingId" x-text="t('common.save')"></span>
       </button>
       <button
         type="button"
@@ -102,8 +101,8 @@
         @click="cancelEdit()"
         x-show="editingId"
         :data-testid="`${$data._entKind}-cancel`"
+        x-text="t('common.cancel')"
       >
-        Cancel
       </button>
     </div>
   </form>
@@ -113,7 +112,7 @@
     <template x-for="row in filteredRows()" :key="row.id">
       <li class="entities-row">
         <div class="entities-row-main">
-          <strong x-text="row[$data.config().titleField] || '(untitled)'"></strong>
+          <strong x-text="row[$data.config().titleField] || t('characters.entities.untitled')"></strong>
           <template x-for="field in $data.config().fields" :key="field.key">
             <p
               class="entities-row-detail"
@@ -129,16 +128,16 @@
             class="btn btn-secondary btn-xs"
             @click="loadIntoForm(row)"
             :data-testid="`${$data._entKind}-edit-${row.id}`"
+            x-text="t('common.edit')"
           >
-            Edit
           </button>
           <button
             type="button"
             class="btn btn-danger btn-xs"
             @click="remove(row.id)"
             :data-testid="`${$data._entKind}-delete-${row.id}`"
+            x-text="t('common.delete')"
           >
-            Delete
           </button>
         </div>
       </li>
@@ -147,8 +146,8 @@
       class="entities-empty"
       x-show="filteredRows().length === 0 && !rowsLoading"
       :data-testid="`${$data._entKind}-empty`"
+      x-text="t('characters.entities.noEntries')"
     >
-      No entries.
     </li>
   </ul>
 </section>

@@ -65,7 +65,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
   return (
     new Elysia({ name: "rpg-crafting-station-instances", },)
       // ── List station instances ──────────────────────────
-      .get(`${R}/station-instances`, async (ctx: any,) => {
+      .get(`${R}/station-instances`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldId = ctx.query.worldId as string | undefined;
@@ -74,11 +74,11 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         const instances = await svc.listInstances(worldId, locationId,);
         return jsonResponse({ data: instances, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
         detail: { summary: "List station instances", tags: ["RPG", "Crafting",], },
       },)
       // ── Create station instance ─────────────────────────
-      .post(`${R}/station-instances`, async (ctx: any,) => {
+      .post(`${R}/station-instances`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body as {
@@ -90,8 +90,8 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
 
         const deny = await assertWorldOwner(opts.database, userId, body.worldId,);
         if (deny) { return deny; }
-        // Verify station def exists
-        const def = await svc.getStationDef(body.stationDefId,);
+        // Verify station def exists in the target world
+        const def = await svc.getStationDef(body.stationDefId, body.worldId,);
         if (!def) { return jsonError("Station definition not found", HttpStatus.NotFound,); }
         try {
           const id = await svc.createInstance({
@@ -109,11 +109,16 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         }
       }, {
         body: CreateStationInstanceBody,
-        response: { 201: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Create station instance", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station instance ─────────────────────────
-      .patch(`${R}/station-instances/:id`, async (ctx: any,) => {
+      .patch(`${R}/station-instances/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -128,11 +133,16 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         return jsonResponse(updated,);
       }, {
         body: UpdateStationInstanceBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Update station instance", tags: ["RPG", "Crafting",], },
       },)
       // ── Delete station instance ─────────────────────────
-      .delete(`${R}/station-instances/:id`, async (ctx: any,) => {
+      .delete(`${R}/station-instances/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -143,7 +153,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         await svc.deleteInstance(existing.worldId, id,);
         return jsonResponse({ deleted: true, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Delete station instance", tags: ["RPG", "Crafting",], },
       },)
   );

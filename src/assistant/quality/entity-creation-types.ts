@@ -41,6 +41,7 @@ export interface GeneratedEntity {
   appearance?: string;
   defaultOutfit?: string;
   scenario?: string;
+  systemPrompt?: string;
   /** Structured lore entries when the model emits `lore[]`, or prose string for backward compat. */
   lore?: string | GeneratedEntityLoreEntry[];
 }

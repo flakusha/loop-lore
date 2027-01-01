@@ -102,9 +102,9 @@ export class NotificationService {
    * Mark a single notification read (ownership-checked).
    * @param id
    * @param userId
-   * @returns nothing; a foreign notification is left untouched.
+   * @returns whether a row was updated; false for a missing or foreign notification.
    */
-  async markRead(id: string, userId: string,): Promise<void> {
+  async markRead(id: string, userId: string,): Promise<boolean> {
     return markNotificationRead(this.db, id, userId,);
   }
 
@@ -121,9 +121,9 @@ export class NotificationService {
    * Delete a notification (ownership-checked).
    * @param id
    * @param userId
-   * @returns nothing; a foreign notification is left in place.
+   * @returns whether a row was deleted; false for a missing or foreign notification.
    */
-  async delete(id: string, userId: string,): Promise<void> {
+  async delete(id: string, userId: string,): Promise<boolean> {
     return deleteNotification(this.db, id, userId,);
   }
 

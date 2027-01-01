@@ -12,12 +12,22 @@
         "required": {
           "type": "boolean",
           "default": false,
-          "description": "Require remote multi-user auth"
+          "description": "Require remote multi-user auth. Solo/demo mode (false) is allowed only in `bun dev` run mode with AUTH_REQUIRED unset; every other run mode must set true (registration + admin bootstrap)."
         },
         "guestAccess": {
           "type": "boolean",
           "default": false,
           "description": "Opt-in guest tier: unauthenticated visitors derive a read-mostly guest context (no account, no session row) instead of a 401. Requires auth.required = true; solo mode (auth.required = false) always yields the solo user."
+        },
+        "guestReadLimit": {
+          "type": "integer",
+          "default": 60,
+          "description": "Per-IP budget of guest GET reads per guestReadWindowSec (sliding window; enforced by src/middleware/guest-rate-limit.ts)."
+        },
+        "guestReadWindowSec": {
+          "type": "integer",
+          "default": 60,
+          "description": "Sliding-window length in seconds for the per-IP guest read budget."
         },
         "registrationOpen": {
           "type": "boolean",
@@ -42,7 +52,7 @@
         "demoAutoSetup": {
           "type": "boolean",
           "default": true,
-          "description": "Auto-create sample data on first demo run"
+          "description": "Auto-create sample data on first demo run (solo mode only; see auth.required)"
         },
         "adminUsername": {
           "type": "string",
@@ -68,6 +78,11 @@
           "type": "integer",
           "default": 86400,
           "description": "JWT token expiry in seconds (default: 86400 = 24h)"
+        },
+        "jwtIssuer": {
+          "type": "string",
+          "default": "",
+          "description": "JWT issuer (`iss`) claim for signed tokens. Empty = legacy mode (tokens carry no iss and no issuer is required on verify). Env override: AUTH_JWT_ISSUER."
         },
         "legacyOpaqueTokenFallback": {
           "type": "boolean",

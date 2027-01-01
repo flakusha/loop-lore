@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 300
+// size-allow: 611
+// One AppShell+TUIApp shell; the bounded autostart boot belongs to the shell, not a new module.
 /**
  * TUI App Shell (pi-tui)
  *
@@ -11,99 +12,125 @@
  * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
  *
  * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
- * switch, F1/F2/F3/F5/F6 — see `app-keys.ts`.
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
+import {
+  getEffectiveServerBind,
+  resolveDbPath,
+  resolveInstanceDir,
+  resolveInstanceSlugOrNull,
+  setEffectiveServerBind,
+} from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
-import { tagsToAnsi, } from "./ansi";
-import { bindGlobalKeys, } from "./app-keys";
+import { asError, safeJsonParse, } from "../utils";
+import { configureSymbols, } from "../utils/symbols";
+import { AdminStatusOverlay, } from "./admin-status-overlay";
+import { bindGlobalKeys, setTuiKeymap, } from "./app-keys";
 import { AssetView, } from "./asset-view";
+import { BattleLogOverlay, } from "./battle-log-overlay";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
+import { targetMessageId, } from "./chat/message-tools-commands";
+import { ClaimSoloOverlay, } from "./claim-solo-overlay";
+import type { TuiDiagnosticsSnapshot, } from "./diagnostics-overlay";
 import { createHarnessView, type HarnessView, } from "./harness";
-import { escapeMarkup, } from "./markup";
-import { loadPublicProviders, } from "./models-api";
+import { HelpOverlay, } from "./help-overlay";
+import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
+import { LoginOverlay, } from "./login-overlay";
+import { MessageActionsOverlay, } from "./message-actions-overlay";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
+import { NotificationsOverlay, } from "./notifications-overlay";
+import { wireOverlayShowHide, } from "./overlay-wiring";
 import {
   type Component,
-  type OverlayHandle,
-  padding,
+  initThemeSync,
+  onTerminalAppearanceChange,
+  onThemeChange,
   ProcessTerminal,
-  truncateToWidth,
+  setTheme,
   TUI,
-  visibleWidth,
 } from "./pi";
+import { QuickReactOverlay, } from "./quick-react-overlay";
+import { SearchOverlay, } from "./search-overlay";
+import { SettingsOverlay, } from "./settings-overlay";
+import { AppShell, } from "./shell";
+import {
+  buildStatusLine,
+  type FirstRunHealth,
+  firstRunStatus,
+  formatHarnessAttention,
+  probeConfigFiles,
+} from "./status-segments";
+import { UserKeysOverlay, } from "./user-keys-overlay";
 
+import "../config/feature-flag";
+
+import { setTuiLocale, } from "./i18n";
+
+import { getApiBase, } from "../utils/api-base";
+import { getOwnActiveCount, getQuotaState, setApiBase, } from "./chat/api";
+import { loadEscalations, loadPendingPermissions, loadQueue, } from "./harness/api";
+import {
+  requestLocalServerStop,
+  type StartLocalServer,
+  startLocalServer,
+  whenServerReady,
+} from "./local-server";
+
+import { loadPublicProviders, setServerReadyGate, } from "./models-api";
+export { tuiLogPath, } from "./log-path";
+export { AppShell, };
+export {
+  type FirstRunHealth,
+  firstRunStatus,
+  formatHarnessAttention,
+  NO_PROVIDERS_STATUS,
+  NOT_SIGNED_IN_STATUS,
+  packStatusSegments,
+  SERVER_STARTING_STATUS,
+  SERVER_UNREACHABLE_STATUS,
+  type StatusSegment,
+} from "./status-segments";
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
 
-/** Where the TUI's structured log is written; the renderer owns the terminal. */
-export const TUI_LOG_PATH = ".tmp/tui/tui.jsonl";
-
-/** Share of the body width the chat column keeps while the sidebar is open. */
-const CHAT_WIDTH_SHARE = 0.7;
-
-/** Exported for layout tests; the shell treats it as an internal detail. */
-export class AppShell implements Component {
-  readonly #chat: ChatWidget;
-  readonly #assets: AssetView;
-  readonly #terminalRows: () => number;
-  #statusRow = "";
-
-  constructor(chat: ChatWidget, assets: AssetView, terminalRows: () => number,) {
-    this.#chat = chat;
-    this.#assets = assets;
-    this.#terminalRows = terminalRows;
+/**
+ * Apply a just-PATCHed config key live where the shell supports it.
+ * `tui.locale` goes through setTuiLocale unless LOOP_LORE_LOCALE pins it
+ * (env wins at resolve time), in which case the caller shows the returned
+ * note; `tui.theme` goes through setTheme for auto/dark/light. Module-load
+ * locale consts keep their boot value either way. Keys are the menu catalog
+ * paths (`tui.locale` / `tui.theme`).
+ * @param key - catalog field key
+ * @param value - typed PATCH value
+ * @returns a status note when the value was not applied, else undefined
+ */
+export function applyTuiConfig(key: string, value: unknown,): string | undefined {
+  if (key === "tui.locale") {
+    if (process.env.LOOP_LORE_LOCALE) { return "tui.locale pinned by environment (LOOP_LORE_LOCALE)"; }
+    setTuiLocale(typeof value === "string" ? value : undefined,);
+    return undefined;
   }
 
-  /** Remember the status row so a repaint or resize keeps it on screen. */
-  setStatus(row: string,): void {
-    this.#statusRow = row;
+  if (key === "tui.theme" && (value === "auto" || value === "dark" || value === "light")) {
+    void setTheme(value,);
   }
 
-  /** @param width */
-  render(width: number,): readonly string[] {
-    const total = Math.max(6, this.#terminalRows(),);
-    const bodyHeight = total - 1;
-
-    // Below 25 columns (chat min 20 + divider 1 + sidebar min 4) the split
-    // cannot fit; give the chat the full width for this frame and skip the
-    // sidebar entirely instead of letting the engine clip it at flush.
-    const sidebarVisible = this.#assets.isVisible() && width >= 25;
-    const chatWidth = sidebarVisible ? Math.max(20, Math.trunc(width * CHAT_WIDTH_SHARE,),) : width;
-    const sidebarWidth = sidebarVisible ? Math.max(4, width - chatWidth - 1,) : 0;
-
-    this.#chat.setBodyHeight(bodyHeight,);
-    const left = this.#chat.render(chatWidth,);
-    const right = sidebarVisible ? this.#assets.render(sidebarWidth,) : [];
-
-    const rows: string[] = [];
-    for (let i = 0; i < bodyHeight; i++) {
-      const leftRow = left[i] ?? "";
-      const leftPad = Math.max(0, chatWidth - visibleWidth(leftRow,),);
-      let row = `${leftRow}${padding(leftPad,)}`;
-      if (sidebarVisible) {
-        const rightRow = right[i] ?? "";
-        const rightPad = Math.max(0, sidebarWidth - visibleWidth(rightRow,),);
-        const divider = i === 0 ? "\x1b[33m│\x1b[39m" : "│";
-        row += divider + `${rightRow}${padding(rightPad,)}`;
-      }
-
-      rows.push(row,);
-    }
-
-    // Status bar: blue background across the full width, like the old
-    // blessed.text status row.
-    const statusText = truncateToWidth(this.#statusRow, Math.max(0, width,),);
-    const statusPad = Math.max(0, width - visibleWidth(statusText,),);
-    rows.push(`\x1b[37m\x1b[44m${statusText}${padding(statusPad,)}\x1b[0m`,);
-    return rows;
-  }
+  return undefined;
 }
 
+/** Construction inputs for {@link TUIApp}. */
+export interface TUIAppOptions {
+  /** Test seam; production uses the bounded shared autostart. */
+  startLocalServer?: StartLocalServer;
+}
 /** */
 export class TUIApp {
   tui: TUI;
@@ -113,36 +140,94 @@ export class TUIApp {
   chat!: ChatWidget;
   assets!: AssetView;
   harness!: HarnessView;
+  help!: HelpOverlay;
   chatPicker!: ChatPicker;
   models!: ModelsOverlay;
+  settings!: SettingsOverlay;
+  admin!: AdminStatusOverlay;
+  login!: LoginOverlay;
+  claimSolo!: ClaimSoloOverlay;
+  userKeys!: UserKeysOverlay;
+  battleLog!: BattleLogOverlay;
+  search!: SearchOverlay;
+  notifications!: NotificationsOverlay;
+  messageActions!: MessageActionsOverlay;
+  quickReact!: QuickReactOverlay;
   private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
   private statusMessage = "";
   /** Rendered health segment; empty until the first fetch resolves. */
   private healthSegment = "";
+  /** Rendered harness-attention segment; empty when nothing needs attention. */
+  private harnessSegment = "";
+  /** Rendered generation active/quota segment; empty until first fetch resolves. */
+  private generationSegment = "";
+  /** Whether a token was available at boot; first-run hints depend on it. */
+  private readonly tokenPresent: boolean;
+  /** The first-paint status line, replaceable only by its own health verdict. */
+  private firstRunLine = "";
+  /** Config load failure kept for status/diagnostics (no secrets). */
+  private configError: string | undefined;
+  /** Last local-server autostart outcome for diagnostics. */
+  private localServerState: "starting" | "ready" | "skipped" | "unavailable" | "not-started" = "not-started";
+  /** Last local-server autostart error for diagnostics (no secrets). */
+  private localServerError: string | undefined;
+  /** Effective auth.required after config load (undefined when config invalid). */
+  private configAuthRequired: boolean | undefined;
+  /** Injected once so every overlay waits on the same bounded boot. */
+  private readonly startLocalServer: StartLocalServer;
 
   /** */
-  constructor() {
-    // Load config once at startup to pick up [tui].sessionToken. A
-    // failed load (no config file, parse error, etc.) must not crash
-    // the TUI — log and fall back to anonymous mode (solo deployments
-    // ignore missing tokens).
-    let sessionToken: string | undefined;
+  constructor(options: TUIAppOptions = {},) {
+    this.startLocalServer = options.startLocalServer ?? startLocalServer;
+    // Only the real boot owns the module-level models gate; tests inject per app.
+    if (options.startLocalServer === undefined) { setServerReadyGate(whenServerReady,); }
     let sendTimeoutMs: number | undefined;
+    let harnessRunsLimit: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
-    // default so a broken config file still yields a working TUI.
+    // default so a broken config file still yields a working TUI, but keep
+    // the reason so the first paint can say why the defaults are in use.
     let tuiEnabled = TUI_DEFAULTS.enabled;
+    let forcedTheme: "auto" | "dark" | "light" = "auto";
+    configureSymbols("auto",);
     try {
       const config = loadConfig();
-      sessionToken = config.tui.sessionToken;
+      // Token and log paths are instance-dir based: pin the effective bind
+      // first so the CLI and TUI look in the same directory.
+      setEffectiveServerBind(config.server,);
+      this.configAuthRequired = config.auth.required;
       sendTimeoutMs = config.tui.sendTimeoutMs;
+      harnessRunsLimit = config.tui.harnessRunsLimit;
       tuiEnabled = config.tui.enabled;
+      configureSymbols(config.tui.symbols,);
+      setTuiLocale(config.tui.locale,);
+      setTuiKeymap(config.tui.keymap,);
+      forcedTheme = config.tui.theme;
     } catch (error) {
-      getLogger().warn(`tui: failed to load config; running anonymous: ${(error as Error).message}`,);
+      this.configError = asError(error,).message;
+      getLogger().warn(`tui: failed to load config; using defaults: ${this.configError}`,);
     }
 
+    // The shared token store is authoritative; read it after the bind is
+    // pinned so a stored token is found in the same instance dir as the CLI.
+    const sessionToken = readSessionToken();
+    this.tokenPresent = sessionToken !== undefined && sessionToken !== "";
+
     this.tui = new TUI(new ProcessTerminal(),);
+
+    // Resolve the first theme before any widget paints, then follow terminal
+    // dark/light reports. The onThemeChange listener rebuilds the cached
+    // status row and repaints; every other surface converts tags at render.
+    initThemeSync();
+    if (forcedTheme !== "auto") { void setTheme(forcedTheme,); }
+    this.tui.terminal.onAppearanceChange((appearance,) => {
+      onTerminalAppearanceChange(appearance,);
+    },);
+
+    onThemeChange(() => {
+      this.updateStatus(this.statusMessage,);
+    },);
 
     // [tui].enabled = false is the deployment kill switch (TASK-tui-enabled-
     // config-flag-never-read). Honour it before any widget exists: the engine
@@ -162,6 +247,7 @@ export class TUIApp {
     };
 
     const viewportRows = (): number => this.tui.terminal.rows;
+    const whenReady = (): Promise<unknown> => this.startLocalServer();
 
     this.chat = new ChatWidget({
       sessionToken,
@@ -188,7 +274,9 @@ export class TUIApp {
     // ── Harness view (full-screen overlay, toggleable) ──────
     this.harness = createHarnessView({
       sessionToken,
+      runsLimit: harnessRunsLimit,
       onRequestRender: requestRender,
+      whenServerReady: whenReady,
       getViewportRows: viewportRows,
     },);
 
@@ -222,49 +310,205 @@ export class TUIApp {
       getViewportRows: viewportRows,
     },);
 
+    // ── Account / settings surfaces (F7 and F8) ──────────────
+    const onTokenChange = (token?: string,): void => {
+      const surfaces = [this.chat, this.assets, this.harness, this.chatPicker, this.models,];
+      const extras = [this.userKeys, this.admin, this.settings, this.search, this.notifications, this.quickReact,];
+      for (const surface of [...surfaces, ...extras,]) { surface.setSessionToken(token,); }
+      if (token) { void this.settings.refresh(); }
+      this.updateStatus(token ? "Session updated" : "Signed out",);
+    };
+
+    this.login = new LoginOverlay({
+      whenServerReady: whenReady,
+      onRequestRender: requestRender,
+      onSignedIn: () => {
+        this.login.hide();
+        this.chat.focusInput();
+      },
+      onSessionTokenChange: onTokenChange,
+    },);
+
+    this.claimSolo = new ClaimSoloOverlay({
+      whenServerReady: whenReady,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+      onClaimed: () => {
+        this.claimSolo.hide();
+        this.updateStatus("Solo account claimed — sign in with the new password",);
+        this.login.show();
+      },
+    },);
+
+    this.userKeys = new UserKeysOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
+    this.admin = new AdminStatusOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      whenServerReady: whenReady,
+      getViewportRows: viewportRows,
+    },);
+
+    this.settings = new SettingsOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      whenServerReady: whenReady,
+      getViewportRows: viewportRows,
+      getDiagnostics: () => this.getDiagnosticsSnapshot(),
+      onSignIn: () => {
+        this.settings.hide();
+        this.login.show();
+      },
+      onKeys: () => {
+        this.settings.hide();
+        this.userKeys.show();
+      },
+      onAdmin: () => {
+        this.settings.hide();
+        this.admin.show();
+      },
+      onModels: () => {
+        this.settings.hide();
+        this.models.show();
+      },
+      onClaimSolo: () => {
+        this.settings.hide();
+        this.claimSolo.show();
+      },
+      onRefresh: () => {
+        this.refreshProviderHealth();
+        void this.settings.refresh();
+      },
+      onSessionTokenChange: onTokenChange,
+      onConfigApplied: (key, value,) => {
+        const note = applyTuiConfig(key, value,);
+        if (note !== undefined) { this.updateStatus(note,); }
+      },
+    },);
+
+    this.help = new HelpOverlay();
+
+    // Battle result log: reads the chat-owned store, so it is built after the
+    // chat widget and shares its lifecycle (cleared with the transcript).
+    this.battleLog = new BattleLogOverlay({
+      entries: () => this.chat.battleHistory.entries(),
+      logState: (battleId,) => this.chat.battleHistory.state(battleId,),
+      onOpenBattle: (battleId,) => {
+        void this.chat.battleHistory.ensure(battleId,);
+      },
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
+    // ── Search (F9) and notifications (F10) ──────────────────
+    this.search = new SearchOverlay({
+      sessionToken,
+      onOpenHit: (hit,) => {
+        this.search.hide();
+        if (hit.chatId) {
+          this.chat.setChatId(hit.chatId,);
+          this.updateStatus(`chat: ${hit.chatId.slice(0, 8,)}...`,);
+        }
+
+        this.chat.focusInput();
+      },
+      onRequestRender: requestRender,
+    },);
+
+    this.notifications = new NotificationsOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+    },);
+
+    this.messageActions = new MessageActionsOverlay({
+      chat: this.chat,
+      onRequestRender: requestRender,
+    },);
+
+    this.quickReact = new QuickReactOverlay({
+      sessionToken,
+      getTargetMessageId: () => targetMessageId(this.chat,),
+      refreshMessages: () => this.chat.loadMessages(),
+      onRequestRender: requestRender,
+      onStatus: (msg,) => this.updateStatus(msg,),
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
 
-    this.shell = new AppShell(this.chat, this.assets, viewportRows,);
+    this.shell = new AppShell({
+      chat: this.chat,
+      assets: this.assets,
+      terminalRows: viewportRows,
+    },);
+
     this.tui.addChild(this.shell,);
 
     // ── Global keyboard shortcuts ──────────────────────────
     bindGlobalKeys(this,);
 
     this.chat.focusInput();
-    this.updateStatus(
-      "ready — F1: chats | Tab: focus | F2: assets | F3: harness | F5: refresh | F6: models | Esc/q: quit",
-    );
+    this.firstRunLine = this.configError === undefined
+      ? firstRunStatus(this.tokenPresent, "starting",)
+      : `config: ${this.configError} — F7 Diagnostics`;
 
-    // One fetch after the bar is painted, so the segment fills in without
-    // delaying the shell. No timer: a chat client has no business holding a
-    // background interval open to redraw a status line.
-    this.refreshProviderHealth();
+    this.updateStatus(this.firstRunLine,);
+
+    // Paint first, then bind the API base to whatever the bounded boot chose.
+    // A timeout degrades the hint immediately instead of waiting on a fetch.
+    // Skip autostart when config is invalid: the server would fail with the
+    // same error and the generic unreachable message would hide the cause.
+    if (this.configError !== undefined) {
+      this.localServerState = "not-started";
+      this.localServerError = "skipped: config is invalid";
+      this.healthSegment = HEALTH_UNAVAILABLE;
+      this.updateStatus(this.firstRunLine,);
+    } else {
+      this.localServerState = "starting";
+      void this.startLocalServer().then((result,) => {
+        this.localServerState = result.state;
+        this.localServerError = result.error;
+        if (result.state === "ready" && result.handle) {
+          setApiBase(result.handle.apiBase || getApiBase(),);
+        }
+
+        if (result.state === "unavailable") { this.markUnreachable(this.firstRunLine,); }
+        this.refreshProviderHealth(this.firstRunLine,);
+        this.refreshHarnessAttention();
+      },);
+    }
 
     this.tui.start();
   }
 
   /** Overlay show/hide plumbing: the engine owns stacking and focus. */
   #wireOverlays(): void {
-    for (const overlay of [this.chatPicker, this.harness, this.models,] as const) {
-      const originalShow = overlay.show.bind(overlay,);
-      const originalHide = overlay.hide.bind(overlay,);
-      let handle: OverlayHandle | null = null;
-      overlay.show = (): void => {
-        if (handle) { handle.setHidden(false,); }
-        else {
-          handle = this.tui.showOverlay(overlay, { fullscreen: true, anchor: "top-left", },);
-        }
-
-        originalShow();
-      };
-
-      overlay.hide = (): void => {
-        handle?.setHidden(true,);
-        originalHide();
-      };
-    }
+    wireOverlayShowHide(
+      [
+        this.chatPicker,
+        this.harness,
+        this.help,
+        this.models,
+        this.settings,
+        this.admin,
+        this.login,
+        this.claimSolo,
+        this.userKeys,
+        this.battleLog,
+        this.search,
+        this.notifications,
+        this.messageActions,
+        this.quickReact,
+      ],
+      this.tui,
+      this.harness,
+      () => this.refreshHarnessAttention(),
+    );
   }
 
   // ── Status bar ─────────────────────────────────────────────
@@ -278,11 +522,30 @@ export class TUIApp {
   updateStatus(msg: string,): void {
     this.statusMessage = msg;
     // Leading separator only once the segment exists, so the bar has no double
-    // gap before the first fetch resolves.
-    const health = this.healthSegment ? `  |  ${this.healthSegment}` : "";
-    const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}  |  ${escapeMarkup(API_BASE,)} `;
-    this.shell?.setStatus(tagsToAnsi(raw,),);
+    // gap before the first fetch resolves. Packing drops generation, then
+    // harness, then health before the API base, so the bar never overflows.
+    const raw = buildStatusLine(
+      msg,
+      this.healthSegment,
+      this.harnessSegment,
+      this.generationSegment,
+      API_BASE,
+      this.tui.terminal.columns,
+    );
+
+    this.shell?.setStatus(raw,);
     this.tui.requestRender();
+  }
+
+  /** Degrade the first-paint hint without waiting on a failed health fetch. */
+  private markUnreachable(firstPaintLine?: string,): void {
+    this.healthSegment = HEALTH_UNAVAILABLE;
+    if (this.configError === undefined && firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
+      this.updateStatus(firstRunStatus(this.tokenPresent, "unreachable",),);
+      return;
+    }
+
+    this.updateStatus(this.statusMessage,);
   }
 
   /**
@@ -291,13 +554,78 @@ export class TUIApp {
    * Deliberately separate from `updateStatus`: a failed fetch degrades the
    * segment to a short marker and leaves the message untouched, so an outage
    * of the health route can neither spam the bar nor hide the chat id.
+   * @param firstPaintLine - constructor status line, replaceable by the first verdict
    */
-  refreshProviderHealth(): void {
+  /**
+   * Refresh the compact harness-attention segment. Failures degrade silently:
+   * the badge clears only on a definitive empty result, never on a fetch error.
+   */
+  refreshHarnessAttention(): void {
+    void (async () => {
+      const token = readSessionToken();
+      const perms = await loadPendingPermissions(token,);
+      const queue = await loadQueue(50, token,);
+      const escalations = await loadEscalations(token,);
+
+      const next = formatHarnessAttention({
+        permissions: perms.ok ? perms.data.items.length : undefined,
+        queued: queue.ok ? queue.data.items.filter((t,) => t.status === "queued").length : undefined,
+        escalations: escalations.ok ? escalations.data.items.length : undefined,
+      },);
+
+      if (next === this.harnessSegment) { return; }
+      // Keep a previously known badge when every probe failed.
+      if (next === "" && !perms.ok && !queue.ok && !escalations.ok) { return; }
+      this.harnessSegment = next;
+      this.updateStatus(this.statusMessage,);
+    })();
+  }
+
+  /** Refresh the generation active-count / over-quota status segment. */
+  refreshGenerationStatus(): void {
+    if (!this.tokenPresent) { return; }
+    void (async () => {
+      const token = this.chat.sessionToken;
+      const active = await getOwnActiveCount(token,);
+      const quota = await getQuotaState(token,);
+      if (!active.ok && !quota.ok) { return; }
+
+      const activeCount = active.ok ? active.data.count : 0;
+      const overQuota = quota.ok ? quota.data.resources.filter((r,) => r.overQuota).length : 0;
+      const next = `gen: ${activeCount} active${overQuota > 0 ? ` · ${overQuota} over-quota` : ""}`;
+      if (next === this.generationSegment) { return; }
+      this.generationSegment = next;
+      this.updateStatus(this.statusMessage,);
+    })();
+  }
+
+  refreshProviderHealth(firstPaintLine?: string,): void {
+    // Piggyback: harness attention and generation status share this cadence.
+    this.refreshHarnessAttention();
+    this.refreshGenerationStatus();
     void (async () => {
       const result = await loadPublicProviders();
-      const next = result.ok
-        ? formatProviderHealth(result.data.providers ?? [],)
-        : HEALTH_UNAVAILABLE;
+      const providers = result.ok ? result.data.providers ?? [] : [];
+      const health: FirstRunHealth = !result.ok
+        ? "unreachable"
+        : providers.length === 0
+        ? "no-providers"
+        : "ready";
+
+      const next = result.ok ? formatProviderHealth(providers,) : HEALTH_UNAVAILABLE;
+
+      // The first verdict is the operator's first-run guidance; later user
+      // actions own the status line and must not be overwritten by a fetch.
+      if (firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
+        this.healthSegment = next;
+        if (this.configError !== undefined) {
+          this.updateStatus(this.firstRunLine,);
+          return;
+        }
+
+        this.updateStatus(firstRunStatus(this.tokenPresent, health,),);
+        return;
+      }
 
       // Repaint only on a real change: F5 fires this on every chat refresh and
       // an unchanged bar should not redraw.
@@ -307,9 +635,106 @@ export class TUIApp {
     })();
   }
 
-  /** True while a text field owns the keyboard (chat input, picker prompt). */
+  /** True while a text field owns the keyboard (chat, forms, picker prompt). */
   isTyping(): boolean {
-    return this.chat.isInputFocused() || this.chatPicker.isPromptOpen();
+    // Forms and the picker prompt are text surfaces; a full-screen overlay
+    // otherwise owns focus even when the chat input still looks focused.
+    if (
+      this.login.isTyping() || this.claimSolo.isTyping() || this.userKeys.isTyping() ||
+      this.settings.isTyping() || this.models.isTyping()
+    ) { return true; }
+
+    if (this.search.isEditing()) { return true; }
+
+    if (this.chatPicker.isPromptOpen()) { return true; }
+    if (
+      this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
+      this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible() ||
+      this.claimSolo.isVisible() || this.battleLog.isVisible() ||
+      this.search.isVisible() || this.notifications.isVisible() || this.messageActions.isVisible() ||
+      this.quickReact.isVisible()
+    ) { return false; }
+
+    return this.chat.isInputFocused();
+  }
+
+  /** Local diagnostics snapshot for the F7 Diagnostics view (no secrets). */
+  private getDiagnosticsSnapshot(): TuiDiagnosticsSnapshot {
+    const bind = getEffectiveServerBind();
+    const logPath = tuiLogPath(bind,);
+    let logExists = false;
+    let logSizeBytes: number | undefined;
+    let logMtime: string | undefined;
+    try {
+      const st = fs.statSync(logPath,);
+      logExists = st.isFile();
+      logSizeBytes = st.size;
+      logMtime = st.mtime.toISOString();
+    } catch { /* missing is fine */ }
+
+    let instanceDir: string | undefined;
+    let instanceSlug: string | null | undefined;
+    let dbPath: string | undefined;
+    try {
+      instanceDir = resolveInstanceDir(process.env, bind,);
+    } catch { /* unresolved */ }
+
+    try {
+      instanceSlug = resolveInstanceSlugOrNull(process.env, bind,);
+    } catch {
+      instanceSlug = undefined;
+    }
+
+    try {
+      dbPath = resolveDbPath(process.env, bind,);
+    } catch { /* unresolved */ }
+
+    const cwd = process.cwd();
+    const instancePromotion = instanceDir ? path.join(instanceDir, "config.local.yaml",) : undefined;
+    const instanceEnv = instanceDir ? path.join(instanceDir, "env",) : undefined;
+    const configFiles = probeConfigFiles(cwd,);
+
+    if (instancePromotion) {
+      configFiles.push({
+        label: "instance promotion config.local.yaml",
+        path: instancePromotion,
+        exists: fs.existsSync(instancePromotion,),
+      },);
+    }
+
+    if (instanceEnv) {
+      configFiles.push({ label: "instance env", path: instanceEnv, exists: fs.existsSync(instanceEnv,), },);
+    }
+
+    let version: string | undefined;
+    try {
+      const pkg = safeJsonParse<{ version?: unknown }>(fs.readFileSync(path.join(cwd, "package.json",), "utf8",),);
+      if (pkg.ok && typeof pkg.value.version === "string") {
+        version = pkg.value.version;
+      }
+    } catch { /* best effort */ }
+
+    return {
+      tuiLogPath: logPath,
+      tuiLogExists: logExists,
+      tuiLogSizeBytes: logSizeBytes,
+      tuiLogMtime: logMtime,
+      instanceDir,
+      instanceSlug,
+      dbPath,
+      apiBase: getApiBase(),
+      serverState: this.localServerState,
+      serverError: this.localServerError,
+      configStatus: this.configError ? "invalid (using defaults)" : "loaded",
+      configError: this.configError,
+      authRequired: this.configAuthRequired,
+      authModeEnvSet: process.env.AUTH_REQUIRED !== undefined,
+      runModeDev: process.env["LOOP_LORE_RUN_MODE"] === "dev",
+      configFiles,
+      version,
+      runtime: `bun ${Bun.version}`,
+      platform: `${process.platform} ${process.arch}`,
+    };
   }
 
   // ── Shutdown ───────────────────────────────────────────────
@@ -321,6 +746,7 @@ export class TUIApp {
    * @returns never — the process is gone before this returns
    */
   shutdown(): never {
+    requestLocalServerStop();
     this.tui.stop();
     return process.exit(0,);
   }
@@ -337,22 +763,25 @@ export class TUIApp {
  * @returns {TUIApp} the constructed shell, with its renderer and widgets bound
  * @throws if `new TUIApp()` fails — the constructor's own config-load catch
  *   calls `getLogger()`, which throws when no logger is initialized
+ * @param options - injected autostart seam for hermetic tests
  */
-export function createTUIApp(): TUIApp {
-  // `console: false` keeps records in `.tmp/tui/tui.jsonl` only — a console write
+export function createTUIApp(options: TUIAppOptions = {},): TUIApp {
+  // `console: false` keeps records in this instance's TUI log only — a console write
   // lands between two rendered frames and corrupts the paint. `setGlobalLogger`
   // is load-bearing: `createLogger` adopts the global holder with `??=`
   // (src/logger/index.ts:31), so when a process bootstrapped a root before us the
   // returned instance would never become it and every `getLogger()` caller in the
   // TUI would keep the console transport. Replacing the root is what makes the
   // option the one in force.
-  setGlobalLogger(createLogger({ level: "warn", console: false, jsonlPath: TUI_LOG_PATH, },),);
-  return new TUIApp();
+  ensureTuiLogFile();
+  setGlobalLogger(createLogger({ level: "warn", console: false, jsonlPath: tuiLogPath(), },),);
+  return new TUIApp(options,);
 }
 
 // Entry-point guard — the idiom every script under scripts/ uses. The TUI
 // still auto-starts under `bun run src/tui/app.ts`, and stays inert when a
 // test runner or any other tool imports the module.
 if (import.meta.main) {
+  if (process.argv.includes("--no-autostart",)) { process.env.LOOP_LORE_NO_AUTOSTART = "1"; }
   createTUIApp();
 }

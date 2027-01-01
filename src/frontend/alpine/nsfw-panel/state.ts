@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── NSFW Panel — Alpine state mixin ─────────────────────────
+import { safeResponseJson, } from "../../../utils";
 import type { NsfwBodyStatsView, NsfwIntimacyPairView, } from "../chat-types/nsfw-state";
 import { apiFetch, } from "../htmx";
 import { log as rootLog, } from "../logger";
@@ -24,7 +25,8 @@ export async function resolveCharacterId(chatId: string,): Promise<string | null
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}`,);
     if (!res.ok) { return null; }
-    const chat = await res.json();
+    const chat = await safeResponseJson(res,) as any;
+    if (chat === null) { throw new Error("Malformed JSON response",); }
     const actorId = (chat as { character_id?: string | null }).character_id;
     return typeof actorId === "string" && actorId.length > 0 ? actorId : null;
   } catch {

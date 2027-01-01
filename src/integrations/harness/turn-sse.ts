@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
  * turn-sse.ts — the harness turn transcript as SSE frames.
@@ -80,6 +81,20 @@ export function harnessTurnEndFrame(input: {
 }
 
 /**
+ * The turn-started frame: the turn id a Stop action cancels by
+ * (TASK-harness-turn-cancel). Emitted once admission passes, before the
+ * prompt runs — the same moment `harness.turn.started` is recorded.
+ * @param turnId - the turn key a cancel posts back
+ * @returns the frame
+ */
+export function harnessTurnStartedFrame(turnId: string,): HarnessTurnFrame {
+  return {
+    event: "harness-turn-started",
+    line: jsonStringifyOr({ turnId, },),
+  };
+}
+
+/**
  * Push one frame onto the chat's live stream buffer. No buffer means no live
  * consumer — the frame is dropped (the rows carry the same information).
  * @param chatId - the chat whose buffer receives the frame
@@ -89,7 +104,7 @@ export function pushHarnessFrame(chatId: string, frame: HarnessTurnFrame,): void
   const buffer = getBuffer(chatId,);
   if (!buffer) { return; }
   try {
-    buffer.append(frame.event, frame.line,);
+    buffer.append(frame.event, { html: frame.line, },);
   } catch (error) {
     getLogger().child({ module: "harness-turn-sse", },).error(
       "harness turn SSE push failed",

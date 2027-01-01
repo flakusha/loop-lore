@@ -8,8 +8,10 @@
 // same GET, so "inherited" and "overridden" mean the same thing in
 // either place. Writes go through the existing world/chat PUTs rather
 // than a bespoke save route - the layers are already writable there.
+import { safeResponseJson, } from "../../utils";
 import type { AutonomyLayer, AutonomyOverride, AutonomyPanelState, AutonomyPayload, } from "./autonomy-panel-types";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 
@@ -83,7 +85,11 @@ const panelState: AutonomyPanelState = {
         readUrl(this._autoWorldId, this._autoChatId, this._autoActorId, this._autoScopeId,),
       );
 
-      const data = (await res.json()) as AutonomyPayload;
+      const data = (await safeResponseJson(res,)) as AutonomyPayload;
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.autoData = data;
       // Editing starts from this layer's own values, not the merged ones:
       // pre-filling with inherited values would turn an inherited field into
@@ -92,7 +98,7 @@ const panelState: AutonomyPanelState = {
       this.autoActorDraft = { ...data.layers.actor, };
     } catch (error) {
       log.warn("Failed to load autonomy config", { error: String(error,), },);
-      this.autoError = "Failed to load autonomy settings";
+      this.autoError = t("autonomy.loadFailed",);
     } finally {
       this.autoLoading = false;
     }
@@ -115,7 +121,7 @@ const panelState: AutonomyPanelState = {
       await this.load();
     } catch (error) {
       log.warn("Failed to save autonomy config", { error: String(error,), },);
-      this.autoError = "Failed to save autonomy settings";
+      this.autoError = t("autonomy.saveFailed",);
     } finally {
       this.autoSaving = false;
     }
@@ -138,7 +144,7 @@ const panelState: AutonomyPanelState = {
       await this.load();
     } catch (error) {
       log.warn("Failed to save actor autonomy", { error: String(error,), },);
-      this.autoError = "Failed to save the character override";
+      this.autoError = t("autonomy.saveActorFailed",);
     } finally {
       this.autoSaving = false;
     }
@@ -157,7 +163,7 @@ const panelState: AutonomyPanelState = {
       await this.load();
     } catch (error) {
       log.warn("Autonomy control failed", { error: String(error,), action, },);
-      this.autoError = `Failed to ${action} autonomy`;
+      this.autoError = t("autonomy.controlFailed", { action, },);
     }
   },
 
@@ -182,7 +188,7 @@ const panelState: AutonomyPanelState = {
 
   inheritedValue(field,) {
     const v = this.autoData?.resolved[field];
-    if (v === null || v === undefined) { return "unlimited"; }
+    if (v === null || v === undefined) { return t("autonomy.unlimited",); }
     if (field === "tickIntervalMs") { return `${Math.round(Number(v,) / 1000,)}s`; }
     return String(v,);
   },

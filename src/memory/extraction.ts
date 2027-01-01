@@ -12,18 +12,10 @@ import { callAux, } from "../aux-pipeline";
 import { resolveClassifierPrompt, } from "../aux-pipeline/class-template-resolver";
 import type { DB, } from "../db";
 import type { GenerationMessage, } from "../generation/gen-types-options";
-import { getLogger, } from "../logger";
-import { jsonParseOr, } from "../utils";
+import { asError, jsonParseOr, } from "../utils";
 import { sanitizeEmotionImpact, } from "./emotion-impact";
-import { resolveReviewStatus, storeMemories, } from "./extraction-store";
+import { getLog, resolveReviewStatus, storeMemories, } from "./extraction-store";
 import type { ExtractedMemory, ExtractionOpts, } from "./types";
-
-/**
- * @returns logger scoped to the memory-extraction module
- */
-function getLog() {
-  return getLogger().child({ module: "memory-extraction", },);
-}
 
 /**
  * Extract memories from an AI response.
@@ -88,9 +80,71 @@ export async function extractMemories(
 
     return result;
   } catch (error) {
-    getLog().warn("Extraction failed", { error: (error as Error).message, actorId, chatId, },);
+    getLog().warn("Extraction failed", { error: asError(error,).message, actorId, chatId, },);
     return [];
   }
+}
+
+/**
+ * Return the balanced JSON array starting at `start`, respecting quoted
+ * strings and escapes so brackets inside memory text cannot close it early.
+ * @param content
+ * @param start
+ * @returns balanced candidate or null
+ */
+function sliceBalancedArray(content: string, start: number,): string | null {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < content.length; index++) {
+    const char = content[index];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+    } else if (char === "[") {
+      depth++;
+    } else if (char === "]") {
+      depth--;
+      if (depth === 0) { return content.slice(start, index + 1,); }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Extract the first non-empty JSON array from a response. Scans balanced
+ * brackets instead of a greedy regex so trailing prose or a second array
+ * cannot swallow the first.
+ * @param content
+ * @returns parsed array, or null when no valid non-empty array exists
+ */
+function extractJsonArray(content: string,): ExtractedMemory[] | null {
+  let searchFrom = 0;
+  while (searchFrom < content.length) {
+    const start = content.indexOf("[", searchFrom,);
+    if (start === -1) { return null; }
+    const candidate = sliceBalancedArray(content, start,);
+    if (candidate) {
+      const parsed = jsonParseOr<unknown>(candidate, null,);
+      if (Array.isArray(parsed,) && parsed.length > 0) { return parsed as ExtractedMemory[]; }
+    }
+
+    searchFrom = start + 1;
+  }
+
+  return null;
 }
 
 /**
@@ -100,25 +154,14 @@ export async function extractMemories(
  */
 function parseExtractionResponse(content: string,): ExtractedMemory[] | null {
   const trimmed = content.trim();
-  let jsonStr: string | null = null;
-
-  if (trimmed.startsWith("[",)) {
-    jsonStr = trimmed;
-  } else {
-    const fenceRe = /```(?:json)?\s*\n?([\s\S]*?)\n?```/;
-    const jsonMatch = fenceRe.exec(trimmed,);
-    if (jsonMatch?.[1]) { jsonStr = jsonMatch[1]; }
-
-    if (!jsonStr) {
-      const arrayRe = /\[[\s\S]*\]/;
-      const arrayMatch = arrayRe.exec(trimmed,);
-      if (arrayMatch) { jsonStr = arrayMatch[0]; }
-    }
+  const fenceRe = /```(?:json)?\s*\n?([\s\S]*?)\n?```/;
+  const fenced = fenceRe.exec(trimmed,)?.[1];
+  if (fenced) {
+    const parsed = extractJsonArray(fenced,);
+    if (parsed) { return parsed; }
   }
 
-  if (!jsonStr) { return null; }
-  const result = jsonParseOr<ExtractedMemory[]>(jsonStr, [],);
-  return result.length > 0 ? result : null;
+  return extractJsonArray(trimmed,);
 }
 
 /**
@@ -144,6 +187,6 @@ export async function extractAndStoreMemories(
       },);
     }
   } catch (error) {
-    getLog().warn("Background extraction failed", { error: (error as Error).message, actorId: opts.actorId, },);
+    getLog().warn("Background extraction failed", { error: asError(error,).message, actorId: opts.actorId, },);
   }
 }

@@ -20,6 +20,8 @@
  *  - 🎭 impersonate toggle → banner + chat_participants.impersonate_actor_id;
  *    sending while impersonating surfaces the server outcome as a UI toast
  *  - gif-picker-button opens the GIF picker panel
+ *  - emoji-picker-button opens the emoji picker panel; Escape closes it
+ *  - schedule-button toggles the scheduling popover open and closed
  */
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
@@ -248,14 +250,11 @@ describe("Composer interactions (B7)", () => {
     }
   }, 60_000,);
 
-  // PRODUCT BUG (BUG-impersonate-toggle-can-never-activate-no-chats-route-emits-c):
-  // the impersonate toggle can never activate —
-  // currentCharacter is only ever set by loadCharacterInfo (chat-utils/gallery.ts:211),
-  // which reads chat.character_id from GET /api/v1/chats/:id, but no chats route
-  // ever emits character_id (grep: 0 hits in src/routes outside blog). Probed
-  // live: currentCharacter stays null in direct AND group chats, toggleImpersonate
-  // warns "No chat or character selected" and .impersonation-banner stays hidden.
-  test.skip("impersonate toggle activates the banner and sending surfaces the server outcome as a toast", async () => {
+  // Re-enabled 2026-11-19: BUG-impersonate-toggle-can-never-activate-no-chats-route-emits-c
+  // shipped — GET /api/v1/chats/:id now emits character_id
+  // (src/routes/chats/manage.ts:89), so loadCharacterInfo can set
+  // currentCharacter and the toggle activates.
+  test("impersonate toggle activates the banner and sending surfaces the server outcome as a toast", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
 
@@ -333,14 +332,7 @@ describe("Composer interactions (B7)", () => {
     }
   }, 60_000,);
 
-  // PRODUCT BUG (BUG-gif-picker-button-dead-in-real-chat-view-gifopen-never-flips):
-  // clicking the 🎞️ gif-picker button never opens
-  // the panel — probed live: after the click chatState._gifOpen is still false
-  // (and the panel testid never renders). gifPicker actions are merged into
-  // chatState (bootstrap.ts:96) and the unit tests pass, so the click handler
-  // and the merged state disagree at runtime (suspect an @click.outside closer
-  // swallowing the opening click). Pinned here as a skip until fixed.
-  test.skip("gif picker button opens the picker panel", async () => {
+  test("gif picker button opens the picker panel", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
 
@@ -355,6 +347,53 @@ describe("Composer interactions (B7)", () => {
       // Escape closes it again (composer keydown surface).
       await page.press("[data-testid='gif-picker-search']", "Escape",);
       await panel.waitFor({ state: "hidden", timeout: 10_000, },);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("emoji picker button opens the picker panel; Escape closes it", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openChat(page,);
+
+      await page.locator("[data-testid='emoji-picker-button']",).click();
+      const panel = page.locator("[data-testid='emoji-picker-panel']",);
+      await panel.waitFor({ state: "visible", timeout: 10_000, },);
+      await page.locator("[data-testid='emoji-picker-search']",).waitFor({ state: "visible", timeout: 10_000, },);
+
+      // Escape closes it again (composer keydown surface).
+      await page.press("[data-testid='emoji-picker-search']", "Escape",);
+      await panel.waitFor({ state: "hidden", timeout: 10_000, },);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("schedule button toggles the scheduling popover open and closed", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openChat(page,);
+
+      const button = page.locator("[data-testid='schedule-button']",);
+      const menu = page.locator("[data-testid='schedule-menu']",);
+
+      await button.click();
+      await menu.waitFor({ state: "visible", timeout: 10_000, },);
+      await page.locator("[data-testid='schedule-input']",).waitFor({ state: "visible", timeout: 10_000, },);
+
+      // The button toggles: a second click closes the popover (the menu
+      // itself only closes on click-outside, not Escape).
+      await button.click();
+      await menu.waitFor({ state: "hidden", timeout: 10_000, },);
     } finally {
       errors.assert();
       errors.detach();

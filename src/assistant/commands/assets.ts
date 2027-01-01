@@ -10,6 +10,7 @@ import { AssetType, } from "../../db/enums-content";
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { searchAssets, } from "../../search";
 import { quotaGate, } from "../quota/gate";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 const VALID_KINDS: Record<string, true> = {
@@ -23,19 +24,19 @@ const VALID_KINDS: Record<string, true> = {
 registerCommand("asset-list", async (args, ctx,): Promise<CommandResult> => {
   const kind = args[0]?.toLowerCase();
   if (kind && !(kind in VALID_KINDS)) {
-    return { systemMessage: `Invalid kind. Valid: ${Object.values(AssetType,).join(", ",)}`, handled: true, };
+    return sys("assistant.assets.invalidKind", { kinds: Object.values(AssetType,).join(", ",), },);
   }
 
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Assets unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.assets.noDatabase",);
   }
 
   const worldId = ctx.activeChat?.worldId;
   if (worldId) {
     const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
     if (denied) {
-      return { systemMessage: "**Access denied:** cannot list assets in this world.", handled: true, };
+      return sys("assistant.assets.deniedList",);
     }
   }
 
@@ -47,16 +48,17 @@ registerCommand("asset-list", async (args, ctx,): Promise<CommandResult> => {
 
   const filtered = kind ? data.filter((a,) => a.asset_type === kind) : data;
   if (filtered.length === 0) {
-    return { systemMessage: "No assets found.", handled: true, };
+    return sys("assistant.assets.none",);
   }
 
-  const list = filtered.map((a,) => `- **${a.filename}** (${a.asset_type}) [${a.id}]`).join("\n",);
-  return {
-    systemMessage: `**Assets (${filtered.length}/${total}):**\n\n${list}`,
+  const list = filtered.map((a,) =>
+    msg("assistant.assets.row", { filename: a.filename, type: a.asset_type, id: a.id, },)
+  );
+
+  return sys("assistant.assets.list", { count: filtered.length, total, lines: list, }, {
     action: "asset-list",
     actionPayload: { assets: filtered, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-asset", "cross-user",], },);
 
 registerCommand("asset-preview", async (args, ctx,): Promise<CommandResult> => {
@@ -65,39 +67,36 @@ registerCommand("asset-preview", async (args, ctx,): Promise<CommandResult> => {
 
   const assetId = args[0];
   if (!assetId) {
-    return { systemMessage: "Usage: /asset-preview <asset-id>", handled: true, };
+    return sys("assistant.assets.previewUsage",);
   }
 
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Assets unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.assets.noDatabase",);
   }
 
   const allowed = await canAccessAsset(db, assetId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (!allowed) {
-    return { systemMessage: "**Access denied:** cannot preview this asset.", handled: true, };
+    return sys("assistant.assets.deniedPreview",);
   }
 
   const asset = await getAsset(db, assetId,);
   if (!asset) {
-    return { systemMessage: `Asset not found: ${assetId}`, handled: true, };
+    return sys("assistant.assets.notFound", { assetId, },);
   }
 
   const links = await getAssetLinks(db, assetId,);
   const linkStr = links.map((l,) => `${l.entity_type}:${l.entity_id}${l.label ? ` (${l.label})` : ""}`).join(", ",);
 
-  return {
-    systemMessage: [
-      `**Asset:** ${asset.filename}`,
-      `**Type:** ${asset.asset_type} (${asset.mime_type})`,
-      `**Size:** ${asset.size_bytes} bytes`,
-      asset.alt_text ? `**Alt:** ${asset.alt_text}` : "",
-      linkStr ? `**Links:** ${linkStr}` : "",
-    ].filter(Boolean,).join("\n",),
-    action: "asset-preview",
-    actionPayload: { asset, links, },
-    handled: true,
-  };
+  return sys("assistant.assets.preview", {
+    lines: [
+      msg("assistant.assets.assetLine", { filename: asset.filename, },),
+      msg("assistant.assets.typeLine", { type: asset.asset_type, mime: asset.mime_type, },),
+      msg("assistant.assets.sizeLine", { size: asset.size_bytes, },),
+      ...(asset.alt_text ? [msg("assistant.assets.altLine", { alt: asset.alt_text, },),] : []),
+      ...(linkStr ? [msg("assistant.assets.linksLine", { links: linkStr, },),] : []),
+    ],
+  }, { action: "asset-preview", actionPayload: { asset, links, }, },);
 }, { requiredRole: "member", capabilities: ["read-asset", "cross-user",], },);
 
 registerCommand("asset-search", async (args, ctx,): Promise<CommandResult> => {
@@ -106,19 +105,19 @@ registerCommand("asset-search", async (args, ctx,): Promise<CommandResult> => {
 
   const query = args.join(" ",).trim();
   if (!query) {
-    return { systemMessage: "Usage: /asset-search <query>", handled: true, };
+    return sys("assistant.assets.searchUsage",);
   }
 
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Assets unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.assets.noDatabase",);
   }
 
   const worldId = ctx.activeChat?.worldId;
   if (worldId) {
     const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
     if (denied) {
-      return { systemMessage: "**Access denied:** cannot search assets in this world.", handled: true, };
+      return sys("assistant.assets.deniedSearch",);
     }
   }
 
@@ -128,18 +127,16 @@ registerCommand("asset-search", async (args, ctx,): Promise<CommandResult> => {
   },);
 
   if (hits.length === 0) {
-    return { systemMessage: `No assets found for "${query}".`, handled: true, };
+    return sys("assistant.assets.noResults", { query, },);
   }
 
   const list = hits.map((h,) => {
     const p = h.payload as { assetId: string; filename: string; assetType: string };
-    return `- **${p.filename}** (${p.assetType}) [${p.assetId}]`;
-  },).join("\n",);
+    return msg("assistant.assets.row", { filename: p.filename, type: p.assetType, id: p.assetId, },);
+  },);
 
-  return {
-    systemMessage: `**Asset Results (${hits.length}):**\n\n${list}`,
+  return sys("assistant.assets.results", { count: hits.length, lines: list, }, {
     action: "asset-search",
     actionPayload: { hits, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-asset", "cross-user",], },);

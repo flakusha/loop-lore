@@ -17,19 +17,21 @@ import {
 import {
   setChatOutfitOverride,
   setLocationOutfitBindings,
+  WardrobeItemNotVisibleError,
 } from "../characters/services/wardrobe/overrides";
 import { checkChatAccess, } from "../chat/service/access";
+import { getLogger, } from "../logger";
 import {
   ChatOutfitOverrideBody,
   ErrorResponse,
   LocationOutfitBindingsBody,
-  SuccessResponse,
   WardrobeChatParams,
   WorldActorParams,
 } from "../validation/schemas";
 import { checkActorOwnership, } from "./actor-auth";
 import type { HandlerOpts, } from "./actor-auth";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { HttpStatus, internalError, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, } from "./worlds/access";
 
 /**
@@ -43,7 +45,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
   return new Elysia({ name: "outfit-overrides", },)
     // ── Read the chat/scene override ──────────────────────────────
 
-    .get(`${prefix}/chats/:id/wardrobe-override/:actorId`, async (ctx: any,) => {
+    .get(`${prefix}/chats/:id/wardrobe-override/:actorId`, async (ctx,) => {
       const guard = await requireChatActorAccess(ctx, opts,);
       if (guard instanceof Response) { return guard; }
       const { chatId, actorId, } = guard;
@@ -62,6 +64,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
         200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get chat outfit override",
@@ -71,7 +74,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
     },)
     // ── Set / clear the chat/scene override ───────────────────────
 
-    .put(`${prefix}/chats/:id/wardrobe-override`, async (ctx: any,) => {
+    .put(`${prefix}/chats/:id/wardrobe-override`, async (ctx,) => {
       const { outfit_id: outfitId, } = ctx.body;
       const guard = await requireChatActorAccess(ctx, opts, ctx.body.actor_id,);
       if (guard instanceof Response) { return guard; }
@@ -114,17 +117,17 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
 
       return await mutationResponse(
         () => setChatOutfitOverride(database, { chatId, actorId, outfitId, changedBy: userId, },),
-        "Outfit not found",
       );
     }, {
       params: WardrobeChatParams,
       body: ChatOutfitOverrideBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Set chat outfit override",
@@ -134,23 +137,23 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
     },)
     // ── Location → outfit rules ───────────────────────────────────
 
-    .put(`${prefix}/worlds/:worldId/actors/:actorId/outfit-bindings`, async (ctx: any,) => {
+    .put(`${prefix}/worlds/:worldId/actors/:actorId/outfit-bindings`, async (ctx,) => {
       const guard = await requireWorldActorAccess(ctx, opts,);
       if (guard instanceof Response) { return guard; }
       const { worldId, actorId, } = guard;
 
       return await mutationResponse(
         () => setLocationOutfitBindings(database, { worldId, actorId, bindings: ctx.body.bindings, },),
-        "Outfit not visible",
       );
     }, {
       params: WorldActorParams,
       body: LocationOutfitBindingsBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Set location outfit rules",
@@ -174,7 +177,7 @@ export function outfitOverrideRoutes(opts: HandlerOpts & { outfitChangeGate?: Ou
  * @returns the resolved ids, or a Response to short-circuit the handler
  */
 async function requireChatActorAccess(
-  ctx: { params: { id: string; actorId?: string }; body?: { actor_id?: string }; userRole?: string | null },
+  ctx: { params: { id: string; actorId?: string } },
   opts: HandlerOpts,
   bodyActorId?: string,
 ): Promise<Response | { chatId: string; actorId: string; userId: string }> {
@@ -183,12 +186,12 @@ async function requireChatActorAccess(
 
   const actorId = ctx.params.actorId ?? bodyActorId;
   const chatId = ctx.params.id;
-  const access = await checkChatAccess(opts.database, chatId, userId, ctx.userRole as string | null,);
+  const access = await checkChatAccess(opts.database, chatId, userId, requestAuth(ctx,).userRole,);
   if (!access.ok) {
     return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
   }
 
-  if (!(actorId && await checkActorOwnership(opts.database, actorId, userId, ctx.userRole ?? null,))) {
+  if (!(actorId && await checkActorOwnership(opts.database, actorId, userId, requestAuth(ctx,).userRole,))) {
     return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
   }
 
@@ -206,16 +209,16 @@ async function requireChatActorAccess(
  * @returns the resolved ids, or a Response to short-circuit the handler
  */
 async function requireWorldActorAccess(
-  ctx: { params: { worldId: string; actorId: string }; userRole?: string | null },
+  ctx: { params: { worldId: string; actorId: string } },
   opts: HandlerOpts,
 ): Promise<Response | { worldId: string; actorId: string }> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
 
   const { worldId, actorId, } = ctx.params;
-  const worldErr = await requireWorldAccess(opts.database, worldId, userId, ctx.userRole as string | null,);
+  const worldErr = await requireWorldAccess(opts.database, worldId, userId, requestAuth(ctx,).userRole,);
   if (worldErr) { return worldErr; }
-  if (!(await checkActorOwnership(opts.database, actorId, userId, ctx.userRole ?? null,))) {
+  if (!(await checkActorOwnership(opts.database, actorId, userId, requestAuth(ctx,).userRole,))) {
     return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
   }
 
@@ -228,12 +231,15 @@ async function requireWorldActorAccess(
  * @param fallbackMessage
  * @returns 200 `{ok:true}`, or 404 carrying the service error message
  */
-async function mutationResponse(run: () => Promise<void>, fallbackMessage: string,): Promise<Response> {
+async function mutationResponse(run: () => Promise<void>,): Promise<Response> {
   try {
     await run();
     return jsonResponse({ ok: true, },);
   } catch (error) {
-    const message = error instanceof Error ? error.message : fallbackMessage;
-    return jsonError({ message, status: HttpStatus.NotFound, },);
+    if (error instanceof WardrobeItemNotVisibleError) {
+      return jsonError({ message: error.message, status: HttpStatus.NotFound, },);
+    }
+
+    return internalError(getLogger().child({ module: "wardrobe-overrides", },), "wardrobe override mutation", error,);
   }
 }

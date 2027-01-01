@@ -213,23 +213,15 @@ export async function main(): Promise<number> {
 
   // Human-facing report block on stdout: the CLI-guard test asserts the
   // summary reaches stdout verbatim, so these stay direct writes.
-  // eslint-disable-next-line no-console
   console.log("--- migrate:character:legacy summary ---",);
-  // eslint-disable-next-line no-console
   console.log(`total actors : ${summary.totalActors}`,);
-  // eslint-disable-next-line no-console
   console.log(`candidates   : ${summary.candidates}`,);
-  // eslint-disable-next-line no-console
   console.log(`changed      : ${summary.changed}`,);
-  // eslint-disable-next-line no-console
   console.log(`unchanged    : ${summary.unchanged}`,);
-  // eslint-disable-next-line no-console
   console.log(`skipped      : ${summary.skipped}`,);
   if (Object.keys(summary.fieldsAdded,).length > 0) {
-    // eslint-disable-next-line no-console
     console.log("fields added:",);
     for (const [field, count,] of Object.entries(summary.fieldsAdded,)) {
-      // eslint-disable-next-line no-console
       console.log(`  ${field}: ${count}`,);
     }
   }

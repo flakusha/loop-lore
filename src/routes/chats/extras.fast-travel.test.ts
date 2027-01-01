@@ -30,7 +30,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
-import { extrasRoutes, } from "./extras";
+import { extrasRoutes, writeChatLocation, } from "./extras";
 import type { HandlerOpts, } from "./types";
 
 const OWNER_ID = randomUUID();
@@ -155,6 +155,41 @@ describe("extrasRoutes — fast-travel unlock gate", () => {
       );
 
       expect(res.status,).toBe(200,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("shared writeChatLocation leg keeps the gate for battle writeback", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await seed(db,);
+
+      const res = await writeChatLocation(db, {
+        chatId: CHAT_ID,
+        userId: PLAYER_ID,
+        userRole: null,
+        locationId: GATED_ID,
+        source: "auto",
+      },);
+
+      expect(res.status,).toBe(403,);
+
+      const chat = await db
+        .selectFrom("chats",)
+        .select("current_location_id",)
+        .where("id", "=", CHAT_ID,)
+        .executeTakeFirstOrThrow();
+
+      expect(chat.current_location_id,).toBeNull();
+
+      const events = await db
+        .selectFrom("chat_location_events",)
+        .select("id",)
+        .where("chat_id", "=", CHAT_ID,)
+        .execute();
+
+      expect(events,).toHaveLength(0,);
     } finally {
       await db.destroy();
     }

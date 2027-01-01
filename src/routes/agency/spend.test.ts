@@ -104,7 +104,12 @@ describe("POST /api/v1/agency/spend -- authz", () => {
     const app = makeApp(db, "user-1",);
     const res = await postSpend(app, { actor_id: "user-1", amount: 1, reason: "reroll", },);
     expect(res.status,).toBe(500,);
-    const data = (await res.json()) as { error: string };
-    expect(data.error,).toMatch(/^spend failed: /,);
+    const text = await res.text();
+    const data = JSON.parse(text,) as { error: string };
+    // The catch-all used to echo `spend failed: <driver message>`; an
+    // unexpected failure now logs the cause and answers a generic 500 without
+    // disclosing schema detail.
+    expect(data.error,).toBe("Internal server error",);
+    expect(text,).not.toContain("actor_story_points",);
   });
 });

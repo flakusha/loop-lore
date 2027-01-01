@@ -82,6 +82,16 @@ describeOrSkip("init / destroy", () => {
     const a = fresh();
     expect(() => a.destroy()).not.toThrow();
   });
+
+  test("destroy clears health auto-refresh even without overview timer", () => {
+    const a = fresh();
+    a.toggleHealthAutoRefresh();
+    expect(a.healthAutoRefresh,).toBe(true,);
+    expect(a.healthRefreshInterval,).not.toBeNull();
+    a.destroy();
+    expect(a.healthRefreshInterval,).toBeNull();
+    expect(a.healthAutoRefresh,).toBe(false,);
+  });
 },);
 
 describeOrSkip("showTab", () => {
@@ -138,12 +148,17 @@ describeOrSkip("loadOverview", () => {
   });
 
   test("does not throw on failure", async () => {
-    handler = async () => {
-      throw new Error("boom",);
+    handler = async (url,) => {
+      throw Object.assign(new Error("Server error",), {
+        status: url.includes("/stats",) ? 500 : 503,
+        body: { error: "boom", },
+      },);
     };
 
     const a = fresh();
     await expect(a.loadOverview(),).resolves.toBeUndefined();
+    expect(a.stats.users,).toBe(0,);
+    expect(a.recentEntries.length,).toBe(0,);
   });
 },);
 
@@ -162,8 +177,9 @@ describeOrSkip("global showTab fallback", () => {
     log.addTransport(transport,);
 
     globalState.showTab!("x",);
-    // The browser logger batches entries on a 100ms interval.
-    await new Promise((resolve,) => setTimeout(resolve, 250,));
+    // The browser logger batches entries on a 100ms interval; flush the queue
+    // explicitly instead of waiting out the wall clock.
+    await log.flush();
 
     const entry = entries.find((e,) =>
       typeof e.message === "string" && e.message.includes("showTab called outside Alpine scope",)

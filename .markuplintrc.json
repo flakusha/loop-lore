@@ -63,6 +63,15 @@
   },
   "nodeRules": [
     {
+      "selector": "a[x-show][rel='noopener noreferrer']",
+      "rules": {
+        "no-disallowed-attr": {
+          "severity": "off",
+          "reason": "The href is Alpine-bound (:href) and toggled with x-show, invisible to the static mustache parser — the linter sees an <a> without href, where target/rel are disallowed. At runtime the anchor only renders when the bound source URL is truthy and carries that external href."
+        }
+      }
+    },
+    {
       "selector": "a.link-preview-card",
       "rules": {
         "no-disallowed-attr": {
@@ -86,6 +95,18 @@
           }
         }
       ]
+    },
+    "src/components/chat/chat-settings-modal/_prompt.html": {
+      "rules": {
+        "require-owned-elements": {
+          "severity": "off",
+          "reason": "Alpine <template x-for> content is parsed into a DocumentFragment and never enters the accessibility tree, so the required parent/child role pair cannot exist in the static DOM."
+        },
+        "require-parent-role": {
+          "severity": "off",
+          "reason": "Alpine <template x-for> content is parsed into a DocumentFragment and never enters the accessibility tree, so the required parent/child role pair cannot exist in the static DOM."
+        }
+      }
     },
     "src/components/inventory-panels.html": {
       "rules": {
@@ -207,7 +228,7 @@
         }
       }
     },
-    "src/views/{admin,blog,config,layout,notifications,personas,quests,settings,world-detail,world-edit}.html": {
+    "src/views/{admin,blog,config,layout,notifications,nsfw-moderation,personas,quests,settings,world-detail,world-edit}.html": {
       "rules": {
         "require-owned-elements": {
           "severity": "off",
@@ -218,6 +239,35 @@
           "reason": "Alpine <template x-for> content is parsed into a DocumentFragment and never enters the accessibility tree, so the required parent/child role pair cannot exist in the static DOM."
         }
       }
+    },
+    "src/components/admin/{agent-tokens-panel,analytics-panel,audit-panel,character-overrides-panel,chats-panel,config-schema-panel,health-panel,models-panel,sd-templates-panel,system-panel,users-panel,world-events-panel,worlds-panel,workflows-panel}.html": {
+      "rules": {
+        "require-owned-elements": {
+          "severity": "off",
+          "reason": "Alpine <template x-for> / <template x-if> content is parsed into a DocumentFragment and never enters the accessibility tree, so the required parent/child role pair cannot exist in the static DOM."
+        }
+      }
+    },
+    "src/components/world-edit/fractal-panel.html": {
+      "rules": {
+        "require-owned-elements": {
+          "severity": "off",
+          "reason": "Alpine <template x-for> content is parsed into a DocumentFragment and never enters the accessibility tree, so the required parent/child role pair cannot exist in the static DOM."
+        }
+      }
+    },
+    "src/components/admin/models-panel.html": {
+      "nodeRules": [
+        {
+          "selector": "a[x-show]",
+          "rules": {
+            "no-disallowed-attr": {
+              "severity": "off",
+              "reason": "The href is Alpine-bound (:href) and toggled with x-show, invisible to the static mustache parser — the linter sees an <a> without href, where target/rel are disallowed. At runtime the anchor only renders when item.url is truthy and carries that external href."
+            }
+          }
+        }
+      ]
     },
     "src/views/partials/character-growth-editor.html": {
       "rules": {

@@ -231,6 +231,36 @@ describeReal("admin model-roles routes", () => {
 
       expect(res.status,).toBe(403,);
     });
+
+    test("500 static body when the override write fails unexpectedly", async () => {
+      const failingDb = new Proxy(db, {
+        get(target, prop, receiver,) {
+          if (prop === "insertInto") {
+            return () => {
+              throw new Error("SQLITE_ERROR: database is locked on model_role_overrides",);
+            };
+          }
+
+          const value = Reflect.get(target, prop, receiver,);
+          return typeof value === "function" ? value.bind(target,) : value;
+        },
+      },);
+
+      const app = makeApp(failingDb, "admin", mockConfig,);
+      const res = await app.handle(
+        new Request("http://localhost/api/admin/model-roles/main", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ provider: "fake-provider", model: "x", },),
+        },),
+      );
+
+      expect(res.status,).toBe(500,);
+      const body = await res.json() as OverrideBody;
+      expect(body.error,).toBe("Internal server error",);
+      expect(body.error,).not.toContain("SQLITE",);
+      expect(body.error,).not.toContain("model_role_overrides",);
+    });
   });
 
   describe("DELETE /admin/model-roles/:role", () => {
@@ -245,6 +275,15 @@ describeReal("admin model-roles routes", () => {
       const check = await app.handle(new Request("http://localhost/api/admin/model-roles",),);
       const checkBody = await check.json() as OverrideBody;
       expect(checkBody.overrides!.main,).toBeUndefined();
+    });
+
+    test("404 when no override exists for the role", async () => {
+      const app = makeApp(db, "admin", mockConfig,);
+      const res = await app.handle(
+        new Request("http://localhost/api/admin/model-roles/captioning", { method: "DELETE", },),
+      );
+
+      expect(res.status,).toBe(404,);
     });
 
     test("400 for invalid role", async () => {

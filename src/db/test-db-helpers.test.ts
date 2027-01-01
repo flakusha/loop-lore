@@ -89,6 +89,21 @@ describe("sqliteInMemory pragma behavior", () => {
   });
 });
 
+describe("sqlite read-path pragmas", () => {
+  test("createSqliteDialect pins page cache, temp store and synchronous mode", () => {
+    const sqlite = new Database(":memory:",);
+    createSqliteDialect(sqlite,);
+    const cache = sqlite.query("PRAGMA cache_size",).get() as { cache_size: number };
+    const temp = sqlite.query("PRAGMA temp_store",).get() as { temp_store: number };
+    const sync = sqlite.query("PRAGMA synchronous",).get() as { synchronous: number };
+
+    expect(cache.cache_size,).toBe(-64000,);
+    expect(temp.temp_store,).toBe(2,);
+    expect(sync.synchronous,).toBe(1,);
+    sqlite.close();
+  });
+});
+
 describe("lazy production singleton", () => {
   afterEach(async () => {
     setTestDatabase(null,);

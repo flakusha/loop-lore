@@ -4,7 +4,7 @@
 # TASK: Harness worktree scope guard
 
 **Status:** Done
-**Status Note:** Landed on dev (`a126ab26e` confine plugin-tool path args to the worktree root + `2db1c471c` symlink-escape close, both in ancestry): `src/harness/worktree-scope.ts` + `worktree-scope.test.ts`. Path-param guard + escalation shipped as the harness slice.
+**Status Note:** Landed on dev (`a126ab26e` confine plugin-tool path args to the worktree root + `2db1c471c` symlink-escape close, both in ancestry): `src/harness/worktree-scope.ts` + `worktree-scope.test.ts`. Path-param guard + escalation shipped as the harness slice. Amendment (D10 A, operator-approved 2026-12-13): scope-root detection failure now refuses the guard call with `ScopeRootUnavailableError` instead of falling back to `process.cwd()`; an explicit `root` (scope.root) is still honoured. Shipped in worktree `operator-gated-1213` (not landed at time of writing).
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -23,3 +23,4 @@ Proposed src/harness/worktree-scope.ts plus an executePluginTool path-param guar
 - [x] Implementation complete (`src/harness/worktree-scope.ts`; path-param guard + `request_root_change` escalation)
 - [x] Tests passing (`src/harness/worktree-scope.test.ts`)
 - [x] Documentation updated (Status Note records landing commits; guard semantics per ticket summary)
+- [x] Fail closed when scope-root detection fails and no explicit `root` is supplied: typed `ScopeRootUnavailableError`, no cwd fallback; explicit-root and missing-git cases covered (D10 A, operator-approved 2026-12-13)

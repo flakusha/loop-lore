@@ -15,11 +15,14 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
-import { CraftingProcessService, } from "../../rpg/crafting";
+import { getLogger, } from "../../logger";
+import { CraftingProcessService, CraftValidationError, } from "../../rpg/crafting";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
-import { jsonResponse, notFoundResponse, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { requireUserId, } from "../http-utils/responses";
+
+const log = getLogger().child({ module: "crafting-attempt-routes", },);
 
 const materialRecordSchema = t.Object({
   itemId: Id,
@@ -88,7 +91,7 @@ const craftAttemptSchema = t.Object({
 export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new CraftingProcessService(database,);
   return new Elysia({ name: "crafting-attempts", },)
-    .post(`${prefix}/worlds/:worldId/craft`, async (ctx: any,) => {
+    .post(`${prefix}/worlds/:worldId/craft`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const body = ctx.body as {
@@ -100,15 +103,26 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
 
       const denied = await resolveActorAccess(database, body.actorId, userId,);
       if (denied) { return denied; }
-      const result = await svc().attemptCraft({
-        actorId: body.actorId,
-        worldId: ctx.params.worldId,
-        recipeId: body.recipeId,
-        stationInstanceId: body.stationInstanceId,
-        experiment: body.experiment,
-      },);
+      try {
+        const result = await svc().attemptCraft({
+          actorId: body.actorId,
+          worldId: ctx.params.worldId,
+          recipeId: body.recipeId,
+          stationInstanceId: body.stationInstanceId,
+          experiment: body.experiment,
+        },);
 
-      return jsonResponse(result,);
+        return jsonResponse(result,);
+      } catch (error) {
+        if (error instanceof CraftValidationError) {
+          return jsonError({
+            message: error.message,
+            status: error.status,
+          },);
+        }
+
+        return internalError(log, "Craft attempt failed", error,);
+      }
     }, {
       params: t.Object({ worldId: Id, },),
       body: t.Object({
@@ -123,6 +137,8 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Attempt a craft",
@@ -130,7 +146,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/actors/:actorId/craft-attempts`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/actors/:actorId/craft-attempts`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const denied = await resolveActorAccess(database, ctx.params.actorId, userId,);
@@ -144,6 +160,7 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List craft attempts",
@@ -151,17 +168,23 @@ export function craftingAttemptRoutes({ database, }: { database: Db }, prefix = 
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/craft-attempts/:attemptId`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/craft-attempts/:attemptId`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const attempt = await svc().getAttempt(ctx.params.attemptId,);
-      if (!attempt) { return notFoundResponse("Craft attempt",); }
+      if (!attempt || attempt.worldId !== ctx.params.worldId) { return notFoundResponse("Craft attempt",); }
       const denied = await resolveActorAccess(database, attempt.actorId, userId,);
       if (denied) { return denied; }
       return jsonResponse(attempt,);
     }, {
       params: t.Object({ worldId: Id, attemptId: Id, },),
-      response: { 200: craftAttemptSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: craftAttemptSchema,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get craft attempt",
         description: "Get a single crafting attempt by id (ownership-gated).",

@@ -90,6 +90,10 @@ describe("PersonasService", () => {
   });
 
   describe("update()", () => {
+    test("a no-op PATCH still 404s for a missing persona", async () => {
+      await expect(service.update("no-such-id", {}, userId,),).rejects.toThrow("Persona not found",);
+    });
+
     test("updates persona fields", async () => {
       const id = await service.create({ userId, name: "Old Name", },);
       await service.update(id, { name: "New Name", description: "Updated", }, userId,);

@@ -99,25 +99,31 @@ function findScriptCloseEnd(lower: string, from: number,): number {
   return -1;
 }
 
-/** Match inline event handlers with double-quoted attributes */
-export const ON_EVENT_DOUBLE = /\bon\w+="[^"]*"/gi;
+/** Match inline event handlers with double-quoted attributes, tolerating
+ *  whitespace around the `=` (`onclick="…"`, `onclick = "…"`) — both are
+ *  valid HTML. */
+export const ON_EVENT_DOUBLE = /\bon\w+\s*=\s*"[^"]*"/gi;
 
-/** Match inline event handlers with single-quoted attributes */
-export const ON_EVENT_SINGLE = /\bon\w+='[^']*'/gi;
+/** Match inline event handlers with single-quoted attributes (same
+ *  whitespace tolerance as the double-quoted form). */
+export const ON_EVENT_SINGLE = /\bon\w+\s*=\s*'[^']*'/gi;
 
 /** Match unquoted inline event handlers, tolerating whitespace around the
  *  `=` (`onerror=alert(1)`, `onerror = alert(1)`) — both are valid HTML. */
 export const ON_EVENT_UNQUOTED = /\bon\w+\s*=\s*[^\s"'>]+/gi;
 
-/** A navigable URL attribute (`href`/`src`) plus the character preceding it.
- *  Requiring that separator keeps `data-href`-style names and prose out of
- *  the match. Values may be double-quoted, single-quoted, or unquoted — the
- *  unquoted form is a valid `javascript:` vector. */
-const URL_ATTR = /([\s"'/<])((?:href|src)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
+/** A navigable URL attribute (`href`/`src`/`base`) plus the character
+ *  preceding it. Requiring that separator keeps `data-href`-style names and
+ *  prose out of the match. An optional namespace prefix (`xlink:href`,
+ *  `xml:base`) is treated as part of the attribute name so namespaced
+ *  attributes are checked with the same rules as plain ones. Values may be
+ *  double-quoted, single-quoted, or unquoted — the unquoted form is a valid
+ *  `javascript:` vector. */
+const URL_ATTR = /([\s"'/<])((?:[\w.-]+:)?(?:href|src|base)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
 
 /** Numeric character references, which the browser decodes inside an
  *  attribute value before the URL parser sees the scheme. */
-const NUMERIC_REF = /&#(?:x([\da-f]{1,6})|(\d{1,7}));?/gi;
+const NUMERIC_REF = /&#(?:x([\da-f]+)|(\d+));?/gi;
 
 /** Named character references relevant to scheme evasion. `&Tab;` and
  *  `&NewLine;` decode to characters the URL parser strips. */
@@ -130,18 +136,25 @@ const NAMED_REF = /&(colon|tab|newline);/gi;
  * @param raw Quoted or unquoted attribute value as written.
  * @returns The normalized value used for scheme matching.
  */
-function normalizeUrlValue(raw: string,): string {
+export function normalizeUrlValue(raw: string,): string {
   const quoted = raw.length >= 2 &&
     ((raw.startsWith('"',) && raw.endsWith('"',)) || (raw.startsWith("'",) && raw.endsWith("'",)));
 
   const value = (quoted ? raw.slice(1, -1,) : raw)
     .replace(NUMERIC_REF, (_match, hex?: string, dec?: string,) => {
+      // eslint-disable-next-line no-restricted-syntax -- hex entity branch needs radix 16; capture groups are [0-9a-fA-F]/[0-9] only, so strict base-10 helpers do not apply.
       const code = Number.parseInt(hex ?? dec ?? "", hex === undefined ? 10 : 16,);
       return Number.isFinite(code,) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code,) : "";
     },)
     .replace(NAMED_REF, (_match, name: string,) => (name.toLowerCase() === "colon" ? ":" : ""),);
 
-  return value.replace(/[\t\n\r\f ]/g, "",).toLowerCase();
+  // The URL parser strips tab/LF/CR anywhere and the whole C0-control +
+  // space range only at the ends; leaving an interior C0 control (e.g. an
+  // encoded U+0001) in front of a scheme hides `javascript:` from the match.
+  return value
+    .replace(/[\t\n\r]/g, "",)
+    .replace(/^[\u0000-\u0020\u007f]+|[\u0000-\u0020\u007f]+$/g, "",)
+    .toLowerCase();
 }
 
 /**
@@ -158,7 +171,8 @@ function isUnsafeUrlValue(normalized: string,): boolean {
 }
 
 /**
- * Remove `href`/`src` attributes whose value resolves to a script-executing
+ * Remove URL-bearing attributes (`href`/`src`/`base`, plain or namespaced
+ * like `xlink:href`/`xml:base`) whose value resolves to a script-executing
  * scheme. Covers unquoted values, character-reference encoding
  * (`&#106;avascript:`), and interior whitespace (`java\tscript:`) that the
  * URL parser strips.
@@ -189,16 +203,20 @@ export const DANGEROUS_TAGS =
  *
  * Strip-to-fixpoint: each pass only removes, but removal can REASSEMBLE
  * fresh markup from adjacent fragments (`<scr<style>ipt>` → `<script>`),
- * so a single pass is not safe. Re-apply until the output is stable (or a
- * small bounded cap — every pass strictly shrinks a non-empty change, so
- * the loop terminates; the cap is defense against adversarial oscillation
- * beyond that argument, never a silent accept). The result contains no
- * dangerous tags and is idempotent by construction.
+ * so a single pass is not safe. Re-apply until the output is stable. Every
+ * changing pass strictly shrinks the input, so the budget is derived from the
+ * input length and cannot be exhausted with a still-changing result; if it
+ * ever is, the sanitizer fails closed (returns empty) rather than accepting
+ * reassembled markup. The result contains no dangerous tags and is idempotent
+ * by construction.
  * @param html Raw HTML to sanitize.
  * @returns Sanitized HTML with dangerous patterns stripped.
  */
 export function sanitizeHtml(html: string,): string {
-  const MAX_PASSES = 10;
+  // Every changing pass strictly shrinks the string, so a length-derived
+  // budget can never be exhausted with a still-changing result. A fixed cap
+  // could return reassembled `<script>` markup after enough nesting layers.
+  const MAX_PASSES = html.length + 1;
   let current = html;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const next = stripUnsafeUrlAttributes(
@@ -213,7 +231,7 @@ export function sanitizeHtml(html: string,): string {
     current = next;
   }
 
-  // Cap reached: `current` has been sanitized MAX_PASSES times; every pass
-  // only removes, so it is stable in practice and safe to return.
-  return current;
+  // Unreachable in theory (every changing pass shrinks). Fail closed rather
+  // than return still-changing markup that may contain a reassembled tag.
+  return "";
 }

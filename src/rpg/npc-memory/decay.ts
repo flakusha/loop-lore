@@ -68,7 +68,7 @@ function clampImportance(value: number,): number {
  * @returns importance points to subtract; never negative.
  */
 export function decayLoss(inputs: DecayInputs,): number {
-  const importance = Math.max(0, Math.min(100, inputs.importance,),);
+  const importance = clampImportance(inputs.importance,);
   const emotional = Math.min(100, Math.abs(inputs.emotionalImpact,),);
   const importanceMultiplier = 1 - ((1 - IMPORTANCE_FLOOR) * importance) / 100;
   const emotionalMultiplier = 1 - ((1 - EMOTIONAL_FLOOR) * emotional) / 100;
@@ -79,20 +79,27 @@ export function decayLoss(inputs: DecayInputs,): number {
 }
 
 /**
- * Decay every NPC memory once and forget what has expired or faded out.
+ * Decay every NPC memory in one world once and forget what has expired or
+ * faded out.
  *
  * Deterministic: loss is a closed-form function of the row and the injected
  * `now`, with no RNG and no per-row clock reads.
  * @param db
  * @param now
+ * @param worldId
  * @returns counts of swept / forgotten / expired rows.
  */
-export async function decayMemories(db: Kysely<DB>, now: Date,): Promise<DecaySweepResult> {
+export async function decayMemories(
+  db: Kysely<DB>,
+  now: Date,
+  worldId: string,
+): Promise<DecaySweepResult> {
   const nowMs = now.getTime();
   const nowIso = now.toISOString();
 
   const expired = await db
     .deleteFrom("npc_memories",)
+    .where("world_id", "=", worldId,)
     .where("expires_at", "is not", null,)
     .where("expires_at", "<=", nowIso,)
     .executeTakeFirst();
@@ -100,6 +107,7 @@ export async function decayMemories(db: Kysely<DB>, now: Date,): Promise<DecaySw
   const rows = await db
     .selectFrom("npc_memories",)
     .select(["id", "importance", "emotional_impact", "shared", "decay_rate", "last_reinforced_at",],)
+    .where("world_id", "=", worldId,)
     .where((eb,) => eb.or([eb("expires_at", "is", null,), eb("expires_at", ">", nowIso,),],))
     .execute();
 
@@ -109,7 +117,9 @@ export async function decayMemories(db: Kysely<DB>, now: Date,): Promise<DecaySw
     // an unparseable stamp is measured from the epoch so a malformed row
     // decays fully instead of pinning itself in the store forever.
     const since = parseExpiryMs(row.last_reinforced_at,);
-    const elapsedDays = (since === null ? 0 : nowMs - since) / MS_PER_DAY;
+    // A null `since` measures from the epoch, so a malformed stamp has
+    // elapsed effectively forever and decays fully in one sweep.
+    const elapsedDays = (since === null ? nowMs : nowMs - since) / MS_PER_DAY;
     const next = clampImportance(
       row.importance - decayLoss({
         importance: row.importance,
@@ -121,12 +131,22 @@ export async function decayMemories(db: Kysely<DB>, now: Date,): Promise<DecaySw
     );
 
     if (next === 0) {
-      await db.deleteFrom("npc_memories",).where("id", "=", row.id,).execute();
+      await db
+        .deleteFrom("npc_memories",)
+        .where("id", "=", row.id,)
+        .where("world_id", "=", worldId,)
+        .execute();
+
       forgotten += 1;
       continue;
     }
 
-    await db.updateTable("npc_memories",).set({ importance: next, },).where("id", "=", row.id,).execute();
+    await db
+      .updateTable("npc_memories",)
+      .set({ importance: next, },)
+      .where("id", "=", row.id,)
+      .where("world_id", "=", worldId,)
+      .execute();
   }
 
   const expiredCount = Number(expired.numDeletedRows,);

@@ -23,10 +23,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-locations-crud", },)
     .derive(() => ({ userId, userRole, }))
-    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("locationRoutes — create/get/update", () => {
@@ -125,6 +125,34 @@ describe("locationRoutes — create/get/update", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("PUT on a missing location returns 404", async () => {
+    const app = appWithAuth(db, ownerId, "solo",);
+    const worldId = uid();
+    await insertWorlds(db, ownerId, "Missing Update World", { id: worldId, } as never,);
+    const locId = uid();
+
+    const res = await app.handle(
+      new Request(`${BASE}/api/worlds/${worldId}/locations/${locId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Ghost", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = (await res.json()) as { error: string; code: string };
+    expect(body.error,).toBe("Location not found",);
+    expect(body.code,).toBe("NOT_FOUND",);
+
+    const row = await db
+      .selectFrom("locations",)
+      .select("id",)
+      .where("id", "=", locId,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
   });
 
   test("GET does not leak locations from another world", async () => {
@@ -261,6 +289,45 @@ describe("locationRoutes — create/get/update", () => {
     );
 
     expect(res.status,).toBe(400,);
+  });
+
+  test("PUT failing connections validation leaves the location subtree unchanged", async () => {
+    const app = appWithAuth(db, ownerId, "solo",);
+    const worldId = uid();
+    await insertWorlds(db, ownerId, "Atomic Reparent World", { id: worldId, } as never,);
+    const oldParentId = uid();
+    const newParentId = uid();
+    const movedId = uid();
+    const childId = uid();
+    await insertLocations(db, worldId, "Old Parent", { id: oldParentId, } as never,);
+    await insertLocations(db, worldId, "New Parent", { id: newParentId, } as never,);
+    await insertLocations(db, worldId, "Moved", { id: movedId, parent_location_id: oldParentId, } as never,);
+    await insertLocations(db, worldId, "Nested Child", { id: childId, parent_location_id: movedId, } as never,);
+
+    const rows = () =>
+      db
+        .selectFrom("locations",)
+        .select(["id", "name", "parent_location_id", "path",],)
+        .where("id", "in", [movedId, childId,],)
+        .orderBy("id", "asc",)
+        .execute();
+
+    const before = await rows();
+
+    const res = await app.handle(
+      new Request(`${BASE}/api/worlds/${worldId}/locations/${movedId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          name: "Should Not Apply",
+          parentLocationId: newParentId,
+          connections: [uid(),],
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(await rows(),).toEqual(before,);
   });
 
   test("PUT with a valid connection persists the JSON link", async () => {
@@ -456,26 +523,37 @@ describe("locationRoutes — create/get/update", () => {
     const aId = uid();
     const bId = uid();
     const cId = uid();
+    const dId = uid();
     await insertLocations(db, worldId, "Root A", { id: aId, } as never,);
     await insertLocations(db, worldId, "Root B", { id: bId, } as never,);
     await insertLocations(db, worldId, "Child C", { id: cId, parent_location_id: aId, } as never,);
+    await insertLocations(db, worldId, "Grandchild D", { id: dId, parent_location_id: cId, } as never,);
 
     const res = await app.handle(
       new Request(`${BASE}/api/worlds/${worldId}/locations/${cId}`, {
         method: "PUT",
         headers: { "content-type": "application/json", },
-        body: JSON.stringify({ parentLocationId: bId, },),
+        body: JSON.stringify({ name: "Moved C", parentLocationId: bId, },),
       },),
     );
 
     expect(res.status,).toBe(200,);
     const row = await db
       .selectFrom("locations",)
-      .select(["parent_location_id", "path",],)
+      .select(["name", "parent_location_id", "path",],)
       .where("id", "=", cId,)
       .executeTakeFirst();
 
+    const child = await db
+      .selectFrom("locations",)
+      .select(["parent_location_id", "path",],)
+      .where("id", "=", dId,)
+      .executeTakeFirst();
+
+    expect(row?.name,).toBe("Moved C",);
     expect(row?.parent_location_id,).toBe(bId,);
     expect(row?.path,).toBe(`/${bId}/${cId}/`,);
+    expect(child?.parent_location_id,).toBe(cId,);
+    expect(child?.path,).toBe(`/${bId}/${cId}/${dId}/`,);
   });
 });

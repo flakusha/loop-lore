@@ -71,7 +71,7 @@ export class NpcMovementIndicatorService {
     // Update message metadata
     await this.db
       .updateTable("messages",)
-      .set({ metadata: jsonStringifyOr(merged, "{}",), } as any,)
+      .set({ metadata: jsonStringifyOr(merged, "{}",), },)
       .where("id", "=", messageId,)
       .execute();
   }

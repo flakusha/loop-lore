@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { seedDefaults, } from "../../admin/config";
 import { logEntryEnvelope, } from "../../db/log-entries";
 import type { DB, } from "../../db/schema";
 import { seedDefaultActors, } from "../../db/seed";
 import { getLogger, } from "../../logger";
 import { seedHarnessModelCapabilities, } from "../../seeding";
+import { asError, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
@@ -15,6 +17,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 const log = (): ReturnType<ReturnType<typeof getLogger>["child"]> =>
@@ -31,6 +34,8 @@ const log = (): ReturnType<ReturnType<typeof getLogger>["child"]> =>
  * Not every table in `DB` belongs in this list: framework tables
  * (`system_config`, `data_migrations`, `plugin_state`, `telemetry_events`,
  * quest/rpg state, etc.) are intentionally preserved across a factory reset.
+ * `log_entries` is deliberately excluded too: the audit trail (including the
+ * pre-action factory-reset row) must survive the wipe.
  */
 const TABLE_LIST: readonly (keyof DB)[] = [
   "sessions",
@@ -40,7 +45,6 @@ const TABLE_LIST: readonly (keyof DB)[] = [
   "worlds",
   "actors",
   "users",
-  "log_entries",
 ];
 
 /**
@@ -72,8 +76,9 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   /**
    * @param message
    * @param action
+   * @param actor
    */
-  async function audit(message: string, action: string,): Promise<void> {
+  async function audit(message: string, action: string, actor: string | null,): Promise<void> {
     try {
       await db
         .insertInto("log_entries",)
@@ -86,8 +91,10 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           entity_type: "system",
         },)
         .execute();
-    } catch {
-      /* audit logging must never crash the action */
+    } catch (error) {
+      // Never crash the destructive action, but never fail silently either:
+      // action + actor are what an investigation needs.
+      log().error("Audit log write failed", asError(error,), { action, actor, },);
     }
   }
 
@@ -96,17 +103,17 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── Purge audit log ─────────────────────────────────────
       .post(
         `${prefix}/admin/audit/purge`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "PURGE") {
               return jsonError({
-                message: ctx.t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
+                message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);
             }
 
-            await audit("Audit log purge requested", "purge-audit",);
+            await audit("Audit log purge requested", "purge-audit", requestAuth(ctx,).userId,);
             await db.deleteFrom("log_entries",).execute();
             return jsonResponse({ purged: true, },);
           },);
@@ -116,69 +123,36 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: t.Object({ purged: t.Boolean(), },),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
         },
       )
       // ── Reset system config to defaults ────────────────────
       .post(
         `${prefix}/admin/settings/reset`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "RESET") {
               return jsonError({
-                message: ctx.t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
+                message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);
             }
 
-            await audit("System settings reset requested", "reset-settings",);
-            await db.deleteFrom("system_config",).execute();
-            const { seedDefaults, } = await import("../../admin/config");
-            await seedDefaults(db, config,);
-            return jsonResponse({ reset: true, },);
-          },);
-        },
-        {
-          body: t.Object({ confirmation: t.String(), },),
-          response: {
-            200: t.Object({ reset: t.Boolean(), },),
-            400: ErrorResponse,
-            403: ErrorResponse,
-          },
-        },
-      )
-      // ── Factory reset ───────────────────────────────────────
-      .post(
-        `${prefix}/admin/factory-reset`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
-            if (ctx.body.confirmation !== "DELETE ALL") {
-              return jsonError({
-                message: ctx.t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
-                status: HttpStatus.BadRequest,
-                code: ErrorCode.ValidationError,
-              },);
-            }
-
-            await audit("Factory reset requested", "factory-reset",);
-            // Errors propagate to the route handler boundary, where they are
-            // translated to a 500 response with a logged cause. The DB call
-            // itself never swallows an error.
+            await audit("System settings reset requested", "reset-settings", requestAuth(ctx,).userId,);
             try {
+              // One transaction: a failed seed must not leave an empty config table.
               await db.transaction().execute(async (trx,) => {
-                for (const table of TABLE_LIST) {
-                  await trx.deleteFrom(table,).execute();
-                }
+                await trx.deleteFrom("system_config",).execute();
+                await seedDefaults(trx, config,);
               },);
-
-              await seedDefaultActors(db, config,);
-              await seedHarnessModelCapabilities(db,); // restore codex/* + claude/* enrichment rows
             } catch (error) {
-              log().error("Factory reset failed", error as Error,);
+              log().error("System settings reset failed", asError(error,),);
               return jsonError({
-                message: ctx.t?.("admin.factoryResetFailed",) ?? "Factory reset failed",
+                message: "System settings reset failed",
                 status: HttpStatus.InternalServerError,
                 code: ErrorCode.ServerError,
               },);
@@ -192,7 +166,59 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: {
             200: t.Object({ reset: t.Boolean(), },),
             400: ErrorResponse,
+            401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
+        },
+      )
+      // ── Factory reset ───────────────────────────────────────
+      .post(
+        `${prefix}/admin/factory-reset`,
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
+            if (ctx.body.confirmation !== "DELETE ALL") {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.ValidationError,
+              },);
+            }
+
+            await audit("Factory reset requested", "factory-reset", requestAuth(ctx,).userId,);
+            // Wipe + re-seed in ONE transaction: if seeding fails, the wipe rolls
+            // back instead of leaving the instance with no admin and no defaults.
+            try {
+              await db.transaction().execute(async (trx,) => {
+                for (const table of TABLE_LIST) {
+                  await trx.deleteFrom(table,).execute();
+                }
+
+                await seedDefaultActors(trx, config,);
+                await seedHarnessModelCapabilities(trx,); // restore codex/* + claude/* enrichment rows
+              },);
+            } catch (error) {
+              log().error("Factory reset failed", asError(error,),);
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.factoryResetFailed",) ?? "Factory reset failed",
+                status: HttpStatus.InternalServerError,
+                code: ErrorCode.ServerError,
+              },);
+            }
+
+            return jsonResponse({ reset: true, },);
+          },);
+        },
+        {
+          body: t.Object({ confirmation: t.String(), },),
+          response: {
+            200: t.Object({ reset: t.Boolean(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
           },
         },
       )

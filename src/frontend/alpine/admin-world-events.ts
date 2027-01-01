@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../utils";
 import { AdminPaginatedEnvelope, AdminWorldEventRow, } from "../../validation/schemas/responses";
+import { getThrownErrorMessage, } from "../fe-fetch";
+import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
 
 const log = rootLog.child({ module: "admin-world-events", },);
 
 type WorldEventEntry = AdminWorldEventRow;
+
+let worldEventsSeq = 0;
 
 const EMPTY_WORLD_EVENTS = { data: [], total: 0, page: 1, pageSize: 50, };
 
@@ -30,39 +34,56 @@ export const adminWorldEvents = {
   worldEventsWorldId: "",
   worldEventsType: "",
   loadingWorldEvents: false,
+  worldEventsError: "",
   eventTypeOptions: EVENT_TYPES,
 
   /**
    * @returns {Promise<void>}
    */
   async loadWorldEvents() {
+    const seq = ++worldEventsSeq;
     if (!this.worldEventsWorldId.trim()) {
       this.worldEvents = [];
       this.worldEventsTotal = 0;
+      this.worldEventsError = "";
+      this.loadingWorldEvents = false;
       return;
     }
 
     this.loadingWorldEvents = true;
+    this.worldEventsError = "";
     try {
       let url = `/api/v1/admin/world-events?world_id=${encodeURIComponent(this.worldEventsWorldId.trim(),)}` +
         `&page=${this.worldEventsPage}&pageSize=${(this as unknown as { pageSize: number }).pageSize}`;
 
       if (this.worldEventsType) { url += `&event_type=${encodeURIComponent(this.worldEventsType,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
-      if (res.ok) {
-        const data = parseOr(
-          AdminPaginatedEnvelope(AdminWorldEventRow,),
-          await res.json(),
-          EMPTY_WORLD_EVENTS,
-        );
-
-        this.worldEvents = data.data;
-        this.worldEventsTotal = data.total;
+      if (seq !== worldEventsSeq) { return; }
+      if (!res.ok) {
+        this.worldEvents = [];
+        this.worldEventsTotal = 0;
+        this.worldEventsError = t("errors.loadFailed",);
+        return;
       }
-    } catch {
+
+      const data = parseOr(
+        AdminPaginatedEnvelope(AdminWorldEventRow,),
+        await safeResponseJson(res,),
+        EMPTY_WORLD_EVENTS,
+      );
+
+      if (seq !== worldEventsSeq) { return; }
+
+      this.worldEvents = data.data;
+      this.worldEventsTotal = data.total;
+    } catch (error) {
+      if (seq !== worldEventsSeq) { return; }
       log.warn("Network error loading world events",);
+      this.worldEvents = [];
+      this.worldEventsTotal = 0;
+      this.worldEventsError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     } finally {
-      this.loadingWorldEvents = false;
+      if (seq === worldEventsSeq) { this.loadingWorldEvents = false; }
     }
   },
   // NOT a `get` — the admin component root does `...adminWorldEvents`, and a

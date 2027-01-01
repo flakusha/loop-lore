@@ -3,7 +3,8 @@
 
 # TASK: Bestiary Bestiary Catalog Schema And Migration
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** 2026-12-29: implemented on next-cycle-1229e — `074_bestiary_catalog` (`bestiary_entries` + `location_population`), app-layer category/behaviour validation (`src/rpg/bestiary-catalog.ts`), roundtrip + FK-cascade tests, generated artifacts regenerated. Commit SHA recorded in `.tmp/intercom/FIXED-lane-bestiary-1229e.md`.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-enemies-monsters
@@ -13,9 +14,9 @@
 Bestiary: Bestiary Catalog Schema And Migration
 
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 **Summary:**
 Persist the bestiary catalog (species definition) and the location-population table; both feed every downstream bestiary ticket in this batch.
@@ -34,3 +35,5 @@ Existing world-npcs tracking treats NPCs and monsters as a flat actor list. The 
 
 
 git issue: 6711aa2
+
+**Resolved:** 2026-12-29 registry-driven close: git issue 6711aa2 (registry tip: fe4a104d3 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-BESTIARY-CATALOG-SCHEMA-AND)

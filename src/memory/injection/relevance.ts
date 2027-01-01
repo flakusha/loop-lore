@@ -22,12 +22,15 @@ export function isContextRelevant(
     return false;
   }
 
-  const memoryKeywords = new Set(Array.from(memory.keywords, (k,) => k.toLowerCase(),),);
   let overlap = 0;
 
   for (const keyword of ctx.currentKeywords) {
-    if (memoryKeywords.has(keyword.toLowerCase(),)) {
-      overlap++;
+    const keywordLower = keyword.toLowerCase();
+    for (const memoryKeyword of memory.keywords) {
+      if (memoryKeyword.toLowerCase() === keywordLower) {
+        overlap++;
+        break;
+      }
     }
   }
 

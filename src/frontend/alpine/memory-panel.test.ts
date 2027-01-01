@@ -1,7 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { memoryPanel, } from "./memory-panel";
 import { loreEntryDraftFromMemory, } from "./memory-panel-core";
 import type { ChatState, } from "./types";
+
+// Serial: tests swap the module-level fetchHandler/fetchCalls mock state per
+// test - --concurrent interleaving breaks the failure-path assertions.
+const test = bunTest.serial;
 
 // apiFetch is a browser global wired at runtime via globalThis.apiFetch — stub it.
 const fetchCalls: { url: string; opts?: RequestInit }[] = [];
@@ -31,7 +35,14 @@ function mockFetch(status: number, body: unknown = {},) {
   fetchHandler = (_url: string, _opts?: RequestInit,) => Response.json(body, { status, },);
 }
 
+const localeHost = globalThis as unknown as { __localeStrings?: unknown };
+let savedLocaleStrings: unknown;
+
 beforeEach(() => {
+  savedLocaleStrings = localeHost.__localeStrings;
+  // This suite asserts raw i18n keys (no-catalog fallback); pin empty so a
+  // catalog loaded by an earlier file in a shared-process run cannot leak in.
+  localeHost.__localeStrings = {};
   fetchCalls.length = 0;
   fetchHandler = null;
   (globalThis as Record<string, unknown>).apiFetch = async (url: string | URL, opts?: RequestInit,) => {
@@ -42,6 +53,7 @@ beforeEach(() => {
 },);
 
 afterEach(() => {
+  localeHost.__localeStrings = savedLocaleStrings;
   fetchHandler = null;
   (globalThis as Record<string, unknown>).apiFetch = originalApiFetch;
 },);

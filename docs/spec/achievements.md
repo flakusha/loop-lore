@@ -7,7 +7,7 @@
 
 ## Implemented
 
-- Tables: `achievements` and `player_achievements` (`src/db/migrations/001_init.ts` ~L2765/L2844). An earlier revision of this spec claiming "no first-class DB table — achievements ride on actor `properties.achievements` JSON" was false.
+- Tables: `achievements` and `player_achievements` (`src/db/migrations/001_core.ts` ~L2765/L2844). An earlier revision of this spec claiming "no first-class DB table — achievements ride on actor `properties.achievements` JSON" was false.
 - Service: `src/rpg/achievements/service/` — `AchievementsService` with definition CRUD (`createAchievement`, `getAchievement`, `listAchievements`, `updateAchievement`, `deleteAchievement`) and player progress (`getPlayerAchievements`, `getPlayerAchievement`, `isUnlocked`, `updateProgress`, `claimRewards`, `getPlayerStats`).
 - Routes: `/api/rpg/achievements` definition CRUD + `.../player/...` progress and rewards (`src/routes/rpg/achievements.ts`, `src/routes/rpg/achievements-player.ts`, mounted in `src/routes/rpg/index.ts`).
 - Types: `AchievementCategory`, `AchievementTier`, unlock conditions (`src/rpg/achievements/service/types.ts`).

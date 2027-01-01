@@ -1,0 +1,68 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<section x-data="adminAgentTokens()" data-testid="admin-agent-tokens-panel">
+  <h2 x-text="t('admin.agentTokens.title')"></h2>
+  <p x-text="t('admin.agentTokens.sessionOnly')"></p>
+  <p aria-live="polite">
+    <span x-show="agentStatus" x-text="agentStatus"></span>
+    <span x-show="agentError" x-text="agentError"></span>
+  </p>
+  <form @submit.prevent="mintToken()">
+    <label>
+      <span x-text="t('admin.agentTokens.scope')"></span>
+      <select x-model="agentNewScope">
+        <option value="agent:worktree">agent:worktree</option>
+        <option value="agent:check">agent:check</option>
+        <option value="agent:commit">agent:commit</option>
+        <option value="agent:finalize">agent:finalize</option>
+        <option value="agent:tickets">agent:tickets</option>
+      </select>
+    </label>
+    <label>
+      <span x-text="t('admin.agentTokens.ttlHours')"></span>
+      <input type="text" inputmode="numeric" x-model="agentNewTtlHours" />
+    </label>
+    <button type="submit" :disabled="agentBusy" x-text="t('admin.agentTokens.mint')"></button>
+  </form>
+  <div x-show="agentTokenModalOpen" role="dialog" aria-modal="true" :aria-label="t('admin.agentTokens.mintedTitle')">
+    <h3 x-text="t('admin.agentTokens.mintedTitle')"></h3>
+    <code x-text="agentMintedToken"></code>
+    <button type="button" @click="copyMintedToken()" x-text="t('admin.agentTokens.copy')"></button>
+    <button type="button" @click="closeTokenModal()" x-text="t('admin.agentTokens.close')"></button>
+  </div>
+  <p x-show="!agentTokens.length" x-text="t('admin.agentTokens.empty')"></p>
+  <table x-show="agentTokens.length">
+    <tbody>
+      <template x-for="row in agentTokens" :key="row.id">
+        <tr>
+          <td x-text="row.id"></td>
+          <td x-text="row.scope"></td>
+          <td x-text="row.expiresAt"></td>
+          <td x-text="tokenState(row)"></td>
+          <td>
+            <button
+              type="button"
+              x-show="!row.revokedAt"
+              @click="beginRevoke(row)"
+              x-text="t('admin.agentTokens.revoke')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+  <form @submit.prevent="beginRevokeById()">
+    <label>
+      <span x-text="t('admin.agentTokens.tokenId')"></span>
+      <input type="text" x-model="agentRevokeId" />
+    </label>
+    <button type="submit" x-text="t('admin.agentTokens.revoke')"></button>
+  </form>
+  <div x-show="agentRevokeTarget">
+    <p x-text="t('admin.agentTokens.confirmRevoke')"></p>
+    <button type="button" @click="confirmRevoke()" :disabled="agentBusy" x-text="t('admin.agentTokens.revoke')">
+    </button>
+    <button type="button" @click="cancelRevoke()" x-text="t('admin.agentTokens.close')"></button>
+  </div>
+</section>

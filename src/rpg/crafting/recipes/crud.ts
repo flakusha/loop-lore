@@ -6,6 +6,7 @@ import { registerContentVersion, } from "../../../db/content-version";
 import type { CraftingDiscipline, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { jsonStringifyOr, uid, } from "../../../utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { recipeMaterialInsertRows, rowToRecipeWithMaterials, } from "./helpers";
 import type {
   CreateRecipeOpts,
@@ -82,12 +83,18 @@ export async function createRecipe(db: Kysely<DB>, opts: CreateRecipeOpts,): Pro
  * Get a recipe with all its materials.
  * @param db
  * @param recipeId
+ * @param worldId - The recipe must belong to that world.
  * @returns {Promise<RecipeWithMaterials | null>}
  */
-export async function getRecipe(db: Kysely<DB>, recipeId: string,): Promise<RecipeWithMaterials | null> {
+export async function getRecipe(
+  db: Kysely<DB>,
+  recipeId: string,
+  worldId: string,
+): Promise<RecipeWithMaterials | null> {
   const recipe = await db
     .selectFrom("crafting_recipes",)
     .where("id", "=", recipeId,)
+    .where("world_id", "=", worldId,)
     .selectAll()
     .executeTakeFirst();
 
@@ -110,18 +117,21 @@ export async function getRecipe(db: Kysely<DB>, recipeId: string,): Promise<Reci
  * @param opts
  * @param opts.discipline
  * @param opts.tier
+ * @param opts.limit - Optional page size cap.
+ * @param opts.offset - Optional row offset.
  * @returns {Promise<RecipeWithMaterials[]>}
  */
 export async function listRecipes(
   db: Kysely<DB>,
   worldId: string,
-  opts?: { discipline?: CraftingDiscipline; tier?: number },
+  opts?: { discipline?: CraftingDiscipline; tier?: number } & ListWindowOpts,
 ): Promise<RecipeWithMaterials[]> {
   let query = db
     .selectFrom("crafting_recipes",)
     .where("world_id", "=", worldId,)
     .orderBy("tier", "asc",)
-    .orderBy("name", "asc",);
+    .orderBy("name", "asc",)
+    .orderBy("id", "asc",);
 
   if (opts?.discipline) {
     query = query.where("discipline", "=", opts.discipline,);
@@ -131,7 +141,7 @@ export async function listRecipes(
     query = query.where("tier", "=", opts.tier,);
   }
 
-  const recipes = await query.selectAll().execute();
+  const recipes = await applyListWindow(query, opts,).selectAll().execute();
 
   const result: RecipeWithMaterials[] = [];
   for (const recipe of recipes) {
@@ -152,12 +162,14 @@ export async function listRecipes(
  * Delete a recipe and its materials (cascade handles materials).
  * @param db
  * @param recipeId
+ * @param worldId - The recipe must belong to that world.
  * @returns {Promise<boolean>}
  */
-export async function deleteRecipe(db: Kysely<DB>, recipeId: string,): Promise<boolean> {
+export async function deleteRecipe(db: Kysely<DB>, recipeId: string, worldId: string,): Promise<boolean> {
   const result = await db
     .deleteFrom("crafting_recipes",)
     .where("id", "=", recipeId,)
+    .where("world_id", "=", worldId,)
     .executeTakeFirst();
 
   return (result.numDeletedRows ?? 0n) > 0n;

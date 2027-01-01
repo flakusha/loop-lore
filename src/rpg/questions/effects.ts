@@ -10,13 +10,13 @@
  * message fragments describing what happened.
  */
 import type { Kysely, } from "kysely";
-import { ItemVisibility, QuestStatus, } from "../../db/enums-story";
+import { QuestStatus, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
+import { giveToNpc, } from "../../story/items/placement";
 import {
   requireQuestTransition,
   upsertQuestProgress,
 } from "../../story/shared/quest-engine-utils";
-import { uid, } from "../../utils";
 import { getRpgLog, } from "../shared/rpg-service-utils";
 import type { QuestionEffect, } from "./types";
 
@@ -50,11 +50,16 @@ export async function applyQuestionEffects(
   const effectsApplied: string[] = [];
   const messageParts: string[] = [];
 
-  let grantedWorldId: string | null = null;
+  const chat = await db.selectFrom("chats",).select("world_id",)
+    .where("id", "=", chatId,).executeTakeFirst();
+
+  const chatWorldId = chat?.world_id ?? null;
+
   if (effect.quest?.questId) {
-    grantedWorldId = await applyQuestEffect(
+    await applyQuestEffect(
       db,
       chatId,
+      chatWorldId,
       effect.quest,
       effectsApplied,
       messageParts,
@@ -64,10 +69,9 @@ export async function applyQuestionEffects(
   if (effect.grantItemId) {
     await applyItemGrant(
       db,
-      chatId,
+      chatWorldId,
       answeredBy,
       effect.grantItemId,
-      grantedWorldId,
       effectsApplied,
       messageParts,
     );
@@ -81,6 +85,7 @@ export async function applyQuestionEffects(
  * progress-apply semantics (delta clamped at the quest target).
  * @param db
  * @param chatId
+ * @param chatWorldId - World the answering chat belongs to (write scope).
  * @param questEffect
  * @param effectsApplied
  * @param messageParts
@@ -89,6 +94,7 @@ export async function applyQuestionEffects(
 async function applyQuestEffect(
   db: Kysely<DB>,
   chatId: string,
+  chatWorldId: string | null,
   questEffect: NonNullable<QuestionEffect["quest"]>,
   effectsApplied: string[],
   messageParts: string[],
@@ -101,9 +107,24 @@ async function applyQuestEffect(
     return null;
   }
 
+  if (!chatWorldId || quest.world_id !== chatWorldId) {
+    getLog().warn("Question effect: quest is outside the chat world", {
+      questId: quest.id,
+      chatWorldId,
+      questWorldId: quest.world_id,
+    },);
+
+    return null;
+  }
+
+  if (quest.status === QuestStatus.Completed) {
+    getLog().warn("Question effect: quest already completed", { questId: quest.id, },);
+    return null;
+  }
+
   try {
     const delta = questEffect.progressDelta ?? 0;
-    const newProgress = Math.min(quest.progress + delta, quest.target,);
+    const newProgress = Math.min(Math.max(quest.progress + delta, 0,), quest.target,);
     const completed = questEffect.complete === true || newProgress >= quest.target;
 
     if (completed) {
@@ -148,61 +169,53 @@ async function applyQuestEffect(
 
 /**
  * Grant an item definition to the answering actor's inventory as a
- * `world_items` instance (same pattern as loot `giveToNpc`).
+ * `world_items` instance via the guarded `giveToNpc` path (durability init,
+ * unique-slot check, 016 state invariant). Skips when the item is outside
+ * the chat's world; any grant failure is logged and skips the effect.
  * @param db
- * @param chatId
+ * @param chatWorldId - World the answering chat belongs to (write scope).
  * @param answeredBy
  * @param grantItemId
- * @param chatWorldId - World id resolved for the quest effect, if any.
  * @param effectsApplied
  * @param messageParts
  */
 async function applyItemGrant(
   db: Kysely<DB>,
-  chatId: string,
+  chatWorldId: string | null,
   answeredBy: string,
   grantItemId: string,
-  chatWorldId: string | null,
   effectsApplied: string[],
   messageParts: string[],
 ): Promise<void> {
-  const item = await db.selectFrom("items",).selectAll()
-    .where("id", "=", grantItemId,).executeTakeFirst();
-
-  if (!item) {
-    getLog().warn("Question effect: item definition not found", { grantItemId, },);
+  if (!chatWorldId) {
+    getLog().warn("Question effect: no world context for item grant", { grantItemId, },);
     return;
   }
 
-  // Prefer the quest's world; fall back to the chat's world.
-  let worldId = chatWorldId;
-  if (!worldId) {
-    const chat = await db.selectFrom("chats",).select("world_id",)
-      .where("id", "=", chatId,).executeTakeFirst();
+  const item = await db.selectFrom("items",).selectAll()
+    .where("id", "=", grantItemId,)
+    .where("world_id", "=", chatWorldId,)
+    .executeTakeFirst();
 
-    worldId = chat?.world_id ?? null;
-  }
-
-  if (!worldId) {
-    getLog().warn("Question effect: no world context for item grant", {
-      chatId,
+  if (!item) {
+    getLog().warn("Question effect: item definition not found in chat world", {
       grantItemId,
+      chatWorldId,
     },);
 
     return;
   }
 
-  await db.insertInto("world_items",).values({
-    id: uid(),
-    world_id: worldId,
-    item_id: item.id,
-    owner_actor_id: answeredBy,
-    quantity: 1,
-    location_id: null,
-    visibility: ItemVisibility.Visible,
-    respawnable: 0,
-    spawn_condition: null,
-  },).execute();
+  try {
+    await giveToNpc({ db, }, item.id, answeredBy, chatWorldId, 1,);
+  } catch (error) {
+    getLog().warn("Question effect: item grant skipped", {
+      grantItemId,
+      error: error instanceof Error ? error.message : String(error,),
+    },);
+
+    return;
+  }
 
   effectsApplied.push(`item:${item.id}`,);
   messageParts.push(`Received: ${item.name}`,);

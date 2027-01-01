@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import { fetchProviderList, } from "./provider-list";
@@ -26,6 +29,7 @@ globalThis.personasPage = function() {
     search: "",
     loading: true,
     saving: false,
+    error: "",
     formName: "",
     formTitle: "",
     formDescription: "",
@@ -77,7 +81,11 @@ globalThis.personasPage = function() {
         },);
 
         if (!modelsRes.ok) { return; }
-        const modelsData = await modelsRes.json();
+        const modelsData = await safeResponseJson(modelsRes,) as Record<string, any>;
+        if (modelsData === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const discovered = modelsData.models || [];
         for (const m of discovered) {
           if (!models.includes(m.id,)) { models.push(m.id,); }
@@ -92,15 +100,24 @@ globalThis.personasPage = function() {
      */
     async loadPersonas() {
       this.loading = true;
+      this.error = "";
       try {
         const res = await apiFetch("/api/v1/personas", { headers: { Accept: "application/json", }, },);
-        if (res.ok) {
-          const data = await res.json();
-          this.personas = Array.isArray(data,) ? data : [];
-          this.filterList();
+        if (!res.ok) {
+          this.error = t("errors.loadFailed",);
+          return;
         }
+
+        const data = await safeResponseJson(res,) as Record<string, any>;
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        this.personas = Array.isArray(data,) ? data : [];
+        this.filterList();
       } catch (error) {
         log.warn("loadPersonas failed", { error: String(error,), },);
+        this.error = getThrownErrorMessage(error, t("errors.loadFailed",),);
       }
 
       this.loading = false;
@@ -120,6 +137,23 @@ globalThis.personasPage = function() {
       const personas = this.personas;
       for (const p of personas) { if (p.name.toLowerCase().includes(q,)) { out.push(p,); } }
       this.filtered = out;
+    },
+
+    /**
+     * @returns {void}
+     */
+    newPersona() {
+      if (!globalThis.Alpine) { return; }
+      const ui = Alpine.store("ui",);
+      ui.activePersona = null;
+      this.formName = "";
+      this.formTitle = "";
+      this.formDescription = "";
+      this.formIsDefault = false;
+      this.formModel = "";
+      this.formMaxTokens = "";
+      this.formTemperature = "";
+      ui.showPersonaForm = true;
     },
 
     /**
@@ -181,9 +215,12 @@ globalThis.personasPage = function() {
           this.formMaxTokens = "";
           this.formTemperature = "";
           await this.loadPersonas();
+        } else {
+          showToast("error", t("toasts.failedSave",),);
         }
       } catch (error) {
         log.warn("savePersona failed", { error: String(error,), },);
+        showToast("error", getThrownErrorMessage(error, t("toasts.failedSave",),),);
       }
 
       this.saving = false;
@@ -194,7 +231,7 @@ globalThis.personasPage = function() {
      * @returns {Promise<void>}
      */
     async deletePersona(id: string,) {
-      if (!confirm("Delete this persona?",)) { return; }
+      if (!confirm(t("personas.confirmDelete",),)) { return; }
       try {
         const res = await apiFetch(`/api/v1/personas/${id}`, { method: "DELETE", },);
         if (res.ok) {
@@ -202,9 +239,12 @@ globalThis.personasPage = function() {
           for (const p of this.personas) { if (p.id !== id) { out.push(p,); } }
           this.personas = out;
           this.filterList();
+        } else {
+          showToast("error", t("toasts.failedDelete",),);
         }
       } catch (error) {
         log.warn("deletePersona failed", { error: String(error,), },);
+        showToast("error", getThrownErrorMessage(error, t("toasts.failedDelete",),),);
       }
     },
 

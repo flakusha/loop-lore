@@ -9,17 +9,17 @@ import type { DB, } from "../../db/schema";
 import { hashId, } from "../../telemetry/service";
 import { parseExpiryMs, toDate, } from "../../utils/date";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import type { AnalyticsCtx, } from "./types";
 
 const COST_PER_1K_TOKENS = 0.002;
 
 // GET /api/analytics/chats/:chatId — per-chat stats with optional ISO date range.
 // Returns 404 when the caller cannot access the chat; 401 via `requireUserId`.
-export async function chatDetailHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promise<Response> {
+export async function chatDetailHandler(db: Kysely<DB>, ctx: unknown,): Promise<Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
 
-  const { chatId, } = ctx.params as { chatId: string };
+  const c = ctx as { params: { chatId: string }; query?: { from?: string; to?: string } };
+  const { chatId, } = c.params;
   // Telemetry rows store SHA-256-hashed IDs (`telemetry/service.ts`), so
   // these filters must hash the raw request values the same way or every
   // row reads 0 (BUG-analytics-per-user-routes-filter-telemetry-events-by-raw-ids).
@@ -30,7 +30,7 @@ export async function chatDetailHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Pro
     return jsonError("Chat not found", 404,);
   }
 
-  const { from, to, } = (ctx.query ?? {}) as { from?: string; to?: string };
+  const { from, to, } = c.query ?? {};
   const fromMs = parseExpiryMs(from,);
   const toMs = parseExpiryMs(to,);
   const fromIso = fromMs === null ? null : toDate(fromMs,).toISOString();

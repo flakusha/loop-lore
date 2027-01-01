@@ -1,12 +1,17 @@
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
-import { toResult, } from "../nsfw-panel/api";
+import { classifyFetchError, toResult, } from "../nsfw-panel/api";
 import { fetchArousalState, fetchRpgStats, parseConditionsJson, } from "./api";
 
 // ── Mock ../htmx (must precede importing ./api) ──
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 let calls: { url: string; opts: RequestInit }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
+
+/** Shape feFetch throws on a non-2xx response. */
+function httpError(status: number,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, },);
+}
 
 if (ISOLATED) {
   mock.module("../htmx", () => ({
@@ -32,17 +37,26 @@ describeOrSkip("fetchRpgStats", () => {
   });
 
   test("reports 403 as denied", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => {
+      throw httpError(403,);
+    };
+
     await expect(fetchRpgStats("a1",),).resolves.toEqual({ status: "denied", } as never,);
   });
 
   test("reports a missing stats row (404) as failed", async () => {
-    handler = async () => new Response("no stats", { status: 404, },);
+    handler = async () => {
+      throw httpError(404,);
+    };
+
     await expect(fetchRpgStats("a1",),).resolves.toEqual({ status: "failed", } as never,);
   });
 
   test("reports other non-ok statuses as failed", async () => {
-    handler = async () => new Response("boom", { status: 500, },);
+    handler = async () => {
+      throw httpError(500,);
+    };
+
     await expect(fetchRpgStats("a1",),).resolves.toEqual({ status: "failed", } as never,);
   });
 
@@ -76,7 +90,10 @@ describeOrSkip("fetchArousalState", () => {
   });
 
   test("reports 403 as denied (NSFW access refused)", async () => {
-    handler = async () => new Response("forbidden", { status: 403, },);
+    handler = async () => {
+      throw httpError(403,);
+    };
+
     await expect(fetchArousalState("a1", null,),).resolves.toEqual({ status: "denied", } as never,);
   });
 
@@ -89,17 +106,21 @@ describeOrSkip("fetchArousalState", () => {
   });
 },);
 
+describeOrSkip("classifyFetchError", () => {
+  test("classifies a thrown 403 as denied", () => {
+    expect(classifyFetchError<{ x: number }>(httpError(403,),),).toEqual({ status: "denied", },);
+  });
+
+  test("classifies another thrown status as failed", () => {
+    expect(classifyFetchError<{ x: number }>(httpError(500,),),).toEqual({ status: "failed", },);
+  });
+
+  test("classifies a transport error as failed", () => {
+    expect(classifyFetchError<{ x: number }>(new Error("offline",),),).toEqual({ status: "failed", },);
+  });
+},);
+
 describeOrSkip("toResult", () => {
-  test("classifies 403 as denied without reading the body", async () => {
-    const result = await toResult<{ x: number }>(new Response("forbidden", { status: 403, },),);
-    expect(result,).toEqual({ status: "denied", },);
-  });
-
-  test("classifies other non-ok statuses as failed", async () => {
-    const result = await toResult<{ x: number }>(new Response("boom", { status: 500, },),);
-    expect(result,).toEqual({ status: "failed", },);
-  });
-
   test("parses the JSON body on ok", async () => {
     const result = await toResult<{ x: number }>(Response.json({ x: 1, },),);
     expect(result,).toEqual({ status: "ok", data: { x: 1, }, },);

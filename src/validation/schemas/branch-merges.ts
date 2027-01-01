@@ -25,15 +25,15 @@ export const MergeModeSchema = t.Union([
 
 /** One source tip in picker order (ordinal = array index). */
 export const MergeSourceTipSchema = t.Object({
-  tipMessageId: t.String({ minLength: 1, },),
-  branchId: t.Optional(t.String({ minLength: 1, },),),
+  tipMessageId: t.String({ minLength: 1, maxLength: 36, },),
+  branchId: t.Optional(t.String({ minLength: 1, maxLength: 36, },),),
 },);
 
 /** `POST /chats/:id/branch-merges` body. */
 export const BranchMergeInitiateBody = t.Object({
   mode: MergeModeSchema,
   sourceTips: t.Array(MergeSourceTipSchema, { minItems: 2, maxItems: 4, },),
-  idempotencyKey: t.Optional(t.String({ minLength: 1, },),),
+  idempotencyKey: t.Optional(t.String({ minLength: 1, maxLength: 255, },),),
 },);
 
 /** `POST /chats/:id/branch-merges/:mergeId/preview` body. */
@@ -44,7 +44,7 @@ export const BranchMergePreviewBody = t.Object({
 
 /** One output message the user is confirming. */
 export const MergeContentEntrySchema = t.Object({
-  role: t.String({ minLength: 1, },),
+  role: t.String({ minLength: 1, maxLength: 32, },),
   content: t.String(),
 },);
 
@@ -68,8 +68,8 @@ export const BranchMergeConfirmBody = t.Object({
 
 /** `POST /chats/:id/branch-merges/:mergeId/continue` body. */
 export const BranchMergeContinueBody = t.Object({
-  prompt: t.Optional(t.String(),),
-  actorId: t.Optional(t.String({ minLength: 1, },),),
+  prompt: t.Optional(t.String({ maxLength: 20_000, },),),
+  actorId: t.Optional(t.String({ minLength: 1, maxLength: 36, },),),
 },);
 
 /** `:id` + `:mergeId` params for the preview/confirm/continue routes. */

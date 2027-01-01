@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -29,7 +30,8 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
           this.impersonatingActorId = null;
           this.$dispatch?.("show-toast", { type: "info", message: t("toasts.impersonationEnded",), },);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           this.$dispatch?.("show-toast", {
             type: "error",
             message: err.error || t("toasts.failedEndImpersonation",),
@@ -52,7 +54,8 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
             },),
           },);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           this.$dispatch?.("show-toast", {
             type: "error",
             message: err.error || t("toasts.failedStartImpersonation",),
@@ -79,33 +82,51 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadImpersonationState() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
-      const data = await res.json();
-      const participants = data.data || [];
-      const me = participants.find(
-        (p: { actor_id: string; display_name?: string },) =>
-          p.actor_id === this.userRole || p.display_name === this.userDisplayName,
-      );
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
+      const participants: {
+        actor_id?: string;
+        display_name?: string;
+        impersonate_actor_id?: string | null;
+      }[] = data.data || [];
 
-      if (!me) {
-        const selfParticipant = participants.find(
-          (p: { impersonate_actor_id?: string | null },) => !!p.impersonate_actor_id,
+      const userId = typeof this.userId === "string" ? this.userId : "";
+      let me: (typeof participants)[number] | undefined;
+      if (userId) {
+        me = participants.find((p,) => p.actor_id === userId);
+        if (!me) {
+          this.impersonationActive = false;
+          this.impersonatingActorId = null;
+          return;
+        }
+      } else {
+        // ponytail: legacy role/name resolution only while userId is empty (loadUserInfo races chat boot).
+        me = participants.find(
+          (p,) => p.actor_id === this.userRole || p.display_name === this.userDisplayName,
         );
 
-        if (selfParticipant) {
-          this.impersonationActive = true;
-          this.impersonatingActorId = selfParticipant.impersonate_actor_id!;
-        }
+        if (!me) {
+          const selfParticipant = participants.find((p,) => !!p.impersonate_actor_id);
 
-        return;
+          if (selfParticipant) {
+            this.impersonationActive = true;
+            this.impersonatingActorId = selfParticipant.impersonate_actor_id!;
+          }
+
+          return;
+        }
       }
 
       if (me.impersonate_actor_id) {
         this.impersonationActive = true;
-        this.impersonatingActorId = me.impersonate_actor_id as string;
+        this.impersonatingActorId = me.impersonate_actor_id;
       } else {
         this.impersonationActive = false;
         this.impersonatingActorId = null;

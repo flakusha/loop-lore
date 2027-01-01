@@ -52,7 +52,7 @@ function run(args: string[], env: Record<string, string> = {},): Run {
     env: { ...process.env, ...env, },
   },);
   return {
-    code: proc.exitCode,
+    code: proc.exitCode ?? -1,
     stdout: new TextDecoder().decode(proc.stdout,),
     stderr: new TextDecoder().decode(proc.stderr,),
   };

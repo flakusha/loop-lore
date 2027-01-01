@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Chat music links (list / add / delete) — panel ─
+import { safeResponseJson, } from "../../utils";
 import type { ChatMusicLinksState, MusicLinkRow, } from "./chat-types/music-links-state";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
@@ -43,48 +45,62 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
    * @returns {Promise<void>}
    */
   async loadMusicLinks() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._musicLinksLoading = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/music-links`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/music-links`,);
       if (res.ok) {
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._musicLinks = (body.data as MusicLinkRow[]) ?? [];
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("loadMusicLinks failed", { error: String(error,), },);
     }
 
-    this._musicLinksLoading = false;
+    if (this.activeChat === chatId) { this._musicLinksLoading = false; }
   },
 
   /**
    * @returns {Promise<void>}
    */
   async addMusicLink() {
-    if (!this.activeChat || !this._musicLinkUrl) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !this._musicLinkUrl) { return; }
+    const url = this._musicLinkUrl.trim();
     this._musicLinkError = "";
     this._musicLinkSaving = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/music-links`, {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/music-links`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        body: jsonBody({ url: this._musicLinkUrl.trim(), },),
+        body: jsonBody({ url, },),
       },);
+
+      if (this.activeChat !== chatId) { return; }
 
       if (res.ok) {
         this._musicLinkUrl = "";
         await this.loadMusicLinks();
       } else {
-        const err = await res.json().catch(() => ({ error: "Failed to add music link", })) as { error?: string };
-        this._musicLinkError = err.error ?? "Failed to add music link";
+        const err = ((await safeResponseJson(res,)) ?? ({
+          error: t("toasts.failedAddMusicLink",),
+        })) as { error?: string };
+
+        if (this.activeChat !== chatId) { return; }
+        this._musicLinkError = err.error ?? t("toasts.failedAddMusicLink",);
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("addMusicLink failed", { error: String(error,), },);
-      this._musicLinkError = "Network error";
+      this._musicLinkError = t("toasts.networkError",);
+    } finally {
+      if (this.activeChat === chatId) { this._musicLinkSaving = false; }
     }
-
-    this._musicLinkSaving = false;
   },
 
   /**
@@ -100,17 +116,23 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
    * @returns {Promise<void>}
    */
   async deleteMusicLink(id: string,) {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
       const res = await apiFetch(`/api/v1/music-links/${id}`, {
         method: "DELETE",
       },);
 
+      if (this.activeChat !== chatId) { return; }
+
       if (res.ok) {
         this._musicLinksConfirmDelete = null;
         await this.loadMusicLinks();
+      } else {
+        this._musicLinkError = t("toasts.failedDeleteMusicLink",);
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("deleteMusicLink failed", { error: String(error,), },);
     }
   },

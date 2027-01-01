@@ -3,6 +3,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import {
+  canRecall,
   evaluateShareability,
   isMemoryVisible,
   parseShareability,
@@ -188,5 +189,102 @@ describe("evaluateShareability", () => {
     },);
 
     expect(result,).toBe("share",);
+  });
+});
+
+// ─── canRecall ────────────────────────────────────────────────
+
+describe("canRecall", () => {
+  test("owner recalls their own memory regardless of privacy or blocks", () => {
+    expect(canRecall({ actorId: "owner-1", privacy: "private", }, "owner-1",),).toBe(true,);
+    expect(
+      canRecall(
+        {
+          actorId: "owner-1",
+          privacy: "private",
+          shareability: JSON.stringify({ blockedActorIds: ["owner-1",], },),
+        },
+        "owner-1",
+      ),
+    ).toBe(true,);
+
+    expect(canRecall({ userId: "user-1", actorId: null, privacy: "secret", }, "user-1",),).toBe(true,);
+  });
+
+  test("public memory recalls for a non-owner without participation", () => {
+    expect(canRecall({ actorId: "owner-1", privacy: "public", scope: "character", }, "viewer-1",),).toBe(true,);
+    expect(canRecall({ actorId: "owner-1", privacy: "public", scope: "character", }, "viewer-1", ["other",],),)
+      .toBe(true,);
+  });
+
+  test("shared memory requires participation outside character scope", () => {
+    const memory = { actorId: "owner-1", privacy: "shared", scope: "world", } as const;
+    expect(canRecall(memory, "viewer-1", ["viewer-1",],),).toBe(true,);
+    expect(canRecall(memory, "viewer-1", ["other",],),).toBe(false,);
+    expect(canRecall(memory, "viewer-1",),).toBe(false,);
+  });
+
+  test("assistant-scope shared memory needs no participation", () => {
+    expect(canRecall({ actorId: "owner-1", privacy: "shared", scope: "assistant", }, "viewer-1",),).toBe(true,);
+  });
+
+  test("character-scope non-public shared memories stay owner-only", () => {
+    const characterShared = { actorId: "owner-1", privacy: "shared", scope: "character", } as const;
+    // Even a participant is denied: character-scope shared memory is owner-only.
+    expect(canRecall(characterShared, "viewer-1", ["viewer-1",],),).toBe(false,);
+    // Null scope defaults to character scope.
+    expect(canRecall({ actorId: "owner-1", privacy: "shared", }, "viewer-1", ["viewer-1",],),).toBe(false,);
+  });
+
+  test("private memory is refused to non-owners in every scope", () => {
+    expect(canRecall({ actorId: "owner-1", privacy: "private", scope: "world", }, "viewer-1", ["viewer-1",],),)
+      .toBe(false,);
+
+    expect(canRecall({ actorId: "owner-1", privacy: "private", scope: "assistant", }, "viewer-1", ["viewer-1",],),)
+      .toBe(false,);
+  });
+
+  test("character-scope public and trusted-secret memories recall for outsiders", () => {
+    expect(canRecall({ actorId: "owner-1", privacy: "public", scope: "character", }, "stranger",),).toBe(true,);
+    expect(
+      canRecall(
+        {
+          actorId: "owner-1",
+          privacy: "secret",
+          scope: "character",
+          shareability: JSON.stringify({ trustedActorIds: ["trusted-1",], },),
+        },
+        "trusted-1",
+      ),
+    ).toBe(true,);
+  });
+
+  test("secret memory is refused to non-trusted viewers even as participants", () => {
+    const memory = {
+      actorId: "owner-1",
+      privacy: "secret" as const,
+      scope: "world",
+      shareability: JSON.stringify({ trustedActorIds: ["trusted-1",], },),
+    };
+
+    expect(canRecall(memory, "stranger-1", ["stranger-1",],),).toBe(false,);
+    expect(canRecall(memory, "trusted-1", [],),).toBe(true,);
+  });
+
+  test("shareability block wins over participation and trust", () => {
+    const memory = {
+      actorId: "owner-1",
+      privacy: "shared" as const,
+      scope: "world",
+      shareability: JSON.stringify({ blockedActorIds: ["viewer-1",], trustedActorIds: ["viewer-1",], },),
+    };
+
+    expect(canRecall(memory, "viewer-1", ["viewer-1",],),).toBe(false,);
+  });
+
+  test("legacy null or invalid shareability falls back to defaults", () => {
+    const base = { actorId: "owner-1", privacy: "shared" as const, scope: "world", };
+    expect(canRecall({ ...base, shareability: null, }, "viewer-1", ["viewer-1",],),).toBe(true,);
+    expect(canRecall({ ...base, shareability: "not json", }, "viewer-1", ["viewer-1",],),).toBe(true,);
   });
 });

@@ -4,7 +4,7 @@
 // size-allow: 280
 
 import type { TSchema, } from "@sinclair/typebox";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   asNode,
   integerArb,

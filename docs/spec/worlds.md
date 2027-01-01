@@ -425,15 +425,15 @@ CREATE INDEX idx_world_lore_world ON world_lore_entries(world_id);
 | `src/world/rules.ts`      | World rules engine             |
 | `src/world/lore.ts`       | World lore management          |
 | `src/db/schema-world.ts`  | World schema types             |
-| `src/routes/world.ts`     | World API routes               |
+| `src/routes/worlds/`     | World API routes               |
 
 ### Files to Modify
 
 | File                               | Purpose                      |
 | ---------------------------------- | ---------------------------- |
 | `src/db/schema-core.ts`            | Add world columns            |
-| `src/routes/world.ts`              | Add world endpoints          |
-| `src/chat/service.ts`              | Add world context to chats   |
+| `src/routes/worlds/`              | Add world endpoints          |
+| `src/chat/service/`              | Add world context to chats   |
 | `src/generation/actor-resolver.ts` | Add world context to prompts |
 
 ---

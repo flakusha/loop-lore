@@ -86,3 +86,32 @@ export function storageRemove(kind: StorageKind, key: string,): void {
     log.warn("storage delete failed", { kind, key, error: String(error,), },);
   }
 }
+
+/**
+ * Read a local-storage string, returning `fallback` when unavailable.
+ * @param key
+ * @param fallback
+ * @returns Stored value, or `fallback` when missing or blocked.
+ */
+export function readLocal(key: string, fallback: string | null = null,): string | null {
+  return storageGet("local", key,) ?? fallback;
+}
+
+/**
+ * Write a local-storage string, ignoring quota/private-mode failures.
+ * @param key
+ * @param value
+ * @returns {void}
+ */
+export function writeLocal(key: string, value: string,): void {
+  storageSet("local", key, value,);
+}
+
+/**
+ * Remove a local-storage key, ignoring access failures.
+ * @param key
+ * @returns {void}
+ */
+export function removeLocal(key: string,): void {
+  storageRemove("local", key,);
+}

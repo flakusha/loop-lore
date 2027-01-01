@@ -6,13 +6,16 @@
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { fetchImpersonatedActorIds, } from "../../group-chat/impersonation-scope";
 import { extractMentionedActorIds, } from "../../group-chat/mention-parser";
 import { selectNextGroupActor, } from "../../group-chat/turn-selector";
 import { getLogger, } from "../../logger";
 import type { Logger, } from "../../logger/types";
 import { isTelemetryEnabled, record as recordTelemetryEvent, } from "../../telemetry/service";
+import { asError, } from "../../utils";
 import { isGenerationHeld, } from "../global-hold";
 import { storyStateIsPaused, watchChatPause, } from "./cascade-pause-watcher";
+import { runCascadeSingleFlight, } from "./cascade-single-flight";
 import { createDefaultDeps, type GenDeps, } from "./deps";
 import { filterPassedActors, } from "./pass-filter";
 
@@ -116,11 +119,20 @@ async function resolveNextCascadeActor(
 }
 
 /**
- * Run one group-chat cascade step.
+ * Run one group-chat cascade step, serialized per chat (R32 single-flight).
  * @param opts Group cascade options.
  * @returns Resolves when cascade completes.
  */
-export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void> {
+export function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void> {
+  return runCascadeSingleFlight(opts.chatId, opts.depth, () => runGroupCascade(opts,),);
+}
+
+/**
+ * Unlocked cascade step body; callers go through {@link triggerGroupCascade}.
+ * @param opts Group cascade options.
+ * @returns Resolves when cascade completes.
+ */
+async function runGroupCascade(opts: GroupCascadeOpts,): Promise<void> {
   const { database, config, chatId, userId, aiContent, previousActorId, depth, } = opts;
   const d = { ...createDefaultDeps(), ...opts.deps, };
   const log = getLogger().child({ module: "auto-gen-cascade", },);
@@ -128,7 +140,14 @@ export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void
   // Fetch chat cascade config
   const chat = await database
     .selectFrom("chats",)
-    .select(["max_turns", "auto_advance", "story_state",],)
+    .select([
+      "max_turns",
+      "auto_advance",
+      "story_state",
+      "world_id",
+      "current_location_id",
+      "timeline_id",
+    ],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -169,19 +188,10 @@ export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void
     .where("actors.agent_type", "!=", "none",)
     .execute();
 
-  // Collect actor IDs being impersonated in this chat so we exclude them
-  // from AI turn selection — a user who is impersonating a character should
-  // drive that character's turns, not the LLM.
-  const impersonatedRows = await database
-    .selectFrom("chat_participants",)
-    .select(["impersonate_actor_id",],)
-    .where("chat_id", "=", chatId,)
-    .where("impersonate_actor_id", "is not", null,)
-    .execute();
-
-  const impersonatedActorIds = new Set(
-    impersonatedRows.map((r,) => r.impersonate_actor_id),
-  );
+  // Collect actor IDs impersonated in this chat's world+location+timeline
+  // scope so we exclude them from AI turn selection — a user who is
+  // impersonating a character should drive that character's turns, not the LLM.
+  const impersonatedActorIds = await fetchImpersonatedActorIds(database, chatId, chat,);
 
   const aiParticipantsRaw: (typeof participants)[number][] = [];
   for (const p of participants) {
@@ -274,7 +284,7 @@ export async function triggerGroupCascade(opts: GroupCascadeOpts,): Promise<void
       abortSignal: pause.controller.signal,
     },);
   } catch (error) {
-    log.error("Cascade generation failed", error as Error, { chatId, depth: depth + 1, },);
+    log.error("Cascade generation failed", asError(error,), { chatId, depth: depth + 1, },);
   } finally {
     pause.stop();
   }

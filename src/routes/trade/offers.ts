@@ -6,9 +6,10 @@ import type { TradeLine, } from "../../services/trade";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { badRequestResponse, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireUserId, } from "../http-utils/responses";
 import type { TradeRoutesOptions, } from "./shared";
-import { executeResponse, tradeLineSchema, } from "./shared";
+import { executeResponse, requireTradeWorldAccess, tradeLineSchema, } from "./shared";
 
 /**
  * Trade offer routes — create, list, accept and cancel pending offers.
@@ -22,9 +23,17 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
   return (
     new Elysia({ name: "trade-offers", },)
       // ── Trade Offers ────────────────────────────────────────
-      .post(`${prefix}/worlds/:worldId/trade/offers`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireTradeWorldAccess(
+          opts,
+          ctx.params.worldId,
+          userId,
+          requestAuth(ctx,).userRole,
+        );
+
+        if (worldErr) { return worldErr; }
         const body = ctx.body as {
           buyerActorId: string;
           sellerActorId: string;
@@ -34,6 +43,8 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
 
         const denied = await resolveActorAccess(opts.database, body.buyerActorId, userId,);
         if (denied) { return denied; }
+        const sellerDenied = await resolveActorAccess(opts.database, body.sellerActorId, userId,);
+        if (sellerDenied) { return sellerDenied; }
         const id = await opts.svc().createOffer({
           worldId: ctx.params.worldId,
           buyerActorId: body.buyerActorId,
@@ -56,6 +67,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create trade offer",
@@ -63,9 +75,17 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .get(`${prefix}/worlds/:worldId/trade/offers`, async (ctx: any,) => {
+      .get(`${prefix}/worlds/:worldId/trade/offers`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireTradeWorldAccess(
+          opts,
+          ctx.params.worldId,
+          userId,
+          requestAuth(ctx,).userRole,
+        );
+
+        if (worldErr) { return worldErr; }
         const actorId = ctx.query.actorId as string;
         if (!actorId) { return badRequestResponse("actorId query param required",); }
         const denied = await resolveActorAccess(opts.database, actorId, userId,);
@@ -91,8 +111,10 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
               },),
             ),
           },),
+          400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List trade offers",
@@ -100,13 +122,26 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/accept`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/accept`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireTradeWorldAccess(
+          opts,
+          ctx.params.worldId,
+          userId,
+          requestAuth(ctx,).userRole,
+        );
+
+        if (worldErr) { return worldErr; }
         const body = ctx.body as { actorId: string };
         const denied = await resolveActorAccess(opts.database, body.actorId, userId,);
         if (denied) { return denied; }
-        const res = await opts.svc().acceptOffer(ctx.params.offerId, body.actorId,);
+        const res = await opts.svc().acceptOffer(
+          ctx.params.offerId,
+          body.actorId,
+          ctx.params.worldId,
+        );
+
         if (!res.success) { return badRequestResponse(res.reason ?? "Accept failed",); }
         return jsonResponse({ ok: true, ...res, },);
       }, {
@@ -117,6 +152,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Accept trade offer",
@@ -124,9 +160,17 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/counter`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/counter`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireTradeWorldAccess(
+          opts,
+          ctx.params.worldId,
+          userId,
+          requestAuth(ctx,).userRole,
+        );
+
+        if (worldErr) { return worldErr; }
         const body = ctx.body as {
           counterActorId: string;
           buyerItems?: TradeLine[];
@@ -139,6 +183,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
         const res = await opts.svc().counterOffer({
           offerId: ctx.params.offerId,
           counterActorId: body.counterActorId,
+          worldId: ctx.params.worldId,
           buyerItems: body.buyerItems,
           sellerItems: body.sellerItems,
           price: body.price,
@@ -159,6 +204,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Counter trade offer",
@@ -166,13 +212,26 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/cancel`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/cancel`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireTradeWorldAccess(
+          opts,
+          ctx.params.worldId,
+          userId,
+          requestAuth(ctx,).userRole,
+        );
+
+        if (worldErr) { return worldErr; }
         const body = ctx.body as { buyerActorId: string };
         const denied = await resolveActorAccess(opts.database, body.buyerActorId, userId,);
         if (denied) { return denied; }
-        const res = await opts.svc().cancelOffer(ctx.params.offerId, body.buyerActorId,);
+        const res = await opts.svc().cancelOffer(
+          ctx.params.offerId,
+          body.buyerActorId,
+          ctx.params.worldId,
+        );
+
         if (!res.success) { return badRequestResponse(res.reason ?? "Cancel failed",); }
         return jsonResponse({ ok: true, },);
       }, {
@@ -183,6 +242,7 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Cancel trade offer",

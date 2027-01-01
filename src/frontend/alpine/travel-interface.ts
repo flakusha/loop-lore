@@ -15,6 +15,7 @@
  *   and parties (world-travel simulation) from /travel/status, refreshed
  *   whenever the conditions SSE stream ticks
  */
+import { t, } from "./i18n";
 import { estimateTravelMinutes, formatEta, resolveTravelMethod, } from "./travel-methods";
 import { fetchWorldJson, } from "./world-fetch";
 import type {
@@ -23,6 +24,20 @@ import type {
   WorldLocationLite,
   WorldPageState,
 } from "./world-types";
+
+/**
+ * Memoization for `destinations` (read several times per Alpine render):
+ * keyed per page-state instance, invalidated by origin change or a new
+ * locations/edgeLinks array. Kept off the WorldPageState interface — it is
+ * a private detail of this mixin.
+ */
+interface DestinationsMemo {
+  originId: string;
+  locations: WorldLocationLite[];
+  edgeLinks: WorldEdgeLink[];
+  rows: WorldLocationLite[];
+}
+const destinationsMemo = new WeakMap<object, DestinationsMemo>();
 
 /** Destination selection, ETA and status state for the world page. */
 export const travelInterface: Partial<WorldPageState> & ThisType<WorldPageState> = {
@@ -87,19 +102,33 @@ export const travelInterface: Partial<WorldPageState> & ThisType<WorldPageState>
    * players) can never mark a destination connected. */
   /** @returns {WorldLocationLite[]} */
   get destinations(): WorldLocationLite[] {
+    const memo = destinationsMemo.get(this,);
+    if (
+      memo && memo.originId === this.originId &&
+      memo.locations === this.locations && memo.edgeLinks === this.edgeLinks
+    ) {
+      return memo.rows;
+    }
+
     const others = this.locations.filter((l,) => l.id !== this.originId);
     const origin = this.locationById(this.originId,);
     if (!origin) { return others; }
 
-    const connected = new Set(this.connectionIdsOf(origin,),);
-    const edgeConnected = new Set(
-      this.edgeLinks
-        .filter((e,) => e.from_id === this.originId || e.to_id === this.originId)
-        .map((e,) => (e.from_id === this.originId ? e.to_id : e.from_id)),
-    );
+    const connectedIds = this.connectionIdsOf(origin,);
+    const edgeConnectedIds = this.edgeLinks
+      .filter((e,) => e.from_id === this.originId || e.to_id === this.originId)
+      .map((e,) => (e.from_id === this.originId ? e.to_id : e.from_id));
 
-    const rank = (id: string,): number => (edgeConnected.has(id,) ? 0 : connected.has(id,) ? 1 : 2);
-    return [...others,].sort((x, y,) => rank(x.id,) - rank(y.id,));
+    const rank = (id: string,): number => edgeConnectedIds.includes(id,) ? 0 : connectedIds.includes(id,) ? 1 : 2;
+    const rows = [...others,].sort((x, y,) => rank(x.id,) - rank(y.id,));
+    destinationsMemo.set(this, {
+      originId: this.originId,
+      locations: this.locations,
+      edgeLinks: this.edgeLinks,
+      rows,
+    },);
+
+    return rows;
   },
 
   /** True when origin and destination are directly connected: a 047 edge
@@ -171,7 +200,7 @@ export const travelInterface: Partial<WorldPageState> & ThisType<WorldPageState>
   /** @returns {void} */
   openTravelConfirm() {
     if (!this.destinationId) {
-      showToast("error", "Choose a destination first",);
+      showToast("error", t("toasts.chooseDestinationFirst",),);
       return;
     }
 

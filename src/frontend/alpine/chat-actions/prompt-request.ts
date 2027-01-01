@@ -7,6 +7,8 @@
  * affordance. All three previously spelled the same fetch + error-body
  * parse + `data.data.content` unwrap inline.
  */
+import { jsonParseOr, safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { jsonBody, } from "../json";
 
 /** Fields accepted by the unified prompt endpoint. */
@@ -40,27 +42,43 @@ export async function requestPrompt(
 ): Promise<{ ok: true; data: unknown } | PromptRequestFailure> {
   // Resolved off globalThis at call time (not a module binding) so the
   // existing test seam that swaps globalThis.apiFetch keeps working.
-  const res = await globalThis.apiFetch(
-    "/api/v1/generation/prompt",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", },
-      body: jsonBody(request,),
-    } as RequestInit,
-  );
+  try {
+    const res = await globalThis.apiFetch(
+      "/api/v1/generation/prompt",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody(request,),
+      } as RequestInit,
+    );
 
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ message: undefined, })) as { message?: string };
+    const payload = (await safeResponseJson(res,)) as ({ data?: unknown }) | null;
+    if (payload === null) { throw new Error("Malformed JSON response",); }
+    return { ok: true, data: payload?.data, };
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status ?? 0;
+    const rawBody = (error as { body?: unknown } | null)?.body;
+    let body: Record<string, unknown> = {};
+    if (typeof rawBody === "string") {
+      body = jsonParseOr(rawBody, {},);
+    } else if (typeof rawBody === "object" && rawBody !== null) {
+      body = rawBody as Record<string, unknown>;
+    }
+
+    const serverMessage = getThrownErrorMessage(error, "",);
+    const message = serverMessage !== ""
+      ? serverMessage
+      : typeof body.message === "string"
+      ? body.message
+      : undefined;
+
     return {
       ok: false,
-      status: res.status,
-      message: error?.message,
-      injectionBlocked: res.status === 403 && (error as { error?: string })?.error === "injection_detected",
+      status,
+      message,
+      injectionBlocked: status === 403 && body.error === "injection_detected",
     };
   }
-
-  const payload = await res.json() as { data?: unknown };
-  return { ok: true, data: payload?.data, };
 }
 
 /**

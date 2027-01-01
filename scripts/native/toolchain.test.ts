@@ -33,7 +33,7 @@ import { spawnSync, } from "node:child_process";
 import { existsSync, rmSync, } from "node:fs";
 import { join, } from "node:path";
 import { OVERLAY_ROOT, } from "./shared";
-import { hasWasmSource, } from "./toolchain";
+import { hasWasmSource, windowsProvisioningBlocker, } from "./toolchain";
 
 const SCRIPT = join(import.meta.dir, "toolchain.ts",);
 
@@ -167,4 +167,16 @@ describe("ensureWasmToolchain", () => {
     expect(second.output,).toContain("strategy: ",);
     expect(second.output,).not.toContain("fetching rust-std-",);
   }, 2 * RESOLVE_TIMEOUT_MS + 30_000,);
+});
+
+describe("windowsProvisioningBlocker", () => {
+  test("names the rustup fix without provisioning anything", () => {
+    const blocker = windowsProvisioningBlocker("win32",);
+    expect(blocker,).toContain("rustup target add wasm32-unknown-unknown",);
+  });
+
+  test("leaves POSIX provisioning available", () => {
+    expect(windowsProvisioningBlocker("linux",),).toBeNull();
+    expect(windowsProvisioningBlocker("darwin",),).toBeNull();
+  });
 });

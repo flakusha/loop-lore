@@ -15,25 +15,23 @@
  */
 import { reuniteChats, } from "../../chat/service/split";
 import { ChatParticipantRole, } from "../../db/enums";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("reunite", async (args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Reunite unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.reunite.noDatabase",);
   }
 
   const userId = ctx.userId;
   if (!userId) {
-    return { systemMessage: "**Reunite unavailable:** missing user context.", handled: true, };
+    return sys("assistant.reunite.noUser",);
   }
 
   const secondaryChatId = (args[0] ?? "").trim();
   if (!secondaryChatId) {
-    return {
-      systemMessage: "Usage: `/reunite <secondaryChatId>`",
-      handled: true,
-    };
+    return sys("assistant.reunite.usage",);
   }
 
   const result = await reuniteChats(db, {
@@ -43,19 +41,19 @@ registerCommand("reunite", async (args, ctx,): Promise<CommandResult> => {
   },);
 
   if ("code" in result) {
-    return { systemMessage: `**Reunite failed:** ${result.message}`, handled: true, };
+    return sys("assistant.reunite.failed", { error: result.message, },);
   }
 
-  const messages = result.mergedMessageCount === 1 ? "message" : "messages";
-  return {
-    systemMessage:
-      `**Party reunited** — merged ${result.mergedMessageCount} ${messages} from \`${secondaryChatId}\` into this chat; the branch chat is archived.`,
-    action: "party-reunited",
-    actionPayload: {
-      primaryChatId: ctx.chatId,
-      secondaryChatId,
-      mergedMessageCount: result.mergedMessageCount,
+  return sys(
+    result.mergedMessageCount === 1 ? "assistant.reunite.mergedOne" : "assistant.reunite.mergedMany",
+    { count: result.mergedMessageCount, chat: secondaryChatId, },
+    {
+      action: "party-reunited",
+      actionPayload: {
+        primaryChatId: ctx.chatId,
+        secondaryChatId,
+        mergedMessageCount: result.mergedMessageCount,
+      },
     },
-    handled: true,
-  };
+  );
 }, { requiredRole: ChatParticipantRole.Owner, capabilities: ["write-chat",], },);

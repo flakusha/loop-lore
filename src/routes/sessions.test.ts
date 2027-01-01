@@ -43,6 +43,32 @@ function tokenHash(token: string,): string {
   return crypto.createHash("sha256",).update(token,).digest("hex",);
 }
 
+/**
+ * A Kysely facade whose session queries always reject, to exercise the
+ * list handler's failure path.
+ * @param db
+ * @returns a Kysely-like object that fails every SELECT
+ */
+function createFailingDb(db: Kysely<DB>,): Kysely<DB> {
+  const builder: Record<string, unknown> = {};
+  const chain = new Proxy(builder, {
+    get: (_target, prop: string,) => {
+      if (prop === "execute" || prop === "executeTakeFirst") {
+        return () => Promise.reject(new Error("db down",),);
+      }
+
+      return () => chain;
+    },
+  },);
+
+  return new Proxy(db, {
+    get: (target, prop: string,) => {
+      if (prop === "selectFrom") { return () => chain; }
+      return Reflect.get(target, prop, target,);
+    },
+  },) as unknown as Kysely<DB>;
+}
+
 describe("sessionsRoutes", () => {
   let db: Kysely<DB>;
   const userId = uid();
@@ -499,6 +525,13 @@ describe("sessionsRoutes", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("GET /api/sessions answers 500 when the session query fails", async () => {
+    const app = createApp(createFailingDb(db,), userId, "user",);
+    const res = await app.handle(new Request("http://localhost/api/sessions",),);
+
+    expect(res.status,).toBe(500,);
   });
 
   test("POST /api/sessions/:id/switch returns 410 for expired session and deletes it", async () => {

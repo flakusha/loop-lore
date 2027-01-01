@@ -1,0 +1,5 @@
+# Frontend configuration example
+# Domain: frontend — frontend rendering mode
+
+[frontend]
+mode = "htmx" # htmx (default) | spa | none (API-only)

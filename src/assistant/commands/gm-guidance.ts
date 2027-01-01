@@ -28,7 +28,13 @@ import { recordTurnSkip, } from "../../chat/service/crud/turn-skip";
 import type { GmConfig, GmGuidance, } from "../../chat/types/config";
 import type { DB, } from "../../db/schema";
 import { safeJsonParse, } from "../../utils";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+} from "./registry";
 
 /** Per-participant turn priority, mirroring `GmGuidance.turnPriority`. */
 type TurnPriority = "high" | "medium" | "low";
@@ -39,14 +45,6 @@ interface GmTarget {
   chatId: string;
   userId: string;
   guidance: GmGuidance;
-}
-
-/**
- * Every command returns the same handled system-message result shape. @param text
- * @param text
- */
-function message(text: string,): CommandResult {
-  return { systemMessage: text, handled: true, };
 }
 
 /**
@@ -72,13 +70,13 @@ function isTurnPriority(value: string | undefined,): value is TurnPriority {
  */
 async function loadGmTarget(ctx: CommandContext,): Promise<GmTarget | CommandResult> {
   const db = ctx.db;
-  if (!db) { return message("**GM guidance unavailable:** command context missing database.",); }
+  if (!db) { return sys("assistant.gmGuidance.noDatabase",); }
   const userId = ctx.userId;
-  if (!userId) { return message("**GM guidance unavailable:** command context missing user.",); }
+  if (!userId) { return sys("assistant.gmGuidance.noUser",); }
 
   const access = await checkChatSettingsAccess(db, ctx.chatId, userId, ctx.userRole ?? null,);
   if (!access.ok) {
-    return message(`**Permission denied:** ${access.error.message}.`,);
+    return sys("assistant.gmGuidance.permissionDenied", { reason: access.error.message, },);
   }
 
   const row = await db
@@ -93,7 +91,7 @@ async function loadGmTarget(ctx: CommandContext,): Promise<GmTarget | CommandRes
   // (the story panel treats either signal as story mode), so accept both
   // instead of rejecting a story chat whose `mode` column reads "direct".
   if (ctx.activeChat?.mode !== "story" && config?.storyMode !== true) {
-    return message("**GM guidance unavailable:** this is not a story chat.",);
+    return sys("assistant.gmGuidance.notStoryChat",);
   }
 
   const existing = config?.gmGuidance;
@@ -116,12 +114,12 @@ async function loadGmTarget(ctx: CommandContext,): Promise<GmTarget | CommandRes
 async function saveGuidance(
   target: GmTarget,
   patch: Partial<GmGuidance>,
-  ok: string,
+  ok: SystemMessageDescriptor,
 ): Promise<CommandResult> {
   const gmGuidance: GmGuidance = { ...target.guidance, ...patch, };
   const result = await updateGmGuidance(target.db, target.chatId, { gmGuidance, },);
-  if ("code" in result) { return message(`**GM guidance failed:** ${result.message}`,); }
-  return message(ok,);
+  if ("code" in result) { return sys("assistant.gmGuidance.saveFailed", { reason: result.message, },); }
+  return sys(ok,);
 }
 
 /**
@@ -151,30 +149,36 @@ async function resolveActorId(
 }
 
 /** @param guidance */
-function describeGuidance(guidance: GmGuidance,): string {
+function describeGuidance(guidance: GmGuidance,): SystemMessageDescriptor {
   const priorities = Object.entries(guidance.turnPriority,);
   const priorityText = priorities.length > 0
     ? priorities.map(([id, level,],) => `${id}=${level}`).join(", ",)
-    : "\u2014";
+    : "—";
 
-  return [
-    "**GM guidance**",
-    `- Scene: ${guidance.sceneDescription ?? "\u2014"}`,
-    `- Target: ${guidance.targetCharacter ?? "anyone"}`,
-    `- Turn priority: ${priorityText}`,
-    `- Constraints: ${guidance.constraints.length > 0 ? guidance.constraints.join("; ",) : "\u2014"}`,
-  ].join("\n",);
+  return msg("assistant.gmGuidance.summary", {
+    lines: [
+      msg("assistant.gmGuidance.summaryTitle",),
+      msg("assistant.gmGuidance.sceneLine", { scene: guidance.sceneDescription ?? "—", },),
+      msg("assistant.gmGuidance.targetLine", {
+        target: guidance.targetCharacter ?? msg("assistant.gmGuidance.anyone",),
+      },),
+      msg("assistant.gmGuidance.priorityLine", { priorities: priorityText, },),
+      msg("assistant.gmGuidance.constraintsLine", {
+        constraints: guidance.constraints.length > 0 ? guidance.constraints.join("; ",) : "—",
+      },),
+    ],
+  },);
 }
 
 registerCommand("guide", async (args, ctx,): Promise<CommandResult> => {
   const target = await loadGmTarget(ctx,);
   if (!("db" in target)) { return target; }
   const direction = args.join(" ",).trim();
-  if (direction.length === 0) { return message(describeGuidance(target.guidance,),); }
+  if (direction.length === 0) { return sys(describeGuidance(target.guidance,),); }
   return await saveGuidance(
     target,
     { constraints: appendUnique(target.guidance.constraints, direction,), },
-    `**GM guidance:** added direction — ${direction}`,
+    msg("assistant.gmGuidance.addedDirection", { direction, },),
   );
 }, { capabilities: ["write-chat", "read-character",], },);
 
@@ -182,11 +186,11 @@ registerCommand("constraint", async (args, ctx,): Promise<CommandResult> => {
   const target = await loadGmTarget(ctx,);
   if (!("db" in target)) { return target; }
   const rule = args.join(" ",).trim();
-  if (rule.length === 0) { return message("Usage: `/constraint <rule>`",); }
+  if (rule.length === 0) { return sys("assistant.gmGuidance.constraintUsage",); }
   return await saveGuidance(
     target,
     { constraints: appendUnique(target.guidance.constraints, rule,), },
-    `**GM guidance:** added constraint — ${rule}`,
+    msg("assistant.gmGuidance.addedConstraint", { rule, },),
   );
 }, { capabilities: ["write-chat", "read-character",], },);
 
@@ -194,16 +198,24 @@ registerCommand("scene", async (args, ctx,): Promise<CommandResult> => {
   const target = await loadGmTarget(ctx,);
   if (!("db" in target)) { return target; }
   const scene = args.join(" ",).trim();
-  if (scene.length === 0) { return message("Usage: `/scene <description>`",); }
-  return await saveGuidance(target, { sceneDescription: scene, }, `**GM guidance:** scene set — ${scene}`,);
+  if (scene.length === 0) { return sys("assistant.gmGuidance.sceneUsage",); }
+  return await saveGuidance(
+    target,
+    { sceneDescription: scene, },
+    msg("assistant.gmGuidance.sceneSet", { scene, },),
+  );
 }, { capabilities: ["write-chat", "read-character",], },);
 
 registerCommand("target", async (args, ctx,): Promise<CommandResult> => {
   const target = await loadGmTarget(ctx,);
   if (!("db" in target)) { return target; }
   const character = args.join(" ",).trim();
-  if (character.length === 0) { return message("Usage: `/target <character>`",); }
-  return await saveGuidance(target, { targetCharacter: character, }, `**GM guidance:** targeting ${character}.`,);
+  if (character.length === 0) { return sys("assistant.gmGuidance.targetUsage",); }
+  return await saveGuidance(
+    target,
+    { targetCharacter: character, },
+    msg("assistant.gmGuidance.targeting", { name: character, },),
+  );
 }, { capabilities: ["write-chat", "read-character",], },);
 
 registerCommand("priority", async (args, ctx,): Promise<CommandResult> => {
@@ -212,18 +224,18 @@ registerCommand("priority", async (args, ctx,): Promise<CommandResult> => {
   const character = args[0];
   const level = args[1]?.toLowerCase();
   if (!character || !isTurnPriority(level,)) {
-    return message("Usage: `/priority <character> <high|medium|low>`",);
+    return sys("assistant.gmGuidance.priorityUsage",);
   }
 
   const actorId = await resolveActorId(target.db, target.chatId, character,);
   if (!actorId) {
-    return message(`**GM guidance:** character "${character}" is not a participant of this chat.`,);
+    return sys("assistant.gmGuidance.notParticipant", { name: character, },);
   }
 
   return await saveGuidance(
     target,
     { turnPriority: { ...target.guidance.turnPriority, [actorId]: level, }, },
-    `**GM guidance:** ${character} turn priority set to ${level}.`,
+    msg("assistant.gmGuidance.prioritySet", { name: character, level, },),
   );
 }, { capabilities: ["write-chat", "read-character",], },);
 
@@ -231,10 +243,10 @@ registerCommand("skip", async (args, ctx,): Promise<CommandResult> => {
   const target = await loadGmTarget(ctx,);
   if (!("db" in target)) { return target; }
   const character = args.join(" ",).trim();
-  if (character.length === 0) { return message("Usage: `/skip <character>`",); }
+  if (character.length === 0) { return sys("assistant.gmGuidance.skipUsage",); }
   const actorId = await resolveActorId(target.db, target.chatId, character,);
   if (!actorId) {
-    return message(`**Skip failed:** character "${character}" is not a participant of this chat.`,);
+    return sys("assistant.gmGuidance.skipNotParticipant", { name: character, },);
   }
 
   const result = await recordTurnSkip(target.db, {
@@ -245,8 +257,9 @@ registerCommand("skip", async (args, ctx,): Promise<CommandResult> => {
     userRole: ctx.userRole ?? null,
   },);
 
-  if (!result.ok) { return message(`**Skip failed:** ${result.message}`,); }
-  return message(
-    `**GM guidance:** ${character} skips this beat${result.deduped ? " (already recorded)" : ""}.`,
-  );
+  if (!result.ok) { return sys("assistant.gmGuidance.skipFailed", { reason: result.message, },); }
+  return sys("assistant.gmGuidance.skipRecorded", {
+    name: character,
+    suffix: result.deduped ? msg("assistant.gmGuidance.skipDeduped",) : "",
+  },);
 }, { capabilities: ["write-chat", "read-character",], },);

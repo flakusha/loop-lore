@@ -27,14 +27,20 @@ function actorSettings(settings: string | null | undefined,): Record<string, unk
 /**
  * Build the actor `settings` blob for an imported card.
  * @param character
+ * @param source
  * @returns string
  */
-export function cardSettings(character: CanonicalCharacter,): string {
+export function cardSettings(
+  character: CanonicalCharacter,
+  source?: { host: string; remoteId: string; url?: string; fetchedAt: string },
+): string {
   const settings: Record<string, unknown> = {};
   if (character.tags?.length) { settings.tags = character.tags; }
   if (character.extensions && Object.keys(character.extensions,).length > 0) {
     settings.extensions = character.extensions;
   }
+
+  if (source) { settings.source = source; }
 
   return jsonStringifyOr(settings, "{}",);
 }

@@ -4,6 +4,7 @@
 import { describe, expect, it, } from "bun:test";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
+  insertAchievements,
   insertPlayerAchievements,
   insertUsers,
 } from "../../test-utils/insert-helpers";
@@ -124,6 +125,41 @@ describe("AchievementsService", () => {
       expect(await service.listAchievements(),).toHaveLength(3,);
       expect(await service.listAchievements(AchievementCategory.Combat,),).toHaveLength(2,);
       expect(await service.listAchievements(undefined, true,),).toHaveLength(4,);
+    });
+
+    it("listAchievements honors limit and offset", async () => {
+      const { db, } = await createTestDb();
+      const service = new AchievementsService(db,);
+      for (const name of ["Page 1", "Page 2", "Page 3",]) {
+        await service.createAchievement({
+          name,
+          description: "",
+          category: AchievementCategory.Combat,
+          tier: AchievementTier.Bronze,
+          unlockCondition: { type: "simple", },
+        },);
+      }
+
+      const all = await service.listAchievements();
+      expect(all,).toHaveLength(3,);
+      const page = await service.listAchievements(undefined, false, { limit: 2, offset: 1, },);
+      expect(page.map((a,) => a.id),).toEqual(all.slice(1, 3,).map((a,) => a.id),);
+    });
+
+    it("listAchievements stays unbounded when no limit is passed", async () => {
+      const { db, } = await createTestDb();
+      for (let i = 0; i < 105; i++) {
+        await insertAchievements(
+          db,
+          `Bulk ${i}`,
+          "",
+          AchievementCategory.Combat,
+          AchievementTier.Bronze,
+        );
+      }
+
+      const service = new AchievementsService(db,);
+      expect(await service.listAchievements(),).toHaveLength(105,);
     });
 
     it("updateAchievement applies partial updates only", async () => {
@@ -249,6 +285,68 @@ describe("AchievementsService", () => {
       const service = new AchievementsService(db,);
       await insertUsers(db, "player-5", "Player 5", { id: "player-5", },);
       await expect(service.updateProgress("player-5", "nope",),).rejects.toThrow("Achievement not found",);
+    });
+
+    it("updateProgress under concurrent first-time calls creates one row with no lost increment", async () => {
+      const { db, } = await createTestDb();
+      const service = new AchievementsService(db,);
+      const achievement = await service.createAchievement({
+        name: "Race",
+        description: "",
+        category: AchievementCategory.Exploration,
+        tier: AchievementTier.Bronze,
+        unlockCondition: { type: "counter", target: "steps", count: 5, },
+      },);
+
+      await insertUsers(db, "player-race", "Race Player", { id: "player-race", },);
+
+      const results = await Promise.all([
+        service.updateProgress("player-race", achievement.id, 1,),
+        service.updateProgress("player-race", achievement.id, 1,),
+      ],);
+
+      expect(results.map((r,) => r.newProgress).sort(),).toEqual([1, 2,],);
+      const rows = await db
+        .selectFrom("player_achievements",)
+        .select(["id", "progress",],)
+        .where("player_id", "=", "player-race",)
+        .where("achievement_id", "=", achievement.id,)
+        .execute();
+
+      expect(rows,).toHaveLength(1,);
+      expect(rows[0]?.progress,).toBe(2,);
+      expect(rows[0]?.id,).toBe(JSON.stringify(["player-race", achievement.id,],),);
+    });
+
+    it("updateProgress advances a legacy random-id row without replacing it", async () => {
+      const { db, } = await createTestDb();
+      const service = new AchievementsService(db,);
+      const achievement = await service.createAchievement({
+        name: "Legacy",
+        description: "",
+        category: AchievementCategory.Exploration,
+        tier: AchievementTier.Bronze,
+        unlockCondition: { type: "counter", target: "steps", count: 3, },
+      },);
+
+      await insertUsers(db, "player-legacy", "Legacy Player", { id: "player-legacy", },);
+      const legacyId = await insertPlayerAchievements(db, "player-legacy", achievement.id, {
+        progress: 1,
+        max_progress: 3,
+        status: "locked",
+      },);
+
+      const result = await service.updateProgress("player-legacy", achievement.id, 2,);
+      const rows = await db
+        .selectFrom("player_achievements",)
+        .select(["id", "progress", "status",],)
+        .where("player_id", "=", "player-legacy",)
+        .execute();
+
+      expect(result,).toMatchObject({ oldProgress: 1, newProgress: 3, unlocked: true, },);
+      expect(rows,).toHaveLength(1,);
+      expect(rows[0]?.id,).toBe(legacyId,);
+      expect(rows[0]?.status,).toBe("unlocked",);
     });
 
     it("claimRewards throws when player has no progress", async () => {

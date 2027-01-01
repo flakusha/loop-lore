@@ -20,6 +20,7 @@ import type { Kysely, } from "kysely";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { registry, } from "../plugins/registry";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
   insertActors,
@@ -27,10 +28,13 @@ import {
   insertChatParticipants,
   insertChats,
   insertMessages,
+  insertPersonas,
   insertUsers,
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { PromptAssembler, } from "./prompt-assembler";
+import { PROMPT_SECTIONS, } from "./prompt/registry";
+import { cacheBandForSection, PRIORITY, SECTION_LOSSLESSNESS, } from "./prompt/types";
 
 const EMOTION_SENTINEL = "Current emotional state:";
 
@@ -109,6 +113,48 @@ describe("PromptAssembler emotion wiring", () => {
     const withoutUser = await assembler.assemble({ actorId, chatId, modelId: "mock", },);
     expect(withoutUser.messages.some((m,) => m.content.includes("user_persona",)),).toBe(false,);
   });
+
+  test("impersonation wins over persona in the assembled prompt", async () => {
+    const scopedUserId = uid();
+    const scopedChatId = uid();
+    await insertUsers(db, `persona-${scopedUserId}`, "Persona User", { id: scopedUserId, } as never,);
+    await insertActors(db, "Persona User", {
+      id: scopedUserId as never,
+      user_id: scopedUserId,
+      owner_id: scopedUserId,
+    },);
+
+    const heroId = uid();
+    await insertActors(db, "Impersonated Hero", {
+      id: heroId as never,
+      description: "Hero description.",
+    },);
+
+    const personaId = await insertPersonas(db, scopedUserId, "Chosen Persona", {
+      description: "Persona description.",
+    },);
+
+    await insertChats(db, "Persona chat", scopedUserId, { id: scopedChatId, } as never,);
+    await insertChatParticipants(db, scopedChatId, actorId,);
+    await insertChatParticipants(db, scopedChatId, scopedUserId, {
+      impersonate_actor_id: heroId,
+      persona_id: personaId,
+    },);
+
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId: scopedChatId,
+      modelId: "mock",
+      userId: scopedUserId,
+    },);
+
+    const personaMsg = assembled.messages.find((m,) => m.content.includes("user_persona",));
+    expect(personaMsg,).toBeDefined();
+    expect(String(personaMsg?.content,),).toContain("Name: Impersonated Hero",);
+    expect(String(personaMsg?.content,),).not.toContain("Chosen Persona",);
+    expect(String(personaMsg?.content,),).not.toContain("Persona description.",);
+  });
 });
 
 describe("PromptAssembler per-chat prompt override", () => {
@@ -155,6 +201,41 @@ describe("PromptAssembler per-chat prompt override", () => {
     const systemMsg = assembled.messages.find((m,) => m.role === "system");
     // Alice has no explicit system_prompt; a default system section still exists.
     expect(systemMsg,).toBeDefined();
+  });
+
+  test("registry fallback never pre-empts the chat override", async () => {
+    await db.updateTable("chats",).set({ prompt_override: "You are the Keeper of the Crimson Gate.", },).where(
+      "id",
+      "=",
+      chatId,
+    ).execute();
+
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId,
+      modelId: "mock",
+      systemPromptFallback: "registry assistant default",
+    },);
+
+    const systemMsg = assembled.messages.find((m,) => m.role === "system");
+    expect(systemMsg?.content,).toContain("Keeper of the Crimson Gate",);
+    expect(systemMsg?.content,).not.toContain("registry assistant default",);
+
+    await db.updateTable("chats",).set({ prompt_override: null, },).where("id", "=", chatId,).execute();
+  });
+
+  test("registry fallback applies when no explicit prompt source exists", async () => {
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId,
+      modelId: "mock",
+      systemPromptFallback: "registry assistant default",
+    },);
+
+    const systemMsg = assembled.messages.find((m,) => m.role === "system");
+    expect(systemMsg?.content,).toBe("registry assistant default",);
   });
 });
 
@@ -327,6 +408,40 @@ describe("PromptAssembler two-tier custom instructions", () => {
   });
 });
 
+describe("prompt section cache order", () => {
+  test("classifies history, live context, and stable instructions into separate cache bands", () => {
+    expect(cacheBandForSection("system",),).toBe("stable",);
+    expect(cacheBandForSection("chatHistory",),).toBe("conversation",);
+    expect(cacheBandForSection("lore",),).toBe("volatile",);
+    expect(cacheBandForSection("dynamicContext",),).toBe("volatile",);
+    expect(cacheBandForSection("postHistory",),).toBe("volatile",);
+    expect(cacheBandForSection("memories",),).toBe("volatile",);
+    expect(cacheBandForSection("events",),).toBe("volatile",);
+    expect(cacheBandForSection("travelPrompts",),).toBe("volatile",);
+  });
+
+  test("every registered section is covered by PRIORITY and SECTION_LOSSLESSNESS", () => {
+    for (const section of PROMPT_SECTIONS) {
+      expect(PRIORITY[section.name as keyof typeof PRIORITY],).toBeDefined();
+      expect(
+        SECTION_LOSSLESSNESS[section.name as keyof typeof SECTION_LOSSLESSNESS],
+      ).toBeDefined();
+    }
+  });
+
+  test("volatile sections follow chat history and precede post-history", () => {
+    const names = PROMPT_SECTIONS.map((section,) => section.name);
+    const historyIndex = names.indexOf("chatHistory",);
+    const postHistoryIndex = names.indexOf("postHistory",);
+
+    expect(names.indexOf("examples",),).toBeLessThan(historyIndex,);
+    for (const name of ["dynamicContext", "recentEvents", "interactionContext",]) {
+      expect(names.indexOf(name,),).toBeGreaterThan(historyIndex,);
+      expect(names.indexOf(name,),).toBeLessThan(postHistoryIndex,);
+    }
+  });
+});
+
 describe("PromptAssembler post-history position", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
@@ -410,9 +525,29 @@ describe("PromptAssembler post-history position", () => {
       expect(idx,).toBeLessThan(postHistoryIdx,);
     }
 
+    const dynamicContextIdx = assembled.messages.findIndex(
+      (m,) => typeof m.content === "string" && m.content.includes("[Current date:",),
+    );
+
+    expect(dynamicContextIdx,).toBeGreaterThanOrEqual(0,);
+    for (const needle of ["first user turn", "first assistant turn", "second user turn",]) {
+      const idx = assembled.messages.findIndex((m,) => m.content === needle);
+      expect(idx,).toBeLessThan(dynamicContextIdx,);
+    }
+
+    expect(dynamicContextIdx,).toBeLessThan(postHistoryIdx,);
+
     // The post-history message must be the last message in the assembled
     // prompt — there are no trailing sections after it.
     expect(postHistoryIdx,).toBe(assembled.messages.length - 1,);
+
+    for (const needle of ["first user turn", "first assistant turn", "second user turn",]) {
+      expect(assembled.messages.find((m,) => m.content === needle)?.cacheBand,).toBe("conversation",);
+    }
+
+    expect(assembled.messages[dynamicContextIdx]?.cacheBand,).toBe("volatile",);
+    expect(assembled.messages[postHistoryIdx]?.cacheBand,).toBe("volatile",);
+    expect(assembled.messages.find((m,) => m.role === "system")?.cacheBand,).toBe("stable",);
   });
 });
 
@@ -468,5 +603,47 @@ describe("PromptAssembler coordination-purpose exclusion", () => {
     const assembled = await assembler.assemble({ actorId, chatId: mainChatId, modelId: "mock", },);
 
     expect(assembled.messages.some((m,) => m.content.includes("main-chat-marker",)),).toBe(true,);
+  });
+});
+
+describe("PromptAssembler plugin prompt interceptors", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+  let userId: string;
+  let actorId: string;
+  let chatId: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, sqlite, } = await createTestDb());
+    userId = uid();
+    actorId = uid();
+    chatId = uid();
+    await insertUsers(db, "tester-plugin-prompt", "Tester", { id: userId, } as never,);
+    await insertActors(db, "Alice", { id: actorId, user_id: userId, } as never,);
+    await insertChats(db, "Plugin prompt chat", userId, { id: chatId, },);
+    await insertChatParticipants(db, chatId, actorId,);
+    registry.register({
+      manifest: { name: "core", version: "1.0.0", description: "test", author: "test", },
+      origin: "core",
+      directory: "/tmp/core",
+    },);
+
+    registry.addPromptInterceptors("core", [{ name: "greet", handler: async () => "PLUGIN-HELLO", },],);
+  },);
+
+  afterAll(async () => {
+    registry.unregisterAll();
+    await db.destroy();
+    sqlite.close();
+  },);
+
+  test("pluginPrompt section is assembled, reported and budgeted", async () => {
+    const assembled = await new PromptAssembler(db,).assemble({ actorId, chatId, modelId: "mock", },);
+
+    const report = assembled.sections.find((s,) => s.name === "pluginPrompt");
+    expect(report,).toBeDefined();
+    expect(report!.tokens,).toBeGreaterThan(0,);
+    expect(assembled.messages.some((m,) => m.content.includes("PLUGIN-HELLO",)),).toBe(true,);
   });
 });

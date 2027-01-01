@@ -7,6 +7,8 @@
  * the server demotes the previous default and moves `updated_at` in the same
  * transaction the operator just triggered.
  */
+import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowListResponseSchema, } from "./schema";
@@ -39,8 +41,8 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       if (res.ok) {
         // A schema mismatch falls back to the empty list, which would read as
         // "the library is empty" rather than "the contract moved". Say so.
-        const data = parseOr(WorkflowListResponseSchema, await res.json(), EMPTY_LIST, () => {
-          showToast("error", "Unexpected workflow list shape — see the console for the mismatch",);
+        const data = parseOr(WorkflowListResponseSchema, await safeResponseJson(res,), EMPTY_LIST, () => {
+          showToast("error", t("admin.workflowsPanel.listShapeMismatch",),);
         },);
 
         this.workflows = data.workflows;
@@ -64,14 +66,14 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
     try {
       const res = await apiFetch(`${WORKFLOWS_PATH}/${id}/default`, { method: "POST", },);
       if (res.ok) {
-        showToast("success", `${id} is now the default workflow`,);
+        showToast("success", t("admin.workflowsPanel.defaultSet", { id, },),);
         await this.loadWorkflows();
       } else {
-        const errors = await workflowErrors(res, "Failed to set default",);
+        const errors = await workflowErrors(res, t("toasts.failed",),);
         showToast("error", errors.join("; ",),);
       }
     } catch {
-      showToast("error", "Network error setting default",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -85,11 +87,11 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       if (res.ok) {
         await this.loadWorkflows();
       } else {
-        const errors = await workflowErrors(res, "Failed to toggle workflow",);
+        const errors = await workflowErrors(res, t("toasts.failed",),);
         showToast("error", errors.join("; ",),);
       }
     } catch {
-      showToast("error", "Network error toggling workflow",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -102,14 +104,14 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       const res = await apiFetch(`${WORKFLOWS_PATH}/${id}`, { method: "DELETE", },);
       if (res.ok) {
         this.confirmDeleteWorkflow = "";
-        showToast("success", `Workflow ${id} deleted`,);
+        showToast("success", t("admin.workflowsPanel.deleted", { id, },),);
         await this.loadWorkflows();
       } else {
-        const errors = await workflowErrors(res, "Failed to delete workflow",);
+        const errors = await workflowErrors(res, t("toasts.failed",),);
         showToast("error", errors.join("; ",),);
       }
     } catch {
-      showToast("error", "Network error deleting workflow",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 

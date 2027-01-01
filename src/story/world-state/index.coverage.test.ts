@@ -284,7 +284,7 @@ describe("WorldStateService.buildContext", () => {
 
 describe("WorldStateService.snapshot", () => {
   test("creates snapshot row with defaults", async () => {
-    const id = await new WorldStateService(db,).snapshot(worldId,);
+    const id = await new WorldStateService(db,).snapshot({ worldId, },);
     expect(id,).toBeTruthy();
     const row = await db.selectFrom("world_states",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
     expect(row.snapshot,).toBe("{}",);
@@ -298,7 +298,14 @@ describe("WorldStateService.snapshot", () => {
     const actorId = await seedMember("NPC", "npc",);
     const turnId = await insertStoryTurns(db, chatId, 1, actorId, "character_action", "p", { status: "accepted", },);
     const msgId = await insertMessages(db, chatId, actorId, "assistant", "hello",);
-    const id = await new WorldStateService(db,).snapshot(worldId, turnId, msgId, "Manual",);
+
+    const id = await new WorldStateService(db,).snapshot({
+      worldId,
+      turnId,
+      messageId: msgId,
+      description: "Manual",
+    },);
+
     const row = await db.selectFrom("world_states",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
     expect(row.trigger_turn_id,).toBe(turnId,);
     expect(row.trigger_message_id,).toBe(msgId,);
@@ -325,6 +332,27 @@ describe("WorldStateService.getNpcState", () => {
     await insertWorlds(db, userId, "Other", { id: otherWorld, } as never,);
     await insertNpcStates(db, actorId, otherWorld, { health: 10, },);
     expect(await new WorldStateService(db,).getNpcState(actorId, worldId,),).toBeUndefined();
+  });
+});
+
+describe("WorldStateService.listNpcStates", () => {
+  test("returns only the requested world's rows, ordered by actor id", async () => {
+    const otherWorld = uid();
+    await insertWorlds(db, userId, "Other", { id: otherWorld, } as never,);
+    const actorB = await seedMember("Zed", "npc",);
+    const actorA = await seedMember("Amy", "npc",);
+    await insertNpcStates(db, actorB, worldId, { health: 20, },);
+    await insertNpcStates(db, actorA, worldId, { health: 30, },);
+    await insertNpcStates(db, actorB, otherWorld, { health: 99, },);
+
+    const rows = await new WorldStateService(db,).listNpcStates(worldId,);
+
+    expect(rows.map((row,) => row.actor_id),).toEqual([actorA, actorB,].sort(),);
+    expect(rows.find((row,) => row.actor_id === actorA)?.health,).toBe(30,);
+  });
+
+  test("empty for a world without NPC states", async () => {
+    expect(await new WorldStateService(db,).listNpcStates(uid(),),).toEqual([],);
   });
 });
 

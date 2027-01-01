@@ -497,6 +497,67 @@ describe("character-relationships routes", () => {
     expect(res.status,).toBe(401,);
   });
 
+  test("PUT returns 404 and mutates nothing when relationship is missing", async () => {
+    const before = await db.selectFrom("character_relationships",).select("id",).execute();
+
+    const res = await makeApp(db, "member", "user",).handle(
+      new Request(`http://localhost/api/actors/${E}/relationships/${A}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ relationship_type: "enemy", standing: -10, },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+
+    const after = await db.selectFrom("character_relationships",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
+    const row = await db.selectFrom("character_relationships",)
+      .select("id",)
+      .where("actor_id", "=", E,)
+      .where("target_actor_id", "=", A,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
+  test("DELETE returns 404 and mutates nothing when relationship is missing", async () => {
+    const before = await db.selectFrom("character_relationships",).select("id",).execute();
+
+    const res = await makeApp(db, "member", "user",).handle(
+      new Request(`http://localhost/api/actors/${E}/relationships/${A}`, { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(404,);
+
+    const after = await db.selectFrom("character_relationships",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
+  });
+
+  test("POST events returns 404 and mutates nothing when relationship is missing", async () => {
+    const before = await db.selectFrom("character_relationships",).select("id",).execute();
+
+    const res = await makeApp(db, "member", "user",).handle(
+      new Request(`http://localhost/api/actors/${E}/relationships/events`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ target_actor_id: A, event_type: "helped", standing_delta: 5, },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+
+    const after = await db.selectFrom("character_relationships",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
+    const row = await db.selectFrom("character_relationships",)
+      .select("id",)
+      .where("actor_id", "=", E,)
+      .where("target_actor_id", "=", A,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
   describe("Relationships — admin/solo bypass", () => {
     let db: Kysely<DB>;
     let sqlite: Database;

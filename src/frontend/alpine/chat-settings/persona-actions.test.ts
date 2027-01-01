@@ -36,6 +36,8 @@ function personaCtx(overrides: Record<string, unknown> = {},): Record<string, un
     _impersonatingActorId: null,
     _impersonationLoaded: false,
     impersonationActive: false,
+    currentCharacter: null,
+    userId: "",
     loadPersonas: personaActions.loadPersonas,
     ...overrides,
   };
@@ -106,18 +108,36 @@ describeOrSkip("personaActions.toggleImpersonation", () => {
     expect(fetchCalls,).toHaveLength(0,);
   });
 
-  test("starts impersonation with the actor id", async () => {
+  test("activates with the current character id", async () => {
+    mockFetch(200, {},);
+    const ctx = personaCtx({ currentCharacter: { id: "actor-2", }, },);
+    await personaActions.toggleImpersonation!.call(ctx,);
+    expect(JSON.parse(fetchCalls[0]!.opts.body as string,),).toEqual({ impersonateActorId: "actor-2", },);
+  });
+
+  test("clears impersonation with null when active", async () => {
     mockFetch(200, {},);
     const ctx = personaCtx({ _impersonatingActorId: "actor-1", impersonationActive: true, },);
     await personaActions.toggleImpersonation!.call(ctx,);
-    expect(JSON.parse(fetchCalls[0]!.opts.body as string,),).toEqual({ impersonateActorId: "actor-1", },);
+    expect(JSON.parse(fetchCalls[0]!.opts.body as string,),).toEqual({ impersonateActorId: null, },);
   });
 
-  test("stops impersonation when inactive", async () => {
+  test("does not re-PUT a stale actor id when inactive", async () => {
     mockFetch(200, {},);
-    const ctx = personaCtx({ _impersonatingActorId: "actor-1", impersonationActive: false, },);
+    const ctx = personaCtx({
+      _impersonatingActorId: "actor-stale",
+      impersonationActive: false,
+      currentCharacter: { id: "actor-2", },
+    },);
+
     await personaActions.toggleImpersonation!.call(ctx,);
-    expect(JSON.parse(fetchCalls[0]!.opts.body as string,),).toEqual({ impersonateActorId: null, },);
+    expect(JSON.parse(fetchCalls[0]!.opts.body as string,),).toEqual({ impersonateActorId: "actor-2", },);
+  });
+
+  test("does nothing when inactive with no current character", async () => {
+    const ctx = personaCtx({ _impersonatingActorId: "actor-stale", impersonationActive: false, },);
+    await personaActions.toggleImpersonation!.call(ctx,);
+    expect(fetchCalls,).toHaveLength(0,);
   });
 
   test("stops impersonation when no actor is selected", async () => {
@@ -142,14 +162,15 @@ describeOrSkip("personaActions.loadImpersonationState", () => {
     expect(fetchCalls,).toHaveLength(0,);
   });
 
-  test("reads the owner row and loads personas", async () => {
+  test("selects the caller member row by userId and loads personas", async () => {
     mockFetch(200, [
-      { role_in_chat: "member", persona_id: "px", impersonate_actor_id: null, },
-      { role_in_chat: "owner", persona_id: "p7", impersonate_actor_id: "actor-7", },
+      { actor_id: "user-owner", role_in_chat: "owner", persona_id: "px", impersonate_actor_id: null, },
+      { actor_id: "user-7", role_in_chat: "member", persona_id: "p7", impersonate_actor_id: "actor-7", },
     ],);
 
     let personasLoaded = 0;
     const ctx = personaCtx({
+      userId: "user-7",
       loadPersonas: async () => {
         personasLoaded++;
       },
@@ -163,12 +184,28 @@ describeOrSkip("personaActions.loadImpersonationState", () => {
     expect(personasLoaded,).toBe(1,);
   });
 
-  test("clears impersonation when the owner has no actor", async () => {
-    mockFetch(200, [{ role_in_chat: "owner", persona_id: null, impersonate_actor_id: null, },],);
-    const ctx = personaCtx({ loadPersonas: async () => {}, },);
+  test("clears impersonation when the caller row has no actor", async () => {
+    mockFetch(200, [
+      { actor_id: "user-owner", role_in_chat: "owner", persona_id: "px", impersonate_actor_id: "actor-x", },
+      { actor_id: "user-7", role_in_chat: "member", persona_id: null, impersonate_actor_id: null, },
+    ],);
+
+    const ctx = personaCtx({ userId: "user-7", loadPersonas: async () => {}, },);
     await personaActions.loadImpersonationState!.call(ctx,);
     expect(ctx._selectedPersonaId,).toBeNull();
     expect(ctx.impersonationActive,).toBe(false,);
+  });
+
+  test("falls back to the owner row only while userId is empty", async () => {
+    mockFetch(200, [
+      { role_in_chat: "member", persona_id: "px", impersonate_actor_id: null, },
+      { role_in_chat: "owner", persona_id: "p7", impersonate_actor_id: "actor-7", },
+    ],);
+
+    const ctx = personaCtx({ loadPersonas: async () => {}, },);
+    await personaActions.loadImpersonationState!.call(ctx,);
+    expect(ctx._selectedPersonaId,).toBe("p7",);
+    expect(ctx.impersonationActive,).toBe(true,);
   });
 
   test("handles non-array payloads", async () => {

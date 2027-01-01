@@ -8,13 +8,16 @@
  * loading the file whole: the log is append-only and grows without bound, and
  * a dashboard endpoint must not turn a long-running process into an OOM.
  *
- * ponytail: {@link READ_WINDOW_BYTES} of tail (≈ 10k records at ~400 B/line) and
- * at most {@link MAX_LINES} parsed records. Upgrade path when that ceiling
- * bites: an offset index sidecar (`.harness/executions.idx`) or a SQLite
- * mirror, both behind these same three exported functions — no caller changes.
+ * ponytail: when a valid `executions.idx` sidecar exists, the window starts at
+ * the record {@link MAX_LINES} from the end instead of {@link READ_WINDOW_BYTES}
+ * from the end. Rotated gzip shards are read newest-first through the same
+ * bounds (hot tail + shards form one logical log), so results stay identical
+ * before and after rotation. A SQLite mirror remains a non-goal.
  */
-import { type FileHandle, open, } from "node:fs/promises";
+import { basename, dirname, join, } from "node:path";
 import { getExecLogPath, } from "./exec-log";
+import { sidecarFilename, } from "./jsonl-rotation";
+import { readHotLines, readRotatedLines, } from "./jsonl-rotation-read";
 import { rollupStats, } from "./stats";
 import {
   deserializeRun,
@@ -30,8 +33,9 @@ import {
 export const MAX_LINES = 20_000;
 
 /**
- * Hard ceiling on BYTES read from the end of the log per query. This is the
- * real memory bound — MAX_LINES only caps what survives parsing.
+ * Hard ceiling on BYTES read from the end of the log by the fallback tail
+ * scan. A valid sidecar removes this cap and bounds the read by MAX_LINES
+ * records instead, so this is not the memory bound for indexed logs.
  */
 export const READ_WINDOW_BYTES = 4 * 1024 * 1024;
 
@@ -51,6 +55,9 @@ function matches(record: HarnessRunRecord, filter: HarnessRunFilter,): boolean {
   if (filter.result !== undefined && record.result !== filter.result) { return false; }
   if (filter.task !== undefined && record.task !== filter.task) { return false; }
   if (filter.model !== undefined && record.model !== filter.model) { return false; }
+  // Exact match: a run recorded without a profile (internal dispatches, legacy
+  // lines) is excluded by any profile filter rather than treated as one of them.
+  if (filter.profile !== undefined && record.profile !== filter.profile) { return false; }
   // Exact match, like every other filter: a turn id is opaque, so a prefix or
   // path query over it would be guesswork that quietly returns a partial turn.
   if (filter.turnId !== undefined && record.turnId !== filter.turnId) { return false; }
@@ -58,59 +65,23 @@ function matches(record: HarnessRunRecord, filter: HarnessRunFilter,): boolean {
 }
 
 /**
- * Stream up to {@link MAX_LINES} records from the tail of the log, newest first.
+ * Stream up to {@link MAX_LINES} records from the tail of the logical log,
+ * newest first: fresh hot tail + sealed shards, or the legacy single file.
  * @returns Parsed records, newest first. Empty when the log is missing.
  */
 async function streamNewestFirst(): Promise<HarnessRunRecord[]> {
   const path = getExecLogPath();
   if (path === null) { return []; }
-
-  // ponytail: reads at most READ_WINDOW_BYTES + 1 from the END of the file, not
-  // the whole thing — the log is append-only and unbounded, and a dashboard
-  // poll must not turn a long-running process into an OOM. Seeks to the tail
-  // (not the head) because callers want the newest runs, not the oldest.
-  // Upgrade path when 4 MB of history is too little: an offset index sidecar
-  // (`.harness/executions.idx`) or a SQLite mirror, both behind the same three
-  // exported functions — no caller changes.
-  let handle: FileHandle;
-  try {
-    handle = await open(path, "r",);
-  } catch {
-    return [];
-  }
+  const dir = dirname(path,);
+  const lines = await readRotatedLines(dir, "executions", MAX_LINES, READ_WINDOW_BYTES,) ??
+    await readHotLines(path, join(dir, sidecarFilename(basename(path,),),), MAX_LINES, READ_WINDOW_BYTES,);
 
   const out: HarnessRunRecord[] = [];
-  try {
-    const { size, } = await handle.stat();
-    if (size === 0) { return []; }
-    const start = size > READ_WINDOW_BYTES ? size - READ_WINDOW_BYTES : 0;
-    // Start one byte EARLIER so a seek that happens to land on a record
-    // boundary includes that newline: the split then yields a leading ""
-    // (already skipped below) rather than a complete record we would drop.
-    const from = start > 0 ? start - 1 : 0;
-    const length = size - from;
-    const buf = Buffer.alloc(length,);
-    await handle.read(buf, 0, length, from,);
-
-    const lines = buf.toString("utf8",).split("\n",);
-    // A mid-line seek lands on a partial record: drop it. On a clean boundary
-    // this drops the empty prefix instead, losing nothing.
-    if (start > 0) { lines.shift(); }
-    for (const line of lines) {
-      if (line.trim().length === 0) { continue; }
-      const record = deserializeRun(line,);
-      if (record !== null) { out.push(record,); }
-      if (out.length >= MAX_LINES) { break; }
-    }
-  } catch {
-    // Truncated or unreadable tail: keep whatever parsed.
-  } finally {
-    // The handle is already read to EOF (or already torn); a close failure here
-    // cannot affect the records we parsed, so it is deliberately ignored.
-    await handle.close().catch(() => {/* noop */},);
+  for (const line of lines) {
+    const record = deserializeRun(line,);
+    if (record !== null) { out.push(record,); }
   }
 
-  out.reverse();
   return out;
 }
 

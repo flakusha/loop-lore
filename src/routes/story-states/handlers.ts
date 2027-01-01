@@ -11,6 +11,58 @@ import { safeJsonStringify, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import { HttpStatus, jsonCreated, jsonError, jsonPaginated, jsonResponse, } from "../http-utils";
 
+function applyJsonFieldUpdates(
+  body: Record<string, unknown> | undefined,
+  updates: Record<string, unknown>,
+  fields: Record<string, string>,
+): void {
+  for (const [k, col,] of Object.entries(fields,)) {
+    if (body?.[k] == null) { continue; }
+    const r = safeJsonStringify(body[k],);
+    if (r.ok) { updates[col] = r.value; }
+  }
+}
+
+async function requireWorldOwnerAccess(
+  database: Kysely<DB>,
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+  message: string,
+): Promise<Response | null> {
+  const world = await database
+    .selectFrom("worlds",)
+    .select(["owner_id",],)
+    .where("id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!world || (!can(userRole, "admin.world",) && world.owner_id !== userId)) {
+    return jsonError({ message, status: HttpStatus.NotFound, },);
+  }
+
+  return null;
+}
+
+async function requireLocationWorldOwnerAccess(
+  database: Kysely<DB>,
+  locationId: string,
+  userId: string | null,
+  userRole: string | null,
+): Promise<Response | null> {
+  const locWorld = await database
+    .selectFrom("location_states",)
+    .innerJoin("worlds", "worlds.id", "location_states.world_id",)
+    .select(["worlds.owner_id",],)
+    .where("location_states.location_id", "=", locationId,)
+    .executeTakeFirst();
+
+  if (!locWorld || (!can(userRole, "admin.world",) && locWorld.owner_id !== userId)) {
+    return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+  }
+
+  return null;
+}
+
 export async function handleNpcState(
   database: Kysely<DB>,
   method: string,
@@ -20,15 +72,8 @@ export async function handleNpcState(
   userRole: string | null,
   body?: Record<string, unknown>,
 ) {
-  const worldCheck = await database
-    .selectFrom("worlds",)
-    .select(["owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId)) {
-    return jsonError({ message: "NPC state not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "NPC state not found",);
+  if (denied) { return denied; }
 
   const state = new WorldStateService(database,);
   if (method === "GET") {
@@ -54,24 +99,30 @@ export async function handleNpcState(
     if (body?.[k] != null) { updates[col] = body[k]; }
   }
 
-  for (const [k, col,] of Object.entries(jsonFields,)) {
-    if (body?.[k] == null) {
-      continue;
-    }
+  applyJsonFieldUpdates(body, updates, jsonFields,);
 
-    const r = safeJsonStringify(body[k],);
-    if (r.ok) { updates[col] = r.value; }
+  if (body?.locationId != null) {
+    const locationId = String(body.locationId,);
+    const location = await database
+      .selectFrom("locations",)
+      .select(["world_id",],)
+      .where("id", "=", locationId,)
+      .executeTakeFirst();
+
+    if (!location || location.world_id !== worldId) { return notFound("Location not found",); }
+    updates.location_id = locationId;
   }
 
-  if (body?.locationId != null) { updates.location_id = body.locationId; }
   updates.updated_at = new Date().toISOString();
 
-  await database
+  const result = await database
     .updateTable("npc_states",)
     .set(updates,)
     .where("actor_id", "=", actorId,)
     .where("world_id", "=", worldId,)
-    .execute();
+    .executeTakeFirst();
+
+  if (Number(result?.numUpdatedRows ?? 0,) === 0) { return notFound("NPC state not found",); }
 
   const updated = await state.getNpcState(actorId, worldId,);
   void notifyGmAction(database, {
@@ -84,6 +135,20 @@ export async function handleNpcState(
   return jsonResponse(updated,);
 }
 
+export async function handleNpcStates(
+  database: Kysely<DB>,
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+) {
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "World not found",);
+  if (denied) { return denied; }
+
+  const state = new WorldStateService(database,);
+  const rows = await state.listNpcStates(worldId,);
+  return jsonResponse({ data: rows, },);
+}
+
 export async function handleNpcsAtLocation(
   database: Kysely<DB>,
   worldId: string,
@@ -91,15 +156,10 @@ export async function handleNpcsAtLocation(
   userId: string | null,
   userRole: string | null,
 ) {
-  const worldCheck = await database
-    .selectFrom("worlds",)
-    .select(["owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId)) {
-    return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "Location not found",);
+  if (denied) { return denied; }
+  const locationDenied = await requireLocationWorldOwnerAccess(database, locationId, userId, userRole,);
+  if (locationDenied) { return locationDenied; }
 
   const state = new WorldStateService(database,);
   const npcs = await state.getNpcsAtLocation(locationId,);
@@ -114,16 +174,8 @@ export async function handleLocationState(
   userRole: string | null,
   body?: Record<string, unknown>,
 ) {
-  const locWorld = await database
-    .selectFrom("location_states",)
-    .innerJoin("worlds", "worlds.id", "location_states.world_id",)
-    .select(["worlds.owner_id",],)
-    .where("location_states.location_id", "=", locationId,)
-    .executeTakeFirst();
-
-  if (!locWorld || (!can(userRole, "admin.world",) && locWorld.owner_id !== userId)) {
-    return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireLocationWorldOwnerAccess(database, locationId, userId, userRole,);
+  if (denied) { return denied; }
 
   const state = new WorldStateService(database,);
   if (method === "GET") {
@@ -144,14 +196,7 @@ export async function handleLocationState(
     if (body?.[f] != null) { updates[f] = body[f]; }
   }
 
-  for (const [k, col,] of Object.entries(jsonFields,)) {
-    if (body?.[k] == null) {
-      continue;
-    }
-
-    const r = safeJsonStringify(body[k],);
-    if (r.ok) { updates[col] = r.value; }
-  }
+  applyJsonFieldUpdates(body, updates, jsonFields,);
 
   updates.updated_at = new Date().toISOString();
 
@@ -185,15 +230,8 @@ export async function handleWorldStates(
   pageSize: number,
   body?: Record<string, unknown>,
 ) {
-  const worldCheck = await database
-    .selectFrom("worlds",)
-    .select(["owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId)) {
-    return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "World not found",);
+  if (denied) { return denied; }
 
   const state = new WorldStateService(database,);
   if (method === "GET") {
@@ -217,12 +255,12 @@ export async function handleWorldStates(
     return jsonPaginated({ data: snapshots, total, page, pageSize, },);
   }
 
-  const id = await state.snapshot(
+  const id = await state.snapshot({
     worldId,
-    (body?.turnId as string) ?? undefined,
-    (body?.messageId as string) ?? undefined,
-    (body?.description as string) ?? undefined,
-  );
+    turnId: (body?.turnId as string) ?? undefined,
+    messageId: (body?.messageId as string) ?? undefined,
+    description: (body?.description as string) ?? undefined,
+  },);
 
   return jsonCreated({ id, },);
 }

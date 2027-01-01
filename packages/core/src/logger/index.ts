@@ -57,12 +57,12 @@ const _children = new Map<string, { root: Logger; child: Logger }>();
 /**
  * Get a stable child logger for a module.
  *
- * `Logger.child()` allocates its own queue, so calling `getLogger().child(...)`
- * per statement hands every call a private queue — a later `flush()` drains an
- * empty one and the entries are lost. This memoizes per module name so the
- * caller and any shutdown flush share one queue. The entry is rebuilt whenever
- * the global root is replaced, so `setGlobalLogger` never leaves a child bound
- * to a dead root.
+ * `Logger.child()` shares the root's queue and transport list, so a child's
+ * records reach the root's console, JSONL file and DB transports and are
+ * drained by the root's shutdown flush. This memoizes per module name so
+ * repeated calls hand back one child instead of allocating one per statement.
+ * The entry is rebuilt whenever the global root is replaced, so
+ * `setGlobalLogger` never leaves a child bound to a dead root.
  * @param name module name, used as the `module` binding
  * @returns {Logger | null} null when no root logger is initialized yet
  */

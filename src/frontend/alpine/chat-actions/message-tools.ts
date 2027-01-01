@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { requireActiveChat, } from "../chat-guards";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
@@ -35,25 +37,26 @@ export const messageTools: Partial<ChatState> & ThisType<ChatState> = {
         idempotencyKey: true,
       },);
 
-      if (res.ok) {
-        const body = await res.json() as { droppedAttachments?: number };
-        this.$dispatch?.("show-toast", {
-          type: "success",
-          message: (body.droppedAttachments ?? 0) > 0
-            ? t("toasts.messageForwardedDropped",)
-            : t("toasts.messageForwarded",),
-        },);
-      } else if (res.status === 400) {
+      const body = await safeResponseJson(res,) as { droppedAttachments?: number };
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      this.$dispatch?.("show-toast", {
+        type: "success",
+        message: (body.droppedAttachments ?? 0) > 0
+          ? t("toasts.messageForwardedDropped",)
+          : t("toasts.messageForwarded",),
+      },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 400) {
         this.$dispatch?.("show-toast", { type: "warning", message: t("toasts.messageForwardEmpty",), },);
       } else {
-        const err = await res.json().catch(() => ({} as { message?: string })) as { message?: string };
         this.$dispatch?.("show-toast", {
           type: "error",
-          message: err.message ?? t("toasts.failedForwardMessage",),
+          message: status
+            ? getThrownErrorMessage(error, t("toasts.failedForwardMessage",),)
+            : t("toasts.networkErrorForwarding",),
         },);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorForwarding",), },);
     }
   },
   /**
@@ -78,21 +81,24 @@ export const messageTools: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody(language ? { action, language, } : { action, },),
       },);
 
-      if (res.ok) {
-        const body = await res.json() as { result?: string };
-        const result = (body.result ?? "").slice(0, 300,);
-        await navigator.clipboard?.writeText(body.result ?? "",).catch(() => undefined);
-        this.$dispatch?.("show-toast", {
-          type: "info",
-          message: result || t("toasts.aiActionEmpty",),
-        },);
-      } else if (res.status === 503) {
+      const body = await safeResponseJson(res,) as { result?: string };
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      const result = (body.result ?? "").slice(0, 300,);
+      await navigator.clipboard?.writeText(body.result ?? "",).catch(() => undefined);
+      this.$dispatch?.("show-toast", {
+        type: "info",
+        message: result || t("toasts.aiActionEmpty",),
+      },);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 503) {
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.aiActionUnavailable",), },);
       } else {
-        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedAiAction",), },);
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: status ? t("toasts.failedAiAction",) : t("toasts.networkErrorAiAction",),
+        },);
       }
-    } catch {
-      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorAiAction",), },);
     }
   },
 };

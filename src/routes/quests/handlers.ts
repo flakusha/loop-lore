@@ -1,20 +1,57 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 268
+// size-allow: 300
 
 import type { Kysely, } from "kysely";
+import { checkChatAccess, } from "../../chat/service";
 import { QuestStatus, } from "../../db/enums";
 import type { QuestCategory as QuestCategoryEnum, QuestType as QuestTypeEnum, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { getChildLogger, } from "../../logger";
+import { getChildLogger, getLogger, } from "../../logger";
 import { notifyQuestUpdate, } from "../../notifications/service";
 import { QuestEngine, } from "../../story/quest-engine";
+import { checkQuestsEnabled, } from "../../story/quest-engine/gate";
+import { QuestPrerequisitesError, QuestStateError, } from "../../story/quest-engine/lifecycle";
 import type { QuestConfig, } from "../../story/types";
 import { can, } from "../../users/permissions";
 import { safeJsonStringify, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
-import { HttpStatus, jsonCreated, jsonError, jsonNoContent, jsonPaginated, jsonResponse, } from "../http-utils";
+import {
+  HttpStatus,
+  internalError,
+  jsonCreated,
+  jsonError,
+  jsonNoContent,
+  jsonPaginated,
+  jsonResponse,
+} from "../http-utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
+
+/**
+ * Fail-closed world gate for the `rpg_quests` mechanic.
+ * @param database
+ * @param worldId
+ * @returns 403 response when quests are disabled, else null
+ */
+async function questGate(database: Kysely<DB>, worldId: string,): Promise<Response | null> {
+  const gate = await checkQuestsEnabled(database, worldId,);
+  if (gate.allowed) { return null; }
+  return jsonError({
+    message: gate.reason ?? "RPG quests mechanics are not enabled for this world",
+    status: HttpStatus.Forbidden,
+  },);
+}
 
 export async function checkQuestAccess(
   database: Kysely<DB>,
@@ -53,9 +90,9 @@ export async function checkWorldAccess(
 
   return !(!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId));
 }
-
 /** Quest statuses accepted by the optional `status` list filter. */
 const QUEST_STATUS_VALUES: readonly string[] = [
+  QuestStatus.Offered,
   QuestStatus.Active,
   QuestStatus.Completed,
   QuestStatus.Failed,
@@ -74,6 +111,9 @@ export async function handleListQuests(
   if (!(await checkWorldAccess(database, worldId, userId, userRole,))) {
     return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
   }
+
+  const denied = await questGate(database, worldId,);
+  if (denied) { return denied; }
 
   if (status !== undefined && !QUEST_STATUS_VALUES.includes(status,)) {
     return jsonError({ message: "Invalid quest status", status: HttpStatus.BadRequest, },);
@@ -118,21 +158,30 @@ export async function handleCreateQuest(
     return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
   }
 
+  const denied = await questGate(database, worldId,);
+  if (denied) { return denied; }
+
   if (!body.name) { return jsonError({ message: "name is required", status: HttpStatus.BadRequest, },); }
 
   const questId = await new QuestEngine(database,).createQuest({
     worldId,
     creatorId: userId!,
     name: body.name as string,
-    description: (body.description as string) ?? null,
+    description: typeof body.description === "string" ? body.description : null,
     type: (body.type as QuestTypeEnum) ?? "collection",
     category: (body.category as QuestCategoryEnum) ?? "side",
-    config: (body.config || {}) as unknown as QuestConfig,
+    config: (body.config ?? {}) as QuestConfig,
     target: Number(body.target,) || 10,
     priority: Number(body.priority,) || 0,
-    deadline: (body.deadline as string) ?? undefined,
-    rewards: (body.rewards as Record<string, unknown> | undefined) ?? undefined,
-    narrativeHooks: (body.narrativeHooks as { progress: number; narrative: string }[]) ?? undefined,
+    deadline: typeof body.deadline === "string" ? body.deadline : undefined,
+    rewards: body.rewards && typeof body.rewards === "object"
+      ? body.rewards as Record<string, unknown>
+      : undefined,
+    narrativeHooks: Array.isArray(body.narrativeHooks,)
+      ? body.narrativeHooks as { progress: number; narrative: string }[]
+      : undefined,
+    giverActorId: typeof body.giverActorId === "string" ? body.giverActorId : undefined,
+    assigneeActorId: typeof body.assigneeActorId === "string" ? body.assigneeActorId : undefined,
   },);
 
   return jsonCreated({ id: questId, },);
@@ -149,6 +198,9 @@ export async function handleQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
   if (method === "GET") {
     const quest = await database
       .selectFrom("quests",)
@@ -161,12 +213,30 @@ export async function handleQuest(
 
   const updates: Record<string, unknown> = {};
   if (body?.name != null) { updates.name = body.name; }
-  if (body?.description != null) { updates.description = body.description; }
+  if (body?.description !== undefined) { updates.description = body.description; }
   if (body?.priority != null) { updates.priority = body.priority; }
-  if (body?.deadline != null) { updates.deadline = body.deadline; }
-  if (body?.rewards != null) {
-    const r = safeJsonStringify(body.rewards,);
+  if (typeof body?.target === "number" && Number.isFinite(body.target,)) {
+    updates.target = body.target;
+  }
+
+  if (body?.deadline !== undefined) { updates.deadline = body.deadline; }
+  if (body?.giverActorId !== undefined) {
+    updates.giver_actor_id = typeof body.giverActorId === "string" ? body.giverActorId : null;
+  }
+
+  if (body?.assigneeActorId !== undefined) {
+    updates.assignee_actor_id = typeof body.assigneeActorId === "string" ? body.assigneeActorId : null;
+  }
+
+  if (body?.rewards !== undefined) {
+    const r = safeJsonStringify(body.rewards ?? {},);
     if (r.ok) { updates.rewards = r.value; }
+  }
+
+  if (body?.narrativeHooks !== undefined) {
+    const hooks = Array.isArray(body.narrativeHooks,) ? body.narrativeHooks : [];
+    const r = safeJsonStringify(hooks,);
+    if (r.ok) { updates.narrative_hooks = r.value; }
   }
 
   if (Object.keys(updates,).length > 0) {
@@ -199,9 +269,45 @@ export async function handleAbandonQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
   const engine = new QuestEngine(database,);
   await engine.abandon(questId,);
   return jsonNoContent();
+}
+
+export async function handleAcceptQuest(
+  database: Kysely<DB>,
+  questId: string,
+  userId: string | null,
+  userRole: string | null,
+  body?: Record<string, unknown>,
+) {
+  const questRow = await checkQuestAccess(database, questId, userId, userRole,);
+  if (!questRow) { return notFound("Quest not found",); }
+
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
+  const assigneeActorId = typeof body?.assigneeActorId === "string" ? body.assigneeActorId : undefined;
+  let accepted: boolean;
+  try {
+    accepted = await new QuestEngine(database,).acceptQuest(questId, assigneeActorId,);
+  } catch (error) {
+    if (error instanceof QuestStateError || error instanceof QuestPrerequisitesError) {
+      const notFound = error instanceof QuestStateError && error.code === "not_found";
+      return jsonError({
+        message: notFound ? "Quest not found" : error.message,
+        status: notFound ? HttpStatus.NotFound : HttpStatus.Conflict,
+      },);
+    }
+
+    return internalError(getLogger().child({ module: "routes/quests", },), "Failed to accept quest", error,);
+  }
+
+  const updated = await database.selectFrom("quests",).selectAll().where("id", "=", questId,).executeTakeFirst();
+  return jsonResponse({ quest: updated, accepted, },);
 }
 
 export async function handleProgress(
@@ -214,6 +320,15 @@ export async function handleProgress(
 ) {
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
+
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
+  const targetChatId = chatId ?? (body?.chatId as string | undefined);
+  if (targetChatId) {
+    const access = await checkChatAccess(database, targetChatId, userId, userRole,);
+    if (!access.ok) { return notFound("Chat not found",); }
+  }
 
   const engine = new QuestEngine(database,);
   if (chatId) {

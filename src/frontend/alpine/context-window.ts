@@ -7,8 +7,10 @@
  * Alpine.js component for displaying real-time token usage
  * in the chat header with color-coded thresholds.
  */
+import { safeResponseJson, } from "../../utils";
 import { chatStateData, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 
 interface ContextWindowState {
   currentTokens: number;
@@ -146,8 +148,13 @@ interface ContextWindowState {
           headers: { Accept: "application/json", },
         },);
 
+        // A newer chat was loaded while this fetch was in flight — drop it.
+        if (this.chatId !== chatId) { return; }
+
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (this.chatId !== chatId) { return; }
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.currentTokens = data.currentTokens ?? this.currentTokens;
           this.maxTokens = data.maxTokens ?? this.maxTokens;
           this.available = data.available ?? Math.max(0, this.maxTokens - this.currentTokens,);
@@ -158,9 +165,12 @@ interface ContextWindowState {
           this.suggestions = Array.isArray(data.suggestions,) ? data.suggestions : [];
         }
       } catch {
+        if (this.chatId !== chatId) { return; }
         /* ignore — keep last known state */
       } finally {
-        this.loading = false;
+        // Only the load for the current chat may clear the flag, or it
+        // would cancel a newer in-flight load indicator.
+        if (this.chatId === chatId) { this.loading = false; }
       }
     },
 
@@ -215,7 +225,7 @@ interface ContextWindowState {
       const event = new CustomEvent("show-toast", {
         detail: {
           type: "warning",
-          message: `Context window at ${this.percentage}% — consider pruning or summarizing.`,
+          message: t("chats.contextWindowPruneHint", { percentage: this.percentage, },),
         },
       },);
 

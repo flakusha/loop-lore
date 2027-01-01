@@ -20,6 +20,10 @@
     activate: true,
     mergeId: null,
 
+    errorMessage(body, status) {
+      return (typeof body?.error === 'string' ? body.error : body?.error?.message) || `HTTP ${status}`;
+    },
+
     init() {
       this.$watch('$store.ui.mergeModalOpen', (open) => {
         if (open) {
@@ -81,7 +85,7 @@
     },
 
     get defaultBranchName() {
-      return 'Merged ' + this.sources.length;
+      return t('branches.mergedName', { count: this.sources.length });
     },
 
     async initiateMerge() {
@@ -96,14 +100,18 @@
           body: JSON.stringify({ mode: this.mode, sourceTips: this.sources }),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
-        const body = await res.json();
+        const body = await window.safeResponseJson(res);
+        if (!body) {
+          this.error = t('branches.invalidResponse');
+          return;
+        }
         this.mergeId = body.data?.mergeId;
         if (!this.mergeId) {
-          this.error = 'No mergeId returned';
+          this.error = t('branches.noMergeId');
           return;
         }
         this.step = 'preview';
@@ -126,11 +134,15 @@
           body: JSON.stringify(regenerate ? { regenerate: true } : {}),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
-        const body = await res.json();
+        const body = await window.safeResponseJson(res);
+        if (!body) {
+          this.error = t('branches.invalidResponse');
+          return;
+        }
         this.preview = body.data;
         if (this.preview?.kind === 'llm' && this.preview.draft) {
           this.draftEdits = this.preview.draft.map(m => ({ role: m.role, content: m.content }));
@@ -171,8 +183,8 @@
           body: JSON.stringify(body),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         this.$store.ui.mergeModalOpen = false;
@@ -195,8 +207,8 @@
           body: JSON.stringify(prompt ? { prompt } : {}),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         this.$store.ui.mergeModalOpen = false;
@@ -223,9 +235,10 @@
   x-show="$store.ui.mergeModalOpen"
   @keydown.escape.window="close()"
   x-cloak
+  x-trap="$store.ui.mergeModalOpen"
   data-testid="branch-merge-wizard-modal"
 >
-  <div class="modal-overlay" @click.self="close()">
+  <div class="modal-overlay" :class="{ open: $store.ui.mergeModalOpen }" @click.self="close()">
     <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="t('branches.mergeTitle')">
       <div class="modal-header">
         <h3 x-text="t('branches.mergeTitle')"></h3>
@@ -239,7 +252,7 @@
             <div class="merge-source-row" data-testid="merge-source-row">
               <span class="merge-ordinal" x-text="idx + 1"></span>
               <div class="merge-source-info">
-                <span x-text="source.branchId ? 'Branch' : 'Variant'"></span>
+                <span x-text="source.branchId ? t('branches.branch') : t('branches.variant')"></span>
                 <span x-text="source.tipMessageId.slice(0, 8)"></span>
               </div>
               <div class="merge-source-actions">
@@ -416,7 +429,7 @@
         </div>
 
         <!-- Error display -->
-        <div x-show="error" class="merge-error" x-text="error" data-testid="merge-error"></div>
+        <div x-show="error" class="merge-error" x-text="error" data-testid="merge-error" role="alert"></div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost btn-sm" @click="close()" x-text="t('common.cancel')"></button>

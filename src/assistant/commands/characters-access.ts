@@ -14,7 +14,8 @@
 
 import { ActorType, } from "../../db/enums";
 import { parseCharacterUpdates, } from "./characters-update";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 // `parseCharacterUpdates` moved to `./characters-update`, the module that owns
 // `/char-update`. It is re-exported here so existing importers keep working,
@@ -36,14 +37,10 @@ const CARD_FIELDS = [
 
 registerCommand("char-list", async (_args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Characters unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.characters.noDatabase",); }
 
   const userId = ctx.userId;
-  if (!userId) {
-    return { systemMessage: "**Characters unavailable:** command context has no user.", handled: true, };
-  }
+  if (!userId) { return sys("assistant.characters.noUser",); }
 
   const rows = await db
     .selectFrom("actors",)
@@ -54,35 +51,32 @@ registerCommand("char-list", async (_args, ctx,): Promise<CommandResult> => {
     .execute();
 
   if (rows.length === 0) {
-    return { systemMessage: "You own no characters yet.", handled: true, };
+    return sys("assistant.characters.none",);
   }
 
-  const list = rows.map((a,) => {
-    const excerpt = a.description ? ` — ${a.description.slice(0, 80,)}` : "";
-    return `- **${a.display_name}** (${a.agent_type})${excerpt} [${a.id}]`;
-  },).join("\n",);
+  const list = rows.map((a,) =>
+    msg("assistant.characters.row", {
+      name: a.display_name,
+      type: a.agent_type,
+      excerpt: a.description ? msg("assistant.characters.excerpt", { description: a.description.slice(0, 80,), },) : "",
+      id: a.id,
+    },)
+  );
 
-  return {
-    systemMessage: `**Your characters (${rows.length}):**\n\n${list}`,
-    handled: true,
-  };
+  return sys("assistant.characters.list", { count: rows.length, lines: list, },);
 }, { requiredRole: "member", capabilities: ["read-character",], },);
 
 registerCommand("char-get", async (args, ctx,): Promise<CommandResult> => {
   const charId = args[0];
   if (!charId) {
-    return { systemMessage: "Usage: /char-get <char-id>", handled: true, };
+    return sys("assistant.characters.getUsage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Characters unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.characters.noDatabase",); }
 
   const userId = ctx.userId;
-  if (!userId) {
-    return { systemMessage: "**Characters unavailable:** command context has no user.", handled: true, };
-  }
+  if (!userId) { return sys("assistant.characters.noUser",); }
 
   // Ownership is a WHERE clause, not a post-fetch comparison: another user's
   // character is never fetched into this process at all, so there is no row to
@@ -97,7 +91,7 @@ registerCommand("char-get", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!card) {
-    return { systemMessage: `Character ${charId} not found or access denied.`, handled: true, };
+    return sys("assistant.characters.denied", { charId, },);
   }
 
   const stats = await db
@@ -113,28 +107,45 @@ registerCommand("char-get", async (args, ctx,): Promise<CommandResult> => {
     .orderBy("name", "asc",)
     .execute();
 
-  const statStr = stats
-    ? `level ${stats.level} · HP ${stats.hp}/${stats.max_hp} · AC ${stats.ac} · spd ${stats.speed} · ` +
-      `STR ${stats.str} DEX ${stats.dex} CON ${stats.con} INT ${stats.int} WIS ${stats.wis} CHA ${stats.cha}`
+  const statStr: SystemMessageParam = stats
+    ? msg("assistant.characters.statsSummary", {
+      level: stats.level,
+      hp: stats.hp,
+      maxHp: stats.max_hp,
+      ac: stats.ac,
+      speed: stats.speed,
+      str: stats.str,
+      dex: stats.dex,
+      con: stats.con,
+      int: stats.int,
+      wis: stats.wis,
+      cha: stats.cha,
+    },)
     : "_none_";
 
-  const loreList = lore.length === 0
-    ? "_none_"
-    : lore.map((l,) => `- ${l.name ?? "(untitled)"} [${l.id}]`).join("\n",);
+  const loreList: SystemMessageParam[] = lore.length === 0
+    ? ["_none_",]
+    : lore.map((l,) =>
+      msg("assistant.characters.loreRow", {
+        name: l.name ?? msg("assistant.characters.untitled",),
+        id: l.id,
+      },)
+    );
 
-  return {
-    systemMessage: [
-      `**Character:** ${card.display_name} [${charId}]`,
-      `**Agent type:** ${card.agent_type}`,
-      card.character_version ? `**Version:** ${card.character_version}` : "",
-      card.description ? `**Description:** ${card.description}` : "",
-      card.personality ? `**Personality:** ${card.personality}` : "",
-      card.appearance ? `**Appearance:** ${card.appearance}` : "",
-      card.default_outfit ? `**Default outfit:** ${card.default_outfit}` : "",
-      card.scenario ? `**Scenario:** ${card.scenario}` : "",
-      `**Stats:** ${statStr}`,
-      `**Lore entries (${lore.length}):**\n${loreList}`,
-    ].filter(Boolean,).join("\n",),
-    handled: true,
-  };
+  return sys("assistant.characters.card", {
+    lines: [
+      msg("assistant.characters.header", { name: card.display_name, id: charId, },),
+      msg("assistant.characters.agentTypeLine", { type: card.agent_type, },),
+      ...(card.character_version
+        ? [msg("assistant.characters.versionLine", { version: card.character_version, },),]
+        : []),
+      ...(card.description ? [msg("assistant.characters.descriptionLine", { description: card.description, },),] : []),
+      ...(card.personality ? [msg("assistant.characters.personalityLine", { personality: card.personality, },),] : []),
+      ...(card.appearance ? [msg("assistant.characters.appearanceLine", { appearance: card.appearance, },),] : []),
+      ...(card.default_outfit ? [msg("assistant.characters.outfitLine", { outfit: card.default_outfit, },),] : []),
+      ...(card.scenario ? [msg("assistant.characters.scenarioLine", { scenario: card.scenario, },),] : []),
+      msg("assistant.characters.statsLine", { stats: statStr, },),
+      msg("assistant.characters.loreLine", { count: lore.length, lines: loreList, },),
+    ],
+  },);
 }, { requiredRole: "member", capabilities: ["read-character", "read-lore",], },);

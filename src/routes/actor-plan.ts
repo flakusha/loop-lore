@@ -18,6 +18,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, notFoundResponse, requireUserId, } from "./http-utils";
 
 /**
@@ -103,6 +104,8 @@ export function actorPlanRoutes({ database, }: { database: Kysely<DB> }, prefix 
               },),
             ],),
           },),
+          401: ErrorResponse,
+          404: ErrorResponse,
         },
       },
     );

@@ -105,7 +105,7 @@ mod tests {
 
   #[test]
   fn version_is_packed() {
-    assert_eq!(crate::ll_version(), 1024); // 0.4.0 → (0 << 16) | (4 << 8) | 0
+    assert_eq!(crate::ll_version(), 1280); // 0.5.0 → (0 << 16) | (5 << 8) | 0
   }
 
   #[test]

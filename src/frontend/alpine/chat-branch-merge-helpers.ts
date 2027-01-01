@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Envelope the merge routes wrap payloads in: `{ data: … }`. */
+import { safeResponseJson, } from "../../utils";
 export interface MergeEnvelope<T,> {
   data?: T;
 }
 
 /** Error response from the merge routes. */
 export interface MergeErrorBody {
-  error?: { message?: string; code?: string };
+  error?: string | { message?: string };
 }
 
 /**
@@ -31,8 +32,10 @@ export function uiStore(): Record<string, unknown> | null {
  */
 export async function mergeErrorMessage(res: Response,): Promise<string> {
   try {
-    const body = await res.json() as MergeErrorBody;
-    return body.error?.message ?? `HTTP ${res.status}`;
+    const body = await safeResponseJson(res,) as MergeErrorBody;
+    if (body === null) { throw new Error("Malformed JSON response",); }
+    const message = typeof body.error === "string" ? body.error : body.error?.message;
+    return message ?? `HTTP ${res.status}`;
   } catch {
     return `HTTP ${res.status}`;
   }

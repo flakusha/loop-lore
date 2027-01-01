@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
-import { addMember, createFaction, FactionError, listFactions, removeMember, } from "./factions";
+import { insertActors, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import { addMember, createFaction, FactionError, listFactions, listMembers, removeMember, } from "./factions";
 import type { FactionDiplomaticStatus, } from "./factions";
 import { breakAlliance, declareWar, formAlliance, proposePeace, } from "./factions-diplomacy";
 import { getFactionRelationship, setRelationship, } from "./factions-relationships";
@@ -66,6 +66,20 @@ describe("factions", () => {
 
     expect(left.length,).toBe(0,);
     await expect(removeMember(db, faction.id, "actor-1",),).rejects.toBeInstanceOf(FactionError,);
+  });
+
+  test("lists seated members with actor display names", async () => {
+    const faction = await createFaction({ db, worldId: "w1", name: "Ashen Guard", },);
+    await insertActors(db, "Alice Actor", { id: "actor-1", },);
+    await addMember({ db, factionId: faction.id, actorId: "actor-1", role: "leader", },);
+
+    const members = await listMembers(db, faction.id,);
+
+    expect(members,).toHaveLength(1,);
+    expect(members[0]!.actorId,).toBe("actor-1",);
+    expect(members[0]!.name,).toBe("Alice Actor",);
+    expect(members[0]!.role,).toBe("leader",);
+    expect(await listMembers(db, "missing-faction",),).toEqual([],);
   });
 });
 
@@ -144,6 +158,27 @@ describe("diplomacy", () => {
       "peace",
       "alliance",
     ],);
+  });
+
+  test("an alliance racing a war declaration cannot overwrite the war", async () => {
+    const [a, b,] = await makePair();
+
+    // Both verbs pass their pre-transaction snapshot as `neutral`; the war
+    // transaction commits first, so the alliance must re-check and refuse.
+    const war = declareWar({ db, factionA: a, factionB: b, },);
+    await expect(formAlliance({ db, factionA: a, factionB: b, },),).rejects.toThrow(/peace first/,);
+    await war;
+
+    expect((await getFactionRelationship(db, a, b,))?.status,).toBe("at_war",);
+  });
+
+  test("a relationship cannot pair factions from different worlds", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const a = await createFaction({ db, worldId: "w1", name: "Ashen Guard", },);
+    const b = await createFaction({ db, worldId: "w2", name: "River Compact", },);
+
+    await expect(setRelationship({ db, factionA: a.id, factionB: b.id, },),).rejects.toBeInstanceOf(FactionError,);
+    expect(await getFactionRelationship(db, a.id, b.id,),).toBeUndefined();
   });
 
   test("peace is refused when the pair is not fighting", async () => {

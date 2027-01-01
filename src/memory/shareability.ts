@@ -144,6 +144,60 @@ export function evaluateShareability(params: {
   return roll <= effectiveProbability ? "share" : "withhold";
 }
 
+// ─── Retrieval ACL ────────────────────────────────────────────
+
+/** Minimal memory shape read by the shared provision/recall ACL predicate. */
+export interface RecallableMemory {
+  actorId?: string | null;
+  userId?: string | null;
+  scope?: string | null;
+  privacy?: MemoryPrivacy | null;
+  shareability?: string | null;
+}
+
+/**
+ * Single shared ACL predicate for memory recall: the prompt-time provision
+ * gate and retrieval-time semantic recall both route through this so the two
+ * layers cannot drift.
+ *
+ * Rules:
+ * - Owner always sees their own memory.
+ * - Explicit shareability block withholds the memory from a co-participant.
+ * - Privacy rules via `isMemoryVisible` (public/shared/private/secret).
+ * - Character-scope non-public memories stay owner-only (matches scope check).
+ * - Shared memories of non-character scopes require viewer participation.
+ *
+ * Legacy rows with null/invalid `shareability` parse to DEFAULT_CONFIG (no
+ * blocked/trusted actors) and keep current recall behavior — the compat choice
+ * avoids dropping recall for existing chats. The strict-mode upgrade path is
+ * an opt-in that denies null shareability instead of defaulting.
+ * @param memory - memory row (or MemoryEntry) being recalled
+ * @param viewerId - actor attempting recall
+ * @param participantIds - chat participants (for shared-memory membership)
+ * @returns whether the viewer may recall this memory
+ */
+export function canRecall(
+  memory: RecallableMemory,
+  viewerId: string,
+  participantIds: readonly string[] = [],
+): boolean {
+  const ownerId = memory.actorId ?? memory.userId ?? "";
+  if (viewerId === ownerId) { return true; }
+  const privacy = memory.privacy ?? "shared";
+  const scope = memory.scope ?? "character";
+  // ponytail: legacy null shareability uses DEFAULT_CONFIG (no block/trust);
+  // strict mode would deny null when a chat opts in.
+  const shareability = parseShareability(memory.shareability ?? null,);
+  if (shareability.blockedActorIds.includes(viewerId,)) { return false; }
+  if (!isMemoryVisible(privacy, ownerId, viewerId, shareability.trustedActorIds,)) { return false; }
+  if (scope === "character" && privacy !== "public" && privacy !== "secret") { return false; }
+  if (privacy === "shared" && scope !== "assistant" && !participantIds.includes(viewerId,)) {
+    return false;
+  }
+
+  return true;
+}
+
 // ─── Helpers ───────────────────────────────────────────────────
 
 /**

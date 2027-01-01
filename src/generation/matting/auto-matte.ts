@@ -11,6 +11,7 @@ import type { Kysely, } from "kysely";
 import { AssetAlphaStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
+import { isGenerationHeld, } from "../global-hold";
 import { MattingService, } from "./service";
 import type { MattingProvider, } from "./types";
 
@@ -41,6 +42,7 @@ export async function enqueueAutoMatting({
   provider: MattingProvider | undefined;
 },): Promise<void> {
   if (!provider || alphaStatus !== AssetAlphaStatus.Raw) { return; }
+  if (await isGenerationHeld(database,)) { return; }
 
   const matting = new MattingService({
     database,

@@ -17,6 +17,7 @@
 import { ChatParticipantRole, } from "../../db/enums";
 import { resolveProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, } from "../../generation/providers/types";
+import { requireWorldOwner, } from "../../routes/worlds/access";
 import { jsonStringifyOr, } from "../../utils";
 import { ENTITY_ADAPTERS, } from "../adapter/adapters";
 import { ADAPT_ENTITY_KINDS, type AdaptEntityKind, } from "../adapter/entity";
@@ -30,6 +31,7 @@ import {
 } from "../quality/adaptation";
 import { normalizeEntity, runQualityGates, } from "../quality/entity-creation";
 import { quotaGate, } from "../quota/gate";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 /**
@@ -51,23 +53,17 @@ export async function runAdaptation(
 
   const [kind, sourceId,] = args;
   if (!kind || !sourceId) {
-    return {
-      systemMessage: "Usage: /adapt <character|location|item> <source-id> --to <world-id> [--fields f1,f2]",
-      handled: true,
-    };
+    return sys("assistant.adapt.usage",);
   }
 
   if (!(ADAPT_ENTITY_KINDS as readonly string[]).includes(kind,)) {
-    return {
-      systemMessage: `Unknown entity kind "${kind}" — /adapt supports: ${ADAPT_ENTITY_KINDS.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.adapt.unknownKind", { kind, kinds: ADAPT_ENTITY_KINDS.join(", ",), },);
   }
 
   const toIdx = args.indexOf("--to",);
   const targetWorldId = toIdx >= 0 ? args[toIdx + 1] ?? "" : "";
   if (!targetWorldId || targetWorldId.startsWith("--",)) {
-    return { systemMessage: "**Adapt rejected:** a `--to <world-id>` target is required.", handled: true, };
+    return sys("assistant.adapt.noTarget",);
   }
 
   const fieldsIdx = args.indexOf("--fields",);
@@ -78,22 +74,26 @@ export async function runAdaptation(
   const allowed = ADAPTABLE_FIELDS[kind as AdaptEntityKind];
   const unknownFields = requestedFields.filter((f,) => !allowed.includes(f,));
   if (unknownFields.length > 0) {
-    return {
-      systemMessage: `**Adapt rejected:** ${kind} cannot adapt ${
-        unknownFields.map((f,) => `\`${f}\``).join(", ",)
-      } — adaptable fields: ${allowed.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.adapt.rejectedFields", {
+      kind,
+      fields: unknownFields.map((f,) => `\`${f}\``).join(", ",),
+      allowed: allowed.join(", ",),
+    },);
   }
 
   const { db, userId, } = ctx;
   if (!db) {
-    return { systemMessage: "**Adapt unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.adapt.noDatabase",);
+  }
+
+  const worldGuard = await requireWorldOwner(db, targetWorldId, userId ?? null, ctx.userRole ?? null,);
+  if (worldGuard) {
+    return sys("assistant.adapt.targetDenied", { id: targetWorldId, },);
   }
 
   const target = await loadTargetWorldContext(db, targetWorldId,);
   if (!target) {
-    return { systemMessage: `Target world ${targetWorldId} not found.`, handled: true, };
+    return sys("assistant.adapt.targetNotFound", { id: targetWorldId, },);
   }
 
   const loaded = await ENTITY_ADAPTERS[kind as AdaptEntityKind].loadForCopy(
@@ -104,15 +104,12 @@ export async function runAdaptation(
   );
 
   if (!loaded.ok) {
-    return { systemMessage: loaded.message, handled: true, };
+    return sys(loaded.message,);
   }
 
   const { entity, } = loaded;
   if (entity.worldId !== undefined && entity.worldId === targetWorldId) {
-    return {
-      systemMessage: "**Adapt rejected:** the source already lives in the target world — use `/duplicate` instead.",
-      handled: true,
-    };
+    return sys("assistant.adapt.alreadyTarget",);
   }
 
   let raw: string;
@@ -143,18 +140,12 @@ export async function runAdaptation(
       },)
     ).content.trim();
   } catch {
-    return {
-      systemMessage: "**Adaptation failed.** Nothing was saved — the model provider is unavailable.",
-      handled: true,
-    };
+    return sys("assistant.adapt.failed",);
   }
 
   const parsed = parseAdaptationChanges(raw, kind as AdaptEntityKind, requestedFields,);
   if (!parsed.ok) {
-    return {
-      systemMessage: `**Adaptation rejected:** ${parsed.error}. Nothing was saved.`,
-      handled: true,
-    };
+    return sys("assistant.adapt.rejected", { error: parsed.error, },);
   }
 
   // Fill oldValue from the loaded source so the preview shows before → after.
@@ -178,10 +169,7 @@ export async function runAdaptation(
   );
 
   if (!report.schema.ok) {
-    return {
-      systemMessage: `**Adaptation rejected — invalid ${kind} data:** ${report.schema.message}`,
-      handled: true,
-    };
+    return sys(msg("assistant.adapt.rejectedData", { kind, message: report.schema.message ?? "", },),);
   }
 
   const warnings = [
@@ -195,41 +183,43 @@ export async function runAdaptation(
     } — ${change.reason}`
   );
 
-  return {
-    systemMessage: [
-      `**Adaptation preview** — **${entity.name}** [${sourceId}] adapted for world **${target.name}** \`${targetWorldId}\`:`,
-      "",
-      ...changeLines,
-      warnings.length > 0 ? `\n**Warnings:**\n${warnings.map((w,) => `- ${w}`).join("\n",)}` : "",
-      "Confirm in the dialog to create the adapted entity in the target world.",
-    ].join("\n",),
-    action: "adapt-entity",
-    actionPayload: {
-      kind,
-      sourceId,
-      sourceName: entity.name,
-      targetWorldId,
-      fields: adaptedFields,
-      changes,
+  return sys(
+    msg("assistant.adapt.preview", {
+      name: entity.name,
+      id: sourceId,
+      world: target.name,
+      worldId: targetWorldId,
+      changes: changeLines.join("\n",),
+      warnings: warnings.length > 0
+        ? msg("assistant.adapt.warnings", { warnings: warnings.map((w,) => `- ${w}`).join("\n",), },)
+        : "",
+      confirm: msg("assistant.adapt.confirm",),
+    },),
+    {
+      action: "adapt-entity",
+      actionPayload: {
+        kind,
+        sourceId,
+        sourceName: entity.name,
+        targetWorldId,
+        fields: adaptedFields,
+        changes,
+      },
     },
-    handled: true,
-  };
+  );
 }
 
 registerCommand("adapt", async (args, ctx,): Promise<CommandResult> => {
   const { config, db, } = ctx;
   if (!config) {
-    return { systemMessage: "**Adapt unavailable:** command context missing config.", handled: true, };
+    return sys("assistant.adapt.noConfig",);
   }
 
   try {
     const resolved = await resolveProvider({ config, userId: ctx.userId, db, },);
     return await runAdaptation(args, ctx, (req,) => resolved.provider.complete(req,), resolved.resolvedModel,);
   } catch {
-    return {
-      systemMessage: "**Adaptation failed.** Nothing was saved — the model provider is unavailable.",
-      handled: true,
-    };
+    return sys("assistant.adapt.failed",);
   }
 }, {
   requiredRole: ChatParticipantRole.Owner,

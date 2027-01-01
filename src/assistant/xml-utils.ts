@@ -47,6 +47,10 @@ export function getSessionNonce(): string {
 }
 
 /**
+ * XML TEXT-NODE escaper — intentionally NOT the HTML canonical
+ * (src/routes/views/escape-html.ts / Bun.escapeHTML): in XML text content the
+ * quote characters are legal and MUST NOT be entity-encoded (assistant
+ * protocol payloads round-trip through this), so only `& < >` are escaped.
  * @param content
  * @returns string
  */
@@ -77,9 +81,11 @@ function escapeFence(content: string,): { escaped: string; fenceLen: number } {
  * @returns void
  */
 function escapeSentinel(content: string, tag: string,): string {
+  // String needles: no RegExp metachar interpretation (kills the latent
+  // SyntaxError on regex-active tags) and no per-call compile.
   return content
-    .replaceAll(new RegExp(`<<${tag}>>`, "g",), () => `[${tag}]`,)
-    .replaceAll(new RegExp(`<</${tag}>>`, "g",), () => `[/${tag}]`,);
+    .replaceAll(`<<${tag}>>`, `[${tag}]`,)
+    .replaceAll(`<</${tag}>>`, `[/${tag}]`,);
 }
 
 /**

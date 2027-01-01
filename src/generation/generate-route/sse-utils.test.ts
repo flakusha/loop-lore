@@ -14,7 +14,7 @@ describe("sseData", () => {
 
 describe("escapeHtml", () => {
   it("escapes all five special characters", () => {
-    expect(escapeHtml(`<a href="x">&'`,),).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&#39;",);
+    expect(escapeHtml(`<a href="x">&'`,),).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&#x27;",);
   });
 
   it("leaves plain text untouched", () => {

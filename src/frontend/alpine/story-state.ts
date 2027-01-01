@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 278
+// Cohesive Alpine story-mode component: read model, derived state and
+// control actions share one registered component instance.
 /**
  * Story State — Alpine component for the story-mode chat view.
  *
@@ -22,6 +25,7 @@ import {
   activeChatId,
   activeQuests as activeQuestsOf,
   completedQuests as completedQuestsOf,
+  offeredQuests as offeredQuestsOf,
   parseQuestBanners,
   qualityClass as qualityClassTier,
   questMilestones as questMilestonesOf,
@@ -29,7 +33,7 @@ import {
   questRewardChips as questRewardChipsOf,
   toast,
 } from "./story-state/derived";
-import { loaders, } from "./story-state/loaders";
+import { buildStoryConfigPayload, loaders, } from "./story-state/loaders";
 import { mutations, } from "./story-state/mutations";
 import { storyStream, } from "./story-state/stream";
 import type {
@@ -39,10 +43,30 @@ import type {
   StoryStateComponent,
   StoryTurnMeta,
 } from "./story-state/types";
+import { DEFAULT_QUALITY_THRESHOLDS, STORY_TURN_STRATEGIES, } from "./story-state/types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+/**
+ * Story State — Alpine component for the story-mode chat view.
+ *
+ * Loads the story-mode read model for the active chat: story turns (next
+ * actor, quality scores, GM prompt), world quests (progress), world state
+ * (location time/weather, NPCs present) and participants (turn order). Exposes
+ * derived state (`isStoryMode`, `running`, `nextActor`, quest progress) plus
+ * control actions (pause/step/escalate/inject narration) that delegate to the
+ * story-engine backend via `story-controls`.
+ *
+ * `gm-story-panel.html` and `message-list.html`.
+ */
+export { buildStoryConfigPayload, seedStoryConfig, } from "./story-state/loaders";
 export type {
   QuestBanner,
   QuestMilestone,
+  StoryConfigDraft,
   StoryParticipant,
+  StoryQualityThresholds,
   StoryQuest,
   StoryStateComponent,
   StoryTurnMeta,
@@ -74,8 +98,20 @@ const log = rootLog.child({ module: "story-state", },);
     npcState: null,
     npcStateActorId: null,
     npcDraft: { health: "", mentalState: "", locationId: "", },
+    locationEditing: false,
+    locationSaving: false,
+    locationDraft: { timeOfDay: "", weather: "", atmosphere: "", description: "", },
+    storyConfig: {
+      turnStrategy: "round_robin",
+      maxTurns: null,
+      qualityThresholds: { ...DEFAULT_QUALITY_THRESHOLDS, },
+    },
+    storyConfigStatusKey: null,
+    storyConfigSaving: false,
+    storyTurnStrategies: STORY_TURN_STRATEGIES,
     turnDetail: null,
     turnDetailLoading: false,
+    turnResolving: false,
     _storyStream: null,
     _storyStreamWorldId: null,
     ...loaders,
@@ -96,10 +132,25 @@ const log = rootLog.child({ module: "story-state", },);
 
       if (typeof doc?.addEventListener === "function" && !this._storyRefreshBound) {
         this._storyRefreshBound = true;
+        this._onRefresh = onRefresh;
         doc.addEventListener("chat-context-refresh", onRefresh,);
       }
 
       return this.refresh();
+    },
+
+    /**
+     * Alpine teardown hook: drop the chat-context-refresh listener so an
+     * htmx-swapped scope does not keep refreshing a dead component.
+     * @returns {void}
+     */
+    destroy(): void {
+      const handler = this._onRefresh;
+      if (handler) {
+        this._onRefresh = undefined;
+        this._storyRefreshBound = false;
+        globalThis.document?.removeEventListener("chat-context-refresh", handler,);
+      }
     },
 
     /**
@@ -111,10 +162,16 @@ const log = rootLog.child({ module: "story-state", },);
       // Chat switch: drop the previous world's stream before re-reading.
       if (this.chatId !== null && this.chatId !== chatId) { this.disconnectStoryStream(); }
       this.chatId = chatId;
+      // Sequence token: a re-entered refresh (chat switch mid-flight)
+      // replaces the token, and every loader drops its write when it sees a
+      // token other than the one it captured — no cross-chat state bleed.
+      const token = { chatId, };
+      this._refreshToken = token;
       this.loading = true;
       this.error = null;
       try {
         await this._loadChat();
+        if (this._refreshToken !== token) { return; }
         if (!this.isStoryMode) { return; }
         await Promise.allSettled([
           this._loadTurns(),
@@ -124,13 +181,15 @@ const log = rootLog.child({ module: "story-state", },);
           this.loadWorldStates(),
         ],);
 
+        if (this._refreshToken !== token) { return; }
+
         // Live path: the `story-state` event re-triggers this refresh.
         this.connectStoryStream();
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error,);
         log.warn("Story state load failed", { chatId, error, },);
       } finally {
-        this.loading = false;
+        if (this._refreshToken === token) { this.loading = false; }
       }
     },
 
@@ -154,10 +213,13 @@ const log = rootLog.child({ module: "story-state", },);
       return activeQuestsOf(this.quests,);
     },
 
+    offeredQuests(): StoryQuest[] {
+      return offeredQuestsOf(this.quests,);
+    },
+
     completedQuests(): StoryQuest[] {
       return completedQuestsOf(this.quests,);
     },
-
     questMilestones(quest: StoryQuest,): QuestMilestone[] {
       return questMilestonesOf(quest,);
     },
@@ -171,6 +233,36 @@ const log = rootLog.child({ module: "story-state", },);
      */
     qualityClass(score: number,): string {
       return qualityClassTier(score,);
+    },
+
+    /**
+     * @returns {Promise<void>}
+     */
+    /**
+     * POST the FULL draft always: the backend configure route nulls any
+     * omitted turnStrategy/maxTurns, so a partial submit would silently
+     * clear the stored strategy/max-turns. Full-draft is mandatory.
+     * @returns {Promise<void>}
+     */
+    async saveStoryConfig(): Promise<void> {
+      const id = this.chatId;
+      if (!id || this.storyConfigSaving) { return; }
+      this.storyConfigSaving = true;
+      this.storyConfigStatusKey = null;
+      try {
+        await apiFetch(`/api/v1/chats/${id}/story/configure`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody(buildStoryConfigPayload(this.storyConfig,),),
+        },);
+
+        this.storyConfigStatusKey = "story.configSaved";
+      } catch (error) {
+        log.warn("Story config save failed", { chatId: id, error, },);
+        this.storyConfigStatusKey = "story.configSaveFailed";
+      } finally {
+        this.storyConfigSaving = false;
+      }
     },
 
     /**
@@ -241,6 +333,30 @@ const log = rootLog.child({ module: "story-state", },);
       }
     },
 
+    /**
+     * Accept an offered quest for the player, then reload the quest log.
+     * @param {string} questId
+     * @returns {Promise<void>}
+     */
+    async acceptQuest(questId: string, assigneeActorId?: string,): Promise<void> {
+      try {
+        const res = await apiFetch(`/api/v1/quests/${questId}/accept`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody(assigneeActorId ? { assigneeActorId, } : {},),
+        },);
+
+        if (res.ok) {
+          await this._loadQuests();
+          this.notify("Quest accepted",);
+        } else {
+          this.notify("Quest acceptance failed", "error",);
+        }
+      } catch (error) {
+        log.warn("Quest acceptance failed", { questId, error, },);
+        this.notify("Quest acceptance failed", "error",);
+      }
+    },
     /**
      * @param {string} questId
      * @returns {Promise<void>}

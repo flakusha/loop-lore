@@ -8,15 +8,10 @@
  *   POST /api/comparisons/:id/rating    — Rate one run
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../db/schema";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
 interface ComparisonRunRow {
   id: string;
@@ -55,8 +50,10 @@ export function modelComparisonsRoutes({ database, }: HandleOpts, prefix = "/api
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const query = (ctx.query ?? {}) as { limit?: string; offset?: string };
-      const limit = Math.min(Math.max(Number(query.limit,) || 20, 1,), 100,);
-      const offset = Math.max(Number(query.offset,) || 0, 0,);
+      const rawLimit = Number(query.limit,);
+      const limit = Number.isFinite(rawLimit,) ? Math.min(Math.max(Math.floor(rawLimit,), 1,), 100,) : 20;
+      const rawOffset = Number(query.offset,);
+      const offset = Number.isFinite(rawOffset,) ? Math.max(Math.floor(rawOffset,), 0,) : 0;
       const rows = await database
         .selectFrom("model_comparison_runs",)
         .where("user_id", "=", userId,)
@@ -68,7 +65,10 @@ export function modelComparisonsRoutes({ database, }: HandleOpts, prefix = "/api
 
       return jsonResponse({ comparisons: rows.map(parseRun,), limit, offset, },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: {
+        200: t.Object({ comparisons: t.Array(t.Any(),), limit: t.Number(), offset: t.Number(), },),
+        401: ErrorResponse,
+      },
     },)
     .post(`${prefix}/comparisons/:id/rating`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -104,6 +104,12 @@ export function modelComparisonsRoutes({ database, }: HandleOpts, prefix = "/api
       return jsonResponse({ id, ratings, },);
     }, {
       body: t.Object({ rating: t.Number({ minimum: 1, maximum: 5, },), notes: t.Optional(t.String(),), },),
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Object({ id: t.String(), ratings: t.Record(t.String(), t.Any(),), },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
     },);
 }

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { locationDetails, } from "./location-details";
+import { breadcrumbNames, locationDetails, } from "./location-details";
 import type { WorldLocationDetail, WorldPageState, } from "./world-types";
 
 // Bare-global apiFetch/showToast pattern (mirrors world-locations.test.ts).
@@ -36,6 +36,8 @@ function ctx(overrides?: object,): WorldPageState {
     detailLoading: false,
     detailError: false,
     detailNpcs: [],
+    detailPath: [],
+    locations: [],
     showItems: false,
     ...overrides,
   },);
@@ -61,12 +63,27 @@ const detail = (over: Partial<WorldLocationDetail> = {},): WorldLocationDetail =
 });
 
 /** detail + npcs feeds, keyed by the request path they answer. */
-function feeds(opts: { detail?: unknown; npcs?: unknown; detailStatus?: number; npcsStatus?: number },): void {
+function feeds(
+  opts: {
+    detail?: unknown;
+    npcs?: unknown;
+    detailStatus?: number;
+    npcsStatus?: number;
+    path?: unknown;
+    pathStatus?: number;
+  },
+): void {
   fetchHandler = (url: string,) => {
     if (url.endsWith(`/locations/${LOC_ID}/details`,)) {
       const status = opts.detailStatus ?? 200;
       if (status !== 200) { return new Response("no", { status, },); }
       return Response.json(opts.detail ?? { data: detail(), },);
+    }
+
+    if (url.endsWith(`/locations/${LOC_ID}/path`,)) {
+      const status = opts.pathStatus ?? 200;
+      if (status !== 200) { return new Response("no", { status, },); }
+      return Response.json(opts.path ?? { data: [], },);
     }
 
     if (url.endsWith(`/npcs-at/${LOC_ID}`,)) {
@@ -110,6 +127,7 @@ describe("locationDetails.loadLocationDetail", () => {
     expect(fetchCalls,).toEqual([
       `/api/v1/worlds/${WORLD_ID}/locations/${LOC_ID}/details`,
       `/api/v1/worlds/${WORLD_ID}/npcs-at/${LOC_ID}`,
+      `/api/v1/worlds/${WORLD_ID}/locations/${LOC_ID}/path`,
     ],);
   });
 
@@ -315,5 +333,49 @@ describe("locationDetails state projections", () => {
     const c = ctx();
     expect(c.detailHazards,).toEqual([],);
     expect(c.detailItems,).toEqual([],);
+  });
+});
+
+describe("locationDetails breadcrumb (D5c)", () => {
+  test("breadcrumbNames resolves names, then path segment, then id", () => {
+    const names = breadcrumbNames([
+      { id: "root", parent_location_id: null, path: "/realm/", depth: 2, },
+      { id: "mid", parent_location_id: "root", path: "/realm/city/", depth: 1, },
+      { id: "leaf", parent_location_id: "mid", path: "/realm/city/cave/", depth: 0, },
+    ], (id,) => id === "root" ? "Realm" : undefined,);
+
+    expect(names,).toEqual(["Realm", "city", "cave",],);
+  });
+
+  test("loadLocationDetail fills detailPath from the /path feed via loaded locations", async () => {
+    feeds({
+      detail: { data: detail({ name: "Deep Cavern", },), },
+      path: {
+        data: [
+          { id: "root", parent_location_id: null, path: "/realm/", depth: 2, },
+          { id: LOC_ID, parent_location_id: "root", path: "/realm/cavern/", depth: 1, },
+        ],
+      },
+    },);
+
+    const c = ctx({
+      locations: [{ id: "root", name: "Realm", },],
+    },);
+
+    await c.loadLocationDetail(LOC_ID,);
+
+    expect(c.detailPath,).toEqual(["Realm", "Deep Cavern",],);
+    expect(c.detailError,).toBe(false,);
+  });
+
+  test("a failing /path feed yields an empty breadcrumb, not a detail error", async () => {
+    feeds({ pathStatus: 500, },);
+    const c = ctx();
+
+    await c.loadLocationDetail(LOC_ID,);
+
+    expect(c.detailPath,).toEqual([],);
+    expect(c.detailError,).toBe(false,);
+    expect(c.detail?.name,).toBe("Town",);
   });
 });

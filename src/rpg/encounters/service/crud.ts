@@ -6,7 +6,7 @@ import type { NsfwEncounterType, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
 import { jsonStringifyOr, } from "../../../utils";
-import { nowAndId, } from "../../shared/rpg-service-utils";
+import { applyListWindow, type ListWindowOpts, nowAndId, } from "../../shared/rpg-service-utils";
 import { buildDefaultOutcomes, buildDefaultPhases, } from "./defaults";
 import { rowToEncounter, } from "./row";
 import type { CreateEncounterOpts, NsfwEncounter, } from "./types";
@@ -125,17 +125,20 @@ export async function getEncounter(
  * @param opts
  * @param opts.completed
  * @param opts.type
+ * @param opts.limit - Optional page size cap.
+ * @param opts.offset - Optional row offset.
  * @returns {Promise<NsfwEncounter[]>}
  */
 export async function listEncounters(
   db: Kysely<DB>,
   worldId: string,
-  opts?: { completed?: boolean; type?: NsfwEncounterType },
+  opts?: { completed?: boolean; type?: NsfwEncounterType } & ListWindowOpts,
 ): Promise<NsfwEncounter[]> {
   let query = db
     .selectFrom("nsfw_encounters",)
     .where("world_id", "=", worldId,)
-    .orderBy("created_at", "desc",);
+    .orderBy("created_at", "desc",)
+    .orderBy("id", "asc",);
 
   if (opts?.completed !== undefined) {
     query = query.where("status", "=", opts.completed ? "completed" : "active",);
@@ -145,7 +148,7 @@ export async function listEncounters(
     query = query.where("encounter_type", "=", opts.type,);
   }
 
-  const rows = await query.selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (r,) => rowToEncounter(r,),);
 }
 

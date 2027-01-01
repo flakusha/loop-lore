@@ -20,6 +20,7 @@ import "./impersonate";
 import "./music";
 import "./narrate";
 import "./ooc";
+import "./search";
 import { resolveAudioCommandAvailability, } from "./sfx";
 import "./summarize";
 import "./video";
@@ -264,6 +265,18 @@ describe("/music", () => {
     const result = mustGet("music",)(["epic", "battle", "theme",], baseCtx(),) as CommandResult;
     expect(result.action,).toBe("generate-music",);
     expect(result.actionPayload,).toEqual({ prompt: "epic battle theme", seconds: 30, },);
+  });
+
+  it("shapes the prompt through the music profile when valves are given", () => {
+    const result = mustGet("music",)(
+      ["epic", "battle",],
+      baseCtx({ namedArgs: { genre: "orchestral", }, },),
+    ) as CommandResult;
+
+    expect(result.actionPayload,).toEqual({
+      prompt: "Music: orchestral. Mood: epic battle.",
+      seconds: 30,
+    },);
   });
 
   it("is registered as unavailable (hidden from listings)", () => {

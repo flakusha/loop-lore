@@ -9,8 +9,40 @@
 // returns undefined: unknown input falls through to "chat", never silence.
 
 import type { AssistantWorkflowConfig, } from "../config/sections/templates";
+import { getLogger, } from "../logger";
 import { INTENT_PATTERNS, SLASH_COMMAND, } from "../regex/intent";
 import { safeRegexExec, } from "../regex/safe-exec";
+
+/**
+ * Opt-in gate for assistant trace emission (S2). Off by default: when unset,
+ * {@link emitAssistantTrace} is a no-op and callers must not build trace
+ * facts on the hot path (guard with {@link isAssistantTraceEnabled} first).
+ * Emission uses the logger `trace` level, so it additionally requires the
+ * configured log level to include trace.
+ */
+export function isAssistantTraceEnabled(): boolean {
+  const value = process.env.LOOP_LORE_ASSISTANT_TRACE;
+  return value === "1" || value === "true";
+}
+
+/** Emit one redacted trace fact at logger `trace` level; no-op when disabled. */
+export function emitAssistantTrace(module: string, fact: Record<string, unknown>,): void {
+  if (!isAssistantTraceEnabled()) { return; }
+  getLogger().child({ module, },).trace("assistant trace", fact,);
+}
+
+/** Deterministic, secret-free reason a message routed where it did (S2 trace). */
+export type RouteTrace =
+  | { readonly kind: "command"; readonly name: string }
+  | { readonly kind: "workflow"; readonly workflowId: string; readonly matchKind: "trigger" | "intent" }
+  | { readonly kind: "gm"; readonly reason: "story-mode" }
+  | { readonly kind: "chat"; readonly reason: "no-match" };
+
+/** {@link RouteTarget} plus its trace reason. Built only on opt-in paths. */
+export interface RoutedMessage {
+  target: RouteTarget;
+  trace: RouteTrace;
+}
 
 /** Where a non-command message goes after routing */
 export type RouteTarget =
@@ -138,6 +170,41 @@ export function routeAssistantMessage(opts: RouteMessageOptions,): RouteTarget {
   }
 
   return { kind: "chat", };
+}
+
+/**
+ * {@link routeAssistantMessage} plus its deterministic trace reason.
+ * Same precedence/targets; the trace fact is built only when this opt-in
+ * variant is called, so the default routing path allocates nothing extra.
+ * @param opts - Same inputs as {@link routeAssistantMessage}
+ * @returns Target and trace reason (workflow match kind preserved)
+ */
+export function routeAssistantMessageTraced(opts: RouteMessageOptions,): RoutedMessage {
+  const slash = SLASH_COMMAND.exec(opts.message.trim(),);
+  if (slash?.[1] !== undefined) {
+    const target: RouteTarget = { kind: "command", name: slash[1], };
+    return { target, trace: { kind: "command", name: slash[1], }, };
+  }
+
+  const byTrigger = matchWorkflowTrigger(opts.message, opts.workflows,);
+  if (byTrigger !== undefined) {
+    const target: RouteTarget = { kind: "workflow", workflow: byTrigger, };
+    return { target, trace: { kind: "workflow", workflowId: byTrigger.id, matchKind: "trigger", }, };
+  }
+
+  const byIntent = matchWorkflowIntent(opts.message, opts.workflows,);
+  if (byIntent !== undefined) {
+    const target: RouteTarget = { kind: "workflow", workflow: byIntent, };
+    return { target, trace: { kind: "workflow", workflowId: byIntent.id, matchKind: "intent", }, };
+  }
+
+  if (opts.isStoryMode) {
+    const target: RouteTarget = { kind: "gm", };
+    return { target, trace: { kind: "gm", reason: "story-mode", }, };
+  }
+
+  const target: RouteTarget = { kind: "chat", };
+  return { target, trace: { kind: "chat", reason: "no-match", }, };
 }
 
 /**

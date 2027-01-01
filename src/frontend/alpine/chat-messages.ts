@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // size-allow: 283
+import { safeResponseJson, } from "../../utils";
 import { MessageListResponse, } from "../../validation/schemas/responses";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { chatDraftMethods, } from "./chat-drafts";
@@ -52,23 +53,27 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     // timer at any time.
     this.stopSeenPolling();
     this.loadingMessages = true;
+    this.loadingError = null;
     this.currentPage = 1;
     this.hasMoreMessages = true;
+    this.messages = [];
+    this.totalPages = 1;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages?page=1&pageSize=50`,);
-      const page = parseOr(MessageListResponse, await res.json(), EMPTY_MESSAGE_PAGE,);
+      const page = parseOr(MessageListResponse, await safeResponseJson(res,), EMPTY_MESSAGE_PAGE,);
       if (this.activeChat !== chatId) { return; }
       // Wire rows are validated by MessageListResponse; nullable columns decode
       // to `T | null` while the display `Message` type uses optional (`T | undefined`).
       // The validation guarantees shape, so this narrows null→undefined equivalence.
       this.messages = page.data as unknown as Message[];
       this.totalPages = page.pagination.totalPages;
+      this.hasMoreMessages = page.pagination.page < page.pagination.totalPages;
     } catch {
       if (this.activeChat !== chatId) { return; }
       this.loadingError = t("toasts.failedLoadMessages",);
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedLoadMessages",), },);
     } finally {
-      this.loadingMessages = false;
+      if (this.activeChat === chatId) { this.loadingMessages = false; }
     }
 
     if (this.activeChat !== chatId) { return; }
@@ -79,10 +84,15 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     },);
 
     await this.loadAllReactions();
+    if (this.activeChat !== chatId) { return; }
     await this.loadChatPolls();
+    if (this.activeChat !== chatId) { return; }
     await this.loadMovementEvents();
+    if (this.activeChat !== chatId) { return; }
     await this.loadQuickEmojis();
+    if (this.activeChat !== chatId) { return; }
     await this.loadAllSeen();
+    if (this.activeChat !== chatId) { return; }
     this.startSeenPolling();
     // Keep the budget advisor meter in sync with this chat's context state.
     document.dispatchEvent(
@@ -92,14 +102,15 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
       },),
     );
 
-    // Keep the VN scene in sync with the freshly loaded messages.
+    // Keep the VN scene and avatar/bubble spacing in sync with the loaded messages.
     this.updateVnMode?.();
+    this.applyAvatarBubbleGap?.();
   },
 
   /**
    * @returns {Promise<void>}
    */
-  async loadOlderMessages() {
+  async loadOlderMessages(opts?: { preserveScroll?: boolean },) {
     const chatId = this.activeChat;
     log.info("loadOlderMessages", { chatId, page: this.currentPage + 1, },);
     if (this.loadingOlder || !this.hasMoreMessages || !chatId) { return; }
@@ -109,7 +120,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     const prevScrollHeight = el?.scrollHeight ?? 0;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages?page=${nextPage}&pageSize=50`,);
-      const page = parseOr(MessageListResponse, await res.json(), EMPTY_MESSAGE_PAGE,);
+      const page = parseOr(MessageListResponse, await safeResponseJson(res,), EMPTY_MESSAGE_PAGE,);
       // Stale-response guard: the user switched chats while this fetch was in flight.
       if (this.activeChat !== chatId) { return; }
       const older = page.data as unknown as Message[];
@@ -122,12 +133,15 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
         this.hasMoreMessages = this.currentPage < this.totalPages;
       }
     } catch {
+      if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedLoadOlderMessages",), },);
     } finally {
-      this.loadingOlder = false;
+      if (this.activeChat === chatId) { this.loadingOlder = false; }
     }
 
-    if (el && prevScrollHeight > 0) {
+    // Search-driven loads pass preserveScroll:false — the caller scrolls to the match itself.
+    if (this.activeChat !== chatId) { return; }
+    if (opts?.preserveScroll !== false && el && prevScrollHeight > 0) {
       el.scrollTop = el.scrollHeight - prevScrollHeight;
     }
   },

@@ -18,8 +18,10 @@
 import type { Kysely, } from "kysely";
 import type { TurnStrategy, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { fetchImpersonatedActorIds, } from "../../group-chat/impersonation-scope";
 import { STRATEGY_MAP, } from "../../turning/turn-strategies";
 import type { GroupTurnContext, } from "../../turning/types";
+import { isMuted, } from "../moderation";
 
 /** One ordered slot in the turn-order indicator. */
 export interface TurnOrderSlot {
@@ -57,7 +59,7 @@ export async function resolveGroupTurnOrder(
 ): Promise<GroupTurnOrder | null> {
   const chat = await db
     .selectFrom("chats",)
-    .select(["type", "turn_strategy",],)
+    .select(["type", "turn_strategy", "world_id", "current_location_id", "timeline_id",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -65,21 +67,34 @@ export async function resolveGroupTurnOrder(
 
   const strategy = chat.turn_strategy;
 
-  // AI participants (non-user) — same eligibility as group turn selection.
-  const participants = await db
+  // Eligibility MUST match fetchTurnParticipants (turn-manager/participants.ts):
+  // a user-driven impersonated actor and a muted actor are never selected by
+  // the LLM, so the indicator must not advertise either as the next speaker.
+  // Scope matches the canonical world+location+timeline impersonation rule.
+  const impersonatedActorIds = await fetchImpersonatedActorIds(db, chatId, chat,);
+
+  const rows = await db
     .selectFrom("chat_participants",)
     .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
     .select([
       "chat_participants.actor_id",
+      "chat_participants.impersonate_actor_id",
       "chat_participants.talkativity",
       "chat_participants.initiative",
+      "chat_participants.muted_until",
       "actors.display_name",
       "actors.actor_type",
       "actors.agent_type",
     ],)
     .where("chat_participants.chat_id", "=", chatId,)
-    .where("actors.agent_type", "!=", "none",)
     .execute();
+
+  const now = Date.now();
+  const participants = rows.filter((p,) =>
+    p.agent_type !== "none" &&
+    !impersonatedActorIds.has(p.actor_id,) &&
+    !isMuted({ muted_until: p.muted_until, }, now,)
+  );
 
   if (participants.length === 0) { return null; }
 
@@ -93,7 +108,10 @@ export async function resolveGroupTurnOrder(
     .limit(1,)
     .executeTakeFirst();
 
-  const currentActorId = lastMsg?.actor_id ?? null;
+  // Effective speaker: a participant impersonating a character speaks as that
+  // character even though message rows keep the real user actor_id.
+  const speakerRow = lastMsg ? rows.find((p,) => p.actor_id === lastMsg.actor_id) : undefined;
+  const currentActorId = speakerRow?.impersonate_actor_id ?? lastMsg?.actor_id ?? null;
 
   // Turn strategy inputs (same shapes STRATEGY_MAP expects).
   const turnParticipants = Array.from(participants, (p,) => ({

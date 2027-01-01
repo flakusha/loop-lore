@@ -4,7 +4,7 @@
 import type { GameMasterType, } from "../../db/enums-config";
 import { ChatRenderingOverride, type ChatRenderingOverrideValue, } from "../../db/enums-core/chat";
 import type { ChatMode as DbChatMode, } from "../../db/enums-core/users";
-import type { OutputStylePreset, } from "../output-style";
+import type { OutputStylePov, OutputStylePreset, OutputStyleVerbosity, } from "../output-style";
 
 /**
  * Chat modes, aliased straight from the DB enum (`chats.mode`).
@@ -122,6 +122,9 @@ export function resolveRendering(
  * `GameMasterConfig` from `src/story/types.ts`. Story mode uses the richer
  * `GameMasterConfig` with LLM settings, human GM, escalation thresholds.
  */
+/** Turn priority level a GM assigns to a participant for the next round. */
+export type GmTurnPriority = "high" | "medium" | "low";
+
 /** Narrative guidance a human Game Master applies to a story chat. */
 export interface GmGuidance {
   /** Free-form narrative constraints for the next turn (in-character, topic, tone). */
@@ -131,7 +134,7 @@ export interface GmGuidance {
   /** Scene description broadcast to all participants. */
   sceneDescription?: string;
   /** Per-participant turn priority for the next round. */
-  turnPriority: Record<string, "high" | "medium" | "low">;
+  turnPriority: Record<string, GmTurnPriority>;
 }
 
 /** */
@@ -213,5 +216,7 @@ export interface GmConfig {
     preset?: OutputStylePreset;
     customInstruction?: string;
     intensity?: number;
+    pov?: OutputStylePov;
+    verbosity?: OutputStyleVerbosity;
   } | null;
 }

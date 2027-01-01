@@ -11,6 +11,7 @@
  * chatMessages object at call time, so `this` still resolves to the full
  * ChatState.
  */
+import { safeResponseJson, } from "../../utils";
 import type { ChatState, MovementEvent, } from "./types";
 
 /** Max chips kept for the message-list header strip (route default is 20). */
@@ -28,17 +29,29 @@ export const npcMovementMethods: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadMovementEvents() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this.loadingMovementEvents = true;
     try {
-      const res = await apiFetch(`/api/v1/npc-movement/recent/${this.activeChat}`,);
+      const res = await apiFetch(`/api/v1/npc-movement/recent/${chatId}`,);
+      // Stale-response guard: a chat switch mid-flight must not let the old
+      // chat's events appear on the new chat or clear its loading flag.
+      if (this.activeChat !== chatId) { return; }
       if (!res.ok) { return; }
-      const events = (await res.json()) as MovementEvent[];
+      const events = (await safeResponseJson(res,)) as MovementEvent[];
+      if (this.activeChat !== chatId) { return; }
+      if (events === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.movementEvents = Array.isArray(events,) ? events.slice(-NPC_MOVEMENT_MAX,) : [];
     } catch {
       // non-critical
     } finally {
-      this.loadingMovementEvents = false;
+      // A stale load must not clear the new chat's loading state.
+      if (this.activeChat === chatId) {
+        this.loadingMovementEvents = false;
+      }
     }
   },
 

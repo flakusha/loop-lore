@@ -214,10 +214,14 @@ export function escalationScope(principal: RepoAccessPrincipal,): string {
   const credentialId = principal.credentialId ?? "";
   const agentWorktree = principal.agentWorktree ?? "";
   const userId = principal.userId ?? "";
+  const threadId = principal.threadId ?? "";
   const parts: string[] = [];
   if (credentialId !== "") { parts.push(`cred:${credentialId}`,); }
   if (agentWorktree !== "") { parts.push(`wt:${agentWorktree}`,); }
   if (userId !== "") { parts.push(`user:${userId}`,); }
+  // A harness thread's approval is bound to the THREAD, not to the user
+  // alone: two threads of one user never share one approval.
+  if (threadId !== "") { parts.push(`thread:${threadId}`,); }
   if (parts.length === 0) { return ""; }
   // An external agent's user id is the ISSUER's: without a credential id or
   // an assigned worktree the scope is not agent-specific.

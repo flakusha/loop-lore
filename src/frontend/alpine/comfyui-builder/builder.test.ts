@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "../i18n.test-helper";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import "../comfyui-builder";
 import { comfyuiBuilderState, } from "./index";
 import { type BuilderTemplate, emptyEditor, } from "./types";
 
 import type { ApiFetchMock, } from "../../tests/test-types";
+
+// Serial: tests swap globalThis apiFetch/showToast per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 const globalState = globalThis as unknown as {
   apiFetch?: ApiFetchMock;
@@ -282,7 +286,7 @@ describe("list actions", () => {
     };
 
     await comfyuiBuilderState.loadChains();
-    expect(comfyuiBuilderState.chainsError,).toBe("Network error loading chains",);
+    expect(comfyuiBuilderState.chainsError,).toBe("Network error",);
     expect(comfyuiBuilderState.loadingChains,).toBe(false,);
   });
 
@@ -319,7 +323,7 @@ describe("list actions", () => {
     handler = async () => Response.json({ error: "nope", }, { status: 404, },);
     await comfyuiBuilderState.deleteChain("chain-1",);
     expect(comfyuiBuilderState.confirmDeleteChain,).toBe("chain-1",);
-    expect(toasts.at(-1,)?.message,).toContain("Failed to delete",);
+    expect(toasts.at(-1,)?.message,).toContain("Failed",);
 
     handler = async () => {
       throw new Error("offline",);
@@ -527,7 +531,7 @@ describe("editor open/close and step fallbacks", () => {
     };
 
     await comfyuiBuilderState.saveChain();
-    expect(comfyuiBuilderState.saveError,).toBe("Network error saving chain",);
+    expect(comfyuiBuilderState.saveError,).toBe("Network error",);
     expect(comfyuiBuilderState.savingChain,).toBe(false,);
   });
 });

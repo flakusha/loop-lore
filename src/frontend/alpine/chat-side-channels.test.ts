@@ -231,6 +231,37 @@ describeOrSkip("chatSideChannels — createSideChannel boundaries", () => {
     await chatSideChannels.createSideChannel!.call(state, "Notes",);
     expect(toasts.some((t,) => t.type === "error"),).toBe(true,);
   });
+
+  test("abandons a successful create when the user switched chats mid-flight", async () => {
+    uiStore.newSideChannelName = "Notes";
+    const toasts: Toast[] = [];
+    const selectChat = mock(async () => {},);
+    const state = buildCtx({ toasts, selectChat, },);
+    fetchHandler = () => {
+      state.activeChat = "chat-2";
+      return Response.json({ id: "s9", }, { status: 201, },);
+    };
+
+    await chatSideChannels.createSideChannel!.call(state, "Notes",);
+
+    expect(uiStore.newSideChannelName,).toBe("Notes",);
+    expect(selectChat,).not.toHaveBeenCalled();
+    expect(toasts,).toEqual([],);
+    expect(fetchCalls,).toHaveLength(1,);
+  });
+
+  test("does not toast a create failure after the user switched chats", async () => {
+    const toasts: Toast[] = [];
+    const state = buildCtx({ toasts, },);
+    fetchHandler = () => {
+      state.activeChat = "chat-2";
+      throw new Error("offline",);
+    };
+
+    await chatSideChannels.createSideChannel!.call(state, "Notes",);
+
+    expect(toasts,).toEqual([],);
+  });
 },);
 
 describeOrSkip("chatSideChannels — switchSideChannel closes the dropdown", () => {

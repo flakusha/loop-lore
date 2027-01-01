@@ -10,7 +10,8 @@ import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { generateImage, handleSend, uploadAsset, } from "./api";
+import { deleteAsset, generateImage, listChatAssets, uploadAsset, } from "./api";
+import { handleSend, } from "./send";
 import type { ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
@@ -107,7 +108,7 @@ describe("generateImage", () => {
     }) as unknown as typeof fetch;
 
     const result = await generateImage(makeHost({ chatId: null, },), "a cat",);
-    expect(result,).toEqual({ ok: false, error: "No active chat. Create or select a chat first.", },);
+    expect(result,).toEqual({ ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", },);
   });
 
   it("errors without fetching on a blank prompt", async () => {
@@ -176,17 +177,43 @@ describe("uploadAsset", () => {
   });
 });
 
+describe("deleteAsset", () => {
+  it("DELETEs /api/v1/assets/:id with bearer token and treats 204 as success", async () => {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      return new Response(null, { status: 204, },);
+    }) as unknown as typeof fetch;
+
+    const result = await deleteAsset(makeHost({ sessionToken: "tok", },), "asset-9",);
+    expect(result,).toEqual({ ok: true, },);
+    const captured = getCaptured();
+    expect(captured.url,).toBe("http://localhost:3000/api/v1/assets/asset-9",);
+    expect(captured.method,).toBe("DELETE",);
+    expect(captured.headers["authorization"],).toBe("Bearer tok",);
+  });
+
+  it("returns the HTTP status line when the server rejects the delete", async () => {
+    stubFetchJson(404, { error: "Asset not found", },);
+    const result = await deleteAsset(makeHost(), "asset-missing",);
+    expect(result,).toEqual({ ok: false, error: "Delete failed (HTTP 404)", },);
+  });
+});
+
 describe("handleSend with attachments", () => {
   it("includes the attachments array in the message body when provided", async () => {
     stubFetchJson(200, { id: "msg-1", assistantMessage: { id: "msg-2", content: "seen", }, },);
     const host = makeHost();
     await handleSend(host, "look", [{ assetId: "asset-9", },],);
     const captured = getCaptured();
-    expect(JSON.parse(captured.body,),).toEqual({
+    const body = JSON.parse(captured.body,) as { idempotencyKey?: string };
+    expect(body,).toMatchObject({
       content: "look",
       role: "user",
       attachments: [{ assetId: "asset-9", },],
     },);
+
+    expect(body.idempotencyKey,).toBeString();
+    expect(captured.headers["idempotency-key"],).toBe(body.idempotencyKey,);
   });
 
   it("omits attachments from the body when none are given", async () => {
@@ -194,6 +221,54 @@ describe("handleSend with attachments", () => {
     const host = makeHost();
     await handleSend(host, "look",);
     const captured = getCaptured();
-    expect(JSON.parse(captured.body,),).toEqual({ content: "look", role: "user", },);
+    const body = JSON.parse(captured.body,) as { idempotencyKey?: string };
+    expect(body,).toMatchObject({ content: "look", role: "user", },);
+    expect(body.idempotencyKey,).toBeString();
+    expect(captured.headers["idempotency-key"],).toBe(body.idempotencyKey,);
+  });
+});
+
+describe("listChatAssets", () => {
+  it("GETs chat-linked assets from the real assets route", async () => {
+    stubFetchJson(200, {
+      data: [{ id: "a1", filename: "pic.png", mime_type: "image/png", asset_type: "image", },],
+      total: 1,
+      page: 1,
+      pageSize: 200,
+    },);
+
+    const result = await listChatAssets("chat-9", "tok-1",);
+
+    expect(result,).toEqual({
+      ok: true,
+      assets: [{ id: "a1", filename: "pic.png", mime_type: "image/png", asset_type: "image", },],
+    },);
+
+    const captured = getCaptured();
+    expect(captured.method,).toBe("GET",);
+    expect(captured.url,).toContain("/api/v1/assets?",);
+    expect(captured.url,).toContain("entity_type=chat",);
+    expect(captured.url,).toContain("entity_id=chat-9",);
+    expect(captured.url,).toContain("pageSize=200",);
+    expect(captured.headers["authorization"],).toBe("Bearer tok-1",);
+  });
+
+  it("returns an empty list when no assets are linked", async () => {
+    stubFetchJson(200, { data: [], total: 0, page: 1, pageSize: 200, },);
+
+    const result = await listChatAssets("chat-9", undefined,);
+
+    expect(result,).toEqual({ ok: true, assets: [], },);
+  });
+
+  it("returns an error on HTTP failure", async () => {
+    stubFetchJson(500, { error: "boom", },);
+
+    const result = await listChatAssets("chat-9", undefined,);
+
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).toContain("HTTP 500",);
+    }
   });
 });

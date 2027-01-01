@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/characters/seed/templates.ts — Character template seeding logic
-
 import type { Kysely, } from "kysely";
 import { createAsset, } from "../../assets/service";
 import type { CharactersConfig, } from "../../config/schema";
@@ -10,11 +8,13 @@ import type { CharacterTemplate, } from "../../config/sections/characters/types"
 import { TraitCategory, } from "../../db/enums-character";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
+import { importLorebook, } from "../../routes/import/lorebook";
 import { safeJsonStringify, } from "../../utils";
 import { AvatarService, } from "../services/avatar-service";
 import { TraitsService, } from "../services/traits-service";
 import { ContentRating, } from "../spec";
 import { ensureSystemUser, normalizeSpecies, resolveTemplateAvatar, } from "./avatar";
+import { persistTemplateCanonicalExtras, } from "./canonical-extras";
 import { adoptExistingActor, findExistingActor, stableTemplateId, } from "./identity";
 import { persistTemplateRpgSheets, } from "./rpg-sheets";
 
@@ -113,6 +113,11 @@ async function seedTemplate(
     const templateDefault = template.default_outfit ?? templateOutfits[0]?.id ?? null;
     const outfitsResult = templateOutfits.length > 0 ? safeJsonStringify(templateOutfits,) : null;
     const outfits = outfitsResult ? (outfitsResult.ok ? outfitsResult.value : null) : null;
+    const greetingsResult = template.alternate_greetings && template.alternate_greetings.length > 0
+      ? safeJsonStringify(template.alternate_greetings,)
+      : null;
+
+    const alternateGreetings = greetingsResult ? (greetingsResult.ok ? greetingsResult.value : null) : null;
     await database
       .insertInto("actors",)
       .values({
@@ -129,6 +134,12 @@ async function seedTemplate(
         outfits,
         scenario: template.scenario ?? null,
         welcome_message: template.welcome_message ?? null,
+        alternate_greetings: alternateGreetings,
+        post_history_instructions: template.post_history_instructions ?? null,
+        creator_notes: template.creator_notes ?? null,
+        character_version: template.character_version ?? null,
+        growth_mode: template.growth_mode ?? "dynamic",
+        llm_assist_enabled: template.llm_assist_enabled ? 1 : 0,
         mes_example: template.mes_example ?? null,
         creator: template.creator ?? null,
         visibility: template.visibility ?? "public",
@@ -144,6 +155,21 @@ async function seedTemplate(
     await persistIdentityTraits(traits, id, template,);
     await linkTemplateAvatar(database, uploadDir, ownerId, template, id, avatars,);
     await persistTemplateRpgSheets(database, id, template,);
+    // Lorebook seeds on creation only (existing actors return above), reusing
+    // the card-import mapping so template lore round-trips through export.
+    if (template.lorebook && template.lorebook.entries.length > 0) {
+      const warnings: string[] = [];
+      await importLorebook(database, id, template.lorebook, warnings,);
+      for (const warning of warnings) {
+        logger.warn("seeded character lorebook entry skipped", {
+          module: "characters",
+          name: template.name,
+          warning,
+        },);
+      }
+    }
+
+    await persistTemplateCanonicalExtras(database, id, template,);
 
     result.created++;
     logger.info("seeded character template", { module: "characters", name: template.name, id, },);

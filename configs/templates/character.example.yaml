@@ -138,6 +138,81 @@ templates:
 #       item_match: "silk-robe"
 #       outfit: "court-dress"
 
+# ── Canonical card fields (all optional) ────────────────────
+# Seeded into the actor row so they round-trip through card export/import.
+# - alternate_greetings:            # up to 10, each 5000 chars max
+#     - "Hello from the forest."
+#     - "You find me by the river."
+#   post_history_instructions: "Keep replies in character."
+#   creator_notes: "Author commentary shown with the card."
+#   character_version: "1.0"        # 16 chars max
+#   growth_mode: "dynamic"          # dynamic | static
+#   llm_assist_enabled: false       # opt into LLM growth assist
+
+# ── Lorebook (seeded on creation only, idempotent) ──────────
+# Canonical LorebookData shape (src/characters/spec/lorebook.ts); persisted
+# to actor_lore_entries via the card-import mapping (importLorebook).
+#   lorebook:
+#     name: "Hero Lorebook"
+#     entries:
+#       - keys: ["kingdom", "realm"]
+#         content: "A kingdom of glass towers."
+#         enabled: true
+#         insertion_order: 1
+#         case_sensitive: false
+#         name: "Kingdom"
+#         priority: 5
+#         id: 0
+#         comment: "world primer"
+#         selective: false
+#         constant: false
+#         position: "before_char"   # before_char | after_char
+
+# ── Stat block + behavioral dimensions / voice (all optional) ──
+# Persisted at seed time: `stats` onto the character_stats row (absent
+# fields keep defaults); `internal_traits` via the internal-traits service
+# (absent sub-fields keep service defaults).
+# - stats:
+#     str: 14
+#     dex: 12
+#     con: 13
+#     int: 10
+#     wis: 11
+#     cha: 15
+#     hp: 24
+#     max_hp: 24
+#     ac: 12
+#   internal_traits:
+#     aspirations:
+#       - goal: "Restore the northern watch"
+#         plans: ["Gather allies", "Survey the passes"]
+#         visibility: "open"        # hidden | hinted | open
+#         priority: "high"          # high | medium | low
+#         progress: 10
+#     moral_disposition:
+#       lawful_chaotic: 40          # lawful (-100) .. chaotic (100)
+#       good_evil: 20               # good (-100) .. evil (100)
+#     autonomy:
+#       group_comfort: 70           # 0-100
+#       solo_comfort: 50            # 0-100
+#       separation_triggers: ["silence on watch"]
+#       reunion_triggers: ["shared meals"]
+#     coping:
+#       stress_response: "paces and plans"
+#       failure_response: "doubles down quietly"
+#       conflict_style: "direct, minimal words"
+#     approach:
+#       decision_style: "cautious"
+#       risk_tolerance: 35          # 0-100
+#       initiative_level: 55        # 0-100
+#     voice:
+#       verbal_tics: ["by the old road"]
+#       vocabulary_level: "average"
+#       sentence_structure: "short"
+#       humor_style: "dry"
+#       emotional_range: 40         # 0-100
+#     visibility: ["aspirations", "voice"]
+
 # ── Adding wardrobe to a BUILT-IN character (Elara, ARIA-7, Morgan) ──
 # IMPORTANT: the default merge strategy `extend` keeps the base template
 # on name collisions, so your wardrobe fields are silently dropped. To

@@ -1,0 +1,65 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!--
+  Remote-media mesh room (Phase-0 spike): nested inside chatState() scope.
+  The room id is the active chat id (bound :data-room-id + initRoom(activeChat)).
+  Joining stays an explicit user gesture — this mount never auto-joins or calls
+  getUserMedia on chat open. On chat switch, _selectChatInner (chat/world.ts)
+  leaves the room via Alpine.$data and retargets initRoom to the new chat.
+-->
+<div
+  x-data="remoteMediaRoom()"
+  class="panel remote-media-room"
+  data-testid="remote-media-room"
+  :data-room-id="activeChat ?? ''"
+  x-init="initRoom(activeChat ?? '')"
+  x-show="activeChat"
+  x-cloak
+>
+  <div class="form-row">
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      x-show="!joined"
+      @click="joinRoom()"
+      data-testid="remote-media-join"
+      x-text="t('chats.remoteMediaJoin')"
+    >
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      x-show="joined"
+      @click="leaveRoom()"
+      data-testid="remote-media-leave"
+      x-text="t('chats.remoteMediaLeave')"
+    >
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      x-show="joined"
+      @click="toggleMic()"
+      data-testid="remote-media-mic"
+      x-text="micOn ? t('chats.remoteMediaMuteMic') : t('chats.remoteMediaUnmuteMic')"
+    >
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      x-show="joined"
+      @click="toggleCam()"
+      data-testid="remote-media-cam"
+      x-text="camOn ? t('chats.remoteMediaCamOff') : t('chats.remoteMediaCamOn')"
+    >
+    </button>
+  </div>
+  <p x-show="error" x-text="error" role="alert" class="muted"></p>
+  <div x-show="joined">
+    <video x-ref="localVideo" autoplay muted playsinline></video>
+    <template x-for="peer in peers" :key="peer.peerId">
+      <video autoplay playsinline :srcObject.prop="peer.stream"></video>
+    </template>
+  </div>
+</div>

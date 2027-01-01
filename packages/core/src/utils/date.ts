@@ -123,6 +123,7 @@ export function formatTime(options?: {
       fractionalSecondDigits: 3,
       timeZoneName: "longOffset",
     },);
+
     const parts = fmt.formatToParts(d,);
     const get = (type: string,): number => Number(parts.find((p,) => p.type === type)?.value ?? 0,);
 
@@ -197,6 +198,7 @@ export function sqliteUtcToIso(value: string,): string {
   if (Number.isNaN(ms,)) { return ""; }
   return new Date(ms,).toISOString();
 }
+
 /** Output shapes supported by {@link serializeDate}. */
 export type DateFormat = "unix" | "iso" | "human" | "compact";
 
@@ -307,10 +309,12 @@ export function parseExpiryMs(input: unknown,): number | null {
 export function calculateAge(birthDate: string,): number | null {
   const birth = toDate(birthDate,);
   if (Number.isNaN(birth.getTime(),)) { return null; }
+  // Canonical date-only strings parse as UTC midnight; reading local
+  // calendar fields would shift the birthday by a day on offset hosts.
   const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  const monthDiff = now.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) {
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const monthDiff = now.getUTCMonth() - birth.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < birth.getUTCDate())) {
     age--;
   }
 

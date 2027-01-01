@@ -1,13 +1,22 @@
 /**
  * Tests for generation controller (input validation and non-DB paths).
  */
+import type { Config, } from "../config/schema";
+import { createConfigSchema, } from "../config/schema-class";
+import { GenerationStatus, } from "../db/enums";
+import { activeGenerations, } from "./cancellation-manager";
+import type { ActiveGeneration, } from "./cancellation-tracker/types";
+import { generationRoutes, } from "./controller";
 import {
+  type ActiveMeCtx,
   handleCancelGeneration,
   handleGenerationStatus,
   handleListActiveGenerations,
+  handleOwnActiveCount,
   handleRegenerate,
   handleRetryGeneration,
 } from "./generation-routes";
+import { getOrCreateBuffer, removeBuffer, } from "./stream-buffer";
 
 /**
  * Tests for generation controller (input validation and non-DB paths).
@@ -32,6 +41,7 @@ import {
 // Parallel-safety: each test gets its own in-memory DB via createTestDb()
 // and unique participant/actor IDs — no shared mutable state.
 import { afterEach, describe, expect, test, } from "bun:test";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { earnStoryPoints, getStoryPointBalance, } from "../services/agency/story-points";
 
@@ -49,6 +59,8 @@ import { earnStoryPoints, getStoryPointBalance, } from "../services/agency/story
 // Parallel-safety: each test gets its own in-memory DB via createTestDb()
 // and unique participant/actor IDs — no shared mutable state.
 let sqlite: TestDb["sqlite"] | null = null;
+
+const testConfig = createConfigSchema().defaults as Config;
 
 /** Fresh DB with one chat (owner) + one member participant + one outsider. */
 async function makeFixtures(): Promise<{ owner: string; member: string; outsider: string; chat: string }> {
@@ -161,6 +173,39 @@ describe("handleListActiveGenerations", () => {
   });
 });
 
+describe("handleOwnActiveCount", () => {
+  test("returns 401 when unauthenticated", () => {
+    const res = handleOwnActiveCount({ userId: null, userRole: null, } as unknown as ActiveMeCtx,);
+    expect(res.status,).toBe(401,);
+  });
+
+  test("counts only the caller's active generations", async () => {
+    const snapshot = new Map(activeGenerations,);
+    try {
+      activeGenerations.clear();
+      activeGenerations.set("own-active", {
+        attemptId: "own-active",
+        actorId: "user-1",
+        status: GenerationStatus.Streaming,
+      } as ActiveGeneration,);
+
+      activeGenerations.set("other-active", {
+        attemptId: "other-active",
+        actorId: "user-2",
+        status: GenerationStatus.Streaming,
+      } as ActiveGeneration,);
+
+      const res = handleOwnActiveCount({ userId: "user-1", userRole: "user", } as unknown as ActiveMeCtx,);
+      expect(res.status,).toBe(200,);
+      const data = (await res.json()) as { count?: unknown };
+      expect(data.count,).toBe(1,);
+    } finally {
+      activeGenerations.clear();
+      for (const [id, active,] of snapshot) { activeGenerations.set(id, active,); }
+    }
+  });
+});
+
 describe("handleRetryGeneration", () => {
   test("returns 400 when chatId missing", async () => {
     const { owner, } = await makeFixtures();
@@ -247,25 +292,25 @@ describe("handleRetryGeneration", () => {
 
 describe("handleRegenerate", () => {
   test("returns 401 when unauthenticated", async () => {
-    const res = await handleRegenerate({ chatId: "chat-1", }, testDb!,);
+    const res = await handleRegenerate({ chatId: "chat-1", }, testDb!, undefined, testConfig,);
     expect(res.status,).toBe(401,);
   });
 
   test("returns 400 when chatId missing", async () => {
     const { owner, } = await makeFixtures();
-    const res = await handleRegenerate({}, testDb!, { userId: owner, },);
+    const res = await handleRegenerate({}, testDb!, { userId: owner, }, testConfig,);
     expect(res.status,).toBe(400,);
   });
 
   test("returns 403 for a non-participant", async () => {
     const { outsider, } = await makeFixtures();
-    const res = await handleRegenerate({ chatId, }, testDb!, { userId: outsider, },);
+    const res = await handleRegenerate({ chatId, }, testDb!, { userId: outsider, }, testConfig,);
     expect(res.status,).toBe(403,);
   });
 
   test("returns success with ready flag (participant)", async () => {
     const { member, } = await makeFixtures();
-    const res = await handleRegenerate({ chatId, }, testDb!, { userId: member, },);
+    const res = await handleRegenerate({ chatId, }, testDb!, { userId: member, }, testConfig,);
     expect(res.status,).toBe(200,);
     const data = (await res.json()) as { ok: boolean; chatId: string; ready: boolean };
     expect(data.ok,).toBe(true,);
@@ -281,3 +326,65 @@ let chatId = "";
 let memberId = "";
 
 let outsiderId = "";
+
+describe("generation stream negotiation", () => {
+  test("negotiates Accept: text/markdown into markdown payloads with Vary: Accept", async () => {
+    const { owner, } = await makeFixtures();
+    const buf = getOrCreateBuffer(chatId,);
+    buf.append("stream-update", { html: "<p>rendered</p>", text: "**raw**", },);
+    buf.signalDone();
+    try {
+      const app = new Elysia()
+        .derive(() => ({ userId: owner, userRole: "user", }))
+        .use(generationRoutes({ database: testDb!, config: testConfig, },),);
+
+      const res = await app.handle(
+        new Request(`http://localhost/api/v1/generation/stream/${chatId}`, {
+          headers: { Accept: "text/markdown", },
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(res.headers.get("Vary",),).toBe("Accept",);
+      const body = await res.text();
+      expect(body,).toContain(": format markdown",);
+      expect(body,).toContain("data: **raw**",);
+    } finally {
+      removeBuffer(chatId,);
+    }
+  });
+
+  test("explicit ?format= takes precedence over Accept", async () => {
+    const { owner, } = await makeFixtures();
+    const buf = getOrCreateBuffer(chatId,);
+    buf.append("stream-update", { html: "<p>rendered</p>", text: "**raw**", },);
+    buf.signalDone();
+    try {
+      const app = new Elysia()
+        .derive(() => ({ userId: owner, userRole: "user", }))
+        .use(generationRoutes({ database: testDb!, config: testConfig, },),);
+
+      const forcedJson = await app.handle(
+        new Request(`http://localhost/api/v1/generation/stream/${chatId}?format=json`, {
+          headers: { Accept: "text/markdown", },
+        },),
+      );
+
+      const jsonBody = await forcedJson.text();
+      expect(jsonBody,).not.toContain(": format markdown",);
+      expect(jsonBody,).toContain("data: <p>rendered</p>",);
+
+      const forcedMd = await app.handle(
+        new Request(`http://localhost/api/v1/generation/stream/${chatId}?format=md`, {
+          headers: { Accept: "application/json", },
+        },),
+      );
+
+      const mdBody = await forcedMd.text();
+      expect(mdBody,).toContain(": format markdown",);
+      expect(mdBody,).toContain("data: **raw**",);
+    } finally {
+      removeBuffer(chatId,);
+    }
+  });
+});

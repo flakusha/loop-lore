@@ -14,6 +14,11 @@ import { uid, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import type { CreateReminderParams, CreateReminderResult, MessageReminder, } from "./types";
 
+/** Cap on rows per due-dispatch pass; the dispatcher picks up the rest next tick. */
+export const DUE_REMINDER_BATCH_LIMIT = 200;
+/** Cap on a user's reminder list read. */
+export const REMINDER_LIST_LIMIT = 500;
+
 /** Raw `message_reminders` row joined to its parent message. */
 interface ReminderRow {
   id: string;
@@ -110,6 +115,7 @@ export async function listReminders(
     .selectAll()
     .where("user_id", "=", userId,)
     .orderBy("remind_at", "asc",)
+    .limit(REMINDER_LIST_LIMIT,)
     .execute() as ReminderRow[];
 
   return rows.map(toRecord,);
@@ -164,6 +170,7 @@ export async function selectDueReminders(
     ],)
     .where("message_reminders.remind_at", "<=", now.toISOString(),)
     .orderBy("message_reminders.remind_at", "asc",)
+    .limit(DUE_REMINDER_BATCH_LIMIT,)
     .execute();
 
   return rows as DueReminder[];

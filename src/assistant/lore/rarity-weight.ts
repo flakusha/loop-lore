@@ -39,11 +39,12 @@ export const LORE_RARITY_WEIGHTS: Record<ItemRarity, number> = {
  * Rarity-weighted admission for an already-activated lore entry.
  * @param rarity Raw `rarity` column value; null/blank/unknown tiers always
  *   pass (tolerant to legacy rows and hand-edited data).
+ * @param randomFn Injectable RNG (defaults to `Math.random`)
  * @returns True when the entry survives its tier's selection weight.
  */
-export function passesRarityWeight(rarity: string | null | undefined,): boolean {
+export function passesRarityWeight(rarity: string | null | undefined, randomFn?: () => number,): boolean {
   if (rarity == null || rarity === "") { return true; }
   const weight = LORE_RARITY_WEIGHTS[rarity as ItemRarity];
   if (weight === undefined || weight >= 1) { return true; }
-  return Math.random() < weight;
+  return (randomFn ?? Math.random)() < weight;
 }

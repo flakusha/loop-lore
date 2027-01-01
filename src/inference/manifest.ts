@@ -50,6 +50,44 @@ export interface LocalModelDownloadPolicy {
   allowDownloads?: boolean;
   /** Per-model overrides keyed by catalog id. Unknown ids are ignored. */
   models?: Record<string, LocalModelDownloadOverride>;
+  /** Advertised enabled sources (array or id->enabled map); absent means HF legacy. */
+  enabledSources?: readonly string[] | Readonly<Record<string, boolean | undefined>>;
+  /** Preferred source id. Absent means huggingface when enabled. */
+  defaultSource?: string;
+  /** Tolerant alias for config/capability `sources` shapes. */
+  sources?: readonly string[] | Readonly<Record<string, boolean | undefined>> | {
+    enabled?: readonly string[] | Readonly<Record<string, boolean | undefined>>;
+    default?: string;
+  };
+}
+
+/**
+ * Normalize the advertised/enabled source selection from a policy.
+ * Tolerates array, boolean-map and nested `sources` shapes; absent selection
+ * keeps the legacy HF-only behavior.
+ * @param policy - Download policy carrying optional source selection.
+ * @returns Enabled source ids plus the effective default source.
+ */
+export function resolveSourceSelection(policy?: LocalModelDownloadPolicy,): {
+  enabledSources: readonly string[];
+  defaultSource: string | undefined;
+} {
+  const sources = policy?.sources;
+  const nested = sources && !Array.isArray(sources,) && "enabled" in sources ? sources : undefined;
+  const raw = policy?.enabledSources ?? nested?.enabled ?? sources;
+  let enabled: readonly string[] = ["huggingface",];
+  if (Array.isArray(raw,)) {
+    enabled = raw.filter((id,): id is string => typeof id === "string");
+  } else if (raw && typeof raw === "object") {
+    enabled = Object.entries(raw,).filter(([, on,],) => on === true).map(([id,],) => id);
+  }
+
+  const fallback = typeof nested?.default === "string" ? nested.default : undefined;
+  const defaultSource = policy?.defaultSource ?? fallback;
+  return {
+    enabledSources: enabled,
+    defaultSource: defaultSource && enabled.includes(defaultSource,) ? defaultSource : undefined,
+  };
 }
 
 /**
@@ -68,12 +106,16 @@ export function isModelDownloadable(modelId: string, policy?: LocalModelDownload
 export interface LocalModelFile {
   /** File name — storage key segment and display name. */
   name: string;
-  /** Direct https download URL. */
+  /** Direct https download URL (default source: huggingface). */
   url: string;
   /** Exact byte size; enforced by the downloader when present. */
   sizeBytes?: number;
   /** Expected SHA-256 hex; verified when present, recorded otherwise. */
   sha256?: string;
+  /** Origin source id of `url`; defaults to "huggingface". */
+  source?: string;
+  /** Direct https URLs for alternate sources (ModelScope resolve, Hugging Bay hosted files). */
+  alternateUrls?: Record<string, string>;
 }
 
 /** Browser model descriptor (transformers.js or wllama, lazy-loaded, never bundled). */
@@ -84,10 +126,17 @@ export interface LocalModelDescriptor {
   parameters: string;
   quantization: string;
   files: LocalModelFile[];
+  /** Preferred source id for this entry; defaults to "huggingface". */
+  source?: string;
   /** GGUF source for wllama entries (repo + file for loadModelFromHF). Absent on transformers.js entries. */
   gguf?: {
     repo: string;
     file: string;
+    source?: string;
+    /** Direct GGUF URLs keyed by alternate source id. */
+    alternateUrls?: Record<string, string>;
+    /** Direct GGUF URL resolved for the selected source (worker `directUrl` override). */
+    url?: string;
   };
 }
 
@@ -112,14 +161,26 @@ export const BROWSER_MODEL_CATALOG: readonly LocalModelDescriptor[] = [
       {
         name: "model_q8f16.onnx",
         url: "https://huggingface.co/onnx-community/SmolLM2-360M-Instruct/resolve/main/onnx/model_q8f16.onnx",
+        alternateUrls: {
+          modelscope:
+            "https://modelscope.cn/api/v1/models/onnx-community/SmolLM2-360M-Instruct/repo?Revision=master&FilePath=onnx%2Fmodel_q8f16.onnx",
+        },
       },
       {
         name: "tokenizer.json",
         url: "https://huggingface.co/onnx-community/SmolLM2-360M-Instruct/resolve/main/tokenizer.json",
+        alternateUrls: {
+          modelscope:
+            "https://modelscope.cn/api/v1/models/onnx-community/SmolLM2-360M-Instruct/repo?Revision=master&FilePath=tokenizer.json",
+        },
       },
       {
         name: "config.json",
         url: "https://huggingface.co/onnx-community/SmolLM2-360M-Instruct/resolve/main/config.json",
+        alternateUrls: {
+          modelscope:
+            "https://modelscope.cn/api/v1/models/onnx-community/SmolLM2-360M-Instruct/repo?Revision=master&FilePath=config.json",
+        },
       },
     ],
   },
@@ -133,14 +194,26 @@ export const BROWSER_MODEL_CATALOG: readonly LocalModelDescriptor[] = [
       {
         name: "model_q4f16.onnx",
         url: "https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/resolve/main/onnx/model_q4f16.onnx",
+        alternateUrls: {
+          modelscope:
+            "https://modelscope.cn/api/v1/models/onnx-community/Qwen2.5-0.5B-Instruct/repo?Revision=master&FilePath=onnx%2Fmodel_q4f16.onnx",
+        },
       },
       {
         name: "tokenizer.json",
         url: "https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/resolve/main/tokenizer.json",
+        alternateUrls: {
+          modelscope:
+            "https://modelscope.cn/api/v1/models/onnx-community/Qwen2.5-0.5B-Instruct/repo?Revision=master&FilePath=tokenizer.json",
+        },
       },
       {
         name: "config.json",
         url: "https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/resolve/main/config.json",
+        alternateUrls: {
+          modelscope:
+            "https://modelscope.cn/api/v1/models/onnx-community/Qwen2.5-0.5B-Instruct/repo?Revision=master&FilePath=config.json",
+        },
       },
     ],
   },
@@ -156,6 +229,10 @@ export const BROWSER_MODEL_CATALOG: readonly LocalModelDescriptor[] = [
       // Upstream wllama README pair; HF redirects ggml-org/models → models-moved.
       repo: "ggml-org/models",
       file: "tinyllamas/stories260K.gguf",
+      alternateUrls: {
+        modelscope:
+          "https://modelscope.cn/api/v1/models/ggml-org/models/repo?Revision=master&FilePath=tinyllamas%2Fstories260K.gguf",
+      },
     },
   },
   {
@@ -169,6 +246,10 @@ export const BROWSER_MODEL_CATALOG: readonly LocalModelDescriptor[] = [
     gguf: {
       repo: "ggml-org/models",
       file: "tinyllamas/stories15M-q8_0.gguf",
+      alternateUrls: {
+        modelscope:
+          "https://modelscope.cn/api/v1/models/ggml-org/models/repo?Revision=master&FilePath=tinyllamas%2Fstories15M-q8_0.gguf",
+      },
     },
   },
 ];
@@ -183,18 +264,65 @@ export interface LocalInferenceManifest {
 }
 
 /**
- * Build the manifest payload, excluding models blocked by policy. Blocked
- * models are never advertised, so policy-abiding clients cannot offer them.
- * @param policy - Download policy; omitted advertises the full catalog.
+ * Build the manifest payload, excluding models blocked by policy or lacking
+ * browser-hosted URLs for an enabled source. Blocked models are never
+ * advertised, so policy-abiding clients cannot offer them.
+ * @param policy - Download policy and optional source selection; omitted advertises the default HF catalog.
  * @returns Versioned manifest of browser-offloadable tasks and models.
  */
 export function buildLocalInferenceManifest(policy?: LocalModelDownloadPolicy,): LocalInferenceManifest {
+  const { enabledSources, defaultSource, } = resolveSourceSelection(policy,);
+  const preferred = [...new Set([...(defaultSource ? [defaultSource,] : []), ...enabledSources,],),];
+
+  const models: LocalModelDescriptor[] = [];
+  for (const model of BROWSER_MODEL_CATALOG) {
+    if (!isModelDownloadable(model.id, policy,)) { continue; }
+    const source = preferred.find((id,) => modelSupportsSource(model, id,));
+    if (!source) { continue; }
+    models.push(source === (model.source ?? "huggingface") ? model : rewriteModelSource(model, source,),);
+  }
+
   return {
     version: 1,
     eligibleTasks: [...ELIGIBLE_LOCAL_TASKS,],
     localOnlyLevels: [...LOCAL_ONLY_LEVELS,],
-    models: BROWSER_MODEL_CATALOG.filter((model,) => isModelDownloadable(model.id, policy,)),
+    models,
     notes: "Opt-in only. Browser inference never sends prompts to the server for eligible tasks.",
+  };
+}
+
+/** Whether every browser-facing URL of an entry is available from `source`. */
+function modelSupportsSource(model: LocalModelDescriptor, source: string,): boolean {
+  const defaultSource = model.source ?? "huggingface";
+  const fileFor = (file: LocalModelFile,): string | undefined =>
+    file.alternateUrls?.[source] ?? (source === (file.source ?? defaultSource) ? file.url : undefined);
+
+  if (model.gguf) {
+    const ggufFor = model.gguf.alternateUrls?.[source] ??
+      (source === (model.gguf.source ?? defaultSource)
+        ? `https://huggingface.co/${model.gguf.repo}/resolve/main/${model.gguf.file}`
+        : undefined);
+
+    if (!ggufFor) { return false; }
+  }
+
+  if (model.files.length === 0) { return !!model.gguf; }
+  return model.files.every((file,) => !!fileFor(file,));
+}
+
+/** Rewrite a catalog entry's download URLs to one non-default source. */
+function rewriteModelSource(model: LocalModelDescriptor, source: string,): LocalModelDescriptor {
+  return {
+    ...model,
+    source,
+    files: model.files.map((file,) => ({
+      ...file,
+      url: file.alternateUrls?.[source] ?? file.url,
+      source,
+    })),
+    ...(model.gguf
+      ? { gguf: { ...model.gguf, source, url: model.gguf.alternateUrls?.[source], }, }
+      : {}),
   };
 }
 

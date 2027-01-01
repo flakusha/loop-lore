@@ -186,6 +186,51 @@ describe("resolveUserIdFromRequest — JWT session path", () => {
     expect(resolved,).toBe(userId,);
   });
 
+  it("resolves the session user for a bearer-only request (no cookie)", async () => {
+    const userId = uid();
+    await insertUser(db, userId, UserStatus.Active,);
+    const sid = uid();
+    await insertSession(db, sid, userId, "jwt:" + sid, futureExpiry(),);
+    const token = await signJwt({ secret: JWT_SECRET, userId, role: "user", sessionId: sid, expiresInSeconds: 3600, },);
+    const request = new Request("http://localhost", { headers: { Authorization: `Bearer ${token}`, }, },);
+
+    const resolved = await resolveUserIdFromRequest(request, db, "demo", JWT_CONFIG,);
+    expect(resolved,).toBe(userId,);
+  });
+
+  it("prefers the bearer token over the cookie, like authenticate()", async () => {
+    const userId = uid();
+    const otherUserId = uid();
+    await insertUser(db, userId, UserStatus.Active,);
+    await insertUser(db, otherUserId, UserStatus.Active,);
+    const sid = uid();
+    const otherSid = uid();
+    await insertSession(db, sid, userId, "jwt:" + sid, futureExpiry(),);
+    await insertSession(db, otherSid, otherUserId, "jwt:" + otherSid, futureExpiry(),);
+    const bearer = await signJwt({
+      secret: JWT_SECRET,
+      userId,
+      role: "user",
+      sessionId: sid,
+      expiresInSeconds: 3600,
+    },);
+
+    const cookie = await signJwt({
+      secret: JWT_SECRET,
+      userId: otherUserId,
+      role: "user",
+      sessionId: otherSid,
+      expiresInSeconds: 3600,
+    },);
+
+    const request = new Request("http://localhost", {
+      headers: { Authorization: `Bearer ${bearer}`, Cookie: `ll_token=${cookie}`, },
+    },);
+
+    const resolved = await resolveUserIdFromRequest(request, db, "demo", JWT_CONFIG,);
+    expect(resolved,).toBe(userId,);
+  });
+
   it("prefers the JWT session over a legacy session for the same token", async () => {
     const jwtUserId = uid();
     const legacyUserId = uid();

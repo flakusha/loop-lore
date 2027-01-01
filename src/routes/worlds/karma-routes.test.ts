@@ -40,10 +40,10 @@ let factionInW1 = "";
 let factionInW2 = "";
 
 /** Mount the real routes behind a session identity, as the app wires them. */
-function appFor(userId: string,): Elysia {
+function appFor(userId: string,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-    .use(karmaRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(karmaRoutes({ database: db, config: {} as Config, },),);
 }
 
 /** A JSON POST to a karma path, authenticated as `userId`. */

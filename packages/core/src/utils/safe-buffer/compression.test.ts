@@ -74,6 +74,17 @@ describe("safeDecompress", () => {
     }
   });
 
+  test("non-finite or non-positive maxSize falls back to the default cap", () => {
+    const data = Buffer.from("hello",);
+    for (const cap of [Number.NaN, Infinity, 0, -1,]) {
+      const compressed = safeCompress(data, "gzip", cap,);
+      expect(compressed.ok,).toBe(true,);
+      if (!compressed.ok) { continue; }
+      const out = safeDecompress(compressed.buffer, "gzip", cap,);
+      expect(out.ok,).toBe(true,);
+    }
+  });
+
   // Runtime-driven boundary tests: read limits from constants so future raises
   // of DEFAULT_MAX_RATIO / DEFAULT_MAX_SIZE shift assertion targets (rather
   // than silently re-pin a stale value).

@@ -6,6 +6,8 @@
 // Threaded with an explicit `state` handle, mirroring the openai-compatible
 // provider's dispatcher structure.
 
+import { safeResponseJson, } from "../../../utils";
+import { makeHealthCheckDispatch, } from "../health-check";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { AnthropicModelsResponse, AnthropicState, } from "./types";
@@ -22,7 +24,8 @@ export async function listModelsDispatch(state: AnthropicState,): Promise<ModelI
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as AnthropicModelsResponse;
+  const data = (await safeResponseJson(response,)) as AnthropicModelsResponse;
+  if (data === null) { throw new Error("Malformed JSON response",); }
   return data.data
     ? Array.from(data.data, (m,) => ({
       id: m.id,
@@ -35,26 +38,4 @@ export async function listModelsDispatch(state: AnthropicState,): Promise<ModelI
  * @param state
  * @returns {Promise<{ status: "ok" | "degraded" | "down"; model?: string | undefined; latencyMs?: number | undefined; error?: string | undefined; }>}
  */
-export async function healthCheckDispatch(state: AnthropicState,): Promise<{
-  status: "ok" | "degraded" | "down";
-  model?: string;
-  latencyMs?: number;
-  error?: string;
-}> {
-  const start = Date.now();
-  try {
-    const models = await listModelsDispatch(state,);
-    const latencyMs = Date.now() - start;
-    return {
-      status: models.length > 0 ? "ok" : "degraded",
-      model: models[0]?.id,
-      latencyMs,
-    };
-  } catch (error) {
-    return {
-      status: "down",
-      error: (error as Error).message,
-      latencyMs: Date.now() - start,
-    };
-  }
-}
+export const healthCheckDispatch = makeHealthCheckDispatch(listModelsDispatch,);

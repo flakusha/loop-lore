@@ -17,6 +17,8 @@
 import { getExecLogCounters, } from "../../harness/exec-log";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { harnessProfileUsage, } from "../../integrations/harness/usage-view";
+import { gameStateBlockSamples, worldEventSamples, } from "../../observability/canvas-counters";
+import { ragCounterSamples, ragRetrieveLatency, ragRetrieveResultSamples, } from "../../observability/rag-counters";
 
 /** Prometheus text exposition content type (the version this repo writes). */
 export const PROM_TEXT_MIME = "text/plain; version=0.0.4; charset=utf-8";
@@ -74,6 +76,28 @@ export function labelledFamily(
  */
 export function labelValue(name: string,): string {
   return name.replace(/[^A-Za-z0-9_.-]/g, "_",);
+}
+
+/**
+ * Render the opt-in canvas/world counters: game-state block outcomes and
+ * world-event appends. Both families reuse the labelled-counter renderer so
+ * their label values stay the fixed allowlist from the counter module.
+ * @returns the exposition block
+ */
+export function canvasMetricsBlock(): string {
+  return labelledFamily(
+    "loop_lore_game_state_blocks_total",
+    "Game-state blocks found in narration, by outcome.",
+    "counter",
+    "result",
+    gameStateBlockSamples(),
+  ) + labelledFamily(
+    "loop_lore_world_events_total",
+    "World events appended, by event type.",
+    "counter",
+    "event_type",
+    worldEventSamples(),
+  );
 }
 
 /**
@@ -181,4 +205,45 @@ export function harnessSharedBlock(): string {
   );
 
   return lines.join("",);
+}
+
+/** HELP text per RAG counter family; names are fixed in the counter module. */
+const RAG_COUNTER_HELP: Record<string, string> = {
+  loop_lore_rag_documents_ingested_total: "RAG documents ingested.",
+  loop_lore_rag_chunks_stored_total: "RAG chunk rows stored for ingested documents.",
+  loop_lore_rag_embed_failures_total: "RAG embedding failures raised during ingest.",
+};
+
+/**
+ * Render the opt-in RAG counters and retrieval latency histogram.
+ *
+ * Counts only: the histogram carries no label and the outcome family is the
+ * fixed hit/no-hit pair, so no query text, chunk text, or user identifier can
+ * reach the scrape (RD-9). Families render at zero until traffic arrives.
+ * @returns the exposition block
+ */
+export function ragMetricsBlock(): string {
+  const counters = ragCounterSamples()
+    .map(([name, value,],) => counter(name, value, RAG_COUNTER_HELP[name] ?? "RAG pipeline counter.",))
+    .join("",);
+
+  const results = labelledFamily(
+    "loop_lore_rag_retrievals_total",
+    "RAG retrieval calls, by outcome.",
+    "counter",
+    "result",
+    ragRetrieveResultSamples(),
+  );
+
+  const latency = ragRetrieveLatency();
+  const name = "loop_lore_rag_retrieve_duration_seconds";
+  const histogram = [
+    `# HELP ${name} RAG retrieval latency in seconds.`,
+    `# TYPE ${name} histogram`,
+    ...latency.buckets.map(([le, value,],) => `${name}_bucket{le="${le}"} ${value}`),
+    `${name}_sum ${latency.sumSeconds}`,
+    `${name}_count ${latency.count}`,
+  ].join("\n",) + "\n";
+
+  return counters + results + histogram;
 }

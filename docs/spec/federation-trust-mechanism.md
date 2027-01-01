@@ -9,7 +9,7 @@
 **Companion to:**
 - `TASK-federation-interconnect-peer-config.md` (config section shape)
 - `TASK-federation-tls-peer-trust-custom-ca-pinning-and-optional-mtl.md` (TLS / SPKI / mTLS policy)
-**Status:** design spec — `src/federation/trust-map.ts` and `src/federation/spki-pin.ts` are aspirational. `src/federation/peer-fetch.ts` is implemented. `src/config/sections/federation.ts` is aspirational.
+**Status:** partially implemented — federation config types (including per-peer `trust.caBundle` and `trust.spkiPins`) live in `packages/core/src/config/schema/federation.ts`; `src/federation/peer-fetch.ts` (per-peer CA trust) and `src/federation/spki-pin.ts` (leaf-SPKI pin pre-flight, enforced by gossip/resync) are implemented. There is no standalone `src/federation/trust-map.ts`: peers' trust entries are projected from `config.federation.peers[].trust` into per-origin maps by `src/cron/federation-jobs.ts` / `src/federation/gossip-service.ts` / `src/federation/coordinator.ts`. Admin trust-edit endpoints and `requireClientCert` enforcement remain aspirational.
 **Author:** spec synthesis, 2026-09-24
 
 ---

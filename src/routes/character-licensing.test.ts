@@ -325,4 +325,60 @@ describe("character-licensing routes", () => {
 
     expect(row,).toBeUndefined();
   });
+
+  test("a failing history insert rolls back the licensing update", async () => {
+    const failActorId = "00000000-0000-4000-8000-000000000004";
+    await insertActors(db, "Rollback Actor", {
+      id: failActorId as never,
+      owner_id: "owner",
+      actor_type: "character" as never,
+    },);
+
+    const original = {
+      id: "lic-rollback",
+      actor_id: failActorId,
+      license_type: "cc0" as const,
+      custom_license_text: null,
+      attribution: "Original",
+      allow_derivatives: 1,
+      allow_commercial: 0,
+      share_alike: 1,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    await db.insertInto("character_licensing",).values(original,).execute();
+
+    sqlite.run(
+      "CREATE TRIGGER fail_license_history BEFORE INSERT ON character_license_history BEGIN SELECT RAISE(ABORT, 'history insert failed'); END",
+    );
+
+    try {
+      const res = await makeApp(db, "owner", "user",).handle(
+        new Request(`http://localhost/api/actors/${failActorId}/licensing`, {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ license_type: "proprietary", attribution: "Changed", },),
+        },),
+      );
+
+      expect(res.status,).toBe(500,);
+      const row = await db
+        .selectFrom("character_licensing",)
+        .select(["license_type", "attribution", "allow_derivatives", "allow_commercial", "share_alike", "updated_at",],)
+        .where("id", "=", original.id,)
+        .executeTakeFirst();
+
+      expect(row,).toEqual({
+        license_type: original.license_type,
+        attribution: original.attribution,
+        allow_derivatives: original.allow_derivatives,
+        allow_commercial: original.allow_commercial,
+        share_alike: original.share_alike,
+        updated_at: original.updated_at,
+      },);
+    } finally {
+      sqlite.run("DROP TRIGGER IF EXISTS fail_license_history",);
+    }
+  });
 });

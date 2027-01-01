@@ -1,94 +1,18 @@
 /**
  * Shared Character Service Utils Tests
  *
- * Unit tests for the transaction helper shared by the character services.
+ * Unit tests for the world-scope helpers shared by the character services.
  */
-import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { withExplicitWorldScope, withTransaction, } from "./shared-service-utils";
-
-describe("withTransaction", () => {
-  let fixture: TestDb;
-  let db: Kysely<DB>;
-
-  beforeAll(async () => {
-    fixture = await createTestDb();
-    db = fixture.db;
-  },);
-
-  afterAll(async () => {
-    await destroyTestDb(fixture,);
-  },);
-
-  it("opens a transaction and passes its handle to the callback", async () => {
-    const value = await withTransaction(db, async (trx,) => {
-      expect(trx.isTransaction,).toBe(true,);
-      return "done";
-    },);
-
-    expect(value,).toBe("done",);
-  });
-
-  it("reuses an ambient transaction instead of opening a second one", async () => {
-    await db.transaction().execute(async (trx,) => {
-      const handle = await withTransaction(trx, async (inner,) => inner,);
-
-      // A second `db.transaction()` on a Transaction throws in Kysely, so
-      // identity here is the proof that no nested transaction was opened.
-      expect(handle,).toBe(trx,);
-    },);
-  });
-
-  it("propagates an error thrown by the callback", async () => {
-    await expect(
-      withTransaction(db, async () => {
-        throw new Error("boom",);
-      },),
-    ).rejects.toThrow("boom",);
-  });
-
-  it("commits writes when the callback succeeds", async () => {
-    await withTransaction(db, async (trx,) => {
-      await trx.insertInto("actors",).values({ id: crypto.randomUUID(), display_name: "withTransaction-commit", },)
-        .execute();
-    },);
-
-    const rows = await db
-      .selectFrom("actors",)
-      .where("display_name", "=", "withTransaction-commit",)
-      .selectAll()
-      .execute();
-
-    expect(rows,).toHaveLength(1,);
-  });
-
-  it("rolls back writes when the callback throws", async () => {
-    await expect(
-      withTransaction(db, async (trx,) => {
-        await trx.insertInto("actors",).values({ id: crypto.randomUUID(), display_name: "withTransaction-rollback", },)
-          .execute();
-
-        throw new Error("boom",);
-      },),
-    ).rejects.toThrow("boom",);
-
-    const rows = await db
-      .selectFrom("actors",)
-      .where("display_name", "=", "withTransaction-rollback",)
-      .selectAll()
-      .execute();
-
-    expect(rows,).toHaveLength(0,);
-  });
-});
+import { guardNotExists, withExplicitWorldScope, withWorldId, type WorldFilterable, } from "./shared-service-utils";
 
 // RESOURCE CONTRACT (parallel-safe): this block owns its OWN in-memory fixture
-// (created in `beforeAll`, destroyed in `afterAll`), independent of the
-// `withTransaction` fixture above — neither block reads rows the other wrote,
-// so the file passes in any order and in parallel with sibling files. No port,
-// no file, no `setTestDatabase` override.
+// (created in `beforeAll`, destroyed in `afterAll`), so the file passes in any
+// order and in parallel with sibling files. No port, no file, no
+// `setTestDatabase` override.
 describe("withExplicitWorldScope", () => {
   let fixture: TestDb;
   let db: Kysely<DB>;
@@ -138,5 +62,64 @@ describe("withExplicitWorldScope", () => {
 
     expect(row?.world_id,).toBe("world-a",);
     expect(row?.balance,).toBe(0,);
+  });
+});
+
+describe("withWorldId", () => {
+  interface WhereCall {
+    column: string;
+    op: "=" | "is";
+    value: string | null;
+  }
+
+  class StubBuilder implements WorldFilterable<StubBuilder> {
+    readonly calls: WhereCall[] = [];
+
+    where(column: string, op: "=", value: string,): StubBuilder;
+    where(column: string, op: "is", value: null,): StubBuilder;
+    where(column: string, op: "=" | "is", value: string | null,): StubBuilder {
+      this.calls.push({ column, op, value, },);
+      return this;
+    }
+  }
+
+  test("adds an equality world filter for an explicit world", () => {
+    const qb = new StubBuilder();
+    expect(withWorldId(qb, "world-a",),).toBe(qb,);
+    expect(qb.calls,).toEqual([{ column: "world_id", op: "=", value: "world-a", },],);
+  });
+
+  test("empty, null and undefined worlds are world-agnostic pass-through", () => {
+    for (const worldId of ["", undefined, null as unknown as string | undefined,]) {
+      const qb = new StubBuilder();
+      expect(withWorldId(qb, worldId,),).toBe(qb,);
+      expect(qb.calls,).toEqual([],);
+    }
+  });
+
+  test("honors a custom world column", () => {
+    const explicit = new StubBuilder();
+    withWorldId(explicit, "world-b", "scope.world_id",);
+    expect(explicit.calls,).toEqual([{ column: "scope.world_id", op: "=", value: "world-b", },],);
+
+    const global = new StubBuilder();
+    withExplicitWorldScope(global, undefined, "scope.world_id",);
+    expect(global.calls,).toEqual([{ column: "scope.world_id", op: "is", value: null, },],);
+  });
+});
+
+describe("guardNotExists", () => {
+  test("throws when an entity already exists", () => {
+    expect(() => guardNotExists({ id: "1", }, "Mood", "actor-1:world-a",))
+      .toThrow("Mood already exists for actor-1:world-a",);
+
+    expect(() => guardNotExists(1, "Permanent trait", "actor-1",))
+      .toThrow("Permanent trait already exists for actor-1",);
+  });
+
+  test("is a no-op for falsy values", () => {
+    for (const existing of [null, undefined, 0, "", false,]) {
+      expect(() => guardNotExists(existing, "Mood", "actor-1",)).not.toThrow();
+    }
   });
 });

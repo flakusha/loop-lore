@@ -16,29 +16,32 @@
   - Primary: SQLite (via `bun:sqlite` — native, no extra deps) for local
     development
   - Query Builder: [Kysely](https://kysely.dev/) with `BunSqliteDialect` —
-    type-safe queries, dialect-swappable
-  - Scaling up: Swap to `PostgresDialect` from `kysely` with `pg` pool
-- **Server**: Bun's built-in HTTP server (no Express/Koa dependency)
-- **Middleware**: Lightweight composable pipeline (auth, role guard, logging)
-  built on Bun fetch; no framework
+    type-safe queries
+  - PostgreSQL is a future dialect-swap target; only SQLite is wired today
+- **Server**: Elysia app on Bun's native HTTP server (`BunAdapter`); route
+  modules register on Elysia and unmigrated routes fall through to
+  `handleApiRequest` (`src/elysia-app.ts`)
+- **Middleware**: Elysia request hooks + composable middleware in
+  `src/middleware/` (auth, CSRF, request-id, lifecycle, rate limits); no
+  Express/Koa dependency
 - **Validation**: Elysia's TypeBox-based `t` schemas in `src/validation/schemas/` (per-domain TypeBox files) — schema-per-route group with shared field fragments, logger integration. (A Zod migration is aspirational — see `docs/meta/code-practices-improvements/06-schemas-and-openapi.md`.)
 
 ### Frontend
 
 - **Web UI**: htmx (server-driven AJAX) + Alpine.js (client-side interactivity)
-- **TUI Mode**: [`blessed`](https://github.com/chjj/blessed) — curses-like
-  terminal UI library (current stack; renderer migration to `@oh-my-pi/pi-tui`
-  in progress — see `.plan/tickets/TASK-migrate-tui-renderer-from-blessed-to-oh-my-pi-pi-tui.md`)
+- **TUI Mode**: `@oh-my-pi/pi-tui` — terminal UI library, pinned exact and
+  imported through package subpaths only (`src/tui/pi.ts` is the sole module
+  allowed to name the package)
 - **Documentation**: VitePress SSG for rich docs, optional; plain Markdown
   default
 
 ### Tooling
 
 - **Package Manager**: Bun's built-in package manager
-- **Type Checking**: TypeScript compiler (`tsc --noEmit`)
+- **Type Checking**: `tsgo --noEmit` against the repo tsconfigs (`typecheck:backend`, `typecheck:frontend`, `typecheck:scripts`)
 - **Linting**: ESLint 9 (flat config) with `typescript-eslint`
-  strictTypeChecked, `unicorn`, `sonarjs`
-- **Formatting**: Prettier
+  strictTypeChecked, `unicorn`, `sonarjs`; `oxlint` also configured
+- **Formatting**: `dprint` (`bun run format`)
 - **Markdown**: `markdownlint-cli2` for docs quality
 
 ## Core Implementation Details
@@ -49,10 +52,11 @@ Located in `src/middleware/`
 
 #### Architecture
 
-Lightweight composable pipeline built on Bun's native fetch handler. No
-Express/Koa dependency. Each middleware receives `(request, context, next)` and
-either short-circuits (returns `Response`) or calls `next()` with enriched
-context.
+Requests enter through the Elysia app (`src/elysia-app.ts`) on Bun's native
+HTTP server. Elysia hooks and middleware under `src/middleware/` handle auth,
+CSRF, request IDs, lifecycle events, rate limits, and validation; routes not
+yet registered on Elysia fall through to the catch-all `handleApiRequest`
+dispatcher. No Express/Koa dependency.
 
 Middleware processes each request through these stages:
 
@@ -87,21 +91,19 @@ JWT (primary) + legacy opaque session token model:
   singleton solo user context; no DB lookup per request.
 
 
-`compose(middleware[], finalHandler)` — chains middleware left-to-right. Each
-middleware receives `(request, context, next)` and either returns `Response` to
-short-circuit or calls `await next()` to pass through. The final handler is the
-route dispatcher. Errors bubble to the error boundary middleware.
+`src/middleware/` exports focused middleware functions applied by the Elysia
+app and handler pipeline; errors bubble to the error boundary.
 
 #### Priority
 
 1. **Auth** — session extraction, user identity
 2. **Access control** — role gates on admin routes (see
-   `docs/users-sessions.md`)
+   `./users-sessions.md`)
 3. **Validation** — incremental, per-route schema checks (phased implementation)
 
-Rate limiting implemented in-app (`src/middleware/rate-limit.ts`) for login
-endpoint (10/min per IP). Also deferred to reverse proxy for production rate
-limiting beyond login.
+Rate limiting is layered: in-app limiters (`src/middleware/rate-limit.ts`)
+cover login/guest traffic, and reverse-proxy limits are recommended for
+production.
 
 ### Runtime Validation Layer
 
@@ -243,7 +245,7 @@ Located in `src/assistant/`
 #### **Note:** No dedicated `src/assistant/controller.ts` or `POST /api/assistant` endpoint exists.
 
 <!-- GAP: assistant standalone API endpoint is aspirational (post-MVP). The assistant
-     is invoked internally by `src/routes/messages.ts` during generation. -->
+     is invoked internally by `src/routes/messages/` during generation. -->
 
 ### Content Module
 
@@ -276,21 +278,20 @@ Provides user age verification for NSFW content compliance:
 
 ### Plugin System
 
-Located in `src/plugins/` (planned — partial implementation in tree)
+Located in `src/plugins/` (loader, registry, tool policy, config store) and
+`packages/plugins/` (core and community plugins).
 
-<!-- GAP: full plugin API surface is partially implemented; bundled "core plugins"
-     (dice roller, code executor, web research) are not yet shipped. -->
-
-See [`docs/plugin-system.md`](./plugin-system.md) for the full specification.
+See [`plugin-system.md`](./plugin-system.md) for the full specification.
 See also [`docs/use-case-agentic-workspace.md`](./use-case-agentic-workspace.md)
 for the plugin architecture design in the agentic context.
 
-Three plugin types:
+Plugin types:
 
-- **Core plugins**: Bundled with loop-lore — dice roller, code executor, web
-  research
-- **Community plugins**: Third-party, installed from registry
-- **Local plugins**: User-created, dropped in `plugins/local/`
+- **Core plugins**: bundled with loop-lore — shipped under `packages/plugins/core/`
+  (dice roller, card battle, RPS, RenPy export, image editing, MCP bridge, …)
+- **Community plugins**: third-party — shipped examples under
+  `packages/plugins/community/`; disabled until an admin approves them
+- **Local plugins**: user-created, dropped in `plugins/local/`
 
 The Plugin interface exposes lifecycle hooks (`onLoad`, `onUnload`) and
 extension points: tools, agent roles, API routes, UI components, event handlers,
@@ -298,7 +299,7 @@ migrations.
 
 ### Memory System
 
-See [`docs/memory-system.md`](./memory-system.md) for the three-tier memory
+See [`memory-system.md`](./memory-system.md) for the three-tier memory
 architecture:
 
 - **Episodic**: Chronological conversation records → stored as messages
@@ -308,16 +309,16 @@ architecture:
 
 ### TUI Mode
 
-Located in `src/tui/` — current renderer is blessed + blessed-contrib; renderer
-migration to `@oh-my-pi/pi-tui` in progress (see
-`.plan/tickets/TASK-migrate-tui-renderer-from-blessed-to-oh-my-pi-pi-tui.md`).
-Detailed in [`docs/spec/terminal-ui.md`](./terminal-ui.md).
+Located in `src/tui/` — built on `@oh-my-pi/pi-tui` (pinned exact; subpath
+imports only via `src/tui/pi.ts`). Detailed in
+[`docs/spec/terminal-ui.md`](./terminal-ui.md).
 
 #### Main Application (`src/tui/app.ts`)
 
-- Sets up the blessed screen (current renderer)
+- Creates a pi-tui `TUI` over `ProcessTerminal` with an `AppShell` root
+  component (chat column, optional asset sidebar, status bar)
 - Initializes and manages child components (chat widget, asset view, overlays)
-- Handles global keyboard shortcuts (exit on Escape/q/Ctrl+C)
+- Handles global keyboard shortcuts through one pi-tui input listener
 - Coordinates data flow between components
 
 #### Chat, asset, and overlay surfaces
@@ -340,7 +341,7 @@ Falls back to defaults if no file found.
 
 ### Config Schema
 
-See `src/config/schema.ts` for the full `Config` interface with TypeScript
+See `src/config/schema/` for the full `Config` interface with TypeScript
 types.
 
 ```yaml
@@ -352,9 +353,8 @@ server:
     cert: "./data/certs/cert.pem" # auto-generated if missing
 
 db:
-  type: sqlite # "sqlite" or "postgres"
+  type: sqlite # only SQLite is wired; postgres is a future dialect target
   sqliteFilename: "../loop-lore-data/loop-lore.db"
-  # For Postgres: url: "postgres://..."
 
 assets:
   enabled: true
@@ -391,7 +391,7 @@ auth:
 ### Environment Variable Override
 
 Env vars override config file values (12-factor style). Mapping in
-`src/config/load.ts`:
+`src/config/load/`:
 
 | Env Var                  | Config Path                | Type    |
 | ------------------------ | -------------------------- | ------- |
@@ -431,18 +431,17 @@ Env vars override config file values (12-factor style). Mapping in
 
 | Command                 | Purpose                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
-| `bun run dev`           | Development server with `--watch`                                |
+| `bun run dev`           | Build frontend bundles, then dev server with `--watch`           |
 | `bun run start`         | Production server                                                |
 | `bun run tui`           | Start TUI interface                                              |
-| `bun run build`         | TypeScript compile to `./dist` (optional — Bun runs TS directly) |
+| `bun run build`         | Build frontend + server bundle + native/egui (optional)          |
 | `bun run db:migrate`    | Run database migrations                                          |
-| `bun run check`         | Full quality check: typecheck → lint → format → md:lint          |
+| `bun run check`         | Parallel check gate suite                                        |
 | `bun run lint`          | Run ESLint                                                       |
-| `bun run lint:fix`      | Auto-fix ESLint issues                                           |
-| `bun run format`        | Check formatting with Prettier                                   |
-| `bun run format:fix`    | Auto-format with Prettier                                        |
-| `bun run typecheck`     | `tsc --noEmit`                                                   |
-| `bun run test`          | Run tests (Jest-compatible API)                                  |
+| `bun run format`        | Check formatting with dprint                                     |
+| `bun run format:fix`    | Auto-format with dprint                                          |
+| `bun run typecheck`     | `tsgo --noEmit` (backend)                                        |
+| `bun run test`          | Run tests (bun test)                                             |
 | `bun run test:coverage` | Run tests with coverage                                          |
 | `bun run md:lint`       | Lint markdown files                                              |
 | `bun run md:lint:fix`   | Auto-fix markdown issues                                         |
@@ -469,8 +468,8 @@ Recommended to put behind a reverse proxy (NGINX, Caddy, etc.) for:
 - SSL termination
 - Load balancing
 - Static file serving (if serving web UI)
-- Rate limiting (rate limiting is deferred to reverse proxy; no in-app rate
-  limiter)
+- Rate limiting (in-app limiters cover login/guest traffic; add reverse-proxy
+  limits for production)
 
 ## Testing Strategy
 
@@ -493,11 +492,12 @@ Recommended to put behind a reverse proxy (NGINX, Caddy, etc.) for:
 
 ## Build Artifacts
 
-- Prebuilt HTML templates stored in `src/views/` (served directly in dev)
+- `scripts/build-frontend.mjs` bundles JS and copies/compresses HTML and static
+  assets into `dist/public/` (run by `bun run dev` and `bun run build`)
 - Pre-compressed (gzip/brotli) variants served when available
 - Bun handles `If-None-Match` / `If-Modified-Since` for caching
-- See [`docs/build-deploy.md`](./build-deploy.md) for full deployment guide
-- See [`docs/architecture.md`](./architecture.md) for system architecture
+- See [`build-deploy.md`](./build-deploy.md) for full deployment guide
+- See [`architecture.md`](./architecture.md) for system architecture
   overview
 
 ## License

@@ -11,11 +11,9 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db";
 import { can, } from "../users/permissions";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
+export type { HandlerOpts, } from "./http-utils/handler-context";
 
 /** Common handler options for routes that need a database connection. */
-export interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 /** Minimal Elysia context shape needed for actor-access checks. */
 export interface ActorAccessContext {

@@ -101,7 +101,13 @@ export async function logLevelChangeMood(args: {
  * @param args.score
  * @param args.history
  * @param args.unlocked
- * @returns {Promise<void>}
+ * @param args.expected - When set, the write applies only while the stored
+ * score, history, AND thresholds all still equal this (compare-and-swap);
+ * a concurrent action that moved the pair first makes the write touch
+ * nothing. History and thresholds ride along because two actions clamped
+ * at the same score bound (0/MAX) would otherwise pass a score-only check
+ * and silently overwrite each other's history entry.
+ * @returns {Promise<boolean>} True when the row was written.
  */
 export async function persistPairScore(args: {
   db: Kysely<DB>;
@@ -109,9 +115,10 @@ export async function persistPairScore(args: {
   score: number;
   history: IntimacyHistoryEntry[];
   unlocked: number[];
-},): Promise<void> {
-  const { db, pairId, score, history, unlocked, } = args;
-  await db
+  expected?: { score: number; history: IntimacyHistoryEntry[]; unlocked: number[] };
+},): Promise<boolean> {
+  const { db, pairId, score, history, unlocked, expected, } = args;
+  let pending = db
     .updateTable("character_intimacy",)
     .set({
       score,
@@ -119,6 +126,15 @@ export async function persistPairScore(args: {
       unlocked_thresholds: jsonStringifyOr(unlocked,),
       updated_at: new Date().toISOString(),
     },)
-    .where("id", "=", pairId,)
-    .execute();
+    .where("id", "=", pairId,);
+
+  if (expected !== undefined) {
+    pending = pending
+      .where("score", "=", expected.score,)
+      .where("action_history", "=", jsonStringifyOr(expected.history,),)
+      .where("unlocked_thresholds", "=", jsonStringifyOr(expected.unlocked,),);
+  }
+
+  const touched = await pending.executeTakeFirst();
+  return Number(touched.numUpdatedRows ?? 0,) > 0;
 }

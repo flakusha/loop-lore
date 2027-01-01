@@ -24,20 +24,45 @@ export const DOMAINS = [
   "server",
   "database",
   "assets",
+  "assistant",
   "logging",
   "tui",
   "docs",
+  "ageGate",
   "auth",
-  "transport",
+  "web",
   "messages",
+  "idempotency",
   "nsfw",
+  "observability",
+  "hooks",
   "generation",
   "byokey",
   "encryption",
   "headers",
-  "web",
+  "seeding",
+  "dynamicResponse",
+  "templates",
+  "characters",
+  "items",
+  "testing",
+  "frontend",
+  "cron",
+  "federation",
+  "features",
+  "integrations",
+  "harness",
+  "mcp",
   "prompt",
+  "plugins",
+  "rag",
 ] as const;
+
+/** File-domain aliases (schema-section name → canonical loader domain). */
+export const DOMAIN_ALIASES: Record<string, string> = {
+  db: "database",
+  byoKey: "byokey",
+};
 
 /** Known network filesystem mount prefixes (Linux/macOS). */
 export const NETWORK_FS_PREFIXES = [

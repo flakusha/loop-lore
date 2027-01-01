@@ -21,6 +21,9 @@
 import { getChildLogger, } from "../logger";
 
 export const MAX_SAFE_PATTERN_LENGTH = 512;
+// ponytail: FIFO cap on cached stateless compiled RegExps; LRU if churn matters.
+const MAX_CACHED_REGEXPS = 256;
+const compiledRegexCache = new Map<string, RegExp | null>();
 /** Default maximum accepted pattern length. */
 const GROUP_BODY_QUANTIFIER = /[+*]|\{\d+,?\d*\}/;
 
@@ -125,8 +128,19 @@ export function compileSafeRegExp(
 ): RegExp | null {
   if (pattern.length === 0 || pattern.length > maxLength) { return null; }
   if (!hasSafeShape(pattern,)) { return null; }
+  // Stateful flags advance lastIndex, so those instances must never be shared.
+  const key = flags.includes("g",) || flags.includes("y",)
+    ? undefined
+    : `${maxLength}\0${flags}\0${pattern}`;
+
+  if (key !== undefined) {
+    const cached = compiledRegexCache.get(key,);
+    if (cached !== undefined) { return cached; }
+  }
+
+  let compiled: RegExp | null;
   try {
-    return new RegExp(pattern, flags,);
+    compiled = new RegExp(pattern, flags,);
   } catch (error) {
     // Invalid pattern is expected input (config/authors); log at debug, never throw.
     getChildLogger("utils/safe-regexp",)?.debug("compileSafeRegExp: pattern failed to compile", {
@@ -135,8 +149,18 @@ export function compileSafeRegExp(
       err: error,
     },);
 
-    return null;
+    compiled = null;
   }
+
+  if (key !== undefined) {
+    if (compiledRegexCache.size >= MAX_CACHED_REGEXPS) {
+      compiledRegexCache.delete(compiledRegexCache.keys().next().value!,);
+    }
+
+    compiledRegexCache.set(key, compiled,);
+  }
+
+  return compiled;
 }
 
 /**

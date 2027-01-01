@@ -3,6 +3,7 @@
 
 import { isMuted, } from "../../chat/moderation";
 import { TurnStrategy, } from "../../db/enums";
+import { fetchImpersonatedActorIds, } from "../../group-chat/impersonation-scope";
 import type { TurnParticipant, } from "../types";
 import type { TurnManagerHost, } from "./types";
 
@@ -16,6 +17,11 @@ export async function fetchTurnParticipants(
   host: TurnManagerHost,
   mode: "story" | "group" = "story",
 ): Promise<TurnParticipant[]> {
+  // A user driving an impersonated character must not have the LLM speak
+  // for them. Scope matches the canonical world+location+timeline rule so
+  // sibling chats in the same scope exclude the actor here too.
+  const impersonatedActorIds = await fetchImpersonatedActorIds(host.db, host.chatId,);
+
   const query = host.db
     .selectFrom("chat_participants",)
     .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
@@ -35,7 +41,9 @@ export async function fetchTurnParticipants(
   // Outbound mute enforcement (TASK-chat-feature-moderation AC3): a muted
   // participant is never selectable until muted_until elapses.
   const now = Date.now();
-  const candidates = eligible.filter((p,) => !isMuted({ muted_until: p.muted_until, }, now,));
+  const candidates = eligible.filter((p,) =>
+    !isMuted({ muted_until: p.muted_until, }, now,) && !impersonatedActorIds.has(p.actor_id,)
+  );
 
   const participants: TurnParticipant[] = Array.from(candidates, (p,) => ({
     actorId: p.actor_id,

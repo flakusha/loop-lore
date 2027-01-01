@@ -59,6 +59,62 @@ export class InviteUsedUpError extends Error {
 }
 
 /**
+ * Raised by a portal when its guarded consume matched no row because the
+ * invite was revoked or expired after the pre-flight read.
+ */
+export class InviteInactiveError extends Error {
+  constructor(readonly reason: InviteStatus,) {
+    super(`Invite is no longer redeemable (${reason})`,);
+    this.name = "InviteInactiveError";
+  }
+}
+
+/**
+ * Build the InviteInactiveError thrown when a guarded consume matched no row,
+ * classifying the current row as revoked/expired/exhausted.
+ */
+export function inactiveInviteError(
+  current: { status?: string | null; expires_at?: unknown } | undefined,
+): InviteInactiveError {
+  const expiresMs = parseExpiryMs(current?.expires_at ?? null,);
+  return new InviteInactiveError(
+    current?.status === "revoked"
+      ? InviteStatus.Revoked
+      : expiresMs !== null && expiresMs <= Date.now()
+      ? InviteStatus.Expired
+      : InviteStatus.Exhausted,
+  );
+}
+
+/**
+ * Enforce the post-consume invite guard: a missed atomic consume means a
+ * concurrent redemption won the race, so classify the current row and throw;
+ * an expired invite that slipped past the pre-flight read also throws. Shared
+ * by chat/world redeem portals.
+ */
+export async function assertInviteConsumed(
+  consumed: { numUpdatedRows?: bigint | number | string | null },
+  fetchCurrent: () => Promise<{ status?: string | null; expires_at?: unknown } | undefined>,
+  inviteExpiresAt: unknown,
+): Promise<void> {
+  if (Number(consumed.numUpdatedRows ?? 0,) === 0) {
+    throw inactiveInviteError(await fetchCurrent(),);
+  }
+
+  const expiresMs = parseExpiryMs(inviteExpiresAt,);
+  if (expiresMs !== null && expiresMs <= Date.now()) {
+    throw new InviteInactiveError(InviteStatus.Expired,);
+  }
+}
+
+/** Map an inactive-invite race to its public error, or null when still capped. */
+function inactiveOutcome(error: InviteInactiveError,): { ok: false; error: InviteError } | null {
+  if (error.reason === InviteStatus.Revoked) { return { ok: false, error: revokedError(), }; }
+  if (error.reason === InviteStatus.Expired) { return { ok: false, error: expiredError(), }; }
+  return null;
+}
+
+/**
  * Report an invite as used up and retire it when the state machine allows.
  * Shared by the pre-flight cap check and the raced-consume path so both end in
  * the same status.
@@ -155,7 +211,9 @@ export async function redeemInviteCode<Invite extends RedeemableInvite,>(
   try {
     await portals.insertMemberAndConsumeUse(invite, input.actorId,);
   } catch (error) {
-    if (!(error instanceof InviteUsedUpError)) { throw error; }
+    const inactive = error instanceof InviteInactiveError ? inactiveOutcome(error,) : null;
+    if (inactive) { return inactive; }
+    if (!(error instanceof InviteUsedUpError) && !(error instanceof InviteInactiveError)) { throw error; }
     return await exhaustedOutcome(portals, invite,);
   }
 

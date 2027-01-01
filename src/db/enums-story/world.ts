@@ -71,6 +71,18 @@ export const DifficultyState = {
 /** */
 export type DifficultyState = (typeof DifficultyState)[keyof typeof DifficultyState];
 
+/**
+ * Per-world approval mode for LLM-generated items (073). `review_queue`
+ * (default) blocks assistant item creation pending a review queue;
+ * `auto_approve` lets the confirmed `create_item` tool write live.
+ */
+export const ItemGenerationApproval = {
+  ReviewQueue: "review_queue",
+  AutoApprove: "auto_approve",
+} as const;
+/** */
+export type ItemGenerationApproval = (typeof ItemGenerationApproval)[keyof typeof ItemGenerationApproval];
+
 // ── Quality Dimensions ────────────────────────────────────
 export const QualityDimension = {
   CharacterVoice: "character_voice",

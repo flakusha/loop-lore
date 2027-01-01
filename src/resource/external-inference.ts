@@ -12,6 +12,7 @@ import type { DB, } from "../db/schema";
 import { parseQuota, QuotaEngine, QuotaExceededError, type ResourceQuota, } from "../generation/quota-engine";
 import { jsonStringifyOr, } from "../utils";
 import { storeCredential, } from "./credential-store";
+import { ResourceRequestError, } from "./errors";
 
 /** Supported external inference endpoint kinds. */
 export type InferenceKind = "llm" | "sd" | "comfyui";
@@ -99,13 +100,13 @@ function toPublic(row: InferenceRow, quota: ResourceQuota,): InferenceResource {
 }
 
 /**
- * Provision an inference endpoint. The secret is hashed/wrapped via
- * credential-store; only the ref lands in `resource_records`.
+ * Provision an inference endpoint; only the credential ref lands in `resource_records`.
+ * @throws {ResourceRequestError} if the kind is unknown or ownerId/provider/endpoint are missing
  */
 export async function addInferenceResource(db: Kysely<DB>, opts: AddInferenceOpts,): Promise<InferenceResource> {
-  if (!KINDS.includes(opts.kind,)) { throw new Error(`Unknown inference kind "${opts.kind}"`,); }
+  if (!KINDS.includes(opts.kind,)) { throw new ResourceRequestError(`Unknown inference kind "${opts.kind}"`, 400,); }
   if (!opts.ownerId || !opts.provider || !opts.endpoint) {
-    throw new Error("ownerId, provider, and endpoint are required",);
+    throw new ResourceRequestError("ownerId, provider, and endpoint are required", 400,);
   }
 
   const persistedRef = await storeCredential(opts.secret, opts.wrapSecret,);
@@ -144,7 +145,10 @@ export async function listInferenceResources(db: Kysely<DB>, ownerId?: string,):
   return rows.map((row,) => toPublic(row, parseQuota(row.quota, row.id,),));
 }
 
-/** Revoke an endpoint: status tombstone, so the guard blocks resolution. */
+/**
+ * Revoke an endpoint: status tombstone, so the guard blocks resolution.
+ * @throws {ResourceRequestError} if the resource id is unknown
+ */
 export async function revokeInferenceResource(db: Kysely<DB>, resourceId: string,): Promise<void> {
   const updated = await db
     .updateTable("resource_records",)
@@ -153,12 +157,12 @@ export async function revokeInferenceResource(db: Kysely<DB>, resourceId: string
     .where("type", "like", `${KIND_PREFIX}%`,)
     .executeTakeFirst();
 
-  if (updated.numUpdatedRows === 0n) { throw new Error(`Unknown resource "${resourceId}"`,); }
+  if (updated.numUpdatedRows === 0n) { throw new ResourceRequestError(`Unknown resource "${resourceId}"`, 404,); }
 }
 
 /**
- * Pre-call guard: active-status check, then quota ceiling. Rejects with
- * ResourceUnavailableError BEFORE any provider call; never calls out.
+ * Pre-call guard: active-status check, then quota ceiling; never calls out.
+ * @throws {ResourceUnavailableError} when the resource is unknown, inactive or over quota
  */
 export async function checkInferenceAvailable(
   db: Kysely<DB>,
@@ -194,7 +198,10 @@ export async function checkInferenceAvailable(
   return resource;
 }
 
-/** Dry-run probe for admin UX: guard outcome as data, never a call-out. */
+/**
+ * Dry-run probe for admin UX: guard outcome as data, never a call-out.
+ * @throws {Error} rethrown when the failure is not a ResourceUnavailableError
+ */
 export async function testInferenceResource(
   db: Kysely<DB>,
   resourceId: string,

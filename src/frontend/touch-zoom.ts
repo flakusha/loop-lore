@@ -16,6 +16,8 @@
  * Ctrl+0, plus the bare keys when no text field has focus).
  */
 
+import { parseFloatOr, } from "./utils/parse-number";
+
 /** Lowest zoom factor - pinching inward clamps here. */
 export const MIN_ZOOM = 1;
 /** Highest zoom factor. */
@@ -72,7 +74,7 @@ export function clampZoom(factor: number,): number {
  * @returns {number} The applied factor (1 when nothing is zoomed).
  */
 export function readZoom(element: ZoomTarget,): number {
-  const factor = Number.parseFloat(element.style.getPropertyValue("zoom",),);
+  const factor = parseFloatOr(element.style.getPropertyValue("zoom",), Number.NaN,);
   return Number.isFinite(factor,) ? clampZoom(factor,) : MIN_ZOOM;
 }
 

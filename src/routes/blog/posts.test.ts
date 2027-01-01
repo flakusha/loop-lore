@@ -120,6 +120,67 @@ describe("GET /api/blog/posts/:id (BUG-blog-post-get-bypasses-visibility-policy)
     const res = await makeApp(READER, "user",).handle(new Request("http://localhost/api/blog/posts/nope",),);
     expect(res.status,).toBe(404,);
   });
+
+  test("Accept: text/markdown returns the markdown representation", async () => {
+    const id = await seedPost("public", "published",);
+    const res = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}`, { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toBe("text/markdown; charset=utf-8",);
+    expect(res.headers.get("vary",),).toBe("Accept",);
+    expect(await res.text(),).toBe("# Route seed\n\nRoute seed body",);
+  });
+
+  test("?format=markdown returns markdown; ?format=json keeps JSON envelope", async () => {
+    const id = await seedPost("public", "published",);
+
+    const md = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}?format=markdown`,),
+    );
+
+    expect(md.headers.get("content-type",),).toContain("text/markdown",);
+
+    const json = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}?format=json`, { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(json.headers.get("content-type",),).toContain("application/json",);
+    expect(((await json.json()) as { post?: { id: string } }).post?.id,).toBe(id,);
+  });
+
+  test(".md suffix alias returns markdown without Accept; If-None-Match round-trips to 304", async () => {
+    const id = await seedPost("public", "published",);
+    const res = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}.md`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await res.text(),).toBe("# Route seed\n\nRoute seed body",);
+
+    const etag = res.headers.get("etag",);
+
+    expect(etag,).toMatch(/^W\/"[0-9a-f]{32}"$/,);
+
+    const conditional = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}.md`, { headers: { "If-None-Match": etag ?? "", }, },),
+    );
+
+    expect(conditional.status,).toBe(304,);
+    expect(await conditional.text(),).toBe("",);
+  });
+
+  test("markdown negotiation does not leak denied posts (404 stays JSON)", async () => {
+    const id = await seedPost("private", "published",);
+    const res = await makeApp(READER, "user",).handle(
+      new Request(`http://localhost/api/blog/posts/${id}`, { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(res.headers.get("content-type",),).toContain("application/json",);
+  });
 });
 
 describe("POST /api/blog/posts", () => {
@@ -184,6 +245,28 @@ describe("GET /api/blog/posts", () => {
     const ids = Array.from(body.posts ?? [], (p,) => p.id,);
     expect(ids,).toContain(first,);
     expect(ids,).toContain(second,);
+  });
+
+  test("sanitizes non-integer offsets (BH2-04)", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await seedPost("public", "published",);
+    }
+
+    const valid = await makeApp(READER, "user",).handle(
+      new Request("http://localhost/api/blog/posts?offset=2",),
+    );
+
+    expect(valid.status,).toBe(200,);
+    expect(((await valid.json()) as { count?: number }).count,).toBe(1,);
+
+    for (const offset of ["abc", "2.5", "-1",]) {
+      const res = await makeApp(READER, "user",).handle(
+        new Request(`http://localhost/api/blog/posts?offset=${offset}`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(((await res.json()) as { count?: number }).count,).toBe(3,);
+    }
   });
 });
 

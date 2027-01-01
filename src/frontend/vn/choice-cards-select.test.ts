@@ -10,6 +10,7 @@
  */
 import { afterAll, afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { jsonRes, } from "../tests/json-res";
 import { destroyChoiceCards, initChoiceCards, loadChoices, } from "./choice-cards";
 import { getAccumulatedImpacts, selectChoice, } from "./choice-cards-select";
 
@@ -33,11 +34,6 @@ if (ISOLATED) {
     feFetch: async () => new Response("{}", { status: 200, },),
     getCsrfToken: () => "",
   }),);
-}
-
-/** */
-function jsonRes(body: unknown, status = 200,): Response {
-  return Response.json(body, { status, },);
 }
 
 // ── Fake DOM (choice-cards-render.test.ts convention) ───────────────────────
@@ -155,7 +151,7 @@ describeOrSkip("selectChoice", () => {
     apiHandler = (url,) =>
       jsonRes(
         url.includes("/select",)
-          ? { choice: { choice: { ...SEED[0], relationship_impact: { rival: 1, }, }, }, }
+          ? { choice: { ...SEED[0], relationship_impact: { rival: 1, }, }, }
           : { choices: SEED, },
       );
 

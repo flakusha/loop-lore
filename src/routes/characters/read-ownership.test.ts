@@ -18,11 +18,18 @@
 import { describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { readRoutes, } from "./read";
 import type { HandlerOpts, } from "./types";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 const OWNER_ID = "11111111-1111-4111-8111-111111111111";
 const STRANGER_ID = "22222222-2222-4222-8222-222222222222";
@@ -36,7 +43,7 @@ function mount(db: Kysely<DB>, userId: string | null, userRole: string | null,):
   // parameter type, which the derive-app type cannot express.
   return new Elysia()
     .derive(() => ({ userId, userRole, }))
-    .use(readRoutes({ database: db, } as HandlerOpts,),) as unknown as Elysia;
+    .use(readRoutes({ database: db, config: makeConfig(), } as HandlerOpts,),) as unknown as Elysia;
 }
 
 /** GET the actor by id and return the raw response for status assertions. */
@@ -184,6 +191,29 @@ describe("GET /api/actors/:actorId — ownership", () => {
     // row for an id that does not exist.
     expect((await getActor(mount(db, OWNER_ID, "user",), unknown,)).status,).toBe(404,);
     expect((await getActor(mount(db, STRANGER_ID, "admin",), unknown,)).status,).toBe(404,);
+
+    await db.destroy();
+  });
+
+  test("a non-UUID seeded template id is a valid actor id", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    // Built-in character templates are seeded under stable `tpl-*` ids
+    // (src/characters/seed/identity.ts), so the param must not demand a UUID.
+    const templateActorId = "tpl-detective-morgan";
+    await insertActors(db, "Detective Morgan", {
+      id: templateActorId,
+      user_id: OWNER_ID,
+      owner_id: OWNER_ID,
+      visibility: "public",
+    } as never,);
+
+    const res = await getActor(mount(db, STRANGER_ID, "user",), templateActorId,);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { id: string };
+    expect(body.id,).toBe(templateActorId,);
 
     await db.destroy();
   });

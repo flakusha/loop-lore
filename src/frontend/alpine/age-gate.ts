@@ -18,6 +18,7 @@
  * never translates.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -86,7 +87,8 @@ export async function enforceAgeGate(): Promise<void> {
 
   try {
     const res = await apiFetch("/api/v1/age-gate/status",);
-    const status = await res.json() as AgeGateStatus;
+    const status = await safeResponseJson(res,) as AgeGateStatus;
+    if (status === null) { throw new Error("Malformed JSON response",); }
 
     if (status.isEnabled && !status.hasPassed) {
       globalThis.location?.assign(AGE_GATE_PATH,);
@@ -136,7 +138,8 @@ interface AgeGateComponent {
       // the gate got disabled, or they already accepted (e.g. back button).
       try {
         const res = await apiFetch("/api/v1/age-gate/status",);
-        const status = await res.json() as AgeGateStatus;
+        const status = await safeResponseJson(res,) as AgeGateStatus;
+        if (status === null) { throw new Error("Malformed JSON response",); }
         this._minimumAge = typeof status.minimumAge === "number" ? status.minimumAge : AGE_GATE_FALLBACK_MIN_AGE;
 
         if (!status.isEnabled || status.hasPassed) {

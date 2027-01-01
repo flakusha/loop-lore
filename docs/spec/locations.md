@@ -7,7 +7,7 @@
 
 ## Implemented
 
-- `locations` table (`src/db/migrations/001_init.ts` ~L510): world_id, name, description, `connections` JSON, publication_status, `parent_location_id` (sub-locations).
+- `locations` table (`src/db/migrations/001_core.ts` ~L510): world_id, name, description, `connections` JSON, publication_status, `parent_location_id` (sub-locations).
 - Services: `src/locations/` — `tree.ts` (hierarchy), `positions.ts` (actor_locations as source of truth; coexists with legacy `npc_states.location_id`), `travel-engine.ts`, `routes.ts`.
 - Location/world traits: `/api/rpg/world-location-traits/*` (`src/rpg/world-location-traits/`, `src/routes/rpg/world-location-traits.ts`).
 - Location items: `world_items.location_id` (see `docs/spec/items.md`).

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { BUILTIN_PROFILES, } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   HttpStatus,
+  internalError,
   jsonError,
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadStoredTemplates, log, saveStoredTemplates, } from "./shared";
 
 /**
@@ -27,30 +30,44 @@ export function removeRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Delete custom profile ─────────────────────────────
       .delete(
         `${prefix}/admin/templates/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
-            const { id, } = ctx.params as { id: string };
+        async (ctx,) => {
+          try {
+            return await withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
+              const { id, } = ctx.params as { id: string };
 
-            if (id in BUILTIN_PROFILES) {
-              return jsonError({
-                message: "Cannot delete builtin profiles",
-                status: HttpStatus.BadRequest,
-              },);
-            }
+              if (id in BUILTIN_PROFILES) {
+                return jsonError({
+                  message: "Cannot delete builtin profiles",
+                  status: HttpStatus.BadRequest,
+                },);
+              }
 
-            const stored = await loadStoredTemplates(database,);
+              const stored = await loadStoredTemplates(database,);
 
-            if (!stored.profiles[id]) {
-              return jsonError({ message: "Profile not found", status: HttpStatus.NotFound, },);
-            }
+              if (!stored.profiles[id]) {
+                return jsonError({ message: "Profile not found", status: HttpStatus.NotFound, },);
+              }
 
-            const { [id]: _, ...rest } = stored.profiles;
-            stored.profiles = rest;
-            await saveStoredTemplates(database, stored,);
+              const { [id]: _, ...rest } = stored.profiles;
+              stored.profiles = rest;
+              await saveStoredTemplates(database, stored,);
 
-            log().info(`Custom profile deleted: ${id}`,);
-            return jsonResponse({ ok: true, },);
-          },);
+              log().info(`Custom profile deleted: ${id}`,);
+              return jsonResponse({ ok: true, },);
+            },);
+          } catch (error) {
+            return internalError(log(), "Delete template profile failed", error,);
+          }
+        },
+        {
+          response: {
+            200: t.Object({ ok: t.Boolean(), },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
   );

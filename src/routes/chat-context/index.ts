@@ -14,14 +14,15 @@
  * `elysia-app.ts` wiring is unchanged.
  */
 import { Elysia, t, } from "elysia";
-import { ChatIdParams, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   handleGetContext,
   handleRegenerateMessage,
   validateRegenerateBody,
 } from "./handlers";
-import type { AuthContext, HandlerOpts, } from "./types";
+import type { HandlerOpts, } from "./types";
 
 export type { HandlerOpts, } from "./types";
 
@@ -44,15 +45,33 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
       `${prefix}/chats/:id/context`,
       async (ctx,) => {
         const { id: chatId, } = ctx.params;
-        const auth = ctx as unknown as AuthContext;
-        return handleGetContext(database, chatId, auth.userId, auth.userRole, config,);
+        const { userId, userRole, } = requestAuth(ctx,);
+        return handleGetContext(database, chatId, userId, userRole, config,);
       },
       {
         params: ChatIdParams,
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            chatId: t.String(),
+            currentTokens: t.Number(),
+            maxTokens: t.Number(),
+            percentage: t.Number(),
+            status: t.String(),
+            threshold: t.String(),
+            willTrim: t.Boolean(),
+            available: t.Number(),
+            sections: t.Array(t.Any(),),
+            suggestions: t.Array(
+              t.Object({
+                section: t.String(),
+                tokens: t.Number(),
+                message: t.String(),
+              },),
+            ),
+          },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     )
@@ -65,22 +84,31 @@ export function chatContextRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
           return jsonError({ message: "chatId and messageId are required", status: HttpStatus.BadRequest, },);
         }
 
-        const auth = ctx as unknown as AuthContext;
+        const { userId, userRole, } = requestAuth(ctx,);
         return handleRegenerateMessage(
           database,
           input.chatId,
           input.messageId,
           input.parentId,
-          auth.userId,
-          auth.userRole,
+          userId,
+          userRole,
         );
       },
       {
         body: regenerateBodySchema,
         response: {
-          200: SuccessResponse,
+          200: t.Object({
+            ok: t.Boolean(),
+            chatId: t.String(),
+            messageId: t.String(),
+            parentId: t.Union([t.String(), t.Null(),],),
+            cancelled: t.Boolean(),
+            ready: t.Boolean(),
+            style: t.Union([t.String(), t.Null(),],),
+          },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     );

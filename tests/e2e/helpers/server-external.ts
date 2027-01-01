@@ -112,18 +112,21 @@ export class ServerExternalManager {
 
     // No isPortFree pre-check (bind-then-release is racy — TOCTOU). Spawn
     // directly; a busy port surfaces as a failed readiness wait below.
-    const isHF = isHuggingFaceRef(opts.modelPath,);
-    const modelFlag = isHF ? "-hf" : "-m";
-    const modelValue = isHF ? opts.modelPath : resolve(opts.modelPath,);
+    const modelPath = opts.modelPath?.trim() ?? "";
+    const modelArgs = modelPath === ""
+      ? []
+      : isHuggingFaceRef(modelPath,)
+      ? ["-hf", modelPath,]
+      : ["-m", resolve(modelPath,),];
+
+    const ctxArgs = modelPath === "" ? [] : ["--ctx-size", String(opts.ctxSize ?? 8192,),];
     const proc = spawn({
       cmd: [
         binary,
-        modelFlag,
-        modelValue,
+        ...modelArgs,
         "--port",
         String(opts.port,),
-        "--ctx-size",
-        String(opts.ctxSize ?? 8192,),
+        ...ctxArgs,
         "--host",
         "127.0.0.1",
         "--no-ui",

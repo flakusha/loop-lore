@@ -11,7 +11,9 @@
  * guard.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
+import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ParticipantRow, } from "./derived";
 import type { StoryChatDetail, StoryQuest, StoryTurnRow, } from "./types";
@@ -24,9 +26,16 @@ const log = rootLog.child({ module: "story-state-api", },);
  * @returns {Promise<StoryChatDetail | null>}
  */
 export async function fetchChatDetail(chatId: string,): Promise<StoryChatDetail | null> {
-  const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
-  if (!res.ok) { return null; }
-  return await res.json() as StoryChatDetail;
+  try {
+    const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
+    if (!res.ok) { return null; }
+    const parsedJson: unknown = await safeResponseJson(res,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    return parsedJson as StoryChatDetail;
+  } catch (error) {
+    log.warn("Chat detail load failed", { chatId, error, },);
+    return null;
+  }
 }
 
 /**
@@ -38,7 +47,8 @@ export async function fetchWorldName(worldId: string,): Promise<string | null> {
   try {
     const res = await apiFetch(`/api/v1/worlds/${worldId}`,);
     if (!res.ok) { return null; }
-    const world = await res.json() as { name?: string };
+    const world = await safeResponseJson(res,) as { name?: string };
+    if (world === null) { throw new Error("Malformed JSON response",); }
     return world.name ?? null;
   } catch (error) {
     log.warn("World name load failed", { worldId, error, },);
@@ -52,10 +62,16 @@ export async function fetchWorldName(worldId: string,): Promise<string | null> {
  * @returns {Promise<StoryTurnRow[]>}
  */
 export async function fetchStoryTurns(chatId: string,): Promise<StoryTurnRow[]> {
-  const res = await apiFetch(`/api/v1/chats/${chatId}/story-turns?pageSize=50`,);
-  if (!res.ok) { return []; }
-  const data = await res.json() as { data?: StoryTurnRow[] };
-  return data.data ?? [];
+  try {
+    const res = await apiFetch(`/api/v1/chats/${chatId}/story-turns?pageSize=50`,);
+    if (!res.ok) { return []; }
+    const data = await safeResponseJson(res,) as { data?: StoryTurnRow[] };
+    if (data === null) { throw new Error("Malformed JSON response",); }
+    return data.data ?? [];
+  } catch (error) {
+    log.warn("Story turns load failed", { chatId, error, },);
+    return [];
+  }
 }
 
 /** Rows per request when walking the world quest log. */
@@ -75,21 +91,27 @@ const QUEST_PAGE_SIZE = 100;
  */
 export async function fetchQuests(worldId: string,): Promise<StoryQuest[]> {
   const quests: StoryQuest[] = [];
-  for (let page = 1;; page++) {
-    const res = await apiFetch(
-      `/api/v1/worlds/${worldId}/quests?pageSize=${QUEST_PAGE_SIZE}&page=${page}`,
-    );
+  try {
+    for (let page = 1;; page++) {
+      const res = await apiFetch(
+        `/api/v1/worlds/${worldId}/quests?pageSize=${QUEST_PAGE_SIZE}&page=${page}`,
+      );
 
-    // A mid-walk failure keeps what was already collected rather than
-    // throwing away a partial log; the next refresh retries from page 1.
-    if (!res.ok) { return quests; }
-    const body = await res.json() as { data?: StoryQuest[]; pagination?: { total?: number } };
-    const rows = body.data ?? [];
-    quests.push(...rows,);
-    // Two independent stop conditions: a short page means the last page, and
-    // `total` bounds the walk so a server that ignores `page` cannot spin.
-    if (rows.length < QUEST_PAGE_SIZE) { return quests; }
-    if ((body.pagination?.total ?? 0) <= quests.length) { return quests; }
+      // A mid-walk failure keeps what was already collected rather than
+      // throwing away a partial log; the next refresh retries from page 1.
+      if (!res.ok) { return quests; }
+      const body = await safeResponseJson(res,) as { data?: StoryQuest[]; pagination?: { total?: number } };
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      const rows = body.data ?? [];
+      quests.push(...rows,);
+      // Two independent stop conditions: a short page means the last page, and
+      // `total` bounds the walk so a server that ignores `page` cannot spin.
+      if (rows.length < QUEST_PAGE_SIZE) { return quests; }
+      if ((body.pagination?.total ?? 0) <= quests.length) { return quests; }
+    }
+  } catch (error) {
+    log.warn("Quests load failed", { worldId, error, },);
+    return quests;
   }
 }
 
@@ -110,16 +132,61 @@ export async function fetchLocationState(locationId: string,): Promise<LocationS
   try {
     const res = await apiFetch(`/api/v1/locations/${locationId}/state`,);
     if (!res.ok) { return null; }
-    const row = await res.json() as Record<string, unknown>;
-    const state = (row.state as Record<string, unknown>) ?? row;
-    return {
-      timeOfDay: typeof state.time_of_day === "string" ? state.time_of_day : null,
-      weather: typeof state.weather === "string" ? state.weather : null,
-      atmosphere: typeof state.atmosphere === "string" ? state.atmosphere : null,
-      description: typeof state.description_override === "string" ? state.description_override : null,
-    };
+    return normalizeLocationState(await safeResponseJson(res,) as Record<string, unknown> | null,);
   } catch (error) {
     log.warn("Location state load failed", { locationId, error, },);
+    return null;
+  }
+}
+
+/** Editable location-state fields sent to PUT /api/v1/locations/:id/state. */
+export interface LocationStatePatch {
+  time_of_day?: string;
+  weather?: string;
+  atmosphere?: string;
+  description_override?: string;
+}
+
+/**
+ * Normalize a location-state row (or `{ state }` wrapper), tolerating drift.
+ * @param row
+ * @returns {LocationState | null}
+ * @throws {Error} when the response body was not a JSON object (null)
+ */
+export function normalizeLocationState(
+  row: Record<string, unknown> | null,
+): LocationState | null {
+  if (row === null) { throw new Error("Malformed JSON response",); }
+  const state = (row.state as Record<string, unknown>) ?? row;
+  return {
+    timeOfDay: typeof state.time_of_day === "string" ? state.time_of_day : null,
+    weather: typeof state.weather === "string" ? state.weather : null,
+    atmosphere: typeof state.atmosphere === "string" ? state.atmosphere : null,
+    description: typeof state.description_override === "string" ? state.description_override : null,
+  };
+}
+
+/**
+ * Update a location story state via PUT; returns the written state.
+ * @param locationId
+ * @param patch at least one field (backend schema requires minProperties: 1)
+ * @returns {Promise<LocationState | null>} written state, null on failure
+ */
+export async function putLocationState(
+  locationId: string,
+  patch: LocationStatePatch,
+): Promise<LocationState | null> {
+  try {
+    const res = await apiFetch(`/api/v1/locations/${locationId}/state`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", },
+      body: jsonBody(patch,),
+    },);
+
+    if (!res.ok) { return null; }
+    return normalizeLocationState(await safeResponseJson(res,) as Record<string, unknown> | null,);
+  } catch (error) {
+    log.warn("Location state update failed", { locationId, error, },);
     return null;
   }
 }
@@ -137,7 +204,9 @@ export async function fetchNpcsAt(
   try {
     const res = await apiFetch(`/api/v1/worlds/${worldId}/npcs-at/${locationId}`,);
     if (!res.ok) { return null; }
-    return await res.json() as { actorId: string; displayName: string }[];
+    const parsedJson2: unknown = await safeResponseJson(res,);
+    if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
+    return parsedJson2 as { actorId: string; displayName: string }[];
   } catch (error) {
     log.warn("NPC-at-location load failed", { worldId, locationId, error, },);
     return null;
@@ -153,7 +222,9 @@ export async function fetchParticipants(chatId: string,): Promise<ParticipantRow
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
     if (!res.ok) { return null; }
-    return await res.json() as ParticipantRow[];
+    const parsedJson3: unknown = await safeResponseJson(res,);
+    if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
+    return parsedJson3 as ParticipantRow[];
   } catch (error) {
     log.warn("Participants load failed", { chatId, error, },);
     return null;

@@ -20,6 +20,7 @@
 export function allocateNodeId(reserved: Iterable<string>,): string {
   let max = 0;
   for (const key of reserved) {
+    // eslint-disable-next-line no-restricted-syntax -- leading-run is the documented contract.
     const leading = Number.parseInt(key, 10,);
     if (Number.isFinite(leading,) && leading > max) { max = leading; }
   }

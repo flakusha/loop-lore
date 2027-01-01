@@ -209,6 +209,43 @@ describe("ComfyUIClient", () => {
       );
     });
 
+    test("resolves the real /history object status shape", async () => {
+      await withMockFetch(
+        async () =>
+          jsonResponse({
+            "p1": {
+              status: { status_str: "success", completed: true, messages: [], },
+              outputs: {
+                "9": { images: [{ filename: "img1.png", },], },
+              },
+            },
+          },),
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          const result = await client.pollResult("p1",);
+          expect(result.done,).toBe(true,);
+          expect(result.images,).toEqual([{ filename: "img1.png", },],);
+        },
+      );
+    });
+
+    test("reports the real /history object error shape", async () => {
+      await withMockFetch(
+        async () =>
+          jsonResponse({
+            "p1": {
+              status: { status_str: "error", completed: true, messages: [], },
+            },
+          },),
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          const result = await client.pollResult("p1",);
+          expect(result.done,).toBe(true,);
+          expect(result.error,).toBe("execution error",);
+        },
+      );
+    });
+
     test("throws when the history fetch fails", async () => {
       await withMockFetch(
         async () => jsonResponse({}, 503,),
@@ -323,13 +360,50 @@ describe("ComfyUIClient", () => {
       expect(capturedUrl,).toBe("http://localhost:8188/interrupt",);
       expect(capturedMethod,).toBe("POST",);
     });
+
+    test("targets a specific prompt via a JSON { prompt_id } body", async () => {
+      let capturedBody: string | undefined;
+      let capturedContentType: string | undefined;
+      await withMockFetch(
+        async (_url, init,) => {
+          capturedBody = typeof init.body === "string" ? init.body : undefined;
+          capturedContentType = new Headers(init.headers,).get("Content-Type",) ?? undefined;
+          return jsonResponse({},);
+        },
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          await client.cancelExecution("p1",);
+        },
+      );
+
+      expect(capturedBody,).toBe('{"prompt_id":"p1"}',);
+      expect(capturedContentType,).toBe("application/json",);
+    });
+
+    test("omits the body when no prompt id is given (box-global interrupt)", async () => {
+      let capturedBody: string | undefined;
+      await withMockFetch(
+        async (_url, init,) => {
+          capturedBody = typeof init.body === "string" ? init.body : undefined;
+          return jsonResponse({},);
+        },
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          await client.cancelExecution();
+        },
+      );
+
+      expect(capturedBody,).toBeUndefined();
+    });
   });
 
   describe("getNodeInfo", () => {
     test("returns the object_info payload", async () => {
+      let authorization: string | null | undefined;
       await withMockFetch(
-        async () =>
-          jsonResponse({
+        async (_url: string, init?: RequestInit,) => {
+          authorization = new Headers(init?.headers,).get("authorization",);
+          return jsonResponse({
             KSampler: {
               name: "KSampler",
               display_name: "KSampler",
@@ -338,13 +412,32 @@ describe("ComfyUIClient", () => {
               output: [],
               output_name: [],
             },
-          },),
+          },);
+        },
         async () => {
           const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
           const info = await client.getNodeInfo();
           expect(info.KSampler?.display_name,).toBe("KSampler",);
+          // No api key configured: no authorization header is sent.
+          expect(authorization,).toBeNull();
         },
       );
+    });
+
+    test("sends the bearer header when an api key is configured", async () => {
+      let authorization: string | null | undefined;
+      await withMockFetch(
+        async (_url: string, init?: RequestInit,) => {
+          authorization = new Headers(init?.headers,).get("authorization",);
+          return jsonResponse({},);
+        },
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", apiKey: "secret", },);
+          await client.getNodeInfo();
+        },
+      );
+
+      expect(authorization,).toBe("Bearer secret",);
     });
 
     test("throws when object_info fails", async () => {
@@ -481,6 +574,49 @@ describe("ComfyUIClient", () => {
       );
 
       expect(calls.filter((u,) => u.includes("/view?",)),).toHaveLength(1,);
+    });
+  });
+
+  describe("model folders", () => {
+    test("lists model folders and folder contents with auth headers", async () => {
+      const calls: Array<{ url: string; auth?: string | null }> = [];
+      await withMockFetch(
+        async (url, init,) => {
+          calls.push({
+            url,
+            auth: new Headers(init.headers,).get("authorization",),
+          },);
+
+          if (url.endsWith("/models",)) {
+            return jsonResponse(["clip", "diffusion_models",],);
+          }
+
+          return jsonResponse(["clip-a.safetensors",],);
+        },
+        async () => {
+          const client = new ComfyUIClient({
+            baseUrl: "http://localhost:8188",
+            apiKey: "secret",
+          },);
+
+          expect(await client.listModelFolders(),).toEqual(["clip", "diffusion_models",],);
+          expect(await client.listModelFolder("diffusion_models",),).toEqual(["clip-a.safetensors",],);
+        },
+      );
+
+      expect(calls[0]?.url,).toBe("http://localhost:8188/models",);
+      expect(calls[1]?.url,).toBe("http://localhost:8188/models/diffusion_models",);
+      expect(calls.every((call,) => call.auth === "Bearer secret"),).toBe(true,);
+    });
+
+    test("throws for non-OK folder responses", async () => {
+      await withMockFetch(
+        async () => jsonResponse({ error: "missing", }, 404,),
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          expect(client.listModelFolder("vae",),).rejects.toThrow(/failed \[404\]/,);
+        },
+      );
     });
   });
 });

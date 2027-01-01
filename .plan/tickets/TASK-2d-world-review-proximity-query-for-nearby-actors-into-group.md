@@ -13,10 +13,10 @@
 
 ## Summary
 
-FEAT-2d-world-click-to-move acceptance requires proximity opening group chat with co-travelers. Joinable routes (src/routes/chat-search/joinable.ts) already filter by exact `world` + `location` (`chats.current_location_id`) — verified. The gap is finer-grained proximity: actors in zone/radius via map_zones + actor_snapshots/actor_locations (exact-location match is insufficient once sprites move continuously within/between zones). Add radius/zone proximity lookup returning nearby actors + their group chats for one-tap join. Small slice; reuses fractal coords (coord_x/y/z verified in 001_init).
+2026-12-05 path correction: the joinable route is `src/routes/chat-membership/joinable.ts:45-68`, not `src/routes/chat-search/joinable.ts`; it still filters exact `world` + `location` (`:62-68`). Coordinates live on `locations.coord_x/y/z`; actor placement is in `actor_locations` (`src/locations/positions.ts:31-82,130-180`). Add a radius/zone lookup next to the joinable route returning nearby actors + their chats for one-tap join, without changing the exact-location filter. `actor_snapshots` remains plan-only, so the first slice must work from live position rows. Evidence: `.tmp/research/inchat-canvas-worldgen-nav-2026-12-05.md` §1, §5.6.
 
 ## Acceptance Criteria
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] Radius/zone query returns nearby actors with joinable chats from `actor_locations` + `locations.coord_x/y/z`.
+- [ ] Existing exact `world`/`location` joinable behaviour is unchanged.
+- [ ] Targeted route/positions tests pass; world-scoped access gate retained.

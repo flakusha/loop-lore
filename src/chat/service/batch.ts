@@ -4,6 +4,7 @@
 // ── Batch chat operations ────────────────────────────────────
 import { type ExpressionBuilder, type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { deleteChatRows, } from "./crud/delete";
 
 /**
  * Owned-chat filter shared by the batch helpers: chats where `userId` has a
@@ -20,6 +21,9 @@ function ownedByUser(eb: ExpressionBuilder<DB, "chats">, userId: string,) {
       .where("chat_owners.user_id", "=", userId,),
   );
 }
+
+// Same 500-id bind-variable policy bound as history-search.ts MAX_CHAIN_IDS.
+const MAX_BATCH_DELETE_IDS = 500;
 
 /**
  * Batch archive chats owned by a user.
@@ -75,24 +79,14 @@ export async function batchDeleteChats(
   const ownedIds = Array.from(owned, (c,) => c.id,);
   if (ownedIds.length === 0) { return 0; }
 
-  // Wrap the 7 child-table deletes + parent-chat delete in a single
-  // transaction so a mid-failure rolls back cleanly. Without the
-  // transaction wrapper, a partial failure (FK violation, DB down,
-  // schema mismatch) leaves orphaned messages / participants /
-  // generation_attempts attached to chats that no longer exist.
+  // One transaction for the whole batch so a mid-failure rolls back cleanly.
+  // The child-table set + FK-safe order live in `deleteChatRows`, shared with
+  // the single-chat delete so the two cascades cannot drift apart.
   // BUG-batch-chat-delete-lacks-transaction-orphaned-rows-on-partial.
   await database.transaction().execute(async (trx,) => {
-    for (const chatId of ownedIds) {
-      await trx.deleteFrom("generation_attempts",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("messages",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("chat_participants",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("story_turns",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("quest_progress",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("synthetic_data",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("actor_memories",).where("source_chat_id", "=", chatId,).execute();
+    for (let i = 0; i < ownedIds.length; i += MAX_BATCH_DELETE_IDS) {
+      await deleteChatRows(trx, ownedIds.slice(i, i + MAX_BATCH_DELETE_IDS,),);
     }
-
-    await trx.deleteFrom("chats",).where("id", "in", ownedIds,).execute();
   },);
 
   // Every owned chat deleted or the transaction rolled back — the committed

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! wasm entry: mount the egui app into the htmx page's canvas.
 //!
 //! The htmx page hosts a single `<canvas id="egui-canvas">` and loads this
@@ -9,7 +12,7 @@ use crate::app::EguiApp;
 
 /// Mount the app into `#egui-canvas`.
 ///
-/// Async because `WebRunner::start` is async in eframe 0.36 (the glow backend
+/// Async because `WebRunner::start` is async in eframe 0.37 (the glow backend
 /// initializes WebGL asynchronously); `#[wasm_bindgen(start)]` fires it and
 /// does not await, matching the generated `wasm_bindgen` init the host page
 /// calls.

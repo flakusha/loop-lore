@@ -47,7 +47,11 @@ export async function loadKnownEntities(
   }
 
   // Load item names
-  let itemQuery = db.selectFrom("items",).select("name",);
+  let itemQuery = db.selectFrom("items",).select("name",)
+    // Pending (unapproved) definitions are not part of the world yet: the
+    // model must not be told they exist.
+    .where("approved_at", "is not", null,);
+
   if (worldId) {
     itemQuery = itemQuery.where("world_id", "=", worldId,);
   }

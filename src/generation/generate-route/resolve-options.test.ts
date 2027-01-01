@@ -16,12 +16,13 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertChats, insertUsers, } from "../../test-utils/insert-helpers";
 import { MockLLMProvider, } from "../../test-utils/mock-provider";
 import type { ResolvedProvider, } from "../providers/registry";
 import type { ProviderCapabilities, } from "../providers/types";
-import { resolveOptions, } from "./resolve-options";
+import { resolveGenerateTarget, resolveOptions, } from "./resolve-options";
 import type { GenerateRequest, } from "./types";
 
 let testDb: Kysely<DB>;
@@ -166,5 +167,91 @@ describe("resolveOptions stream resolution chain", () => {
   test("an explicit chat id with no row falls through to the config default", async () => {
     const { resolvedStream, } = await resolve(makeInput({ chatId: "does-not-exist", },), makeCfg(true,), false,);
     expect(resolvedStream,).toBe(true,);
+  });
+});
+
+describe("resolveOptions maxTokens precedence", () => {
+  async function resolveWithPreset(
+    input: GenerateRequest,
+    responseLengthMaxTokens?: number,
+    gmConfig?: string,
+  ) {
+    const chatId = await insertChats(testDb, "MaxTokens chat", USER_ID, { gm_config: gmConfig, },);
+    return resolveOptions({
+      input: { ...input, chatId, },
+      database: testDb,
+      cfg: makeCfg(false,),
+      resolved: makeResolved(true,),
+      messages: [],
+      systemPrompt: undefined,
+      responseLengthMaxTokens,
+    },);
+  }
+
+  test("response-length preset maxTokens applies when no explicit or tuning maxTokens", async () => {
+    const { maxTokens, } = await resolveWithPreset(makeInput({ maxTokens: undefined, },), 400,);
+    expect(maxTokens,).toBe(400,);
+  });
+
+  test("tuning maxTokens wins over the response-length preset", async () => {
+    const { maxTokens, } = await resolveWithPreset(
+      makeInput({ maxTokens: undefined, },),
+      400,
+      JSON.stringify({ assistantTuning: { maxTokens: 800, }, },),
+    );
+
+    expect(maxTokens,).toBe(800,);
+  });
+
+  test("explicit request maxTokens wins over tuning and the response-length preset", async () => {
+    const { maxTokens, } = await resolveWithPreset(
+      makeInput({ maxTokens: 256, },),
+      400,
+      JSON.stringify({ assistantTuning: { maxTokens: 800, }, },),
+    );
+
+    expect(maxTokens,).toBe(256,);
+  });
+});
+
+describe("resolveGenerateTarget scenario autoroute", () => {
+  const SUBJECT = "hf:org/autoroute-wiring-model";
+
+  test("admin autorouteScenario selects the ranked main model", async () => {
+    await recordRanking(testDb, {
+      scope: "global",
+      scopeKey: "",
+      subjectKey: SUBJECT,
+      metric: "quality_score",
+      value: 0.9,
+      basis: "imported",
+      source: "livebench",
+      observedAt: "2026-11-01T00:00:00.000Z",
+    },);
+
+    try {
+      const cfg = {
+        generation: {
+          autorouteScenario: "general",
+          defaultProvider: "target-provider",
+          defaultModels: { "target-provider": "autoroute-wiring-model", },
+        },
+      } as unknown as Config;
+
+      const target = await resolveGenerateTarget({ input: makeInput(), cfg, database: testDb, },);
+      expect(target,).toEqual({ provider: "target-provider", model: "autoroute-wiring-model", pinned: false, },);
+    } finally {
+      await testDb.deleteFrom("model_rankings",).where("subject_key", "=", SUBJECT,).execute();
+    }
+  });
+
+  test("an explicit client provider/model bypasses role resolution", async () => {
+    const target = await resolveGenerateTarget({
+      input: makeInput({ provider: "client-provider", modelId: "client-model", },),
+      cfg: {} as Config,
+      database: testDb,
+    },);
+
+    expect(target,).toEqual({ provider: "client-provider", model: "client-model", pinned: true, },);
   });
 });

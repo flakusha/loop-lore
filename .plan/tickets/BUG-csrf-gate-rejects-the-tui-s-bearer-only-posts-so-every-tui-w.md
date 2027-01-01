@@ -3,7 +3,7 @@
 
 # BUG: CSRF gate rejects the TUI's Bearer-only POSTs, so every TUI write 403s in multi-user mode
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -45,7 +45,17 @@ Either way the client story must be recorded in the trust-boundary docs (package
 
 **Acceptance Criteria:**
 
-- [ ] A TUI-shaped request (Authorization header, no cookie, no CSRF token) on an unsafe method is not rejected by the CSRF gate, with the rule recorded in the trust-boundary docs.
-- [ ] A cookie-authenticated browser request WITHOUT the double-submit pair is still rejected 403 (no regression on the browser path).
+- [x] A TUI-shaped request (Authorization header, no cookie, no CSRF token) on an unsafe method is not rejected by the CSRF gate, with the rule recorded in the trust-boundary docs.
+- [x] A cookie-authenticated browser request WITHOUT the double-submit pair is still rejected 403 (no regression on the browser path).
 - [ ] The harness approve/deny POST is proven end-to-end against the real route with a Bearer-only TUI client and CSRF ENABLED.
-- [ ] The trust-boundary docs state which clients the CSRF gate covers and why.
+- [x] The trust-boundary docs state which clients the CSRF gate covers and why.
+
+## Resolution
+
+Already fixed on dev.
+
+- `src/middleware/csrf.ts:74-76` — `hasBearerAuthorization` matches `Authorization: Bearer ...`.
+- `src/middleware/csrf.ts:297-307` — non-mesh Bearer requests skip CSRF verification (non-ambient header credential; cross-site cannot attach it); cookie flows unchanged at `:309-329` (requires both header and cookie equal).
+- Docs: `packages/core/src/utils/safe-fetch/types.ts:28-40` documents the browser cookie+`csrfToken` vs non-browser `Authorization: Bearer` split; rationale also in `src/middleware/csrf.ts:67-73,297-304`.
+- Tests: `src/middleware/csrf.test.ts:766-774` (non-mesh Bearer skip), `:730-764` (mesh bearer proof), plus existing double-submit rejection tests; 120 pass / 0 fail combined targeted run recorded in `.tmp/intercom/FIXED-1230-A-security.md`.
+- Residual: harness approve/deny end-to-end against a real route with CSRF enabled was not re-run by this bookkeeping lane; its AC remains unticked.

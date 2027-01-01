@@ -36,71 +36,93 @@ import {
   cancelPersistedSession,
   deletePersistedSession,
   loadPersistedSession,
+  saveSession,
 } from "../workflow-session-store";
 import { runCreateGeneration, } from "./create";
+import { msg, sys, } from "./i18n/system-message";
 import {
   type CommandContext,
+  type CommandHandler,
   type CommandResult,
   registerCommand,
+  type SystemMessageDescriptor,
+  type SystemMessageParam,
 } from "./registry";
 
 /**
  * Render the step preview for a freshly started run.
  * @param session - Active session
- * @returns Markdown preview with steps + recommendations
+ * @returns Preview descriptor with steps + recommendations
  */
-export function formatWorkflowPreview(session: WorkflowSession,): string {
-  const lines = [`**${session.workflow.name}** — answer each step in order:\n`,];
+export function formatWorkflowPreview(session: WorkflowSession,): SystemMessageDescriptor {
+  const lines: SystemMessageParam[] = [msg("assistant.workflow.previewHeader", { name: session.workflow.name, },),];
   for (const step of previewSteps(session.workflow,)) {
-    const recs = step.recommendations.length > 0 ? ` (e.g. ${step.recommendations.join("; ",)})` : "";
-    const opts = step.options !== undefined ? ` [${step.options.join(" | ",)}]` : "";
-    lines.push(`- **${step.name}**: ${step.description ?? ""}${opts}${recs}\n`,);
+    const recs = step.recommendations.length > 0
+      ? msg("assistant.workflow.stepRecommendations", { items: step.recommendations.join("; ",), },)
+      : "";
+
+    const opts = step.options !== undefined
+      ? msg("assistant.workflow.stepOptions", { options: step.options.join(" | ",), },)
+      : "";
+
+    lines.push(msg("assistant.workflow.previewStep", {
+      name: step.name,
+      description: step.description ?? "",
+      options: opts,
+      recommendations: recs,
+    },),);
   }
 
-  lines.push("\nReply with the first step, or `/workflow cancel` to abort.",);
-  return lines.join("",);
+  return msg("assistant.workflow.preview", { lines, footer: msg("assistant.workflow.previewFooter",), },);
 }
 
 /**
  * Render run progress after a step fill.
  * @param session - Active session
- * @returns Markdown progress + next-step prompt or confirmation prompt
+ * @returns Progress descriptor + next-step prompt or confirmation prompt
  */
-export function formatWorkflowProgress(session: WorkflowSession,): string {
+export function formatWorkflowProgress(session: WorkflowSession,): SystemMessageDescriptor {
   const filled = Object.keys(session.run.values,).length;
   const total = session.workflow.steps.length;
   const next = nextStepId(session,);
   if (next === undefined) {
-    return (
-      `**${session.workflow.name}** — all ${total} steps filled.\n\n` +
-      `${assemblePrompt(session.workflow, session.run,)}\n\n` +
-      `Reply \`/workflow confirm\` to dispatch, or \`/workflow cancel\` to abort.`
-    );
+    return msg("assistant.workflow.allStepsFilled", {
+      name: session.workflow.name,
+      total,
+      prompt: assemblePrompt(session.workflow, session.run,),
+      footer: msg("assistant.workflow.confirmFooter",),
+    },);
   }
 
   const step = session.workflow.steps.find((s,) => s.id === next)!;
-  return `**${session.workflow.name}** — step ${filled + 1}/${total} saved. Next: **${step.name}**${
-    step.description ? ` — ${step.description}` : ""
-  }`;
+  return msg("assistant.workflow.stepSaved", {
+    name: session.workflow.name,
+    current: filled + 1,
+    total,
+    stepName: step.name,
+    description: step.description
+      ? msg("assistant.workflow.stepDescription", { description: step.description, },)
+      : "",
+  },);
 }
 
 /**
  * Fill the next unfilled step from a plain message.
  * @param session - Active session
  * @param value - Raw message content
- * @returns Progress message, or validation error text
+ * @returns Progress descriptor, or the validation error message
  */
-export function fillNextStep(session: WorkflowSession, value: string,): string {
+export function fillNextStep(session: WorkflowSession, value: string,): SystemMessageDescriptor {
   const next = nextStepId(session,);
   if (next === undefined) {
-    return "All steps are filled — reply `/workflow confirm` to dispatch, or `/workflow cancel` to abort.";
+    return msg("assistant.workflow.allFilled",);
   }
 
   try {
     buildStep(session.workflow, session.run, next, value,);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error,);
-    return `**Step rejected:** ${msg}`;
+    const reason = error instanceof Error ? error.message : String(error,);
+    return msg("assistant.workflow.stepRejected", { reason, },);
   }
 
   return formatWorkflowProgress(session,);
@@ -136,10 +158,7 @@ export async function confirmSession(
   // are auto-skipped, consistent with nextStepId/fillNextStep.
   const missing = missingStepIds(session,);
   if (missing.length > 0) {
-    return {
-      systemMessage: `**Workflow incomplete** — still missing: ${missing.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.workflow.incomplete", { missing: missing.join(", ",), },);
   }
 
   confirmRun(session.run,);
@@ -149,28 +168,23 @@ export async function confirmSession(
   try {
     dispatch = confirmAndDispatch(session.workflow, session.run, prompt,);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error,);
-    return { systemMessage: `**Dispatch failed:** ${msg}`, handled: true, };
+    const reason = error instanceof Error ? error.message : String(error,);
+    return sys("assistant.workflow.dispatchFailed", { reason, },);
   }
 
   if (dispatch.backend !== "assistant-create") {
     cancelSession(ctx.chatId,);
     if (ctx.db) { await deletePersistedSession(ctx.db, ctx.chatId,); }
-    return {
-      systemMessage: `**${session.workflow.name}** dispatched to \`${dispatch.target}\`.`,
+    return sys("assistant.workflow.dispatched", { name: session.workflow.name, target: dispatch.target, }, {
       action: "workflow-dispatch",
       actionPayload: { workflowId: session.workflow.id, ...dispatch, prompt, },
-      handled: true,
-    };
+    },);
   }
 
   const token = dispatch.target.split(" ",)[1] ?? "";
   const { db, config, } = ctx;
   if (!db || !config) {
-    return {
-      systemMessage: "**Entity creation unavailable:** command context missing database/config.",
-      handled: true,
-    };
+    return sys("assistant.workflow.createUnavailableNoContext",);
   }
 
   let complete: Parameters<typeof runCreateGeneration>[2];
@@ -180,8 +194,8 @@ export async function confirmSession(
     complete = resolved.provider.complete.bind(resolved.provider,);
     model = resolved.resolvedModel;
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error,);
-    return { systemMessage: `**Entity creation unavailable:** ${msg}`, handled: true, };
+    const reason = error instanceof Error ? error.message : String(error,);
+    return sys("assistant.workflow.createUnavailable", { reason, },);
   }
 
   const result = await runCreateGeneration([token, prompt,], ctx, complete, model,);
@@ -216,28 +230,78 @@ async function loadShadowSteering(ctx: CommandContext,): Promise<string> {
   return formatShadowSteering(await fetchUnrevealedShadowNotes(db, ctx.chatId,),);
 }
 
-registerCommand("workflow", async (args, ctx,): Promise<CommandResult> => {
-  const sub = (args[0] ?? "status").toLowerCase();
+/** Register /workflow or one of its top-level aliases with the shared gate. */
+function registerWorkflowCommand(name: string, handler: CommandHandler,): void {
+  registerCommand(name, handler, {
+    requiredRole: ChatParticipantRole.Member,
+    capabilities: ["write-chat", "read-lore", "write-world", "write-character", "write-lore", "network",],
+  },);
+}
+
+/**
+ * Cancel the active run for this chat (memory + persisted), reporting whether one existed.
+ * @param ctx - Command context
+ * @returns Cancellation confirmation or no-active-run message
+ */
+async function cancelActiveSession(ctx: CommandContext,): Promise<CommandResult> {
   const session = await activeSession(ctx,);
-  if (sub === "cancel") {
-    const hadMemory = session !== undefined;
-    if (hadMemory) { cancelSession(ctx.chatId,); }
-    const hadPersisted = ctx.db ? await cancelPersistedSession(ctx.db, ctx.chatId,) : false;
-    const had = hadMemory || hadPersisted;
-    return { systemMessage: had ? "**Workflow cancelled.**" : "No active workflow run in this chat.", handled: true, };
+  const hadMemory = session !== undefined;
+  if (hadMemory) { cancelSession(ctx.chatId,); }
+  const hadPersisted = ctx.db ? await cancelPersistedSession(ctx.db, ctx.chatId,) : false;
+  return sys(hadMemory || hadPersisted ? "assistant.workflow.cancelled" : "assistant.workflow.noActiveRun",);
+}
+
+/**
+ * Confirm the active run for this chat, or report that none is active.
+ * @param ctx - Command context
+ * @returns Dispatch result or no-active-run hint
+ */
+async function confirmActiveSession(ctx: CommandContext,): Promise<CommandResult> {
+  const session = await activeSession(ctx,);
+  if (!session) { return sys("assistant.workflow.noActiveRunHint",); }
+  return confirmSession(session, ctx,);
+}
+
+/**
+ * Amend one step of the active run (`/refine <step> <value>`), resetting prior confirmation.
+ * @param args - Positional args: step id followed by the replacement value
+ * @param ctx - Command context
+ * @returns Updated progress/prompt, usage, or validation error
+ */
+async function refineActiveSession(args: string[], ctx: CommandContext,): Promise<CommandResult> {
+  const session = await activeSession(ctx,);
+  if (!session) { return sys("assistant.workflow.noActiveRunHint",); }
+
+  const [stepId, ...valueParts] = args;
+  if (!stepId || valueParts.length === 0) {
+    const steps = session.workflow.steps.map((step,) => step.id).join(", ",);
+    return sys("assistant.workflow.refineUsage", { steps, },);
   }
 
-  if (!session) {
-    return {
-      systemMessage:
-        "No active workflow run in this chat. Send a message matching a workflow trigger (e.g. `minimax video`, `create a character`) to start one.",
-      handled: true,
-    };
+  try {
+    buildStep(session.workflow, session.run, stepId, valueParts.join(" ",),);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error,);
+    return sys("assistant.workflow.stepRejected", { reason, },);
   }
 
+  // A changed step invalidates any earlier confirmation.
+  session.run.confirmed = false;
+  if (ctx.db) { await saveSession(ctx.db, ctx.chatId, session,); }
+  return sys(formatWorkflowProgress(session,),);
+}
+
+registerWorkflowCommand("workflow", async (args, ctx,): Promise<CommandResult> => {
+  const sub = (args[0] ?? "status").toLowerCase();
+  if (sub === "cancel") { return cancelActiveSession(ctx,); }
+
+  const session = await activeSession(ctx,);
+  if (!session) { return sys("assistant.workflow.noActiveRunHint",); }
   if (sub === "confirm") { return confirmSession(session, ctx,); }
-  return { systemMessage: formatWorkflowProgress(session,), handled: true, };
-}, {
-  requiredRole: ChatParticipantRole.Member,
-  capabilities: ["write-chat", "read-lore", "write-world", "write-character", "write-lore", "network",],
+  return sys(formatWorkflowProgress(session,),);
 },);
+
+/** Top-level aliases: `/confirm`, `/cancel` and `/refine` drive the per-chat workflow session. */
+registerWorkflowCommand("confirm", (_args, ctx,) => confirmActiveSession(ctx,),);
+registerWorkflowCommand("cancel", (_args, ctx,) => cancelActiveSession(ctx,),);
+registerWorkflowCommand("refine", (args, ctx,) => refineActiveSession(args, ctx,),);

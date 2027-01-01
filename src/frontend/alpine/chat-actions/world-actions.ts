@@ -31,7 +31,7 @@ export const worldActionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Apply the pending update to world "${worldId}"?`,)) { return; }
+    if (!confirm(t("toasts.confirmApplyEntity", { name: worldId, },),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}`, {
         method: "PUT",
@@ -55,7 +55,7 @@ export const worldActionHandlers: Record<string, ActionHandler> = {
       return;
     }
 
-    if (!confirm(`Permanently delete world "${worldId}"?`,)) { return; }
+    if (!confirm(t("toasts.confirmDeleteWorld", { name: worldId, },),)) { return; }
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}`, { method: "DELETE", },);
 

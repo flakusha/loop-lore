@@ -19,8 +19,9 @@ branching is metadata over linear chains.
 
 Key APIs: `forkBranch` / `switchActiveBranch` / `listBranches`
 (`src/chat/service/branches.ts`), `resubmitMessage`
-(`src/chat/service/message-history.ts`), `exportChat`
-(`src/chat/export/formats.ts`).
+(`src/chat/service/message-history.ts`), `formatMarkdown` /
+`exportChatRoute` (`src/routes/chat-export/format.ts`,
+`src/routes/chat-export/export-route.ts`).
 
 ## 2. Node/edge mapping
 
@@ -34,16 +35,17 @@ Kind colors follow `game-canvas` `KIND_COLORS` pattern (`#9ca3af` fallback).
 
 ## 3. Gaps
 
-- `ExportPayload` carries role/content/createdAt only — no `parent_id`,
-  no branch/fork metadata; no import path exists at all.
+- The live export payload (`MessageData` in `src/routes/chat-export/types.ts`)
+  has no `parent_id` or branch/fork metadata; no import path exists at all.
 - `graph-canvas/` is spec-only (FEAT ticket Not Started).
 - `game-canvas` `draw.ts` draws grid tokens only — no edge primitive.
 - `docs/spec/conversation-branching.md` is a stub (no implementation detail).
 
 ## 4. Implementation phases
 
-1. **Export parent_id + branches:** extend `ExportPayload`/`MessageData`
-   with `parent_id`, branch rows, `active_branch_id`.
+1. **Export parent_id + branches:** extend `MessageData` and the JSON export
+   payload in `src/routes/chat-export/format.ts` with `parent_id`, branch
+   rows, `active_branch_id`.
 2. **Import reconstruct:** rebuild `parent_id` chains + `chat_branches`
    records from exported payload (extends TASK-chat-history-import-export).
 3. **Canvas render + click-travel:** map rows to graph-canvas nodes/edges;

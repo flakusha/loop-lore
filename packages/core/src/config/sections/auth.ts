@@ -18,6 +18,7 @@ export const AUTH_DEFAULTS = {
   jwtSecret: "",
   csrfSecret: "",
   jwtExpiresIn: 86_400,
+  jwtIssuer: "",
   legacyOpaqueTokenFallback: false,
 };
 
@@ -46,6 +47,8 @@ export class AuthSection {
   jwtSecret? = AUTH_DEFAULTS.jwtSecret;
   csrfSecret? = AUTH_DEFAULTS.csrfSecret;
   jwtExpiresIn? = AUTH_DEFAULTS.jwtExpiresIn;
+  /** JWT `iss` claim; empty = legacy mode (no issuer stamped or checked). */
+  jwtIssuer? = AUTH_DEFAULTS.jwtIssuer;
   legacyOpaqueTokenFallback? = AUTH_DEFAULTS.legacyOpaqueTokenFallback;
 
   /**
@@ -65,7 +68,9 @@ export const authMeta = {
     required: {
       type: "boolean",
       default: AUTH_DEFAULTS.required,
-      description: "Require remote multi-user auth",
+      description: "Require remote multi-user auth. Solo/demo mode (false) is allowed only in " +
+        "`bun dev` run mode with AUTH_REQUIRED unset; every other run mode must set true " +
+        "(registration + admin bootstrap).",
     },
     guestAccess: {
       type: "boolean",
@@ -104,7 +109,7 @@ export const authMeta = {
     demoAutoSetup: {
       type: "boolean",
       default: AUTH_DEFAULTS.demoAutoSetup,
-      description: "Auto-create sample data on first demo run",
+      description: "Auto-create sample data on first demo run (solo mode only; see auth.required)",
     },
     adminUsername: {
       type: "string",
@@ -131,6 +136,12 @@ export const authMeta = {
       type: "integer",
       default: AUTH_DEFAULTS.jwtExpiresIn,
       description: "JWT token expiry in seconds (default: 86400 = 24h)",
+    },
+    jwtIssuer: {
+      type: "string",
+      default: AUTH_DEFAULTS.jwtIssuer,
+      description: "JWT issuer (`iss`) claim for signed tokens. Empty = legacy mode " +
+        "(tokens carry no iss and no issuer is required on verify). Env override: AUTH_JWT_ISSUER.",
     },
     legacyOpaqueTokenFallback: {
       type: "boolean",

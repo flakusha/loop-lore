@@ -6,10 +6,12 @@ import {
   clearModelRoleOverride,
   getModelRoleOverrides,
   type ModelRole,
+  ModelRoleOverrideError,
   resolveAllModelRoles,
   setModelRoleOverride,
   VALID_ROLES,
 } from "../../admin/model-roles";
+import { getLogger, type Logger, } from "../../logger";
 import {
   AdminModelRoleOverrideBody,
   ErrorResponse,
@@ -18,13 +20,17 @@ import {
 import {
   ErrorCode,
   HttpStatus,
+  internalError,
   jsonError,
   jsonNoContent,
   jsonResponse,
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
+
+const log = (): Logger => getLogger().child({ module: "admin-model-roles", },);
 
 /**
  * @param opts
@@ -35,14 +41,19 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-model-roles", },)
       // ── Model role overrides ───────────────────────────────
-      .get(`${prefix}/admin/model-roles`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-roles`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const resolved = await resolveAllModelRoles(opts.config, opts.database,);
         const overrides = await getModelRoleOverrides(opts.database,);
 
-        return jsonResponse({ roles: resolved, overrides, validRoles: VALID_ROLES, },);
+        return jsonResponse({
+          roles: resolved,
+          overrides,
+          validRoles: VALID_ROLES,
+          autorouteScenario: opts.config.generation?.autorouteScenario ?? null,
+        },);
       }, {
         response: {
           200: t.Object(
@@ -60,13 +71,15 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
                 ),
               ),
               validRoles: t.Array(t.String(),),
+              autorouteScenario: t.Union([t.String(), t.Null(),],),
             },
           ),
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
-      .get(`${prefix}/admin/model-roles/:role`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-roles/:role`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const role = ctx.params.role as string;
@@ -85,13 +98,14 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         response: {
           200: t.Object({ role: t.String(), config: t.Any(), },),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
         },
       },)
       .put(
         `${prefix}/admin/model-roles/:role`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const role = ctx.params.role as string;
             if (!(VALID_ROLES as readonly string[]).includes(role,)) {
               return jsonError({
@@ -116,21 +130,32 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
               return jsonResponse({ ok: true, },);
             } catch (error) {
-              return jsonError({
-                message: (error as Error).message,
-                status: HttpStatus.BadRequest,
-                code: ErrorCode.BadRequest,
-              },);
+              if (error instanceof ModelRoleOverrideError) {
+                return jsonError({
+                  message: error.message,
+                  status: HttpStatus.BadRequest,
+                  code: ErrorCode.BadRequest,
+                },);
+              }
+
+              return internalError(log(), "Failed to set model role override", error,);
             }
           },);
         },
         {
           body: AdminModelRoleOverrideBody,
-          response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+            500: ErrorResponse,
+          },
         },
       )
-      .delete(`${prefix}/admin/model-roles/:role`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/model-roles/:role`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const role = ctx.params.role as string;
@@ -142,13 +167,23 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },);
         }
 
-        await clearModelRoleOverride(role as ModelRole, opts.database,);
+        const deleted = await clearModelRoleOverride(role as ModelRole, opts.database,);
+        if (!deleted) {
+          return jsonError({
+            message: `No model role override for role: "${role}"`,
+            status: HttpStatus.NotFound,
+            code: ErrorCode.NotFound,
+          },);
+        }
+
         return jsonNoContent();
       }, {
         response: {
           204: t.Void(),
           400: ErrorResponse,
+          401: ErrorResponse,
           403: ErrorResponse,
+          404: ErrorResponse,
         },
       },)
   );

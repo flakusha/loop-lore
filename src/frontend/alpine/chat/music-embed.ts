@@ -33,6 +33,10 @@ const SAFE_URL = /^(?:https?:\/\/|mailto:)/i;
 
 /**
  * Escape `& < >` for safe insertion as HTML child text.
+ * KEPT context-specific (canonical escapeHtml adoption): this is the
+ * TEXT-CONTENT context — quotes are legal there by design and are covered
+ * separately by `escAttr`; also null/undefined-coalescing the canonical
+ * helper does not provide.
  * @param s
  * @returns the escaped string safe to insert as element text content.
  */
@@ -41,6 +45,10 @@ export const escText = (s: string | null | undefined,): string =>
 
 /**
  * Escape for safe insertion inside a double-quoted attribute value (& < > ").
+ * KEPT context-specific (canonical escapeHtml adoption): attribute context
+ * that deliberately omits the apostrophe — every value flowing through it
+ * is a scheme-allowlisted URL (`safeUrl`) or provider-controlled text, and
+ * single quotes cannot terminate a double-quoted attribute.
  * @param s
  * @returns the escaped string safe to use inside a double-quoted attribute.
  */

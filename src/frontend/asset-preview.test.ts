@@ -16,6 +16,10 @@ import "./asset-preview";
 
 let calls: { url: string; opts: RequestInit }[] = [];
 let feHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let safeFetchHandler:
+  | ((url: string, opts: Record<string, unknown>,) => Promise<{ ok: boolean; data?: unknown; error?: string }>)
+  | null = null;
+
 if (ISOLATED) {
   mock.module("./fe-fetch", () => ({
     feFetch: async (url: string, opts: RequestInit = {},) => {
@@ -23,6 +27,20 @@ if (ISOLATED) {
       return feHandler ? feHandler(url, opts,) : new Response("{}", { status: 404, },);
     },
     getCsrfToken: () => "",
+  }),);
+
+  mock.module("../utils", () => ({
+    safeFetch: async (url: string, opts: Record<string, unknown> = {},) => {
+      if (safeFetchHandler) { return safeFetchHandler(url, opts,); }
+      return { ok: false as const, error: "no handler", };
+    },
+    safeResponseJson: async (res: Response,) => {
+      try {
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
   }),);
 }
 
@@ -217,6 +235,7 @@ beforeEach(() => {
 
   calls = [];
   feHandler = null;
+  safeFetchHandler = null;
   htmxTriggers = [];
   clipboardWrites = [];
   clipboardFails = false;
@@ -263,8 +282,9 @@ describeOrSkip("openAssetPreview", () => {
     expect(modal.querySelector("[data-field='filename']",)!.textContent,).toBe("cat.png",);
     expect(modal.querySelector("[data-field='mime']",)!.textContent,).toBe("image/png",);
     expect(modal.querySelector("[data-field='size']",)!.textContent,).toBe("2.0 KB",);
-    expect(modal.querySelector("[data-field='preview-body']",)!.innerHTML,)
-      .toBe(`<img src="http://localhost:3000/signed/raw" alt="cat.png" style="width:100%;display:block" />`,);
+    expect(modal.querySelector("[data-field='preview-body']",)!.innerHTML,).toBe(
+      `<img src="http://localhost:3000/signed/raw" alt="cat.png" style="width:100%;max-height:70vh;object-fit:contain;display:block" />`,
+    );
 
     expect(previewHost.__previewAsset?.id,).toBe("a1",);
   });
@@ -278,8 +298,50 @@ describeOrSkip("openAssetPreview", () => {
     await previewHost.openAssetPreview!("a1",);
     const body = doc.querySelector("#preview-modal",)!.querySelector("[data-field='preview-body']",)!;
     expect(body.innerHTML,).toBe(
-      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#39;x" style="width:100%;display:block" />`,
+      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#x27;x" style="width:100%;max-height:70vh;object-fit:contain;display:block" />`,
     );
+  });
+
+  test("hostile metadata and unknown asset_type never inject markup", async () => {
+    // Media type with hostile filename metadata and a signing endpoint that
+    // tries a quote breakout in the src attribute.
+    feHandler = (url,) => {
+      if (url === "/api/v1/assets/a1") {
+        return jsonResponse({ ...IMAGE, filename: `<img src=x onerror=alert(1)>`, },);
+      }
+
+      if (url.startsWith("/api/v1/assets/a1/signed-url/",)) {
+        return jsonResponse({ url: `" onerror="alert(1)" data-x="`, },);
+      }
+
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!("a1",);
+    const modal = doc.querySelector("#preview-modal",)!;
+    const filenameField = modal.querySelector("[data-field='filename']",)!;
+    expect(filenameField.textContent,).toBe(`<img src=x onerror=alert(1)>`,);
+    const bodyHtml = modal.querySelector("[data-field='preview-body']",)!.innerHTML;
+    // The attacker img never materializes as element markup...
+    expect(bodyHtml,).not.toContain("<img src=x",);
+    // ...and the quote breakout cannot escape the src attribute: the raw
+    // `" onerror=` signature is gone, escaped to &quot; inside the value.
+    expect(bodyHtml,).not.toContain(`" onerror=`,);
+    expect(bodyHtml,).toContain(`&quot; onerror=&quot;alert(1)`,);
+    // A non-media asset_type (wrong content-type/extension shape) falls
+    // through the switch to the static literal.
+    feHandler = (url,) =>
+      url === "/api/v1/assets/a1"
+        ? jsonResponse({ ...IMAGE, asset_type: "<script>alert(2)</script>", },)
+        : jsonResponse({}, 404,);
+
+    await previewHost.openAssetPreview!("a1",);
+    const fallback = modal.querySelector("[data-field='preview-body']",)!.innerHTML;
+    expect(fallback,).toBe(
+      `<div style="padding:var(--space-6);text-align:center"><div class="file-icon" style="font-size:48px">📄</div></div>`,
+    );
+
+    expect(fallback,).not.toContain("<script",);
   });
 
   test("renders audio, video, and generic files with distinct markup", async () => {
@@ -337,6 +399,115 @@ describeOrSkip("openAssetPreview", () => {
     await previewHost.openAssetPreview!("a1",);
     expect(previewHost.__previewAsset?.id,).toBe("a1",); // recorded before bailing
     expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],); // no modal fetch
+  });
+
+  test("encodes asset id in URL paths", async () => {
+    const trickyId = "a/1?x y";
+    const encoded = "/api/v1/assets/a%2F1%3Fx%20y";
+    feHandler = (url,) => {
+      if (url === encoded) { return jsonResponse({ ...IMAGE, id: trickyId, },); }
+      if (url === `${encoded}/signed-url/raw`) { return jsonResponse({ url: "/signed/raw", },); }
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!(trickyId,);
+    expect(calls.map((c,) => c.url),).toEqual([encoded, `${encoded}/signed-url/raw`,],);
+  });
+
+  test("mounts only the allowlisted static partial and refuses non-string/failed responses", async () => {
+    // Lazy-mount path: no #preview-modal, but #modal-container exists.
+    const container = makeEl();
+    container.id = "modal-container";
+    doc = makeDocument();
+    docHost.document = doc as unknown as Document;
+    doc.register(doc.body,);
+    doc.register(container,);
+    for (const id of ["asset-grid", "toast-container",]) {
+      const slot = makeEl();
+      slot.id = id;
+      doc.register(slot,);
+    }
+
+    const mounted = { html: "", };
+    const modal = makeEl();
+    modal.id = "preview-modal";
+    for (const field of ["filename", "mime", "size", "preview-body",]) {
+      const child = makeEl();
+      child.setAttribute("data-field", field,);
+      modal.append(child,);
+    }
+
+    const origQ = doc.querySelector.bind(doc,);
+    doc.querySelector = (sel: string,) => {
+      if (sel === "#preview-modal" && mounted.html) { return modal; }
+      if (sel === "#modal-container") { return container; }
+      return origQ(sel,);
+    };
+
+    Object.defineProperty(container, "innerHTML", {
+      get: () => mounted.html,
+      set: (v: string,) => {
+        mounted.html = v;
+      },
+      configurable: true,
+    },);
+
+    const safeFetchCalls: { url: string; opts: unknown }[] = [];
+    safeFetchHandler = async (url, opts,) => {
+      safeFetchCalls.push({ url, opts, },);
+      return { ok: true, data: '<div id="preview-modal">ok</div>', };
+    };
+
+    serveAsset(IMAGE,);
+    await previewHost.openAssetPreview!("a1",);
+
+    // Static partial path + options used (same-origin, no JSON parse).
+    expect(safeFetchCalls,).toEqual([{
+      url: "/partials/gallery/preview-modal",
+      opts: { parseJson: false, redirect: "follow", },
+    },],);
+
+    // Type-gated string was mounted.
+    expect(mounted.html,).toBe('<div id="preview-modal">ok</div>',);
+
+    // Non-string data: must NOT mount and must bail before render.
+    const container2 = makeEl();
+    container2.id = "modal-container";
+    const mounted2 = { html: "sentinel", };
+    Object.defineProperty(container2, "innerHTML", {
+      get: () => mounted2.html,
+      set: (v: string,) => {
+        mounted2.html = v;
+      },
+      configurable: true,
+    },);
+
+    const doc2 = makeDocument();
+    docHost.document = doc2 as unknown as Document;
+    doc2.register(doc2.body,);
+    doc2.register(container2,);
+    for (const id of ["asset-grid", "toast-container",]) {
+      const slot = makeEl();
+      slot.id = id;
+      doc2.register(slot,);
+    }
+
+    doc = doc2;
+    safeFetchHandler = async () => ({ ok: true, data: { injected: true, }, } as { ok: boolean; data?: unknown });
+    calls = [];
+    await previewHost.openAssetPreview!("a1",);
+    expect(mounted2.html,).toBe("sentinel",);
+    expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],);
+
+    // Failed fetch: must NOT mount.
+    safeFetchHandler =
+      async () => ({ ok: false, error: "missing", } as { ok: boolean; data?: unknown; error?: string });
+
+    mounted2.html = "sentinel2";
+    calls = [];
+    await previewHost.openAssetPreview!("a1",);
+    expect(mounted2.html,).toBe("sentinel2",);
+    expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],);
   });
 },);
 
@@ -432,5 +603,27 @@ describeOrSkip("deleteAssetPreview", () => {
     expect(doc.querySelector("#preview-modal",)!.classList.contains("open",),).toBe(false,);
     expect(previewHost.__previewAsset,).toBeNull();
     expect(htmxTriggers,).toEqual(["load",],);
+  });
+},);
+
+describeOrSkip("asset id path encoding", () => {
+  const RAW_ID = "a/b%c";
+  const ENCODED_ID = "a%2Fb%25c";
+
+  test("open and delete encode the asset id in the path segment", async () => {
+    feHandler = (url, init,) =>
+      url === `/api/v1/assets/${ENCODED_ID}` && !init.method
+        ? jsonResponse({ ...IMAGE, id: RAW_ID, },)
+        : jsonResponse({},);
+
+    await previewHost.openAssetPreview!(RAW_ID,);
+    expect(calls[0]!.url,).toBe(`/api/v1/assets/${ENCODED_ID}`,);
+    expect(doc.querySelector("#preview-modal",)!.classList.contains("open",),).toBe(true,);
+
+    previewHost.__previewAsset = { id: RAW_ID, };
+    expect(await previewHost.deleteAssetPreview!(),).toBe(true,);
+    const del = calls.at(-1,)!;
+    expect(del.opts.method,).toBe("DELETE",);
+    expect(del.url,).toBe(`/api/v1/assets/${ENCODED_ID}`,);
   });
 },);

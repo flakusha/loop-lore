@@ -32,6 +32,8 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { isCascadeActive, runWithCascadeLock, } from "./cascade-lock";
+import { runContentHooks, } from "./content-hooks";
 import type { GenDeps, } from "./deps";
 
 // ── GM boundary mock (isolate-gated; see story-mode.test.ts) ───
@@ -288,9 +290,7 @@ function makeConfig(): Config {
     nsfw: {
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: false,
       useLlmClassifier: false,
     },
     templates: { llm: { systemPrompts: {}, }, },
@@ -316,6 +316,9 @@ function makeDeps(): GenDeps {
     getChatEncryptionLevel: (async () => "none") as unknown as GenDeps["getChatEncryptionLevel"],
     encryptAtRest:
       (async () => ({ storedContent: "stored-content", keyId: null, })) as unknown as GenDeps["encryptAtRest"],
+    // The REAL chain: the fail-closed case below must exercise the
+    // production NSFW gate, not a stub.
+    runContentHooks,
   } as unknown as GenDeps;
 }
 
@@ -509,6 +512,68 @@ describeOrSkip("triggerStoryModeGeneration", () => {
 
     expect(messages.some((m,) => m.role === MessageRole.Assistant),).toBe(true,);
     expect(capturedAcceptResponse,).not.toBeNull();
+  });
+
+  test("skips a duplicate top-level group cascade while a chain is active for the chat", async () => {
+    const { chatId, actorId, worldId, } = await seedScenario({
+      chat: { type: "group", max_turns: 2, },
+    },);
+
+    mockActorId = actorId;
+    mockTurnResponse = "Next up @Ally.";
+    const allyId = await seedActor(testDb, { display_name: "Ally", },);
+    await seedParticipant(testDb, chatId, allyId,);
+
+    // Hold the per-chat cascade lock as an in-flight top-level chain would.
+    const gate = Promise.withResolvers<void>();
+    const held = runWithCascadeLock({
+      chatId,
+      depth: 0,
+      fn: () => gate.promise,
+    },);
+
+    let listProvidersCalls = 0;
+    const deps = {
+      ...makeDeps(),
+      listProviders: () => {
+        listProvidersCalls += 1;
+        return [];
+      },
+    } as GenDeps;
+
+    const config = {
+      ...makeConfig(),
+      generation: {
+        defaultProvider: "",
+        providers: { openaiCompatible: [], },
+      },
+    } as unknown as Config;
+
+    const run = () =>
+      triggerStoryModeGeneration({
+        database: testDb,
+        config,
+        chatId,
+        parentMessageId: null,
+        userId: "user-1",
+        gmConfig: makeGmConfigJson(),
+        worldId,
+        deps,
+      },);
+
+    await run();
+    expect(listProvidersCalls,).toBe(0,);
+    expect(isCascadeActive(chatId,),).toBe(true,);
+
+    gate.resolve();
+    await held;
+    expect(isCascadeActive(chatId,),).toBe(false,);
+
+    // Once the active chain completes, the next top-level trigger runs its
+    // cascade again (reaching triggerAutoGeneration's provider check).
+    await run();
+    expect(listProvidersCalls,).toBeGreaterThan(0,);
+    expect(isCascadeActive(chatId,),).toBe(false,);
   });
 
   test("invented entity in the response runs the hallucination warn path", async () => {

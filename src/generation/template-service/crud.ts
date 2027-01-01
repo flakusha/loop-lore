@@ -15,6 +15,15 @@ import {
   type TemplateSummary,
 } from "../template-types";
 import { validateWorkflowPayload, } from "../workflow-library/validate";
+/** Client-correctable template input failure raised after merging with the stored row. */
+export class TemplateValidationError extends Error {
+  /** @param message - static validation reason from {@link serializeTemplateInput} */
+  constructor(message: string,) {
+    super(message,);
+    this.name = "TemplateValidationError";
+  }
+}
+
 const MODALITIES = new Set(TEMPLATE_MODALITIES,);
 const DETAIL_LEVELS: readonly TemplateDetailLevel[] = ["instant", "balanced", "detailed",];
 
@@ -28,6 +37,32 @@ export interface CreateTemplateInput {
   payload: unknown;
   /** Converter-reported live ids, exempt from the dead-node rule. */
   unreferencedLive?: readonly string[];
+  /** Operator license fence; written through every generic write path. */
+  license?: string | null;
+  /** Params-review fence: boolean on the wire, integer 0/1 in the row. */
+  params_reviewed?: boolean;
+}
+
+/**
+ * Fence fields mirror the admin ComfyUI surface: blank/absent license is null,
+ * the review flag is an integer 0/1, and an omitted key keeps the stored value.
+ */
+function fenceValues(
+  patch: Pick<CreateTemplateInput, "license" | "params_reviewed">,
+  current?: PromptTemplateRow,
+): { license: string | null; params_reviewed: number } {
+  let license = current?.license ?? null;
+  if (patch.license !== undefined) {
+    license = typeof patch.license === "string" && patch.license.trim() !== "" ? patch.license.trim() : null;
+  }
+
+  const params_reviewed = patch.params_reviewed === undefined
+    ? current?.params_reviewed ?? 0
+    : patch.params_reviewed
+    ? 1
+    : 0;
+
+  return { license, params_reviewed, };
 }
 
 /**
@@ -156,7 +191,7 @@ export async function getOwnedTemplate(
  * @param userId - Owning user
  * @param input - Validated creation input
  * @returns the created row
- * @throws {Error}
+ * @throws {TemplateValidationError}
  */
 export async function createTemplate(
   db: Kysely<DB>,
@@ -164,7 +199,8 @@ export async function createTemplate(
   input: CreateTemplateInput,
 ): Promise<PromptTemplateRow> {
   const serialized = serializeTemplateInput(input,);
-  if (!serialized.ok) { throw new Error(serialized.error,); }
+  if (!serialized.ok) { throw new TemplateValidationError(serialized.error,); }
+  const fence = fenceValues(input,);
   const now = new Date().toISOString();
   const row: PromptTemplateRow = {
     id: uid(),
@@ -177,6 +213,7 @@ export async function createTemplate(
     payload: serialized.payload,
     created_at: now,
     updated_at: now,
+    ...fence,
   };
 
   await db.insertInto("prompt_templates",).values(row,).execute();
@@ -191,7 +228,7 @@ export async function createTemplate(
  * @param userId - Requesting user (ownership enforced)
  * @param patch - Partial update; payload must re-match the modality shape
  * @returns the updated row, or null when not found/owned
- * @throws {Error}
+ * @throws {TemplateValidationError} when the merged input fails serialization
  */
 export async function updateTemplate(
   db: Kysely<DB>,
@@ -201,6 +238,7 @@ export async function updateTemplate(
 ): Promise<PromptTemplateRow | null> {
   const existing = await getOwnedTemplate(db, id, userId,);
   if (!existing) { return null; }
+  const fence = fenceValues(patch, existing,);
 
   const merged: CreateTemplateInput = {
     modality: patch.modality ?? existing.modality,
@@ -214,7 +252,7 @@ export async function updateTemplate(
   };
 
   const serialized = serializeTemplateInput(merged,);
-  if (!serialized.ok) { throw new Error(serialized.error,); }
+  if (!serialized.ok) { throw new TemplateValidationError(serialized.error,); }
 
   // execute, then re-select (repo-wide convention — this path also owns the
   // not-found case via getOwnedTemplate's 404).
@@ -223,6 +261,7 @@ export async function updateTemplate(
       ...merged,
       description: merged.description ?? null,
       payload: serialized.payload,
+      ...fence,
       updated_at: new Date().toISOString(),
     },)
     .where("id", "=", id,).where("owner_id", "=", userId,)

@@ -74,12 +74,62 @@ describe("UsageLedger", () => {
     expect(ledger.check("p", undefined,).allowed,).toBe(true,);
   });
 
+  it("fails closed on an exhausted report with no reset time", () => {
+    const { now, advance, } = fakeClock();
+    const ledger = new UsageLedger(now,);
+    ledger.applyUsageReports("p", [
+      {
+        providerId: "zai",
+        status: "exhausted",
+        remainingFraction: 0,
+        resetsAt: null,
+      },
+    ],);
+
+    const blocked = ledger.check("p", undefined,);
+    expect(blocked.allowed,).toBe(false,);
+    if (!blocked.allowed) {
+      expect(blocked.reason,).toBe("quota",);
+      expect(blocked.retryAtMs,).toBeNull();
+    }
+
+    // No clock advance can clear an unknown reset; only a later known one can.
+    advance(86_400_001,);
+    expect(ledger.check("p", undefined,).allowed,).toBe(false,);
+    ledger.applyUsageReports("p", [
+      {
+        providerId: "zai",
+        status: "exhausted",
+        remainingFraction: 0,
+        resetsAt: new Date(now() + 1_000,).toISOString(),
+      },
+    ],);
+
+    expect(ledger.check("p", undefined,).allowed,).toBe(false,);
+    advance(1_001,);
+    expect(ledger.check("p", undefined,).allowed,).toBe(true,);
+  });
+
   it("ignores non-exhausted reports and null report sets", () => {
     const { now, } = fakeClock();
     const ledger = new UsageLedger(now,);
     ledger.applyUsageReports("p", null,);
     ledger.applyUsageReports("p", [{ providerId: "zai", status: "ok", remainingFraction: 0.9, resetsAt: null, },],);
     expect(ledger.check("p", undefined,).allowed,).toBe(true,);
+  });
+
+  it("fails closed on an exhausted report with no reset time", () => {
+    const { now, } = fakeClock();
+    const ledger = new UsageLedger(now,);
+    ledger.applyUsageReports("p", [{
+      providerId: "zai",
+      status: "exhausted",
+      remainingFraction: 0,
+      resetsAt: null,
+    },],);
+
+    expect(ledger.check("p", undefined,),).toEqual({ allowed: false, reason: "quota", retryAtMs: null, },);
+    expect(ledger.snapshot()[0]?.quotaResetAt,).toBeNull();
   });
 
   it("profiles are isolated (instance-owned state)", () => {
@@ -99,9 +149,40 @@ describe("UsageLedger", () => {
       ledger.record("b", 10,);
 
       expect(ledger.snapshot(),).toEqual([
-        { profile: "a", dispatchesInWindow: 2, tokensInDay: 150, quotaResetAt: null, },
-        { profile: "b", dispatchesInWindow: 1, tokensInDay: 10, quotaResetAt: null, },
+        {
+          profile: "a",
+          dispatchesInWindow: 2,
+          tokensInDay: 150,
+          quotaResetAt: null,
+          contextUsed: null,
+          contextSize: null,
+        },
+        {
+          profile: "b",
+          dispatchesInWindow: 1,
+          tokensInDay: 10,
+          quotaResetAt: null,
+          contextUsed: null,
+          contextSize: null,
+        },
       ],);
+    });
+
+    it("records the latest context fill; absent values stay null, never zero", () => {
+      const { now, } = fakeClock();
+      const ledger = new UsageLedger(now,);
+      ledger.record("a", 100,);
+      expect(ledger.snapshot()[0]?.contextUsed,).toBeNull();
+      expect(ledger.snapshot()[0]?.contextSize,).toBeNull();
+
+      ledger.recordContext("a", { used: 120, size: 1000, },);
+      expect(ledger.snapshot()[0]?.contextUsed,).toBe(120,);
+      expect(ledger.snapshot()[0]?.contextSize,).toBe(1000,);
+
+      // An unreported (null) field leaves the stored fill untouched.
+      ledger.recordContext("a", { used: null, size: null, },);
+      expect(ledger.snapshot()[0]?.contextUsed,).toBe(120,);
+      expect(ledger.snapshot()[0]?.contextSize,).toBe(1000,);
     });
 
     it("drops dispatches that left the rpm window and tokens that left the day window", () => {

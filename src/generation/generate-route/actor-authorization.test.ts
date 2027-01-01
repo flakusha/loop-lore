@@ -18,6 +18,8 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import type { Config, } from "../../config/schema";
+import { createConfigSchema, } from "../../config/schema-class";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
@@ -29,6 +31,8 @@ let testSqlite: Database;
 
 const USER_A = "user-a";
 const USER_B = "user-b";
+
+const testConfig = createConfigSchema().defaults as Config;
 
 beforeAll(async () => {
   const env = await createTestDb();
@@ -132,6 +136,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_A,
       userRole: null,
+      config: testConfig,
     },);
 
     expect(rejected,).toBeNull();
@@ -143,6 +148,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_A,
       userRole: null,
+      config: testConfig,
     },);
 
     // Assert the DENIAL, not an absence: a 4xx Response with a body.
@@ -159,6 +165,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_A,
       userRole: null,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -171,6 +178,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_A,
       userRole: null,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -183,6 +191,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_A,
       userRole: null,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -197,6 +206,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_B,
       userRole: null,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -211,6 +221,7 @@ describe("validateGenerateRequest — actorId authorization", () => {
       database: testDb,
       userId: USER_B,
       userRole: "admin",
+      config: testConfig,
     },);
 
     expect(rejected,).toBeNull();

@@ -19,15 +19,19 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { withTransaction, } from "../db/transaction";
 import { getLogger, } from "../logger";
 import { emitWorldEvent, } from "../rpg/world-discovery/events";
+import type { WorldEventInput, } from "../rpg/world-discovery/types";
 import { jsonStringifyOr, } from "../utils";
 import {
   buildEnvironmentModifiers,
   dayOf,
+  type Season,
   seasonAt,
   temperatureAt,
   timeOfDayAt,
+  type Weather,
   weatherAt,
 } from "./conditions-rules";
 import {
@@ -116,6 +120,97 @@ export async function getConditions(
   return snapshot(row, worldMinute,);
 }
 
+/** Result of the transactional state + history write for one advance. */
+interface ConditionsAdvanceOutcome {
+  conditions: ConditionsSnapshot;
+  event: WorldEventInput;
+  minute: number;
+  weather: Weather;
+  season: Season;
+}
+
+/**
+ * Write the rolled condition state and its history row inside the caller's
+ * transaction; event emission and logging stay outside.
+ * @param trx transaction handle
+ * @param worldId world to advance
+ * @param worldMinutes target world-clock minute
+ * @param stamp ISO instant for this write
+ * @returns written snapshot plus data for the post-transaction event/log
+ */
+async function applyConditionsAdvance(
+  trx: Kysely<DB>,
+  worldId: string,
+  worldMinutes: number,
+  stamp: string,
+): Promise<ConditionsAdvanceOutcome> {
+  const row = await ensureConditionsRow({ db: trx, worldId, stamp, },);
+  const minute = Math.floor(worldMinutes,);
+  const day = dayOf(minute,);
+  const timeOfDay = timeOfDayAt(minute,);
+  const season = seasonAt(minute,);
+  const weather = weatherAt(row.weather_seed, day,);
+  const temperature = temperatureAt(season, timeOfDay, weather,);
+
+  await trx.updateTable("world_conditions",).set({
+    weather,
+    time_of_day: timeOfDay,
+    season,
+    temperature,
+    global_modifiers: jsonStringifyOr(
+      buildEnvironmentModifiers({ weather, timeOfDay, season, temperature, },),
+    ),
+    updated_at: stamp,
+  },).where("world_id", "=", worldId,).execute();
+
+  await trx.insertInto("world_condition_history",).values({
+    id: crypto.randomUUID(),
+    world_id: worldId,
+    recorded_at: stamp,
+    weather,
+    time_of_day: timeOfDay,
+    season,
+    world_minute: minute,
+  },).execute();
+
+  const updated = await ensureConditionsRow({ db: trx, worldId, stamp, },);
+  return {
+    conditions: snapshot(updated, minute,),
+    minute,
+    weather,
+    season,
+    event: {
+      worldId,
+      eventType: "conditions:changed",
+      subjectId: null,
+      actorId: null,
+      tick: day,
+      payload: { weather, timeOfDay, season, worldMinute: minute, },
+      dedupeKey: `conditions:${worldId}:${minute}`,
+    },
+  };
+}
+
+/**
+ * Emit the changed event and debug log after the state transaction commits.
+ * @param db caller database handle
+ * @param worldId world id
+ * @param outcome committed advance outcome
+ */
+async function emitConditionsAdvance(
+  db: Kysely<DB>,
+  worldId: string,
+  outcome: ConditionsAdvanceOutcome,
+): Promise<void> {
+  await emitWorldEvent(db, outcome.event,);
+  getLogger().debug("advanced world conditions", {
+    worldId,
+    worldMinute: outcome.minute,
+    weather: outcome.weather,
+    season: outcome.season,
+  },);
+}
+
 /**
  * Roll the world conditions to `worldMinutes`: time-of-day from the hour,
  * the day counter at the midnight boundary, the season every
@@ -135,48 +230,9 @@ export async function advanceConditions(
   }
 
   const stamp = now.toISOString();
-  const row = await ensureConditionsRow({ db, worldId, stamp, },);
-  const minute = Math.floor(worldMinutes,);
-  const day = dayOf(minute,);
-  const timeOfDay = timeOfDayAt(minute,);
-  const season = seasonAt(minute,);
-  const weather = weatherAt(row.weather_seed, day,);
-  const temperature = temperatureAt(season, timeOfDay, weather,);
-
-  await db.updateTable("world_conditions",).set({
-    weather,
-    time_of_day: timeOfDay,
-    season,
-    temperature,
-    global_modifiers: jsonStringifyOr(
-      buildEnvironmentModifiers({ weather, timeOfDay, season, temperature, },),
-    ),
-    updated_at: stamp,
-  },).where("world_id", "=", worldId,).execute();
-
-  await db.insertInto("world_condition_history",).values({
-    id: crypto.randomUUID(),
-    world_id: worldId,
-    recorded_at: stamp,
-    weather,
-    time_of_day: timeOfDay,
-    season,
-    world_minute: minute,
-  },).execute();
-
-  await emitWorldEvent(db, {
-    worldId,
-    eventType: "conditions:changed",
-    subjectId: null,
-    actorId: null,
-    tick: day,
-    payload: { weather, timeOfDay, season, worldMinute: minute, },
-    dedupeKey: `conditions:${worldId}:${minute}`,
-  },);
-
-  getLogger().debug("advanced world conditions", { worldId, worldMinute: minute, weather, season, },);
-  const updated = await ensureConditionsRow({ db, worldId, stamp, },);
-  return snapshot(updated, minute,);
+  const outcome = await withTransaction(db, (trx,) => applyConditionsAdvance(trx, worldId, worldMinutes, stamp,),);
+  await emitConditionsAdvance(db, worldId, outcome,);
+  return outcome.conditions;
 }
 
 /**
@@ -201,7 +257,14 @@ export async function runConditionsTick(
     return { advanced: false, worldMinute, conditions: snapshot(row, worldMinute,), };
   }
 
-  const conditions = await advanceConditions({ db, worldId, worldMinutes: worldMinute, now, },);
-  await db.updateTable("world_conditions",).set({ last_tick_at: stamp, },).where("world_id", "=", worldId,).execute();
-  return { advanced: true, worldMinute, conditions, };
+  const outcome = await withTransaction(db, async (trx,) => {
+    const advanced = await applyConditionsAdvance(trx, worldId, worldMinute, stamp,);
+    await trx.updateTable("world_conditions",).set({ last_tick_at: stamp, },).where("world_id", "=", worldId,)
+      .execute();
+
+    return advanced;
+  },);
+
+  await emitConditionsAdvance(db, worldId, outcome,);
+  return { advanced: true, worldMinute, conditions: outcome.conditions, };
 }

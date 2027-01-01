@@ -23,8 +23,21 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { checkWorldOwnership, } from "../../routes/story-items/handlers";
-import { DENIED, } from "./items";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+} from "./registry";
+
+/** Join preview paragraphs: the first as-is, each later one after a blank line. */
+function paragraphs(lines: SystemMessageDescriptor[],): SystemMessageDescriptor {
+  const [first = lines[0]!, ...rest] = lines;
+  return msg("assistant.items.preview", {
+    lines: [first, ...rest.map((line,) => msg("assistant.format.gapParagraph", { paragraph: line, },)),],
+  },);
+}
 
 /**
  * One `world_items` row plus its definition name — the minimum the mutation
@@ -83,43 +96,40 @@ async function resolveInstance(
 async function guardInstance(
   ctx: CommandContext,
   instanceId: string,
-): Promise<{ db: Kysely<DB>; instance: InstanceRow } | { error: string }> {
+): Promise<{ db: Kysely<DB>; instance: InstanceRow } | { error: SystemMessageDescriptor }> {
   const db = ctx.db;
   if (!db) {
-    return { error: "**Items unavailable:** command context missing database.", };
+    return { error: msg("assistant.items.noDatabase",), };
   }
 
   const instance = await resolveInstance(db, instanceId, ctx.activeChat?.worldId,);
-  if (!instance) {
-    return { error: `Item instance ${instanceId} ${DENIED}.`, };
-  }
+  const denied = msg("assistant.items.instanceDenied", { instanceId, },);
+  if (!instance) { return { error: denied, }; }
 
   const owned = await checkWorldOwnership(db, instance.world_id, ctx.userId ?? null, ctx.userRole ?? null,);
-  if (!owned) {
-    return { error: `Item instance ${instanceId} ${DENIED}.`, };
-  }
+  if (!owned) { return { error: denied, }; }
 
   return { db, instance, };
 }
 
 /** How the transfer route names its destination, for preview text. */
-function destinationLabel(payload: { toLocationId?: string; toActorId?: string; toName: string },): string {
-  const kind = payload.toActorId ? "character" : "location";
-  return `${kind} **${payload.toName}** [${payload.toActorId ?? payload.toLocationId}]`;
+function destinationLabel(
+  payload: { toLocationId?: string; toActorId?: string; toName: string },
+): SystemMessageDescriptor {
+  return payload.toActorId
+    ? msg("assistant.items.destinationCharacter", { name: payload.toName, id: payload.toActorId, },)
+    : msg("assistant.items.destinationLocation", { name: payload.toName, id: payload.toLocationId ?? "", },);
 }
 
 registerCommand("item-transfer", async (args, ctx,): Promise<CommandResult> => {
   const [instanceId, to,] = args;
   if (!instanceId || !to) {
-    return {
-      systemMessage: "Usage: /item-transfer <instance-id> <location-id | char-id>",
-      handled: true,
-    };
+    return sys("assistant.items.transferUsage",);
   }
 
   const guarded = await guardInstance(ctx, instanceId,);
   if ("error" in guarded) {
-    return { systemMessage: guarded.error, handled: true, };
+    return sys(guarded.error,);
   }
 
   const { db, instance, } = guarded;
@@ -152,10 +162,7 @@ registerCommand("item-transfer", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!loc && !actor) {
-    return {
-      systemMessage: `**Transfer rejected:** ${to} is neither a location in this world nor a character.`,
-      handled: true,
-    };
+    return sys("assistant.items.transferRejected", { to, },);
   }
 
   const payload = {
@@ -167,37 +174,35 @@ registerCommand("item-transfer", async (args, ctx,): Promise<CommandResult> => {
     toName: loc?.name ?? actor!.display_name,
   };
 
-  return {
-    systemMessage: [
-      `**Transfer preview** — **${instance.name}** [${instanceId}] (x${instance.quantity}) will move to ${
-        destinationLabel(payload,)
-      }.`,
-      "If the destination already holds the same item, the copies stack into one pile; otherwise a new pile is placed there.",
-      "Confirm in the dialog to apply.",
-    ].join("\n\n",),
-    action: "item-transfer",
-    actionPayload: payload,
-    handled: true,
-  };
+  return sys(
+    paragraphs([
+      msg("assistant.items.transferPreview", {
+        name: instance.name,
+        id: instanceId,
+        quantity: instance.quantity,
+        to: destinationLabel(payload,),
+      },),
+      msg("assistant.items.transferNote",),
+      msg("assistant.items.confirmNote",),
+    ],),
+    { action: "item-transfer", actionPayload: payload, },
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);
 
 registerCommand("item-drop", async (args, ctx,): Promise<CommandResult> => {
   const instanceId = args[0];
   if (!instanceId) {
-    return { systemMessage: "Usage: /item-drop <instance-id>", handled: true, };
+    return sys("assistant.items.dropUsage",);
   }
 
   const guarded = await guardInstance(ctx, instanceId,);
   if ("error" in guarded) {
-    return { systemMessage: guarded.error, handled: true, };
+    return sys(guarded.error,);
   }
 
   const { db, instance, } = guarded;
   if (!instance.owner_actor_id) {
-    return {
-      systemMessage: `**Drop rejected:** **${instance.name}** [${instanceId}] is not being carried by anyone.`,
-      handled: true,
-    };
+    return sys("assistant.items.dropRejected", { name: instance.name, id: instanceId, },);
   }
 
   // "Drop at the current location" means the chat's scene location — the same
@@ -209,10 +214,7 @@ registerCommand("item-drop", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!chat?.current_location_id) {
-    return {
-      systemMessage: "**Drop unavailable:** the chat has no current location to drop the item at.",
-      handled: true,
-    };
+    return sys("assistant.items.dropNoLocation",);
   }
 
   const loc = await db
@@ -230,40 +232,37 @@ registerCommand("item-drop", async (args, ctx,): Promise<CommandResult> => {
     toName: loc?.name ?? chat.current_location_id,
   };
 
-  return {
-    systemMessage: [
-      `**Drop preview** — **${instance.name}** [${instanceId}] (x${instance.quantity}) will be taken out of its holder's inventory and placed on the ground at location **${payload.toName}** [${chat.current_location_id}].`,
-      "It stays visible there until someone picks it up; if the location already holds the same item the copies stack.",
-      "Confirm in the dialog to apply.",
-    ].join("\n\n",),
-    action: "item-drop",
-    actionPayload: payload,
-    handled: true,
-  };
+  return sys(
+    paragraphs([
+      msg("assistant.items.dropPreview", {
+        name: instance.name,
+        id: instanceId,
+        quantity: instance.quantity,
+        location: payload.toName,
+        locationId: chat.current_location_id,
+      },),
+      msg("assistant.items.dropNote",),
+      msg("assistant.items.confirmNote",),
+    ],),
+    { action: "item-drop", actionPayload: payload, },
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);
 
 registerCommand("item-pickup", async (args, ctx,): Promise<CommandResult> => {
   const instanceId = args[0];
   const toActorId = args[1] ?? ctx.currentCharacter?.id;
   if (!instanceId || !toActorId) {
-    return {
-      systemMessage:
-        "Usage: /item-pickup <instance-id> [char-id] — pass a char-id when the chat has no current character.",
-      handled: true,
-    };
+    return sys("assistant.items.pickupUsage",);
   }
 
   const guarded = await guardInstance(ctx, instanceId,);
   if ("error" in guarded) {
-    return { systemMessage: guarded.error, handled: true, };
+    return sys(guarded.error,);
   }
 
   const { db, instance, } = guarded;
   if (!instance.location_id || instance.owner_actor_id) {
-    return {
-      systemMessage: `**Pickup rejected:** **${instance.name}** [${instanceId}] is not lying at a location.`,
-      handled: true,
-    };
+    return sys("assistant.items.pickupRejected", { name: instance.name, id: instanceId, },);
   }
 
   const receiver = await db
@@ -283,10 +282,7 @@ registerCommand("item-pickup", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!receiver) {
-    return {
-      systemMessage: `**Pickup rejected:** ${toActorId} is not a character.`,
-      handled: true,
-    };
+    return sys("assistant.items.pickupNotCharacter", { id: toActorId, },);
   }
 
   const payload = {
@@ -298,14 +294,18 @@ registerCommand("item-pickup", async (args, ctx,): Promise<CommandResult> => {
     toName: receiver.display_name,
   };
 
-  return {
-    systemMessage: [
-      `**Pickup preview** — **${instance.name}** [${instanceId}] (x${instance.quantity}) will be removed from the ground and added to character **${receiver.display_name}** [${toActorId}]'s inventory.`,
-      "If the character already carries the same item the copies stack into one pile.",
-      "Confirm in the dialog to apply.",
-    ].join("\n\n",),
-    action: "item-pickup",
-    actionPayload: payload,
-    handled: true,
-  };
+  return sys(
+    paragraphs([
+      msg("assistant.items.pickupPreview", {
+        name: instance.name,
+        id: instanceId,
+        quantity: instance.quantity,
+        receiver: receiver.display_name,
+        receiverId: toActorId,
+      },),
+      msg("assistant.items.pickupNote",),
+      msg("assistant.items.confirmNote",),
+    ],),
+    { action: "item-pickup", actionPayload: payload, },
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);

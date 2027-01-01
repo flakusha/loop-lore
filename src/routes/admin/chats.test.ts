@@ -11,7 +11,13 @@ import type { Config, } from "../../config/schema";
 import { ChatType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { insertChats, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { chatsRoutes, } from "./chats";
 
 /**
@@ -136,6 +142,60 @@ describe("admin chats routes", () => {
     );
 
     expect(res.status,).toBe(400,);
+  });
+
+  test("PATCH /api/admin/chats/:id returns 404 for unknown id", async () => {
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/admin/chats/${crypto.randomUUID()}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ is_pinned: "pinned", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("DELETE /api/admin/chats/:id returns 404 for unknown id", async () => {
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/admin/chats/${crypto.randomUUID()}`, { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("DELETE /api/admin/chats/:id cascades a real chat with participant and message", async () => {
+    const chatId = crypto.randomUUID();
+    const actorId = crypto.randomUUID();
+    await insertActors(db, "Delete Actor", {
+      id: actorId,
+      user_id: TEST_USER,
+      owner_id: TEST_USER,
+    } as never,);
+
+    await insertChats(db, "Delete Real Chat", TEST_USER, { id: chatId, type: ChatType.Direct, },);
+    await insertChatParticipants(db, chatId, actorId, { role_in_chat: "owner", },);
+    const messageId = await insertMessages(db, chatId, actorId, "user" as never, "hello",);
+
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/admin/chats/${chatId}`, { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(204,);
+    expect(
+      await db.selectFrom("chats",).select("id",).where("id", "=", chatId,).executeTakeFirst(),
+    ).toBeUndefined();
+
+    expect(
+      await db.selectFrom("chat_participants",).select("chat_id",).where("chat_id", "=", chatId,).executeTakeFirst(),
+    ).toBeUndefined();
+
+    expect(
+      await db.selectFrom("messages",).select("id",).where("id", "=", messageId,).executeTakeFirst(),
+    ).toBeUndefined();
   });
 
   test("DELETE /api/admin/chats/:id returns 204 for admin", async () => {

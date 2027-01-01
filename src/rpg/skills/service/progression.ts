@@ -30,6 +30,26 @@ import { ProficiencyLevel, } from "./types";
  * @throws {Error} When the skill is missing.
  * @returns {Promise<XpGainResult>}
  */
+/** Bounded CAS retries for a skill-xp grant (mirrors award MAX_SHEET_CAS_ATTEMPTS). */
+const MAX_SKILL_CAS_ATTEMPTS = 10;
+
+/**
+ * Add XP to a skill
+ * @param db
+ * @param skillId
+ * @param xpAmount
+ * @param opts Optional ledger provenance (`chatId`, `description`).
+ * Shared guard + ledger + audit path with the character pipeline (see
+ * `src/rpg/level/service.ts`): amounts must be finite non-negative
+ * integers (no fractional skill XP exists in any caller); rejects with
+ * `LevelServiceError` (`invalid_amount`) before any write, dedupes repeat
+ * awards on (actor, `skill_usage`, skill+amount) via the shared `xp_ledger`
+ * table, and best-effort audits each level gained. Skill rows stay in
+ * `character_skills` — this never writes `character_stats` (no fan-out).
+ * @throws {LevelServiceError} When the amount is invalid.
+ * @throws {Error} When the skill is missing.
+ * @returns {Promise<XpGainResult>}
+ */
 export async function addXp(
   db: Kysely<DB>,
   skillId: string,
@@ -60,36 +80,46 @@ export async function addXp(
   // cannot slip between the read and the write (lost update).
   const ledgerKey = encodeReferencePair(skillId, amount,);
 
-  try {
-    return await db.transaction().execute(async (trx,) => {
-      const skill = await getSkill(trx, skillId,);
-      if (!skill) { throw new Error("Skill not found",); }
+  for (let attempt = 1; attempt <= MAX_SKILL_CAS_ATTEMPTS; attempt++) {
+    try {
+      const outcome = await db.transaction().execute(async (trx,) => {
+        const skill = await getSkill(trx, skillId,);
+        if (!skill) { throw new Error("Skill not found",); }
 
-      const prior = await trx
-        .selectFrom("xp_ledger",)
-        .select("id",)
-        .where("actor_id", "=", skill.actorId,)
-        .where("source", "=", XpSource.SkillUsage,)
-        .where("reference_id", "=", ledgerKey,)
-        .executeTakeFirst();
+        const prior = await trx
+          .selectFrom("xp_ledger",)
+          .select("id",)
+          .where("actor_id", "=", skill.actorId,)
+          .where("source", "=", XpSource.SkillUsage,)
+          .where("reference_id", "=", ledgerKey,)
+          .executeTakeFirst();
 
-      if (prior) { return replayedSkillXp(trx, skillId,); }
+        if (prior) { return replayedSkillXp(trx, skillId,); }
 
-      return applySkillGrant(trx, {
-        skill,
-        amount,
-        ledgerKey,
-        chatId: opts.chatId,
-        description: opts.description,
+        return applySkillGrant(trx, {
+          skill,
+          amount,
+          ledgerKey,
+          chatId: opts.chatId,
+          description: opts.description,
+        },);
       },);
-    },);
-  } catch (cause) {
-    if (!isLedgerUniqueViolation(cause,)) { throw cause; }
 
-    // A concurrent call won the unique key between our pre-check and the
-    // insert; its commit already applied the grant, so replay, not re-apply.
-    return db.transaction().execute(async (trx,) => replayedSkillXp(trx, skillId,));
+      // null = CAS conflict (concurrent writer changed xp/level/proficiency); retry.
+      if (outcome !== null) { return outcome; }
+    } catch (cause) {
+      if (!isLedgerUniqueViolation(cause,)) { throw cause; }
+
+      // A concurrent call won the unique key between our pre-check and the
+      // insert; its commit already applied the grant, so replay, not re-apply.
+      return db.transaction().execute(async (trx,) => replayedSkillXp(trx, skillId,));
+    }
   }
+
+  throw new LevelServiceError(
+    `character_skills row ${skillId} changed under a concurrent grant`,
+    "concurrent_update",
+  );
 }
 
 /** Applied-grant context threaded through the helpers below. */
@@ -108,8 +138,9 @@ interface SkillGrant {
  * Never writes `character_stats` — no fan-out to character XP.
  * @param trx Transaction-scoped handle.
  * @param grant Validated grant fields.
+ * @returns The grant result, or `null` when a concurrent writer changed the row (CAS conflict).
  */
-async function applySkillGrant(trx: Kysely<DB>, grant: SkillGrant,): Promise<XpGainResult> {
+async function applySkillGrant(trx: Kysely<DB>, grant: SkillGrant,): Promise<XpGainResult | null> {
   const { skill, amount, } = grant;
   const oldLevel = skill.level;
   const oldProficiency = skill.proficiency;
@@ -120,7 +151,10 @@ async function applySkillGrant(trx: Kysely<DB>, grant: SkillGrant,): Promise<XpG
   const leveledUp = newLevel > oldLevel;
   const proficiencyChanged = newProficiency !== oldProficiency;
 
-  await trx
+  // CAS: only apply when xp/level/proficiency still match the read snapshot.
+  // A concurrent grant (different ledger key) can win first; returning null
+  // lets addXp retry from a fresh read so both grants apply (no lost update).
+  const touched = await trx
     .updateTable("character_skills",)
     .set({
       xp: newXp,
@@ -129,7 +163,12 @@ async function applySkillGrant(trx: Kysely<DB>, grant: SkillGrant,): Promise<XpG
       updated_at: new Date().toISOString(),
     },)
     .where("id", "=", skill.id,)
-    .execute();
+    .where("xp", "=", skill.xp,)
+    .where("level", "=", skill.level,)
+    .where("proficiency", "=", skill.proficiency,)
+    .executeTakeFirst();
+
+  if (Number(touched.numUpdatedRows ?? 0,) === 0) { return null; }
 
   await logXp({ database: trx, }, {
     actorId: skill.actorId,

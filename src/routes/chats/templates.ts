@@ -12,7 +12,6 @@ import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
 import {
   ChatSetupTemplateCreateBody,
-  ChatSetupTemplateSchema,
   ChatSetupTemplateUpdateBody,
   ErrorResponse,
 } from "../../validation/schemas";
@@ -26,6 +25,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -40,7 +40,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-templates", },)
       .get(
         `${prefix}/chat-setup-templates`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const templates = await listChatSetupTemplates(database,);
@@ -61,15 +61,35 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(payload,);
         },
-        { response: { 200: t.Array(ChatSetupTemplateSchema,), }, },
+        {
+          response: {
+            200: t.Array(t.Object({
+              id: t.String(),
+              slug: t.String(),
+              name: t.String(),
+              description: t.Nullable(t.String(),),
+              mode: t.Nullable(t.String(),),
+              turnStrategy: t.Nullable(t.String(),),
+              worldId: t.Nullable(t.String(),),
+              gmConfig: t.Union([t.Record(t.String(), t.Any(),), t.Null(),],),
+              visualNovel: t.Boolean(),
+              features: t.Array(t.String(),),
+              visibility: t.Nullable(t.String(),),
+            },),),
+            401: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chat-setup-templates`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can(ctx.userRole, "admin.settings",)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
+            return forbidden(
+              (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
+                "Forbidden",
+            );
           }
 
           const body = ctx.body as typeof ChatSetupTemplateCreateBody.static;
@@ -98,16 +118,37 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           body: ChatSetupTemplateCreateBody,
-          response: { 201: ChatSetupTemplateSchema, 401: ErrorResponse, 403: ErrorResponse, 409: ErrorResponse, },
+          response: {
+            201: t.Object({
+              id: t.String(),
+              slug: t.String(),
+              name: t.String(),
+              description: t.Nullable(t.String(),),
+              mode: t.Nullable(t.String(),),
+              turn_strategy: t.Nullable(t.String(),),
+              world_id: t.Nullable(t.String(),),
+              gm_config: t.Nullable(t.String(),),
+              features: t.Union([t.Array(t.String(),), t.Null(),],),
+              visibility: t.Nullable(t.String(),),
+            },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            409: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .put(
         `${prefix}/chat-setup-templates/:templateId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can(ctx.userRole, "admin.settings",)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
+            return forbidden(
+              (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
+                "Forbidden",
+            );
           }
 
           const body = ctx.body as typeof ChatSetupTemplateUpdateBody.static | undefined;
@@ -133,16 +174,37 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ templateId: t.String(), },),
           body: ChatSetupTemplateUpdateBody,
-          response: { 200: ChatSetupTemplateSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            200: t.Object({
+              id: t.String(),
+              slug: t.String(),
+              name: t.String(),
+              description: t.Nullable(t.String(),),
+              mode: t.Nullable(t.String(),),
+              turn_strategy: t.Nullable(t.String(),),
+              world_id: t.Nullable(t.String(),),
+              gm_config: t.Nullable(t.String(),),
+              features: t.Union([t.Array(t.String(),), t.Null(),],),
+              visibility: t.Nullable(t.String(),),
+            },),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
       .delete(
         `${prefix}/chat-setup-templates/:templateId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can(ctx.userRole, "admin.settings",)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
+            return forbidden(
+              (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
+                "Forbidden",
+            );
           }
 
           const result = await deleteChatSetupTemplate(database, ctx.params.templateId,);
@@ -155,7 +217,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           params: t.Object({ templateId: t.String(), },),
-          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+          response: {
+            204: t.Void(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            422: ErrorResponse,
+          },
         },
       )
   );

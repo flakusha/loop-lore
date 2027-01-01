@@ -1,0 +1,96 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Overview Tab -->
+<div x-show="activeTab === 'overview'">
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-4); padding: var(--space-6)">
+    <div class="admin-stat-card" style="cursor: pointer" @click="goToSection('users')">
+      <div class="admin-stat-value" x-text="stats.users">0</div>
+      <div class="admin-stat-label" x-text="t('admin.users')"></div>
+      <div
+        class="admin-stat-delta"
+        x-text="'+' + t('admin.deltaToday', { count: stats.deltas.users })"
+        x-show="stats.deltas.users > 0"
+        style="font-size: 11px; color: var(--color-success, #28a745)"
+      >
+      </div>
+    </div>
+    <div class="admin-stat-card" style="cursor: pointer" @click="goToSection('chats')">
+      <div class="admin-stat-value" x-text="stats.chats">0</div>
+      <div class="admin-stat-label" x-text="t('admin.chats')"></div>
+      <div
+        class="admin-stat-delta"
+        x-text="'+' + t('admin.deltaToday', { count: stats.deltas.chats })"
+        x-show="stats.deltas.chats > 0"
+        style="font-size: 11px; color: var(--color-success, #28a745)"
+      >
+      </div>
+    </div>
+    <div class="admin-stat-card">
+      <div class="admin-stat-value" x-text="stats.messages">0</div>
+      <div class="admin-stat-label" x-text="t('admin.messages')"></div>
+    </div>
+    <div class="admin-stat-card">
+      <div class="admin-stat-value" x-text="stats.characters">0</div>
+      <div class="admin-stat-label" x-text="t('admin.characters')"></div>
+    </div>
+    <div class="admin-stat-card" style="cursor: pointer" @click="goToSection('chats')">
+      <div class="admin-stat-value" x-text="stats.assets">0</div>
+      <div class="admin-stat-label" x-text="t('admin.assets')"></div>
+      <div
+        class="admin-stat-delta"
+        x-text="'+' + t('admin.deltaToday', { count: stats.deltas.assets })"
+        x-show="stats.deltas.assets > 0"
+        style="font-size: 11px; color: var(--color-success, #28a745)"
+      >
+      </div>
+    </div>
+    <div class="admin-stat-card" style="cursor: pointer" @click="goToSection('worlds')">
+      <div class="admin-stat-value" x-text="stats.worlds">0</div>
+      <div class="admin-stat-label" x-text="t('admin.worlds')"></div>
+      <div
+        class="admin-stat-delta"
+        x-text="'+' + t('admin.deltaToday', { count: stats.deltas.worlds })"
+        x-show="stats.deltas.worlds > 0"
+        style="font-size: 11px; color: var(--color-success, #28a745)"
+      >
+      </div>
+    </div>
+  </div>
+  <div style="padding: 0 var(--space-6) var(--space-6)">
+    <h2 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)" x-text="t('admin.recentActivity')">
+    </h2>
+    <div style="display: flex; gap: var(--space-2); margin-bottom: var(--space-3)">
+      <input
+        class="form-input"
+        style="font-size: 12px; max-width: 240px"
+        :placeholder="t('admin.filterActivityPlaceholder')"
+        x-model="overviewActivityFilter"
+        @input.debounce.500ms="loadOverview()"
+      />
+      <select
+        class="form-input"
+        style="font-size: 12px; max-width: 180px"
+        x-model="overviewActivityType"
+        @change="loadOverview()"
+      >
+        <option value="" x-text="t('admin.allEventTypes')"></option>
+        <option value="auth" x-text="t('admin.auth')"></option>
+        <option value="chat" x-text="t('admin.chat')"></option>
+        <option value="admin" x-text="t('admin.admin')"></option>
+        <option value="nsfw" x-text="t('admin.nsfw')"></option>
+        <option value="system" x-text="t('admin.system')"></option>
+      </select>
+    </div>
+    <div x-show="recentEntries.length === 0" style="font-size: 13px; color: var(--text-secondary, #6c757d)">
+      {{{t("admin.noActivityYet")}}}
+    </div>
+    <template x-for="e in recentEntries" :key="e.id">
+      <div style="padding: var(--space-2) 0; border-bottom: 1px solid var(--border-default, #e9ecef); font-size: 13px">
+        <span x-text="formatDate(e.created_at)"></span>
+        <span style="margin: 0 4px">—</span>
+        <span x-text="e.message" style="color: var(--text-secondary, #6c757d)"></span>
+      </div>
+    </template>
+  </div>
+</div>

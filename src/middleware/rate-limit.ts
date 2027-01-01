@@ -266,7 +266,18 @@ export function createRateLimiter(config: RateLimitConfig,) {
     timestamps.clear();
   }
 
-  return { check, clear: clearAll, consume, destroy, peek, record, refund, reset, };
+  return {
+    check,
+    clear: clearAll,
+    consume,
+    destroy,
+    maxRequests: config.maxRequests,
+    peek,
+    record,
+    refund,
+    reset,
+    windowMs: config.windowMs,
+  };
 }
 
 /** */

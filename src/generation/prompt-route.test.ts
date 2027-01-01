@@ -11,12 +11,15 @@
  * mock.module must be registered BEFORE the SUT module is evaluated — a
  */
 import { afterAll, beforeAll, expect, it, mock, } from "bun:test";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import * as realConfigLoad from "../config/load";
 import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import { uid, } from "../utils";
+import { setGenerationHeld, } from "./global-hold";
 import type * as promptRoute from "./prompt-route";
 
 // Mutable config holder — tests point loadConfig() at per-test config.
@@ -49,6 +52,9 @@ if (ISOLATED) {
   ({ handlePromptImprove, } = await import("./prompt-route"));
 }
 
+/** Aux provider call count observed by the stub (pause side-effect assertions). */
+let providerCalls = 0;
+
 /** Build a stub LLM provider whose complete returns a fixed body. */
 function makeStubProvider(content: string,): LLMProvider {
   const response = (): GenerateResponse => ({
@@ -68,7 +74,10 @@ function makeStubProvider(content: string,): LLMProvider {
       tools: false,
       thinking: false,
     },
-    complete: async (_req: GenerateRequest,) => response(),
+    complete: async (_req: GenerateRequest,) => {
+      providerCalls += 1;
+      return response();
+    },
     stream: async (_req: GenerateRequest, _handler: never,) => response(),
     healthCheck: async () => ({ status: "ok", model: "mock-improve-model", }),
     listModels: async () => [],
@@ -88,19 +97,26 @@ describeOrSkip("prompt route", () => {
   ) => Promise<unknown>;
 
   let ModelRole: Record<string, string>;
+  let promptRouteApp: { handle(request: Request,): Promise<Response> };
+  let promptChatId = "";
 
   beforeAll(async () => {
     // Dynamic imports on purpose: the ISOLATED module registry is only active
     // under --isolate, and static imports would evaluate the SUT too early
     // (module-loading boundary; see header comment).
-    const [{ createTestDb, }, { setTestDatabase: setDb, }, registry, { insertModelRoleOverrides: ins, }, enums,] =
-      await Promise.all([
-        import("../test-utils/create-test-db"),
-        import("../db/index"),
-        import("../generation/providers/registry"),
-        import("../test-utils/insert-helpers"),
-        import("../db/enums"),
-      ],);
+    const [
+      { createTestDb, },
+      { setTestDatabase: setDb, },
+      registry,
+      { insertActors, insertChatParticipants, insertChats, insertModelRoleOverrides: ins, insertUsers, },
+      enums,
+    ] = await Promise.all([
+      import("../test-utils/create-test-db"),
+      import("../db/index"),
+      import("../generation/providers/registry"),
+      import("../test-utils/insert-helpers"),
+      import("../db/enums"),
+    ],);
 
     const testDb = await createTestDb();
     db = testDb.db;
@@ -112,12 +128,42 @@ describeOrSkip("prompt route", () => {
     setTestDatabase(db,);
     await insertModelRoleOverrides(db, "mock", "mock-improve-model", { role: ModelRole.Auxiliary, },);
     registerProvider("mock", makeStubProvider("A clearer sentence.",),);
+
+    // Mount the real route so schema-level rejections and the legacy error
+    // envelope are exercised over HTTP, not just through the handler.
+    promptChatId = uid();
+    const promptUserId = uid();
+    await insertUsers(db, `${promptUserId}-user`, "Prompt User", { id: promptUserId, } as never,);
+    await insertActors(db, "Prompt User", {
+      id: promptUserId,
+      actor_type: "user",
+      user_id: promptUserId,
+    } as never,);
+
+    await insertChats(db, "Prompt Chat", promptUserId, { id: promptChatId, } as never,);
+    await insertChatParticipants(db, promptChatId, promptUserId, { role_in_chat: "owner", } as never,);
+
+    const { generationRoutes, } = await import("./controller");
+    promptRouteApp = new Elysia()
+      .derive(() => ({ userId: promptUserId, userRole: "user", }))
+      .use(generationRoutes({ database: db, config: {} as never, },),);
   },);
 
   afterAll(() => {
     unregisterProvider("mock",);
     setTestDatabase(null,);
   },);
+
+  /** POST a JSON body to the mounted prompt route. */
+  async function postPrompt(body: unknown,): Promise<Response> {
+    return await promptRouteApp.handle(
+      new Request("http://localhost/api/v1/generation/prompt", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+  }
 
   it("requires authentication", async () => {
     const res = await handlePromptImprove({ text: "hi", }, db, undefined, null,);
@@ -212,5 +258,111 @@ describeOrSkip("prompt route", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  it("returns 409 for a paused chat after auth and before aux work", async () => {
+    await db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", promptChatId,).execute();
+
+    try {
+      const before = providerCalls;
+      const paused = await postPrompt({ text: "x", chatId: promptChatId, },);
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json()).error,).toBe("Chat is paused - resume to generate",);
+      expect(providerCalls,).toBe(before,);
+
+      const foreign = await handlePromptImprove(
+        { text: "x", chatId: promptChatId, },
+        db,
+        "prompt-stranger",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(providerCalls,).toBe(before,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", promptChatId,).execute();
+      const unpaused = await postPrompt({ text: "x", chatId: promptChatId, },);
+      expect(unpaused.status,).toBe(200,);
+      expect(providerCalls,).toBeGreaterThan(before,);
+    } finally {
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", promptChatId,).execute();
+    }
+  });
+
+  it("checks chat authorization before the global hold", async () => {
+    await setGenerationHeld(db, true,);
+    try {
+      const before = providerCalls;
+      const foreign = await handlePromptImprove(
+        { text: "x", chatId: promptChatId, },
+        db,
+        "prompt-stranger",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+
+      const owned = await postPrompt({ text: "x", chatId: promptChatId, },);
+      expect(owned.status,).toBe(409,);
+      expect((await owned.json() as { error: string }).error,).toBe(
+        "Generation is paused by the operator - try again later",
+      );
+
+      const unlinked = await postPrompt({ text: "x", },);
+      expect(unlinked.status,).toBe(409,);
+      expect(providerCalls,).toBe(before,);
+    } finally {
+      await setGenerationHeld(db, false,);
+    }
+  });
+
+  it("route: keeps the legacy 400 envelope for invalid bodies", async () => {
+    const cases: Array<[Record<string, unknown>, string,]> = [
+      [{}, "Missing required field: text",],
+      [{ text: "   ", }, "Missing required field: text",],
+      [{ text: 42, }, "Missing required field: text",],
+      [{ mode: "transmogrify", text: "x", }, "Invalid mode; expected improve or analyze",],
+      [
+        { mode: "improve", level: "nonsense", text: "x", },
+        "Invalid level; expected one of: spellcheck, wording, expand, strict, creative, style-chat, style-group",
+      ],
+    ];
+
+    for (const [body, message,] of cases) {
+      const res = await postPrompt(body,);
+      expect(res.status,).toBe(400,);
+      expect(await res.json(),).toEqual({ error: message, status: 400, },);
+    }
+  });
+
+  it("route: improves a valid body", async () => {
+    const res = await postPrompt({ mode: "improve", level: "wording", text: "this needs clarity", },);
+    expect(res.status,).toBe(200,);
+    const body = await res.json();
+    expect(body.data.mode,).toBe("improve",);
+    expect(body.data.level,).toBe("wording",);
+  });
+
+  it("route: analyzes a valid body", async () => {
+    unregisterProvider("mock",);
+    registerProvider(
+      "mock",
+      makeStubProvider('{"intent":"action","clarity":0.7,"issues":[],"suggestions":[],"confidence":0.8}',),
+    );
+
+    const res = await postPrompt({ mode: "analyze", text: "I open the door", },);
+    expect(res.status,).toBe(200,);
+    const body = await res.json();
+    expect(body.data.mode,).toBe("analyze",);
+    expect(body.data.analysis.intent,).toBe("action",);
+  });
+
+  it("route: accepts an accessible chatId and rejects a foreign one", async () => {
+    const ok = await postPrompt({ text: "x", chatId: promptChatId, },);
+    expect(ok.status,).toBe(200,);
+
+    const forbidden = await postPrompt({ text: "x", chatId: "no-such-chat", },);
+    expect(forbidden.status,).toBe(403,);
   });
 },);

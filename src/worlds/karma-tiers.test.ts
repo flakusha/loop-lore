@@ -8,12 +8,14 @@
 import { describe, expect, test, } from "bun:test";
 import {
   buildStandingEffects,
+  clampScore,
   computeKarmaTier,
   computeStandingTier,
   KarmaTier,
   parseFactionStandingRequirement,
   STANDING_TIER_THRESHOLDS,
   StandingTier,
+  standingTierSatisfies,
 } from "./karma-tiers";
 
 describe("tier boundaries", () => {
@@ -60,5 +62,49 @@ describe("tier boundaries", () => {
       factionId: "fac-1",
       tier: StandingTier.Revered,
     },);
+  });
+});
+
+describe("clampScore", () => {
+  test("keeps in-range scores untouched, including the bounds themselves", () => {
+    expect(clampScore(0,),).toBe(0,);
+    expect(clampScore(79.5,),).toBe(79.5,);
+    expect(clampScore(100,),).toBe(100,);
+    expect(clampScore(-100,),).toBe(-100,);
+    expect(clampScore(-37,),).toBe(-37,);
+  });
+
+  test("clamps above the maximum", () => {
+    expect(clampScore(101,),).toBe(100,);
+    expect(clampScore(1000,),).toBe(100,);
+  });
+
+  test("clamps below the minimum", () => {
+    expect(clampScore(-101,),).toBe(-100,);
+    expect(clampScore(-1000,),).toBe(-100,);
+  });
+
+  test("NaN is not clamped to a bound — it passes through as NaN", () => {
+    expect(clampScore(Number.NaN,),).toBeNaN();
+  });
+});
+
+describe("standingTierSatisfies", () => {
+  test("a tier satisfies itself", () => {
+    for (const tier of Object.values(StandingTier,)) {
+      expect(standingTierSatisfies(tier, tier,),).toBe(true,);
+    }
+  });
+
+  test("a lower tier does not satisfy a higher requirement", () => {
+    expect(standingTierSatisfies(StandingTier.Revered, StandingTier.Exalted,),).toBe(false,);
+    expect(standingTierSatisfies(StandingTier.Neutral, StandingTier.Friendly,),).toBe(false,);
+    expect(standingTierSatisfies(StandingTier.Hostile, StandingTier.Unfriendly,),).toBe(false,);
+  });
+
+  test("a higher tier satisfies a lower requirement", () => {
+    expect(standingTierSatisfies(StandingTier.Exalted, StandingTier.Revered,),).toBe(true,);
+    expect(standingTierSatisfies(StandingTier.Honored, StandingTier.Unfriendly,),).toBe(true,);
+    expect(standingTierSatisfies(StandingTier.Unfriendly, StandingTier.Hostile,),).toBe(true,);
   });
 });

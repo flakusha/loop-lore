@@ -11,16 +11,19 @@ import {
   WorldStateCreateBody,
 } from "../../validation/schemas";
 import { parsePaginationParams, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleWorldStates, } from "./handlers";
 
 const worldStateListItem = t.Object({ id: t.String(), },);
 
 const worldStatesListResponse = t.Object({
   data: t.Array(worldStateListItem,),
-  total: t.Number(),
-  page: t.Number(),
-  pageSize: t.Number(),
-  totalPages: t.Number(),
+  pagination: t.Object({
+    total: t.Number(),
+    page: t.Number(),
+    pageSize: t.Number(),
+    totalPages: t.Number(),
+  },),
 },);
 
 /**
@@ -31,9 +34,8 @@ const worldStatesListResponse = t.Object({
  */
 export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-states-world", },)
-    .get(`${prefix}/worlds/:worldId/states`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/states`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       const pagination = parsePaginationParams(
         { page: ctx.query?.page, size: ctx.query?.pageSize, },
@@ -58,6 +60,7 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List world states",
@@ -65,9 +68,8 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
         tags: ["Story States",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/states`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .post(`${prefix}/worlds/:worldId/states`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       return handleWorldStates(
         database,
@@ -83,9 +85,10 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
       params: t.Object({ worldId: Id, },),
       body: WorldStateCreateBody,
       response: {
-        200: t.Object({ id: t.String(), },),
+        201: t.Object({ id: t.String(), },),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create world state",

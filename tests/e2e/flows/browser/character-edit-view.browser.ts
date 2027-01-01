@@ -36,7 +36,7 @@ describe("Character edit view E2E", () => {
         agent_type: "ai",
         description: "Character for E2E testing",
         system_prompt: "You are a test character.",
-        settings: "{}",
+        settings: JSON.stringify({ abilities: { strength: 12, }, },),
         import_spec: "raw",
         personality: "Helpful test personality",
         appearance: "Nondescript E2E test appearance",
@@ -44,6 +44,14 @@ describe("Character edit view E2E", () => {
         outfits: JSON.stringify([{ id: "everyday", name: "Everyday", descriptor: "Simple everyday clothes", },],),
       },)
       .onConflict((oc,) => oc.column("id",).doNothing())
+      .execute();
+
+    // seedSolo already inserted this character (settings "{}"), so the
+    // insert above no-ops; set the extension payload explicitly.
+    await ctx.db
+      .updateTable("actors",)
+      .set({ settings: JSON.stringify({ abilities: { strength: 12, }, },), },)
+      .where("id", "=", SEED.character.id,)
       .execute();
 
     // Seed a licensing record: the edit form's licensing panel fetches
@@ -94,6 +102,19 @@ describe("Character edit view E2E", () => {
         .onConflict((oc,) => oc.column("id",).doNothing())
         .execute();
     }
+
+    // Seed a note so the entities panel has a row to render on load.
+    await ctx.db
+      .insertInto("actor_notes",)
+      .values({
+        id: "b2000000-0000-4000-a000-000000000000",
+        actor_id: SEED.character.id,
+        title: "Eyeball note",
+        content: "seeded note body",
+        category: "general",
+      },)
+      .onConflict((oc,) => oc.column("id",).doNothing())
+      .execute();
   }, 90_000,);
 
   afterAll(async () => {
@@ -168,6 +189,54 @@ describe("Character edit view E2E", () => {
 
       for (let i = 0; i < 100 && payloads.length === 0; i++) { await Bun.sleep(50,); }
       expect(payloads[0],).toEqual({ replace: "slot", },);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  // Regression (fe-eyeball-a O1): the traits/emotion/entities/extension
+  // factories self-invoked their loaders during x-data evaluation, on the
+  // raw pre-proxy object, so async writes bypassed Alpine's reactive traps
+  // and the panels stayed frozen on their initial state until a click
+  // re-ran a loader through the proxy. Panels must render on load with no
+  // panel button pressed (expanding <details> is not a panel interaction).
+  test("sub-resource panels render seeded rows on load without a click", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page,);
+    try {
+      await gotoEdit(page,);
+      await page.locator("[data-testid='actor-panels-section'] > summary",).click();
+
+      // Traits: seeded permanent-trait rows render.
+      await page
+        .locator("[data-testid='character-traits'] tbody",)
+        .getByText("Curious", { exact: true, },)
+        .first()
+        .waitFor({ state: "visible", timeout: 30_000, },);
+
+      // Entities: seeded note row renders in the notes list.
+      await page
+        .locator("[data-testid='notes-list']",)
+        .getByText("Eyeball note", { exact: true, },)
+        .first()
+        .waitFor({ state: "visible", timeout: 30_000, },);
+
+      // Emotion avatars: the initial jobs load settles (Loading... hides).
+      await page
+        .locator("[data-testid='character-emotion-avatars'] p", { hasText: "Loading", },)
+        .waitFor({ state: "hidden", timeout: 30_000, },);
+
+      // Extension editor: the payload textarea hydrates from settings.
+      const payload = page.locator("[data-testid='extension-editor-payload']",);
+      let value = "";
+      for (let i = 0; i < 100 && !value.includes("strength",); i++) {
+        value = await payload.inputValue();
+        if (!value.includes("strength",)) { await Bun.sleep(50,); }
+      }
+
+      expect(value,).toContain("strength",);
     } finally {
       errors.assert();
       errors.detach();

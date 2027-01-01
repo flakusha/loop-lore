@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { jsonStringifyOr, } from "../../../utils";
+import { jsonStringifyOr, safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import type { ModelCapabilityEntry, ModelsState, } from "./types";
 
 /**
@@ -26,7 +27,8 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
       const url = `/api/v1/admin/model-capabilities${suffix}`;
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.modelCapabilities = data.capabilities || [];
       }
     } catch {
@@ -55,12 +57,12 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
 
       if (res.ok) {
         await this.loadModelCapabilities();
-        showToast("success", "Override saved",);
+        showToast("success", t("toasts.overrideSaved",),);
       } else {
-        showToast("error", "Failed to save override",);
+        showToast("error", t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 
@@ -78,12 +80,12 @@ export const capabilitiesState: Partial<ModelsState> & ThisType<ModelsState> = {
 
       if (res.ok) {
         await this.loadModelCapabilities();
-        showToast("success", "Override cleared",);
+        showToast("success", t("toasts.overrideCleared",),);
       } else {
-        showToast("error", "Failed to clear override",);
+        showToast("error", t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     }
   },
 

@@ -15,7 +15,9 @@
 
 import { requireWorldOwner, } from "../../routes/worlds/access";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
-import { type CommandResult, registerCommand, } from "./registry";
+import { toNumberOr, } from "../../utils/parse-number";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageDescriptor, } from "./registry";
 
 /**
  * Update fields `/loc-update` accepts, keyed as the user writes them. They map
@@ -77,7 +79,7 @@ export function parseLocationUpdates(input: string,): ParseLocationUpdatesResult
     }
 
     if ((LOC_UPDATE_NUMBER_FIELDS as readonly string[]).includes(key,)) {
-      const num = Number(value,);
+      const num = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(num,)) {
         return { ok: false, error: `Field "${key}" expects a number, got "${value}".`, };
       }
@@ -124,22 +126,17 @@ export function parseLocationUpdates(input: string,): ParseLocationUpdatesResult
 registerCommand("loc-update", async (args, ctx,): Promise<CommandResult> => {
   const locId = args[0];
   if (!locId) {
-    return {
-      systemMessage: 'Usage: /loc-update <loc-id> name="Rustic Tavern" description="…"',
-      handled: true,
-    };
+    return sys("assistant.locUpdate.usage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Locations unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.locations.noDatabase",); }
 
   // Authorization needs `world_id`, and `world_id` lives on the location row,
   // so the row is read before the owner check — the same read-first ordering
   // `/loc-get` uses. "Missing" and "not owned" produce byte-identical
   // messages so the id cannot be used as an existence oracle.
-  const DENIED = `Location ${locId} not found or not owned by you.`;
+  const DENIED = msg("assistant.entityGuard.locationDenied", { id: locId, },);
   const loc = await db
     .selectFrom("locations",)
     .select(["id", "name", "world_id",],)
@@ -147,17 +144,17 @@ registerCommand("loc-update", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!loc) {
-    return { systemMessage: DENIED, handled: true, };
+    return sys(DENIED,);
   }
 
   const denied = await requireWorldOwner(db, loc.world_id, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: DENIED, handled: true, };
+    return sys(DENIED,);
   }
 
   const parsed = parseLocationUpdates(args.slice(1,).join(" ",),);
   if (!parsed.ok) {
-    return { systemMessage: `**Location update rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.locUpdate.rejected", { error: parsed.error, },);
   }
 
   const changes = Object.entries(parsed.updates,)
@@ -167,31 +164,34 @@ registerCommand("loc-update", async (args, ctx,): Promise<CommandResult> => {
     },)
     .join("\n",);
 
-  const effects: string[] = [];
+  const effects: SystemMessageDescriptor[] = [];
   if (parsed.updates.parentLocationId !== undefined) {
-    effects.push(
-      `Reparents this location under **${parsed.updates.parentLocationId}** (depth and cycle checks apply).`,
-    );
+    effects.push(msg("assistant.locUpdate.effectReparent", { id: parsed.updates.parentLocationId, },),);
   }
 
   if (parsed.updates.connections !== undefined) {
-    effects.push(
-      "Replaces the travel connections; every id must belong to the same world.",
-    );
+    effects.push(msg("assistant.locUpdate.effectConnections",),);
   }
 
   if (Object.keys(parsed.updates,).some((k,) => k !== "parentLocationId" && k !== "connections")) {
-    effects.push("Touches `updated_at` on the row.",);
+    effects.push(msg("assistant.locUpdate.effectUpdatedAt",),);
   }
 
-  return {
-    systemMessage: [
-      `**Update preview** — **${loc.name}** [${locId}] will change:\n\n${changes}`,
-      effects.length > 0 ? `**Effects:**\n${effects.map((e,) => `- ${e}`).join("\n",)}` : "",
-      "Confirm in the dialog to apply.",
-    ].filter(Boolean,).join("\n\n",),
-    action: "loc-update",
-    actionPayload: { locId, worldId: loc.world_id, updates: parsed.updates, name: loc.name, },
-    handled: true,
-  };
+  return sys(
+    msg("assistant.locUpdate.preview", {
+      name: loc.name,
+      id: locId,
+      changes,
+      effects: effects.length > 0
+        ? msg("assistant.locUpdate.effects", {
+          effects: effects.map((e,) => msg("assistant.locUpdate.effectItem", { effect: e, },)),
+        },)
+        : "",
+      confirm: msg("assistant.locUpdate.confirm",),
+    },),
+    {
+      action: "loc-update",
+      actionPayload: { locId, worldId: loc.world_id, updates: parsed.updates, name: loc.name, },
+    },
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);

@@ -6,6 +6,8 @@
 // shipped character-availability routes). Pairs with
 // `src/components/character/availability-panel.html`. Mirrors the
 // actor-licensing plugin shape (setActorId / load / save / remove).
+import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -123,17 +125,11 @@ export const actorAvailability: ActorAvailabilityState = {
     this.availabilityLoading = true;
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/availability`,);
-      if (res.status === 404) {
-        this.availability = null;
-        return;
-      }
+      if (this._availActorId !== actorId) { return; }
 
-      if (!res.ok) {
-        this.availabilityError = t("status.availabilityLoadFailed",);
-        return;
-      }
-
-      const row = (await res.json()) as CharacterAvailability;
+      const row = (await safeResponseJson(res,)) as CharacterAvailability;
+      if (this._availActorId !== actorId) { return; }
+      if (row === null) { throw new Error("Malformed JSON response",); }
       this.availability = row;
       this.availabilityForm = {
         status: row.status,
@@ -146,6 +142,7 @@ export const actorAvailability: ActorAvailabilityState = {
       this.availabilityDirty = false;
     } catch (error) {
       // feFetch throws for non-2xx; a 404 is the documented "not set yet" empty state.
+      if (this._availActorId !== actorId) { return; }
       if ((error as { status?: number } | null)?.status === 404) {
         this.availability = null;
         return;
@@ -154,7 +151,7 @@ export const actorAvailability: ActorAvailabilityState = {
       log.error("Failed to load availability", error instanceof Error ? error : undefined, {},);
       this.availabilityError = t("status.availabilityLoadFailed",);
     } finally {
-      this.availabilityLoading = false;
+      if (this._availActorId === actorId) { this.availabilityLoading = false; }
     }
   },
 
@@ -177,26 +174,17 @@ export const actorAvailability: ActorAvailabilityState = {
         nsfw_policy: form.nsfw_policy || null,
       };
 
-      const res = await apiFetch(`/api/v1/actors/${actorId}/availability`, {
+      await apiFetch(`/api/v1/actors/${actorId}/availability`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody(body,),
       },);
 
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}) as Record<string, unknown>) as {
-          message?: string;
-        };
-
-        this.availabilityError = errBody.message ?? t("status.availabilitySaveFailed",);
-        return;
-      }
-
       this.availabilityDirty = false;
       await this.loadAvailability();
     } catch (error) {
       log.error("Failed to save availability", error instanceof Error ? error : undefined, {},);
-      this.availabilityError = t("status.availabilitySaveFailed",);
+      this.availabilityError = getThrownErrorMessage(error, t("status.availabilitySaveFailed",),);
     } finally {
       this.availabilitySaving = false;
     }
@@ -207,11 +195,7 @@ export const actorAvailability: ActorAvailabilityState = {
     if (!actorId || this.availabilitySaving) { return; }
     this.availabilitySaving = true;
     try {
-      const res = await apiFetch(`/api/v1/actors/${actorId}/availability`, { method: "DELETE", },);
-      if (!res.ok) {
-        this.availabilityError = t("status.availabilityDeleteFailed",);
-        return;
-      }
+      await apiFetch(`/api/v1/actors/${actorId}/availability`, { method: "DELETE", },);
 
       this.availability = null;
       this.availabilityForm = { ...EMPTY_FORM, };
@@ -230,7 +214,7 @@ export const actorAvailability: ActorAvailabilityState = {
 
   describeStatus(code: string,) {
     const key = STATUS_KEYS[code];
-    return key ? t(key,) : code;
+    return key ? t(key,) : code; // i18n-dynamic-key
   },
 
   storedRestrictions(): string[] {

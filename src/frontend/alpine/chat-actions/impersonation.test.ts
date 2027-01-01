@@ -24,6 +24,7 @@ interface ImpersonationCtx {
   impersonatingActorId: string | null;
   userRole: string;
   userDisplayName: string;
+  userId?: string;
   toggleImpersonate?: () => Promise<void>;
   toasts: Toast[];
   $dispatch?: (event: string, detail?: unknown,) => void;
@@ -37,6 +38,7 @@ function buildCtx(overrides?: Partial<ImpersonationCtx>,): ImpersonationCtx {
     impersonatingActorId: null,
     userRole: "user",
     userDisplayName: "me",
+    userId: "me-user",
     toasts: [],
     $dispatch: (event, detail,) => {
       if (event === "show-toast") {
@@ -152,8 +154,8 @@ describeOrSkip("impersonation.loadImpersonationState", () => {
     expect(ctx.impersonationActive,).toBe(false,);
   });
 
-  test("activates when the current user is impersonating", async () => {
-    const ctx = buildCtx({ userRole: "gm", },);
+  test("activates when the caller user id is impersonating", async () => {
+    const ctx = buildCtx({ userId: "gm", },);
     handler = async () =>
       Response.json({
         data: [{ actor_id: "gm", impersonate_actor_id: "actor-3", },],
@@ -164,8 +166,8 @@ describeOrSkip("impersonation.loadImpersonationState", () => {
     expect(ctx.impersonatingActorId,).toBe("actor-3",);
   });
 
-  test("deactivates when the current user is not impersonating", async () => {
-    const ctx = buildCtx({ impersonationActive: true, impersonatingActorId: "x", userRole: "gm", },);
+  test("deactivates when the caller user id is not impersonating", async () => {
+    const ctx = buildCtx({ impersonationActive: true, impersonatingActorId: "x", userId: "gm", },);
     handler = async () =>
       Response.json({
         data: [{ actor_id: "gm", impersonate_actor_id: null, },],
@@ -176,11 +178,14 @@ describeOrSkip("impersonation.loadImpersonationState", () => {
     expect(ctx.impersonatingActorId,).toBeNull();
   });
 
-  test("matches the current user by display name when actor_id differs", async () => {
-    const ctx = buildCtx({ userRole: "nobody", userDisplayName: "mee", },);
+  test("selects the caller member row by userId, not the owner row", async () => {
+    const ctx = buildCtx({ userId: "me-user", },);
     handler = async () =>
       Response.json({
-        data: [{ actor_id: "other", display_name: "mee", impersonate_actor_id: "actor-5", },],
+        data: [
+          { actor_id: "owner-1", display_name: "Boss", impersonate_actor_id: "actor-9", },
+          { actor_id: "me-user", display_name: "me", impersonate_actor_id: "actor-5", },
+        ],
       },);
 
     await impersonation.loadImpersonationState!.call(ctx as never,);
@@ -188,20 +193,20 @@ describeOrSkip("impersonation.loadImpersonationState", () => {
     expect(ctx.impersonatingActorId,).toBe("actor-5",);
   });
 
-  test("adopts an in-flight impersonation when the user has no participant row", async () => {
-    const ctx = buildCtx({ userRole: "nobody", userDisplayName: "mee", },);
+  test("does not adopt another participant impersonation when the caller has no row", async () => {
+    const ctx = buildCtx({ userId: "me-user", },);
     handler = async () =>
       Response.json({
         data: [{ actor_id: "other", impersonate_actor_id: "actor-7", },],
       },);
 
     await impersonation.loadImpersonationState!.call(ctx as never,);
-    expect(ctx.impersonationActive,).toBe(true,);
-    expect(ctx.impersonatingActorId,).toBe("actor-7",);
+    expect(ctx.impersonationActive,).toBe(false,);
+    expect(ctx.impersonatingActorId,).toBeNull();
   });
 
   test("stays inactive when no participant impersonates anyone", async () => {
-    const ctx = buildCtx({ userRole: "nobody", userDisplayName: "mee", },);
+    const ctx = buildCtx({ userId: "me-user", },);
     handler = async () =>
       Response.json({
         data: [{ actor_id: "other", impersonate_actor_id: null, },],
@@ -210,6 +215,18 @@ describeOrSkip("impersonation.loadImpersonationState", () => {
     await impersonation.loadImpersonationState!.call(ctx as never,);
     expect(ctx.impersonationActive,).toBe(false,);
     expect(ctx.impersonatingActorId,).toBeNull();
+  });
+
+  test("falls back to display-name matching only while userId is empty", async () => {
+    const ctx = buildCtx({ userId: "", userRole: "nobody", userDisplayName: "mee", },);
+    handler = async () =>
+      Response.json({
+        data: [{ actor_id: "other", display_name: "mee", impersonate_actor_id: "actor-5", },],
+      },);
+
+    await impersonation.loadImpersonationState!.call(ctx as never,);
+    expect(ctx.impersonationActive,).toBe(true,);
+    expect(ctx.impersonatingActorId,).toBe("actor-5",);
   });
 
   test("tolerates a missing data envelope and network failures", async () => {

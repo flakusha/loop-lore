@@ -63,7 +63,12 @@ beforeEach(async () => {
   creatorId = uid();
   await insertActors(db, "Quest Giver", { id: creatorId, owner_id: userId, } as never,);
   worldId = uid();
-  await insertWorlds(db, userId, "Quest World", { id: worldId, } as never,);
+  await insertWorlds(db, userId, "Quest World", {
+    id: worldId,
+    rpg_enabled: 1,
+    rpg_quests: 1,
+  } as never,);
+
   chatId = uid();
   await insertChats(db, "Quest Chat", userId, { id: chatId, } as never,);
 },);
@@ -198,6 +203,14 @@ describe("processEvent", () => {
 
     expect(await engine.processEvent(worldId, chatId, [transferEvent("Iron Sword",),],),).toEqual([],);
   });
+
+  test("disabled rpg_quests skips progress for active quests", async () => {
+    const id = await createCollectionQuest();
+    await db.updateTable("worlds",).set({ rpg_quests: 0, },).where("id", "=", worldId,).execute();
+    expect(await engine.processEvent(worldId, chatId, [transferEvent("Iron Sword",),],),).toEqual([],);
+    const row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.progress,).toBe(0,);
+  });
 });
 
 describe("advanceProgress", () => {
@@ -231,8 +244,8 @@ describe("advanceProgress", () => {
   test("milestone hooks fire and snapshot the world state", async () => {
     const snapshots: string[] = [];
     const worldState = {
-      snapshot: async (_w: string, _t?: string, _m?: string, desc?: string,): Promise<string> => {
-        snapshots.push(desc ?? "",);
+      snapshot: async (_o: { worldId: string; description?: string },): Promise<string> => {
+        snapshots.push(_o.description ?? "",);
         return "snap-1";
       },
     } as unknown as WorldStateService;
@@ -289,6 +302,50 @@ describe("advanceProgress", () => {
 
     await engine.advanceProgress(main, chatId, 10,);
     expect(await questStatus(locked,),).toBe(QuestStatus.Active,);
+  });
+
+  test("unlockQuests rewards cannot activate quests in another world", async () => {
+    const otherWorldId = uid();
+    await insertWorlds(db, userId, "Other World", { id: otherWorldId, } as never,);
+    const foreign = await engine.createQuest({
+      worldId: otherWorldId,
+      creatorId,
+      name: "Foreign quest",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+    },);
+
+    await engine.abandon(foreign,);
+    expect(await questStatus(foreign,),).toBe(QuestStatus.Abandoned,);
+
+    const sameWorld = await engine.createQuest({
+      worldId,
+      creatorId,
+      name: "Same-world quest",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+    },);
+
+    await engine.abandon(sameWorld,);
+
+    const main = await engine.createQuest({
+      worldId,
+      creatorId,
+      name: "Main quest",
+      description: null,
+      type: QuestType.Collection,
+      config: COLLECTION,
+      target: 10,
+      rewards: { unlockQuests: [foreign, sameWorld,], },
+    },);
+
+    await engine.advanceProgress(main, chatId, 10,);
+    expect(await questStatus(foreign,),).toBe(QuestStatus.Abandoned,);
+    expect(await questStatus(sameWorld,),).toBe(QuestStatus.Active,);
   });
 
   test("item rewards create definitions through the items service", async () => {
@@ -415,4 +472,39 @@ describe("lifecycle via engine", () => {
     const progress = await engine.getChatProgress(id, chatId,);
     expect(progress?.progress,).toBe(20,);
   });
+});
+
+test("unlockQuests with prerequisites offers the chained quest instead of activating it", async () => {
+  const prereq = await createCollectionQuest(10,);
+  await engine.advanceProgress(prereq, chatId, 10,);
+  expect(await questStatus(prereq,),).toBe(QuestStatus.Completed,);
+
+  const chained = await engine.createQuest({
+    worldId,
+    creatorId,
+    name: "Chained quest",
+    description: null,
+    type: QuestType.Collection,
+    config: { ...COLLECTION, prerequisites: [prereq,], storyEnd: true, },
+    target: 10,
+  },);
+
+  await engine.abandon(chained,);
+  expect(await questStatus(chained,),).toBe(QuestStatus.Abandoned,);
+
+  const parent = await engine.createQuest({
+    worldId,
+    creatorId,
+    name: "Parent quest",
+    description: null,
+    type: QuestType.Collection,
+    config: COLLECTION,
+    target: 10,
+    rewards: { unlockQuests: [chained,], },
+  },);
+
+  await engine.advanceProgress(parent, chatId, 10,);
+  expect(await questStatus(chained,),).toBe(QuestStatus.Offered,);
+  expect(await engine.acceptQuest(chained,),).toBe(true,);
+  expect(await questStatus(chained,),).toBe(QuestStatus.Active,);
 });

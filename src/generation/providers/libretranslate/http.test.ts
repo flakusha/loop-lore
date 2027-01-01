@@ -8,8 +8,9 @@
 // The API key is OPTIONAL for LibreTranslate (many instances run without one),
 // so there is no key guard to cover here.
 import { describe, expect, test, } from "bun:test";
+import { combineAbortSignals, } from "../http-shared";
 import { ProviderError, } from "../types";
-import { combineAbortSignals, fetchRaw, fetchWithRetry, handleErrorResponse, } from "./http";
+import { fetchRaw, fetchWithRetry, handleErrorResponse, } from "./http";
 import type { LibreTranslateState, } from "./types";
 
 const state: LibreTranslateState = {

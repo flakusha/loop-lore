@@ -73,10 +73,8 @@ export interface AddSpecializationInput {
   name: string;
   description?: string;
   bonusType: ProfessionBonusType;
-  /** Bonus magnitude (percent for percent-flavored types). */
+  /** Bonus magnitude (percent for percent-flavored types, capped at 100). */
   bonusValue: number;
-  /** Minimum profession level required to hold the specialization. */
-  requirementLevel?: number;
 }
 
 /** Result of an XP gain — mirrors the skills service's `XpGainResult`. */

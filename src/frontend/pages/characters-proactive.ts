@@ -7,6 +7,7 @@
  * Loaded by characters.ts page. Loads proactive messaging config
  * from the character edit form (frequency, quiet hours, enabled).
  */
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import type { feFetch, } from "../fe-fetch";
 
@@ -35,7 +36,8 @@ export function initProactive(fetchFn: typeof feFetch,) {
   try {
     const res = await _feFetch(`/api/v1/proactive-messaging/config?chatId=${chatId}&actorId=${actorId}`,);
     if (res.ok) {
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       const freq = document.querySelector<HTMLSelectElement>("#proactive-frequency",);
       const enabled = document.querySelector<HTMLInputElement>("#proactive-enabled",);
       const qs = document.querySelector<HTMLInputElement>("#proactive-quiet-start",);

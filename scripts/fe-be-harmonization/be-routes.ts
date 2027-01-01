@@ -2,26 +2,45 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Backend route collection: literal Elysia registrations plus the two known
- * dynamic producers (createEntityRoutes factory, memory-carry plugin).
+ * Backend route collection: literal Elysia registrations plus the known
+ * dynamic producers (createEntityRoutes factory, inviteRoutes factory,
+ * memory-carry plugin, server/handler.ts manual room-ICE dispatch).
  */
 
 import { readdirSync, readFileSync, } from "node:fs";
 import path from "node:path";
+import { expandEntityFactories, } from "./entity-factory";
 import { type BeRoute, callExtent, lineOf, norm, ROOT, walk, } from "./shared";
 
-const BE_SCAN_DIRS = ["src/routes", "src", "plugins",];
-const BE_EXTRA_FILES = new Set(["src/elysia-app.ts",],);
-const BE_FILE_RE = /(route|controller)\.ts$/i;
-function isBeFile(p: string,): boolean {
+export { expandEntityFactories, };
+
+const BE_SCAN_DIRS = ["src/routes", "src", "plugins", "packages/assets", "packages/plugins",];
+const BE_EXTRA_FILES = new Set(["src/elysia-app.ts", "src/server/handler.ts",],);
+const BE_FILE_RE = /(routes?|controller)(?:[-_][\w-]+)?\.ts$/i;
+const TEST_FILE_RE = /\.test\.ts$/;
+const ELYSIA_IMPORT_RE = /from "elysia"/;
+/**
+ * Whether a `src/**` file is scanned for registrations. Path rules first
+ * (`/routes/` dir, explicit extras, route/controller filename). The fallback
+ * is content-based: size-gate splits (`controller-admin.ts`) and hand-named
+ * plugins (`agent/api/*.ts`, `inference/routes.ts`) register routes under
+ * filenames no pattern predicts, but every one of them imports Elysia. Test
+ * files outside `/routes/` stay out so a fixture registration (a test's
+ * `new Elysia().get("/fixture/...")`) never counts as a backend route.
+ * @param p - absolute file path
+ * @param src - file contents
+ * @returns true when the file is scanned for registrations
+ */
+export function isBeFile(p: string, src: string,): boolean {
   if (p.includes("/routes/",)) { return true; }
   const rel = path.relative(ROOT, p,);
   if (BE_EXTRA_FILES.has(rel,)) { return true; }
-  return BE_FILE_RE.test(path.basename(p,),);
+  if (BE_FILE_RE.test(path.basename(p,),)) { return true; }
+  return !TEST_FILE_RE.test(p,) && ELYSIA_IMPORT_RE.test(src,);
 }
 
 /** String constants usable inside route templates (prefix, R from sibling schemas). */
-function routeConsts(src: string, dir: string, prefix: string,): Map<string, string> {
+export function routeConsts(src: string, dir: string, prefix: string,): Map<string, string> {
   const consts = new Map<string, string>();
   for (const cm of src.matchAll(/const (\w+) =\s*"([^"]+)"/g,)) {
     consts.set(cm[1] ?? "", cm[2] ?? "",);
@@ -61,14 +80,33 @@ function resolveRouteConsts(s: string, consts: Map<string, string>,): string {
   return out;
 }
 
+const ROUTE_RECEIVERS: Record<string, true> = {
+  app: true,
+  routes: true,
+  server: true,
+  api: true,
+  router: true,
+  elysia: true,
+};
+
 /** Literal route registrations in one file (skips .all catch-alls). */
-function literalBeRoutes(src: string, rel: string, consts: Map<string, string>, out: BeRoute[],): void {
+export function literalBeRoutes(
+  src: string,
+  rel: string,
+  consts: Map<string, string>,
+  out: BeRoute[],
+): void {
   const re =
     /\.(get|post|put|patch|delete|all)\s*\(\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[A-Za-z_$][\w$]*)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src,)) !== null) {
     const verb = ((m[1] ?? "get") as string).toUpperCase();
     if (verb === "ALL") { continue; }
+    // Receiver must plausibly be an Elysia chain: a chain continuation (preceded
+    // by whitespace or a closing call) or a known route receiver. Rejects
+    // collection calls like `acc.get(key)` / `this.routeIndex.get(key)`.
+    const recv = /([A-Za-z_$][\w$]*)$/.exec(src.slice(0, m.index,),)?.[1] ?? "";
+    if (recv !== "" && ROUTE_RECEIVERS[recv] !== true) { continue; }
     const arg = m[2] ?? "";
     // Bare identifier: `const R = `${prefix}/rpg/professions`` + `.post(R, ...)`.
     // routeConsts() already captures R; resolve it here. Unknown names (e.g.
@@ -79,7 +117,10 @@ function literalBeRoutes(src: string, rel: string, consts: Map<string, string>, 
       ? resolveRouteConsts(consts.get(arg,) ?? "", consts,)
       : null;
     if (raw === null) { continue; }
-    if (!raw.startsWith("/",) && !raw.includes("${",)) { continue; }
+    // Path must be rooted (or a leading route-param placeholder like `${R}/x`);
+    // arbitrary template expressions (`${label(...)}\0...`) are not routes.
+    const rootedPlaceholder = /^\$\{[A-Za-z_$][\w$]*\}\//.test(raw,);
+    if (!raw.startsWith("/",) && !rootedPlaceholder) { continue; }
     const win = callExtent(src, m.index,);
     out.push({
       method: verb,
@@ -98,33 +139,61 @@ export function scanBe(): BeRoute[] {
   const out: BeRoute[] = [];
   const seen = new Set<string>();
   for (const d of BE_SCAN_DIRS) {
-    const all = walk(path.join(ROOT, d,), [".ts",],);
-    const files = d === "src" ? all.filter(isBeFile,) : all;
-    for (const f of files) {
+    const onlyRegistrants = d === "src";
+    for (const f of walk(path.join(ROOT, d,), [".ts",],)) {
       if (seen.has(f,)) { continue; }
+      // A test file outside /routes/ is never a BE file (see isBeFile): skip
+      // its read too — they are a third of the tree.
+      if (onlyRegistrants && TEST_FILE_RE.test(f,)) { continue; }
       seen.add(f,);
       const src = readFileSync(f, "utf8",);
-      const rel = path.relative(ROOT, f,);
-      const prefix = /prefix\s*=\s*"([^"]+)"/.exec(src,)?.[1] ?? "/api";
-      const consts = routeConsts(src, path.dirname(f,), prefix,);
-      // Entity-factory files destructure `const { withIdPath, basePath } = entityPaths(...)`.
-      // Resolve those names so ${withIdPath}/carry etc. route templates expand correctly.
-      const ecfg =
-        /parentPrefix:\s*"([^"]+)"[\s\S]{0,200}?parentParam:\s*"([^"]+)"[\s\S]{0,200}?entityPath:\s*"([^"]+)"/
-          .exec(src,);
-      if (ecfg) {
-        const basePath = `${prefix}/${ecfg[1]}/:${ecfg[2]}/${ecfg[3]}`;
-        const withIdPath = `${basePath}/:entityId`;
-        consts.set("basePath", basePath,);
-        consts.set("withIdPath", withIdPath,);
-      }
-      literalBeRoutes(src, rel, consts, out,);
-      expandEntityFactories(src, rel, out,);
-      expandMemoryCarryPlugin(src, rel, consts, out,);
-      expandPluginRoutes(src, rel, path.dirname(f,), out,);
+      if (!onlyRegistrants || isBeFile(f, src,)) { collectFile(f, src, out,); }
     }
   }
   return out;
+}
+
+/** Run every literal and dynamic expander over one scanned file. */
+function collectFile(f: string, src: string, out: BeRoute[],): void {
+  const rel = path.relative(ROOT, f,);
+  const prefix = /prefix\s*=\s*"([^"]+)"/.exec(src,)?.[1] ?? "/api";
+  const consts = routeConsts(src, path.dirname(f,), prefix,);
+  // Entity-factory files destructure `const { withIdPath, basePath } = entityPaths(...)`.
+  // Resolve those names so ${withIdPath}/carry etc. route templates expand correctly.
+  const ecfg = /parentPrefix:\s*"([^"]+)"[\s\S]{0,200}?parentParam:\s*"([^"]+)"[\s\S]{0,200}?entityPath:\s*"([^"]+)"/
+    .exec(src,);
+  if (ecfg) {
+    const basePath = `${prefix}/${ecfg[1]}/:${ecfg[2]}/${ecfg[3]}`;
+    const withIdPath = `${basePath}/:entityId`;
+    consts.set("basePath", basePath,);
+    consts.set("withIdPath", withIdPath,);
+  }
+  literalBeRoutes(src, rel, consts, out,);
+  expandEntityFactories(src, rel, out, path.dirname(f,),);
+  expandInviteRoutes(src, rel, consts, out,);
+  expandMemoryCarryPlugin(src, rel, consts, out,);
+  expandPluginRoutes(src, rel, path.dirname(f,), out,);
+  expandRoomIceDispatch(src, rel, out,);
+}
+/** Expand the room ICE dispatch in `server/handler.ts`: a manual pre-Elysia
+ * dispatch (`room.isIce(request)` -> gateway.handleRoomIce) serving
+ * `GET ROOM_ICE_PATH` from signaling.ts — invisible to literal scanning. */
+function expandRoomIceDispatch(src: string, rel: string, out: BeRoute[],): void {
+  if (rel !== "src/server/handler.ts") { return; }
+  const iceIdx = src.indexOf("isIce(request",);
+  if (iceIdx < 0 || !src.includes("handleRoomIce",)) { return; }
+  const signaling = readFileSync(path.join(ROOT, "src/remote-media/room/signaling.ts",), "utf8",);
+  const icePath = /ROOM_ICE_PATH\s*=\s*"([^"]+)"/.exec(signaling,)?.[1];
+  if (!icePath) { return; }
+  out.push({
+    method: "GET",
+    path: norm(icePath,),
+    raw: icePath.slice(0, 90,),
+    file: rel,
+    line: lineOf(src, iceIdx,),
+    bodySchema: null,
+    querySchema: null,
+  },);
 }
 
 /** Expand plugin-registered routes (`context.registerApiRoute({ method, path })`).
@@ -174,21 +243,30 @@ function siblingPluginConst(dir: string, name: string,): string | null {
   return null;
 }
 
-/** Expand createEntityRoutes({parentPrefix, parentParam, entityPath}) into CRUD. */
-function expandEntityFactories(src: string, rel: string, out: BeRoute[],): void {
-  const cfg = /parentPrefix:\s*"([^"]+)"[\s\S]{0,200}?parentParam:\s*"([^"]+)"[\s\S]{0,200}?entityPath:\s*"([^"]+)"/
-    .exec(src,);
-  if (!cfg) { return; }
-  const base = `/api/${cfg[1]}/:${cfg[2]}/${cfg[3]}`;
-  const line = lineOf(src, cfg.index,);
-  const crud: Array<[string, string,]> = [
-    ["GET", base,],
-    ["POST", base,],
-    ["GET", `${base}/:entityId`,],
-    ["PUT", `${base}/:entityId`,],
-    ["DELETE", `${base}/:entityId`,],
+/** Expand inviteRoutes({targetPath, revokePath, joinPath}) configs (chat/world invite surfaces). */
+function expandInviteRoutes(
+  src: string,
+  rel: string,
+  consts: Map<string, string>,
+  out: BeRoute[],
+): void {
+  if (!src.includes("inviteRoutes({",)) { return; }
+  const paths = new Map<string, string>();
+  for (const m of src.matchAll(/\b(targetPath|revokePath|joinPath):\s*`([^`]+)`/g,)) {
+    paths.set(m[1] ?? "", resolveRouteConsts(m[2] ?? "", consts,),);
+  }
+  const target = paths.get("targetPath",);
+  const revoke = paths.get("revokePath",);
+  const join = paths.get("joinPath",);
+  if (!target || !revoke || !join) { return; }
+  const line = lineOf(src, src.indexOf("inviteRoutes({",),);
+  const routes: Array<[string, string,]> = [
+    ["POST", target,],
+    ["GET", target,],
+    ["DELETE", revoke,],
+    ["POST", join,],
   ];
-  for (const [method, p,] of crud) {
+  for (const [method, p,] of routes) {
     out.push({ method, path: norm(p,), raw: p, file: rel, line, bodySchema: null, querySchema: null, },);
   }
 }

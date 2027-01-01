@@ -42,13 +42,15 @@ export {
 } from "./asset-encryption";
 export type { AssetEncryptionResult, } from "./asset-encryption";
 export {
+  assertChatKeyAvailable,
+  assertTierKeyAvailable,
   decryptAtRest,
   encryptAtRest,
   getChatEncryptionLevel,
   needsEncryption,
 } from "./at-rest";
 export type { AtRestDecryptOpts, AtRestEncryptOpts, AtRestResult, } from "./at-rest";
-export { BYOK_KEY_VERSION, decryptValue, encryptValue, encryptVersioned, } from "./byok";
+export { BYOK_KEY_VERSION, decryptValue, deriveUserKek, encryptValue, encryptVersioned, kekAad, } from "./byok";
 export {
   deriveChatKey,
   deriveChatKeyForChat,
@@ -69,4 +71,4 @@ export { decryptMessageContent, encryptMessageContent, } from "./message-content
 export type { MessageContentRef, } from "./message-content";
 export { compressThenEncrypt, decryptThenDecompress, extractKeyIdFromPayload, isEncryptedPayload, } from "./pipeline";
 export type { EncryptedPayload, PipelineConfig, } from "./pipeline";
-export { getSmk, initSmk, isEncryptionEnabled, } from "./smk";
+export { getSmk, initSmk, isEncryptionEnabled, SmkMissingError, } from "./smk";

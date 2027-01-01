@@ -25,7 +25,7 @@ export type MusicService = Static<typeof MusicServiceSchema>;
 // mismatches where the handler stored against the param while consumers
 // believed they wrote to body.chatId. See BUG-music-links-post-body-chatid-is-required-but-ignored-dead-sc.md.
 export const MusicLinkCreateBody = t.Object({
-  url: t.String({ format: "uri", }),
+  url: t.String({ format: "uri", maxLength: 2048, }),
   sectionId: OptionalId,
 });
 

@@ -21,6 +21,7 @@ export interface ChatWorldChannelsState {
   _chatInvites: ChatInviteRow[];
   _chatInvitesLoading: boolean;
   _chatInvitesLoaded: boolean;
+  _chatInvitesError: string;
   _newChatInviteMaxUses: string;
   _showChatInviteForm: boolean;
   /** Redeem-code input in the sidebar (POST /api/v1/invites/:code/join). */

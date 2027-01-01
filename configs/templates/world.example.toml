@@ -1,0 +1,39 @@
+# World Seed Configuration (TOML format)
+#
+# Worlds created on app start from seeding config (seedData.worlds).
+# Seeding is idempotent per (owner, name): existing worlds are skipped, and
+# child locations / items / quests / lorebook entries seed only on first
+# creation.
+#
+# Copy the shape below into your seeding config under `seedData.worlds`.
+
+# [[worlds]]
+# name = "Glass Kingdom"
+# creator = "admin"            # username of a seeded/existing user
+# description = "A kingdom of glass towers."
+# visibility = "private"       # private | public
+#
+# [[worlds.locations]]
+# name = "Glass Tower"
+# description = "The tallest tower in the kingdom."
+#
+# ── Lorebook (seeded on creation only, idempotent) ──────────
+# Canonical LorebookData shape (src/characters/spec/lorebook.ts);
+# persisted to world_lore_entries on world creation.
+#
+# [worlds.lorebook]
+# name = "Glass Kingdom Lore"
+#
+# [[worlds.lorebook.entries]]
+# keys = ["kingdom", "realm"]
+# content = "A kingdom of glass towers."
+# enabled = true
+# insertion_order = 1
+# case_sensitive = false
+# name = "Kingdom"
+# priority = 5
+# id = 0
+# comment = "world primer"
+# selective = false
+# constant = false
+# position = "before_char"   # before_char | after_char

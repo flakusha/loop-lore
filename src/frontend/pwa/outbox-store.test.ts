@@ -150,6 +150,47 @@ describe("outbox store — drain", () => {
     expect(store.entries()[0]?.attempts,).toBe(0,); // offline never counts toward poison
   });
 
+  test("a thrown Unauthorized pauses the round without counting an attempt", async () => {
+    const store = createOutbox({ storage: fakeStorage(), },);
+    enqueueTwo(store,);
+    let calls = 0;
+    const report = await store.drain(async () => {
+      calls += 1;
+      throw new Error("Unauthorized",);
+    },);
+
+    expect(calls,).toBe(1,); // pauses at the first entry
+    expect(report.delivered,).toEqual([],);
+    expect(report.dropped,).toEqual([],); // nothing discarded on session expiry
+    expect(store.depth(),).toBe(2,); // BOTH entries stay queued
+    expect(store.entries()[0]?.attempts,).toBe(0,); // re-auth replays from zero
+    expect(store.entries()[1]?.attempts,).toBe(0,); // second entry never attempted
+    expect(report.pending,).toBe(2,);
+  });
+
+  test("a 400 drops immediately as poison on round 1", async () => {
+    const store = createOutbox({ storage: fakeStorage(), },);
+    const queued = enqueueTwo(store,);
+    const report = await store.drain(async () => ({ ok: false, status: 400, }));
+
+    // A poison 4xx drops only that entry but the round keeps draining, so a
+    // send that rejects EVERY entry drops both.
+    expect(report.dropped.map((d,) => d.entry.id),).toEqual(queued.map((e,) => e.id),);
+    expect(report.dropped.every((d,) => d.reason === "poison" && d.status === 400),).toBe(true,);
+
+    expect(store.depth(),).toBe(0,);
+  });
+
+  test("a 429 is transient: counts an attempt and pauses instead of poisoning", async () => {
+    const store = createOutbox({ storage: fakeStorage(), },);
+    enqueueTwo(store,);
+    const report = await store.drain(async () => ({ ok: false, status: 429, }));
+
+    expect(report.dropped,).toEqual([],);
+    expect(store.entries()[0]?.attempts,).toBe(1,);
+    expect(report.pending,).toBe(2,);
+  });
+
   test("a poison 4xx drops ONLY that entry and keeps draining the rest", async () => {
     const store = createOutbox({ storage: fakeStorage(), },);
     const queued = enqueueTwo(store,);
@@ -187,26 +228,33 @@ describe("outbox store — drain", () => {
     expect(report.pending,).toBe(2,);
   });
 
-  test("poison policy: max attempts then surface + drop with the message", async () => {
+  test("the attempt ceiling keeps the entry queued and surfaces it once", async () => {
     const store = createOutbox({ storage: fakeStorage(), },);
-    const [poisoned, fresh,] = enqueueTwo(store,);
+    const [stalled, fresh,] = enqueueTwo(store,);
 
     // Rounds 1 + 2: 503 twice → attempts 1, 2, round pauses each time.
     await store.drain(async () => ({ ok: false, status: 503, }));
     await store.drain(async () => ({ ok: false, status: 503, }));
     expect(store.entries()[0]?.attempts,).toBe(2,);
 
-    // Round 3: a third 5xx crosses OUTBOX_MAX_ATTEMPTS → the poisoned entry is
-    // surfaced + dropped; the round continues to the next entry (fresh 503 →
-    // attempt 1, paused — order preserved, nothing after it sent).
+    // Round 3: a third 5xx crosses OUTBOX_MAX_ATTEMPTS → the entry is
+    // surfaced (stalled) but STAYS queued — a server-side failure never
+    // drops the user message. The round continues to the next entry (fresh
+    // 503 → attempt 1, paused — order preserved).
     const report = await store.drain(async () => ({ ok: false, status: 503, }));
     expect(OUTBOX_MAX_ATTEMPTS,).toBe(3,);
-    expect(report.dropped.map((d,) => d.entry.id),).toEqual([poisoned?.id,],);
-    expect(report.dropped[0]?.reason,).toBe("max-attempts",);
-    expect(report.dropped[0]?.status,).toBe(503,);
+    expect(report.dropped,).toEqual([],);
+    expect(report.stalled.map((e,) => e.id),).toEqual([stalled?.id,],);
     expect(report.delivered,).toEqual([],);
-    expect(store.entries().map((e,) => e.id),).toEqual([fresh?.id,],);
-    expect(store.entries()[0]?.attempts,).toBe(1,);
+    expect(store.entries().map((e,) => e.id),).toEqual([stalled?.id, fresh?.id,],);
+    expect(store.entries()[0]?.attempts,).toBe(3,);
+    expect(store.entries()[1]?.attempts,).toBe(1,);
+
+    // Round 4: the entry is already at the ceiling — it stays queued and is
+    // NOT surfaced again (the toast fires once per entry).
+    const again = await store.drain(async () => ({ ok: false, status: 503, }));
+    expect(again.stalled,).toEqual([],);
+    expect(store.entries().map((e,) => e.id),).toEqual([stalled?.id, fresh?.id,],);
   });
 
   test("a previously-failed entry still delivers when a replay succeeds", async () => {
@@ -294,6 +342,26 @@ describe("isOfflineClassError", () => {
       const err = Object.assign(new Error(`transport status ${status}`,), { status, },);
       expect(isOfflineClassError(err,),).toBe(true,);
     }
+  });
+
+  test("transport-death messages win over an attached in-range status", () => {
+    for (
+      const message of [
+        "Failed to fetch",
+        "fetch failed",
+        "Load failed",
+        "NetworkError when attempting to fetch resource.",
+        "Network request failed",
+        "Request timed out after 30000ms",
+        "Request aborted",
+      ]
+    ) {
+      const err = Object.assign(new Error(message,), { status: 503, },);
+      expect(isOfflineClassError(err,),).toBe(true,);
+    }
+
+    // A genuine HTTP answer with a status-like message stays non-offline.
+    expect(isOfflineClassError(Object.assign(new Error("HTTP 503",), { status: 503, },),),).toBe(false,);
   });
 });
 

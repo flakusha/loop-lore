@@ -423,4 +423,29 @@ describe("Wardrobe chat override routes", () => {
 
     expect(res.status,).toBe(404,);
   });
+
+  test("unexpected DB failure is 500 without leaking SQL detail", async () => {
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "insertInto") {
+          return () => {
+            throw new Error("SQLITE_CONSTRAINT: secret_table detail",);
+          };
+        }
+
+        return Reflect.get(target, prop, receiver,);
+      },
+    },) as Kysely<DB>;
+
+    const res = await makeApp(failingDb, OWNER_USER, "user",).handle(
+      new Request(`http://localhost/api/chats/${CHAT}/wardrobe-override`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actor_id: OWNER, outfit_id: itemId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    expect(await res.text(),).not.toContain("secret_table",);
+  });
 });

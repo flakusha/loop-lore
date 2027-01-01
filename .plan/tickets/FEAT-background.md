@@ -3,7 +3,8 @@
 
 # FEAT: Background Removal — Matting Backends + Alpha Serving
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** 2026-12-26 split (verified dev @af2cc666a): slices 1/2/5 landed — config factory `resolveMattingProvider*` (`src/generation/matting/factory.ts`, incl. DB-threaded honkbox via honkbox-comfyui-provider `f2c5ea6fe`), rembg provider (`providers.ts`), Comfy provider (`comfy-provider.ts`), wired into emotion-avatar generation (`src/characters/services/emotion-avatar-service/index.ts:120`). Remains open: trigger/serve routes (`GET /api/assets/:id/matted`, `POST /matte` — none in `src/routes/`), signed-URL matted action, VN sprite preference (nothing in `src/frontend/vn/`), phase-2 in-process ONNX. Do not close.
 **Priority:** high
 **Effort:** high
 **Summary:** Background removal for generated character/sprite images — pluggable matting backends (ComfyUI BiRefNet graph, rembg HTTP sidecar, phase-2 in-process ONNX; sd.cpp ruled out — no matting endpoint), async matted derivative, and serving the cut-out on request (`GET /api/assets/:id/matted`).

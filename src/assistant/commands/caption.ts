@@ -11,46 +11,31 @@
  */
 
 import { handleImageCaption, } from "../../generation/caption-route";
-import { type CommandResult, registerCommand, } from "./registry";
+import { safeResponseJson, } from "../../utils";
+import { findLastImageMessage, } from "./find-last-image";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
   const target = args[0] || "last";
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Caption unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.caption.noDatabase",);
   }
 
   let messageId: string | undefined;
 
   if (target === "last") {
-    // Find the most recent message with an attached image
-    const recentMsgs = ctx.messages ?? [];
-    for (const msg of [...recentMsgs,].reverse()) {
-      const assets = await db
-        .selectFrom("asset_links",)
-        .innerJoin("assets", "assets.id", "asset_links.asset_id",)
-        .where("asset_links.entity_type", "=", "message",)
-        .where("asset_links.entity_id", "=", msg.id,)
-        .where("assets.mime_type", "like", "image/%",)
-        .select(["assets.id",],)
-        .limit(1,)
-        .execute();
-
-      if (assets.length > 0) {
-        messageId = msg.id;
-        break;
-      }
-    }
+    // Find the most recent message with an attached image (one query).
+    const hit = await findLastImageMessage(db, ctx.messages,);
+    if (hit) { messageId = hit.messageId; }
   } else {
     // Treat as message ID
     messageId = target;
   }
 
   if (!messageId) {
-    return {
-      systemMessage: "No image found to caption. Send an image first, then use /caption.",
-      handled: true,
-    };
+    return sys("assistant.caption.noImage",);
   }
 
   // Get asset IDs for this message
@@ -64,10 +49,7 @@ registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
     .execute();
 
   if (linkedAssets.length === 0) {
-    return {
-      systemMessage: `No image assets found for message ${messageId}.`,
-      handled: true,
-    };
+    return sys("assistant.caption.noAssets", { messageId, },);
   }
 
   const assetIds = Array.from(linkedAssets, (a,) => a.id,);
@@ -83,47 +65,55 @@ registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
       ctx.userId,
     );
 
-    const data = await response.json() as {
-      data?: { assetId: string; caption: string }[];
-      error?: string;
-    };
-
-    if (!response.ok || data.error) {
-      return {
-        systemMessage: `**Caption generation failed:** ${data.error ?? "Unknown error"}`,
-        handled: true,
-      };
+    const body = await safeResponseJson(response,);
+    if (typeof body !== "object" || body === null || Array.isArray(body,)) {
+      throw new Error("Malformed JSON response",);
     }
 
-    const captions = data.data ?? [];
+    const payload = body as Record<string, unknown>;
+    const errorText = typeof payload.error === "string" ? payload.error : undefined;
+
+    if (!response.ok || errorText) {
+      return sys("assistant.caption.failed", { reason: errorText ?? msg("assistant.caption.unknownError",), },);
+    }
+
+    const rawCaptions = payload.data;
+    if (!Array.isArray(rawCaptions,)) {
+      throw new Error("Malformed JSON response",);
+    }
+
+    const captions: { assetId: string; caption: string }[] = [];
+    for (const entry of rawCaptions) {
+      if (typeof entry !== "object" || entry === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      const item = entry as Record<string, unknown>;
+      if (typeof item.assetId !== "string" || typeof item.caption !== "string") {
+        throw new Error("Malformed JSON response",);
+      }
+
+      captions.push({ assetId: item.assetId, caption: item.caption, },);
+    }
+
     if (captions.length === 0) {
-      return {
-        systemMessage: "**Caption generation failed:** No captions returned.",
-        handled: true,
-      };
+      return sys("assistant.caption.failed", { reason: msg("assistant.caption.noCaptions",), },);
     }
 
     // Build caption list — filter captions with content, then format each
-    const captionLines: string[] = [];
+    const captionLines: SystemMessageParam[] = [];
     for (const c of captions) {
-      if (c.caption) { captionLines.push(`**${c.assetId.slice(0, 8,)}:** ${c.caption}`,); }
+      if (c.caption) {
+        captionLines.push(msg("assistant.caption.captionLine", { id: c.assetId.slice(0, 8,), caption: c.caption, },),);
+      }
     }
 
-    const captionList = captionLines.join("\n\n",);
-
-    return {
-      systemMessage: captionList
-        ? `**Image captions:**\n\n${captionList}`
-        : "No captions could be generated for the image.",
-      action: "caption-image",
-      actionPayload: { messageId, assetIds, captions, },
-      handled: true,
-    };
+    const actionPayload = { messageId, assetIds, captions, };
+    return captionLines.length > 0
+      ? sys("assistant.caption.list", { lines: captionLines, }, { action: "caption-image", actionPayload, },)
+      : sys("assistant.caption.none", undefined, { action: "caption-image", actionPayload, },);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "Unknown error";
-    return {
-      systemMessage: `**Caption generation failed:** ${msg}`,
-      handled: true,
-    };
+    const reason = error instanceof Error ? error.message : msg("assistant.caption.unknownError",);
+    return sys("assistant.caption.failed", { reason, },);
   }
 }, { capabilities: ["read-chat", "write-asset", "network",], },);

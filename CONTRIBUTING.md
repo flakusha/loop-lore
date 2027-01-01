@@ -12,20 +12,28 @@ Thank you for your interest in contributing!
 git clone https://github.com/yourname/loop-lore
 cd loop-lore
 
-# Install hooks (required for commit validation)
-git config core.hooksPath .githooks
-
-# Install dependencies
+# Install hooks (optional; CI blocks typecheck/lint/format/tests).
+# CI does NOT gate Co-Authored-By trailers or SPDX headers (advisory only):
+# preserve those two policies manually. Point your checkout at .githooks via
+# the hooksPath setting (ask a maintainer for the exact one-liner; persistent
+# config is theirs to run).
 bun install
 
-# Run checks
-bun run check  # typecheck + lint + format
+# Fast iteration gate; full gate before opening a PR
+bun run check:fast
+bun run check  # full parallel gate (skips only the browser baseline)
 bun test        # unit tests
 ```
 
 ## Commit Guidelines
 
-All commits must follow [Conventional Commits](https://www.conventionalcommits.org/):
+Commits should follow [Conventional Commits](https://www.conventionalcommits.org/).
+The local hook BLOCKS on dprint format drift; only shfmt drift is warn-only.
+`WIP:`, `fixup!`, and `squash!` are accepted locally but FAIL the PR commit
+check — squash or reword them before opening a PR; `Revert "..."` passes.
+For a WIP stack you can skip local hooks with `SKIP_HOOKS=1`, but that also
+bypasses the two local-only policies (Co-Authored-By trailers and SPDX),
+which operators must preserve manually.
 
 ```
 type(scope): short description (≤72 chars)
@@ -42,10 +50,10 @@ fix(db): correct chat participant FK
 
 ## Pull Request Process
 
-1. Create feature branch from `master`
-2. Make changes with valid commits
+1. Create feature branch from `dev`
+2. Make changes (conventional-commit format; CI enforces it on PR events only, not on direct pushes to `dev`)
 3. All CI checks must pass (`bun run check`, tests)
-4. Open PR to `master`
+4. Open PR to `dev`
 
 ### PR Title Format
 
@@ -64,7 +72,7 @@ Use conventional commit format in PR titles:
 
 | Branch      | Purpose                  |
 | ----------- | ------------------------ |
-| `master`    | Main development         |
+| `dev`       | Main development         |
 | `release/0` | 0.x maintenance          |
 | `release/1` | 1.x maintenance (future) |
 

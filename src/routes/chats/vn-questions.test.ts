@@ -9,22 +9,24 @@
  * chat exists), and a question id belonging to ANOTHER chat is rejected
  * rather than answered.
  */
-import { describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
 import type { DB, } from "../../db/schema";
-import { createTestDb, } from "../../test-utils/create-test-db";
+import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
   insertChatParticipants,
   insertChats,
+  insertModerationActions,
   insertUsers,
   insertVnQuestions,
 } from "../../test-utils/insert-helpers";
 import { chatsRoutes, } from "./index";
+import { guardVnChat, parseVnSceneIndex, type VnCtx, } from "./vn-questions";
 
 const OWNER_ID = randomUUID();
 const PARTICIPANT_ID = randomUUID();
@@ -33,10 +35,10 @@ const CHAT_ID = randomUUID();
 const OTHER_CHAT_ID = randomUUID();
 
 /** Build chatsRoutes with the v1 prefix (FE contract) under a test auth derive. */
-function makeApp(db: Kysely<DB>, userId: string,) {
+function makeApp(db: Kysely<DB>, userId: string, userRole = "member",) {
   const config = createConfigSchema().defaults as Config;
   return new Elysia()
-    .derive(() => ({ userId, userRole: "member", }))
+    .derive(() => ({ userId, userRole, }))
     .use(chatsRoutes({ database: db, config, }, "/api/v1",),);
 }
 
@@ -409,5 +411,331 @@ describe("guarded VN questions routes under /api/v1", () => {
     expect(body.locationId ?? null,).toBeNull();
 
     await db.destroy();
+  });
+});
+
+/**
+ * Seed a PUBLIC VN chat with owner, participant, unowned outsider and a
+ * character participant so denied writes can be checked for side effects.
+ */
+async function seedPublicQuestions(db: Kysely<DB>,) {
+  const ownerId = randomUUID();
+  const participantId = randomUUID();
+  const outsiderId = randomUUID();
+  const chatId = randomUUID();
+
+  await insertUsers(db, `pub-owner-${ownerId}`, "Owner", { id: ownerId, } as never,);
+  await insertActors(db, "Owner", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+  await insertUsers(db, `pub-part-${participantId}`, "Participant", { id: participantId, } as never,);
+  await insertActors(
+    db,
+    "Participant",
+    { id: participantId, user_id: participantId, owner_id: participantId, } as never,
+  );
+
+  await insertUsers(db, `pub-outsider-${outsiderId}`, "Outsider", { id: outsiderId, } as never,);
+  await insertActors(db, "Outsider", { id: outsiderId, user_id: outsiderId, owner_id: outsiderId, } as never,);
+
+  await insertChats(db, "Public VN Chat", ownerId, {
+    id: chatId,
+    type: "group",
+    mode: "vn",
+    visibility: "public",
+  } as never,);
+
+  await insertChatParticipants(db, chatId, participantId, {} as never,);
+
+  // Character participant so a permitted write would apply impacts and the
+  // denial tests can prove nothing reached character_mood/relationships.
+  const characterId = await insertActors(db, "Mira", { actor_type: "character", } as never,);
+  await insertChatParticipants(db, chatId, characterId, {} as never,);
+
+  const questionId = await insertVnQuestions(db, chatId, 0, "Who opened the door?", new Date().toISOString(), {
+    speaker_id: "Ada",
+    options: OPTIONS_JSON,
+    relationship_impact: JSON.stringify({ ada: 10, },),
+    mood_impact: JSON.stringify({ wary: 5, },),
+    status: "available",
+  },);
+
+  return { ownerId, participantId, outsiderId, chatId, questionId, };
+}
+
+describe("VN question write gate on a public chat", () => {
+  test("an unowned outsider cannot answer: 404, row unchanged, no impacts applied", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicQuestions(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-questions/${s.questionId}/answer`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ optionId: "o1", },),
+        },
+      ),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat not found",);
+
+    const row = await db.selectFrom("vn_questions",)
+      .select(["status", "selected_option_id", "answered_at",],)
+      .where("id", "=", s.questionId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("available",);
+    expect(row.selected_option_id,).toBeNull();
+    expect(row.answered_at,).toBeNull();
+    expect(await db.selectFrom("character_mood",).selectAll().execute(),).toHaveLength(0,);
+    expect(await db.selectFrom("character_relationships",).selectAll().execute(),).toHaveLength(0,);
+
+    await db.destroy();
+  });
+
+  test("an unowned outsider cannot dismiss a question: 404, row unchanged", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicQuestions(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-questions/${s.questionId}/dismiss`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat not found",);
+
+    const row = await db.selectFrom("vn_questions",)
+      .select(["status",],)
+      .where("id", "=", s.questionId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("available",);
+
+    await db.destroy();
+  });
+
+  test("a public-chat reader can still list questions (read stays read-level)", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicQuestions(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(`http://localhost/api/v1/chats/${s.chatId}/vn-questions?sceneIndex=0`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { questions: unknown[] };
+    expect(body.questions,).toHaveLength(1,);
+
+    await db.destroy();
+  });
+
+  test("a participant can still answer a question on a public chat", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicQuestions(db,);
+
+    const res = await makeApp(db, s.participantId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-questions/${s.questionId}/answer`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ optionId: "o1", },),
+        },
+      ),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("vn_questions",)
+      .select(["status",],)
+      .where("id", "=", s.questionId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("answered",);
+
+    await db.destroy();
+  });
+
+  test("the chat owner can still dismiss a question on a public chat", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicQuestions(db,);
+
+    const res = await makeApp(db, s.ownerId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-questions/${s.questionId}/dismiss`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("vn_questions",)
+      .select(["status",],)
+      .where("id", "=", s.questionId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("dismissed",);
+
+    await db.destroy();
+  });
+
+  test("an admin.chat holder who is not a member can still answer", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicQuestions(db,);
+
+    const res = await makeApp(db, s.outsiderId, "admin",).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-questions/${s.questionId}/answer`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ optionId: "o1", },),
+        },
+      ),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("vn_questions",)
+      .select(["status",],)
+      .where("id", "=", s.questionId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("answered",);
+
+    await db.destroy();
+  });
+});
+
+/**
+ * Direct unit tests for the shared VN guards: `guardVnChat` (requireUserId
+ * short-circuit + checkChatAccess mapping) and `parseVnSceneIndex`
+ * (non-negative integer or 400). Complements the route-level tests above
+ * by pinning the exact refusal reasons of the helper itself.
+ */
+
+function vnCtx(userId: string | null, chatId: string, userRole?: string | null, sceneIndex?: unknown,): VnCtx {
+  return {
+    userId,
+    userRole: userRole ?? null,
+    params: { id: chatId, },
+    query: { sceneIndex, },
+  } as unknown as VnCtx;
+}
+
+describe("guardVnChat", () => {
+  let db: Kysely<DB>;
+  let sqlite: TestDb["sqlite"];
+  let ownerId: string;
+  let participantId: string;
+  let outsiderId: string;
+  let privateChatId: string;
+  let publicChatId: string;
+
+  beforeAll(async () => {
+    ({ db, sqlite, } = await createTestDb());
+    ownerId = randomUUID();
+    participantId = randomUUID();
+    outsiderId = randomUUID();
+    await insertUsers(db, "vn-owner", "Owner", { id: ownerId, } as never,);
+    await insertUsers(db, "vn-participant", "Participant", { id: participantId, } as never,);
+    await insertUsers(db, "vn-outsider", "Outsider", { id: outsiderId, } as never,);
+    // chat_participants.actor_id is an FK into actors, so every chat member
+    // needs a same-id actor row (mirrors the seed() helper above).
+    await insertActors(db, "Owner Actor", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+    await insertActors(
+      db,
+      "Participant Actor",
+      { id: participantId, user_id: participantId, owner_id: ownerId, } as never,
+    );
+
+    await insertActors(db, "Outsider Actor", { id: outsiderId, user_id: outsiderId, owner_id: outsiderId, } as never,);
+
+    privateChatId = await insertChats(db, "Private chat", ownerId, { visibility: "private", },);
+    publicChatId = await insertChats(db, "Public chat", ownerId, { visibility: "public", },);
+    await insertChatParticipants(db, privateChatId, participantId,);
+  },);
+
+  afterAll(async () => {
+    await sqlite.close();
+  },);
+
+  test("a missing userId short-circuits with the 401 response", async () => {
+    const result = await guardVnChat(db, vnCtx(null, privateChatId,),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.response.status,).toBe(401,); }
+  });
+
+  test("a participant passes through with their identity and chat id", async () => {
+    const result = await guardVnChat(db, vnCtx(participantId, privateChatId, "member",),);
+    expect(result,).toEqual({ ok: true, userId: participantId, chatId: privateChatId, },);
+  });
+
+  test("the chat creator passes through", async () => {
+    const result = await guardVnChat(db, vnCtx(ownerId, privateChatId, "member",),);
+    expect(result.ok,).toBe(true,);
+  });
+
+  test("an unknown chat id maps to the not_found 404 response", async () => {
+    const result = await guardVnChat(db, vnCtx(outsiderId, randomUUID(), "member",),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.response.status,).toBe(404,);
+      const body = await result.response.json() as { error: string };
+      expect(body.error,).toBe("Chat not found",);
+    }
+  });
+
+  test("an outsider on a private chat reads as not_found, not forbidden", async () => {
+    const result = await guardVnChat(db, vnCtx(outsiderId, privateChatId, "member",),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.response.status,).toBe(404,); }
+  });
+
+  test("an outsider on a public chat passes without membership", async () => {
+    const result = await guardVnChat(db, vnCtx(outsiderId, publicChatId, "member",),);
+    expect(result.ok,).toBe(true,);
+  });
+
+  test("a banned participant is refused with the forbidden 403", async () => {
+    const bannedId = randomUUID();
+    await insertUsers(db, "vn-banned", "Banned", { id: bannedId, } as never,);
+    await insertActors(db, "Banned Actor", { id: bannedId, user_id: bannedId, owner_id: bannedId, } as never,);
+    await insertChatParticipants(db, publicChatId, bannedId,);
+    await insertModerationActions(db, "ban", bannedId, ownerId, "spam", "chat", {
+      scope_id: publicChatId,
+    },);
+
+    const result = await guardVnChat(db, vnCtx(bannedId, publicChatId, "member",),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.response.status,).toBe(403,);
+      const body = await result.response.json() as { error: string };
+      expect(body.error,).toBe("User is banned",);
+    }
+  });
+});
+
+describe("parseVnSceneIndex", () => {
+  test("accepts non-negative integer strings, including 0 and empty-string 0", () => {
+    for (const [raw, expected,] of [["0", 0,], ["3", 3,], ["", 0,], [" 2 ", 2,], ["1e2", 100,],] as const) {
+      const result = parseVnSceneIndex(vnCtx("u", "c", undefined, raw,),);
+      expect(result,).toEqual({ ok: true, sceneIndex: expected, },);
+    }
+  });
+
+  test("rejects non-numeric, fractional, negative and absent values with the 400", async () => {
+    for (const raw of ["1abc", "1.5", "-1", "abc", undefined, "NaN", "Infinity",]) {
+      const result = parseVnSceneIndex(vnCtx("u", "c", undefined, raw,),);
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) {
+        expect(result.response.status,).toBe(400,);
+        const body = await result.response.json() as { error: string };
+        expect(body.error,).toBe("sceneIndex must be a non-negative integer",);
+      }
+    }
   });
 });

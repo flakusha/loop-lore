@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { AdminTemplateListResponse, } from "../../../validation/schemas/responses";
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -11,6 +13,9 @@ import type { AdminTemplates, NewProfile, ProfileDetail, ProfileSummary, } from 
 
 const log = rootLog.child({ module: "admin-templates", },);
 
+let templatesSeq = 0;
+let selectedProfileSeq = 0;
+
 export const profiles = {
   // ── List state ──────────────────────────────────────
   templateProfiles: [] as ProfileSummary[],
@@ -18,9 +23,12 @@ export const profiles = {
   builtinCount: 0,
   customCount: 0,
   loadingTemplates: false,
+  templatesError: "",
 
   // ── Detail view state ───────────────────────────────
   selectedProfile: null as ProfileDetail | null,
+  selectedProfileId: "",
+  selectedProfileError: "",
 
   // ── Create modal state ──────────────────────────────
   showCreateModal: false,
@@ -38,29 +46,35 @@ export const profiles = {
    * @returns {Promise<void>}
    */
   async loadTemplates() {
+    const seq = ++templatesSeq;
     this.loadingTemplates = true;
+    this.templatesError = "";
     try {
       const res = await apiFetch("/api/v1/admin/templates", {
         headers: { Accept: "application/json", },
       },);
 
-      if (res.ok) {
-        const data = parseOr(AdminTemplateListResponse, await res.json(), {
-          profiles: [],
-          defaultProfileId: "sdxl",
-          builtinCount: 0,
-          customCount: 0,
-        },);
+      if (seq !== templatesSeq) { return; }
 
-        this.templateProfiles = data.profiles;
-        this.defaultProfileId = data.defaultProfileId || "sdxl";
-        this.builtinCount = data.builtinCount;
-        this.customCount = data.customCount;
-      }
-    } catch {
+      const data = parseOr(AdminTemplateListResponse, await safeResponseJson(res,), {
+        profiles: [],
+        defaultProfileId: "sdxl",
+        builtinCount: 0,
+        customCount: 0,
+      },);
+
+      if (seq !== templatesSeq) { return; }
+
+      this.templateProfiles = data.profiles;
+      this.defaultProfileId = data.defaultProfileId || "sdxl";
+      this.builtinCount = data.builtinCount;
+      this.customCount = data.customCount;
+    } catch (error) {
+      if (seq !== templatesSeq) { return; }
       log.warn("Network error loading templates",);
+      this.templatesError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     } finally {
-      this.loadingTemplates = false;
+      if (seq === templatesSeq) { this.loadingTemplates = false; }
     }
   },
 
@@ -71,16 +85,24 @@ export const profiles = {
    * @returns {Promise<void>}
    */
   async selectProfile(id: string,) {
+    const seq = ++selectedProfileSeq;
+    this.selectedProfileId = id;
+    this.selectedProfileError = "";
     try {
       const res = await apiFetch(`/api/v1/admin/templates/${id}`, {
         headers: { Accept: "application/json", },
       },);
 
-      if (res.ok) {
-        this.selectedProfile = await res.json();
-      }
-    } catch {
+      if (seq !== selectedProfileSeq) { return; }
+
+      const parsedJson: unknown = await safeResponseJson(res,);
+      if (seq !== selectedProfileSeq) { return; }
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      this.selectedProfile = parsedJson as any;
+    } catch (error) {
+      if (seq !== selectedProfileSeq) { return; }
       log.warn(`Failed to load profile ${id}`,);
+      this.selectedProfileError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     }
   },
 
@@ -89,7 +111,10 @@ export const profiles = {
    * @returns {void}
    */
   clearSelection(this: AdminTemplates,) {
+    selectedProfileSeq++;
     this.selectedProfile = null;
+    this.selectedProfileId = "";
+    this.selectedProfileError = "";
     this.editingTemplate = null;
   },
 
@@ -101,19 +126,14 @@ export const profiles = {
    */
   async deleteProfile(id: string,) {
     try {
-      const res = await apiFetch(`/api/v1/admin/templates/${id}`, {
+      await apiFetch(`/api/v1/admin/templates/${id}`, {
         method: "DELETE",
       },);
 
-      if (res.ok) {
-        showToast("success", t("toasts.profileDeleted",),);
-        await this.loadTemplates();
-      } else {
-        const err = await res.json();
-        showToast("error", err.error || t("toasts.failedDelete",),);
-      }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+      showToast("success", t("toasts.profileDeleted",),);
+      await this.loadTemplates();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failedDelete",),),);
     }
   },
 
@@ -132,7 +152,7 @@ export const profiles = {
         if (trimmed) { families.push(trimmed,); }
       }
 
-      const res = await apiFetch("/api/v1/admin/templates", {
+      await apiFetch("/api/v1/admin/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({
@@ -144,24 +164,19 @@ export const profiles = {
         },),
       },);
 
-      if (res.ok) {
-        showToast("success", t("toasts.profileCreated",),);
-        this.showCreateModal = false;
-        this.newProfile = {
-          id: "",
-          name: "",
-          families: "",
-          promptFormat: "tags",
-          maxTokenHint: 150,
-        };
+      showToast("success", t("toasts.profileCreated",),);
+      this.showCreateModal = false;
+      this.newProfile = {
+        id: "",
+        name: "",
+        families: "",
+        promptFormat: "tags",
+        maxTokenHint: 150,
+      };
 
-        await this.loadTemplates();
-      } else {
-        const err = await res.json();
-        showToast("error", err.error || t("toasts.failedCreate",),);
-      }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+      await this.loadTemplates();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failedCreate",),),);
     }
   },
 };

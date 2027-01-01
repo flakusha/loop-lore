@@ -3,12 +3,17 @@
 
 // ── Admin Page component (admin.html) — orchestrator ──────────
 
+import { safeResponseJson, } from "../../utils";
 import { adminAnalytics, } from "./admin-analytics";
+import { adminAnalyticsComparisons, } from "./admin-analytics-comparisons";
 import { adminApprovals, } from "./admin-approvals";
+import { adminAssetReviews, } from "./admin-asset-reviews";
 import { adminAudit, } from "./admin-audit";
 import { adminChats, } from "./admin-chats";
 import { adminClassifierVocab, } from "./admin-classifier-vocab";
+import { adminCron, } from "./admin-cron";
 import { adminFederation, } from "./admin-federation";
+import { adminGenerationPause, } from "./admin-generation-pause";
 import { adminHarness, } from "./admin-harness";
 import { adminKnowledgeGraph, } from "./admin-knowledge-graph";
 import { adminLora, } from "./admin-lora";
@@ -75,12 +80,16 @@ adminGlobals.adminPage = function() {
     ...adminModels,
     ...adminLora,
     ...adminReview,
+    ...adminAssetReviews,
     ...adminApprovals,
     ...adminSystem,
+    ...adminGenerationPause,
+    ...adminCron,
     ...adminClassifierVocab,
     ...adminTemplates,
     ...adminWorkflows,
     ...adminAnalytics,
+    ...adminAnalyticsComparisons,
     ...adminKnowledgeGraph,
     ...adminFederation,
     ...createProviderWizard(),
@@ -90,6 +99,8 @@ adminGlobals.adminPage = function() {
      * @returns {Promise<void>}
      */
     async init() {
+      const hashTab = globalThis.location?.hash?.slice(1,);
+      if (hashTab === "harness" || hashTab === "harnessQueue") { this.showTab(hashTab,); }
       await this.loadOverview();
       this._overviewPollTimer = setInterval(() => {
         this.loadOverview();
@@ -101,6 +112,13 @@ adminGlobals.adminPage = function() {
      */
     destroy() {
       this.destroyFederation();
+
+      if (this.healthRefreshInterval) {
+        clearInterval(this.healthRefreshInterval,);
+        this.healthRefreshInterval = null;
+        this.healthAutoRefresh = false;
+      }
+
       if (!this._overviewPollTimer) { return; }
       clearInterval(this._overviewPollTimer,);
       this._overviewPollTimer = null;
@@ -151,8 +169,15 @@ adminGlobals.adminPage = function() {
           this.loadSdStatus();
           this.loadSdConfig();
           this.loadModelCapabilities();
+          this.loadRankingOverrides();
           this.loadComparisonHistory();
           this.loadModelNews();
+          break;
+        }
+
+        case "localModels": {
+          this.loadSdCppDiscovery();
+          this.loadComfyDiscovery();
           break;
         }
 
@@ -164,6 +189,7 @@ adminGlobals.adminPage = function() {
         case "review": {
           this.loadReview();
           this.loadApprovals();
+          this.loadAssetReviews();
           break;
         }
 
@@ -179,18 +205,22 @@ adminGlobals.adminPage = function() {
 
         case "plugins": {
           this.loadPlugins();
+          this.loadDiscover();
           break;
         }
 
         case "system": {
+          this.loadGenerationPause();
           this.loadSystemConfig();
           this.loadNsfwConfig();
           this.loadClassifierVocab();
+          this.loadCronJobs();
           break;
         }
 
         case "analytics": {
           this.loadAnalytics();
+          this.loadComparisons();
           this.loadKnowledgeGraph();
           break;
         }
@@ -249,11 +279,27 @@ adminGlobals.adminPage = function() {
           throw new Error("admin overview load failed",);
         }
 
-        if (statsRes.value.ok) { this.stats = await statsRes.value.json(); }
-        if (auditRes.value.ok) {
-          const d = await auditRes.value.json();
-          this.recentEntries = (d.data || []).slice(0, 20,);
+        const stats = await safeResponseJson(statsRes.value,) as Record<string, any>;
+        if (stats === null) {
+          throw new Error("Malformed JSON response",);
         }
+
+        this.stats = stats as {
+          users: number;
+          chats: number;
+          messages: number;
+          characters: number;
+          assets: number;
+          worlds: number;
+          deltas: { users: number; chats: number; worlds: number; assets: number };
+        };
+
+        const d = await safeResponseJson(auditRes.value,) as Record<string, any>;
+        if (d === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        this.recentEntries = (d.data || []).slice(0, 20,);
       } catch {
         /* ignore */
       }

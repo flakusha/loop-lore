@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 280
+// cohesive route handler: asset-ownership gates and transactional voice attach
+
 import { Elysia, } from "elysia";
+import { requireAssetOwner, } from "../../assets/controller";
+import { parseAlternateGreetings, } from "../../characters/greetings";
 import { assertNoCrossBoundaryWrite, } from "../../characters/world-boundary";
 import { updateWithVersionCheck, } from "../../db/optimistic-locking";
 import { can, } from "../../users/permissions";
@@ -13,12 +18,17 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { type ActorPinPayload, settingsWithActorPin, } from "./actor-pin";
 import type { HandlerOpts, } from "./types";
 import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpers";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
+import {
+  attachVoiceSample,
+  removeVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
 
 /**
  * @param opts - handler options (database)
@@ -27,13 +37,15 @@ import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpe
  */
 export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
+  const rollback = Symbol("voice-attach-rollback",);
 
   return new Elysia({ name: "characters-update", },)
     .put(
       `${prefix}/actors/:actorId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
         const { settings, contentVersion, } = ctx.body as { settings?: unknown; contentVersion?: number };
-        const userId = requireUserId(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
 
         const actor = await database
@@ -44,13 +56,18 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!actor) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: auth.t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
-        if (actor.owner_id !== userId && !can(ctx.userRole, "admin.character",)) {
-          return jsonError({ message: ctx.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
+        const isOwner = actor.owner_id === userId;
+        const canEdit = isOwner
+          ? (can(auth.userRole, "character.edit_own",) || can(auth.userRole, "character.edit_any",))
+          : can(auth.userRole, "character.edit_any",);
+
+        if (!canEdit) {
+          return jsonError({ message: auth.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
         }
 
         // CHAR-1: optimistic concurrency version is REQUIRED. Without it,
@@ -58,7 +75,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         // Clients send `contentVersion` from the prior GET response.
         if (contentVersion === undefined) {
           return jsonError({
-            message: ctx.t?.("characters.contentVersionRequired",) ??
+            message: auth.t?.("characters.contentVersionRequired",) ??
               "contentVersion is required for concurrent-edit safety. Re-fetch the actor and retry.",
             status: HttpStatus.BadRequest,
           },);
@@ -83,6 +100,29 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError({ message: boundary.error.message, status: HttpStatus.UnprocessableEntity, },);
         }
 
+        const { avatarAssetId, voiceDescription, voiceSampleAssetId, removeVoiceSample: removeRequested, } = ctx
+          .body as {
+            avatarAssetId?: unknown;
+            voiceDescription?: unknown;
+            voiceSampleAssetId?: unknown;
+            removeVoiceSample?: unknown;
+          };
+
+        if (
+          (voiceDescription !== undefined && typeof voiceDescription !== "string") ||
+          (voiceSampleAssetId !== undefined && voiceSampleAssetId !== null && typeof voiceSampleAssetId !== "string") ||
+          (removeRequested !== undefined && typeof removeRequested !== "boolean")
+        ) {
+          return jsonError({ message: "Invalid voice field", status: HttpStatus.UnprocessableEntity, },);
+        }
+
+        if (typeof voiceDescription === "string" && voiceDescription.length > VOICE_DESCRIPTION_MAX_CHARS) {
+          return jsonError({
+            message: `Voice description exceeds ${VOICE_DESCRIPTION_MAX_CHARS} characters`,
+            status: HttpStatus.UnprocessableEntity,
+          },);
+        }
+
         const updates = buildActorUpdates(ctx.body,);
         // Spec-required fields (description/personality/appearance + wardrobe) are
         // enforced at the import/validator layer, not on partial PUTs: actors rows
@@ -102,7 +142,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           const settingsResult = safeJsonStringify(settings,);
           if (!settingsResult.ok) {
             return jsonError({
-              message: ctx.t?.("users.invalidSettingsData",) ?? "Invalid settings data",
+              message: auth.t?.("users.invalidSettingsData",) ?? "Invalid settings data",
               status: HttpStatus.BadRequest,
             },);
           }
@@ -110,18 +150,76 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           updates.settings = settingsResult.value;
         }
 
-        // Use optimistic locking
-        const result = await updateWithVersionCheck(
-          database,
-          "actors",
-          ctx.params.actorId,
-          actor.row_version,
-          updates,
-        );
+        if (voiceDescription !== undefined) {
+          const currentSettings = typeof updates.settings === "string" ? updates.settings : actor.settings;
+          const merged = settingsWithVoiceDescription(currentSettings, voiceDescription,);
+          if (!merged) {
+            return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
+          }
 
-        if (!result.ok) {
-          return jsonError({ message: result.error ?? "Update failed", status: HttpStatus.Conflict, },);
+          updates.settings = merged;
         }
+
+        // Per-actor provider/model pin (autorouting write path): merged
+        // into actors.settings through the same seam as the voice
+        // description. Trimmed non-empty strings set the pin; null/empty
+        // clears it (falls through to the chat pin, then Auto).
+        const actorPin = (ctx.body as { actorPin?: ActorPinPayload }).actorPin;
+        if (actorPin !== undefined) {
+          const currentSettings = typeof updates.settings === "string" ? updates.settings : actor.settings;
+          const merged = settingsWithActorPin(currentSettings, actorPin,);
+          if (!merged) {
+            return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
+          }
+
+          updates.settings = merged;
+        }
+
+        if (typeof avatarAssetId === "string" && avatarAssetId !== "") {
+          const ownedAvatar = await requireAssetOwner(database, avatarAssetId, userId,);
+          if (ownedAvatar instanceof Response) { return ownedAvatar; }
+        }
+
+        let failure: Response | undefined;
+
+        try {
+          await database.transaction().execute(async (trx,) => {
+            // Use optimistic locking
+            const result = await updateWithVersionCheck(
+              trx,
+              "actors",
+              ctx.params.actorId,
+              actor.row_version,
+              updates,
+            );
+
+            if (!result.ok) {
+              failure = jsonError({ message: result.error ?? "Update failed", status: HttpStatus.Conflict, },);
+              return;
+            }
+
+            if (typeof voiceSampleAssetId === "string" && voiceSampleAssetId !== "") {
+              const attached = await attachVoiceSample({
+                database: trx,
+                actorId: ctx.params.actorId,
+                assetId: voiceSampleAssetId,
+                userId,
+                userRole: auth.userRole,
+              },);
+
+              if (!attached.ok) {
+                failure = voiceAttachError(attached.reason,);
+                throw rollback;
+              }
+            } else if (removeRequested === true) {
+              await removeVoiceSample({ database: trx, actorId: ctx.params.actorId, },);
+            }
+          },);
+        } catch (error) {
+          if (error !== rollback) { throw error; }
+        }
+
+        if (failure) { return failure; }
 
         return jsonResponse({ ok: true, contentVersion: actor.row_version + 1, },);
       },
@@ -130,6 +228,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         body: ActorUpdateBody,
         response: {
           200: SuccessResponse,
+          400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
@@ -166,6 +265,7 @@ function buildActorUpdates(
     defaultOutfit,
     outfits,
     welcomeMessage,
+    alternateGreetings,
     mesExample,
     scenario,
     postHistoryInstructions,
@@ -189,6 +289,13 @@ function buildActorUpdates(
   if (defaultOutfit !== undefined) { updates.default_outfit = defaultOutfit; }
   if (outfits !== undefined) { updates.outfits = outfits; }
   if (welcomeMessage) { updates.welcome_message = welcomeMessage; }
+  if (alternateGreetings !== undefined) {
+    // Reuse the picker's normalizer (drops blanks, accepts either shape);
+    // the schema already bounds count and per-greeting length.
+    const encoded = safeJsonStringify(parseAlternateGreetings(alternateGreetings,),);
+    if (encoded.ok) { updates.alternate_greetings = encoded.value; }
+  }
+
   if (mesExample) { updates.mes_example = mesExample; }
   if (scenario) { updates.scenario = scenario; }
   if (postHistoryInstructions) { updates.post_history_instructions = postHistoryInstructions; }

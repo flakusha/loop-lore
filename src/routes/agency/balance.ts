@@ -11,6 +11,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { getStoryPointBalance, } from "../../services/agency/story-points";
+import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils";
 
 /**
@@ -27,7 +28,7 @@ export function agencyBalanceRoute(
   return new Elysia({ name: "agency-balance", },)
     .get(
       `${prefix}/agency/balance`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const authUserId = requireUserId(ctx,);
         if (typeof authUserId !== "string") { return authUserId; }
         const worldId = (ctx.query as { world_id?: string | null } | null)?.world_id ?? null;
@@ -43,6 +44,10 @@ export function agencyBalanceRoute(
         query: t.Object({
           world_id: t.Optional(t.String(),),
         },),
+        response: {
+          200: t.Any(),
+          422: ErrorResponse,
+        },
         detail: {
           summary: "Read an actor's story point balance",
           description: "Story point balance for the chat composer chip.",

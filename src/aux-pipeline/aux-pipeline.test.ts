@@ -223,6 +223,416 @@ describe("callAux classifier-role routing", () => {
     expect(requestedUnconfigured,).toEqual(["mock-aux-model",],);
     await unconfiguredDb.db.destroy();
   });
+
+  test("timeout aborts the in-flight provider call", async () => {
+    const testDb = await createTestDb();
+    await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+    const aborted = Promise.withResolvers<void>();
+    let seenSignal: AbortSignal | undefined;
+    const provider: LLMProvider = {
+      capabilities: {
+        type: "openai-compatible",
+        label: "Stub",
+        text: true,
+        image: false,
+        embeddings: false,
+        streaming: false,
+        tools: false,
+        thinking: false,
+      },
+      complete: (request: GenerateRequest,) => {
+        seenSignal = request.signal;
+        return new Promise<GenerateResponse>((_, reject,) => {
+          request.signal?.addEventListener("abort", () => {
+            aborted.resolve();
+            reject(new Error("aborted",),);
+          }, { once: true, },);
+        },);
+      },
+      stream: async (_request: GenerateRequest, _handler: never,) => {
+        throw new Error("stream unused",);
+      },
+      healthCheck: async () => ({ status: "ok", model: "mock", }),
+      listModels: async () => [],
+    };
+
+    unregisterProvider("mock",);
+    registerProvider("mock", provider,);
+    try {
+      const result = await callAux(
+        "transition",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+        { timeoutMs: 20, },
+      );
+
+      expect(result,).toBeNull();
+      await aborted.promise;
+      expect(seenSignal?.aborted,).toBe(true,);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+});
+
+describe("callAux pool adoption (Slice 7)", () => {
+  afterAll(() => {
+    unregisterProvider("mock",);
+    unregisterProvider("codex",);
+  },);
+
+  /** Seed one aux.call telemetry row keyed by task/provider/model. */
+  async function seedTelemetry(
+    db: Awaited<ReturnType<typeof createTestDb>>["db"],
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    await db.insertInto("telemetry_events",).values({
+      id: crypto.randomUUID(),
+      event_type: "aux.call",
+      source: "server",
+      event_data: JSON.stringify(data,),
+      created_at: new Date().toISOString(),
+    },).execute();
+  }
+
+  test("callAux returns null when all candidates ToS-denied", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("codex",);
+    registerProvider("codex", makeCapturingProvider(requested,),);
+    try {
+      // codex (no configured instance proving api-key auth) classifies
+      // coding-plan-restricted; with no admin ack in force both the
+      // classifier and auxiliary candidates are codex => pool empties.
+      await insertModelRoleOverrides(testDb.db, "codex", "codex-model", { role: ModelRole.Auxiliary, },);
+      const result = await callAux(
+        "transition",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result,).toBeNull();
+      expect(requested,).toEqual([],);
+    } finally {
+      unregisterProvider("codex",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("callAux skips gated-unacknowledged candidate to next role", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    unregisterProvider("codex",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    registerProvider("codex", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "codex", "codex-classifier-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+      const result = await callAux(
+        "intent",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-aux-model",);
+      expect(requested,).toEqual(["mock-aux-model",],);
+    } finally {
+      unregisterProvider("mock",);
+      unregisterProvider("codex",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("callAux prefers candidate with best recent success for task", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-classifier-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+      // Classifier candidate (first by role preference) has only failures;
+      // auxiliary candidate has recent successes => scorer picks auxiliary.
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-classifier-model",
+          success: false,
+          latencyMs: 900,
+        },);
+
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-aux-model",
+          success: true,
+          latencyMs: 50,
+        },);
+      }
+
+      const result = await callAux(
+        "intent",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-aux-model",);
+      expect(requested,).toEqual(["mock-aux-model",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("callAux explicit role pin bypasses scorer", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-classifier-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-aux-model",
+          success: true,
+          latencyMs: 10,
+        },);
+      }
+
+      const result = await callAux(
+        "intent",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+        { role: ModelRole.Classifier, },
+      );
+
+      expect(result?.model,).toBe("mock-classifier-model",);
+      expect(requested,).toEqual(["mock-classifier-model",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+});
+
+describe("callAux model-level expansion (Item 8)", () => {
+  afterAll(() => {
+    unregisterProvider("mock",);
+    unregisterProvider("codex",);
+  },);
+
+  /** Config whose mock instance exposes the given `models` keys. */
+  function makeModelConfig(models: string[],): Parameters<typeof callAux>[1] {
+    return {
+      generation: {
+        defaultProvider: "mock",
+        defaultModels: {},
+        providers: {
+          openaiCompatible: [{
+            name: "mock",
+            models: Object.fromEntries(
+              models.map((m,) => [m, { contextLimit: 1000, maxOutput: 100, },]),
+            ),
+          },],
+        },
+      },
+      byoKey: { enabled: false, encryptionKey: null, },
+    } as unknown as Parameters<typeof callAux>[1];
+  }
+
+  async function seedTelemetry(
+    db: Awaited<ReturnType<typeof createTestDb>>["db"],
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    await db.insertInto("telemetry_events",).values({
+      id: crypto.randomUUID(),
+      event_type: "aux.call",
+      source: "server",
+      event_data: JSON.stringify(data,),
+      created_at: new Date().toISOString(),
+    },).execute();
+  }
+
+  /** Capturing provider that throws for models in `failing`. */
+  function makeFlakyProvider(requested: string[], failing: ReadonlySet<string>,): LLMProvider {
+    const base = makeCapturingProvider(requested,);
+    return {
+      ...base,
+      complete: async (req: GenerateRequest,) => {
+        if (failing.has(req.model,)) {
+          requested.push(req.model,);
+          throw new Error(`model ${req.model} unavailable`,);
+        }
+
+        return base.complete(req,);
+      },
+    };
+  }
+
+  test("expands instance models and orders them by telemetry", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-a", { role: ModelRole.Auxiliary, },);
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "transition",
+          provider: "mock",
+          model: "mock-a",
+          success: false,
+          latencyMs: 900,
+        },);
+
+        await seedTelemetry(testDb.db, {
+          task: "transition",
+          provider: "mock",
+          model: "mock-b",
+          success: true,
+          latencyMs: 50,
+        },);
+      }
+
+      const result = await callAux(
+        "transition",
+        makeModelConfig(["mock-a", "mock-b",],),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-b",);
+      expect(requested,).toEqual(["mock-b",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("failing first model is skipped to the next model, not fail-null", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeFlakyProvider(requested, new Set(["mock-a",],),),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-a", { role: ModelRole.Auxiliary, },);
+
+      const result = await callAux(
+        "transition",
+        makeModelConfig(["mock-a", "mock-b",],),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-b",);
+      expect(requested,).toEqual(["mock-a", "mock-b",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("gated classifier candidate is skipped to next expanded model", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    unregisterProvider("codex",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    registerProvider("codex", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "codex", "codex-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-a", { role: ModelRole.Auxiliary, },);
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-b",
+          success: true,
+          latencyMs: 50,
+        },);
+      }
+
+      const result = await callAux(
+        "intent",
+        makeModelConfig(["mock-a", "mock-b",],),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-b",);
+      expect(requested,).toEqual(["mock-b",],);
+    } finally {
+      unregisterProvider("mock",);
+      unregisterProvider("codex",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("per-call provider/model pin bypasses expansion and scoring", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "transition",
+          provider: "mock",
+          model: "mock-b",
+          success: true,
+          latencyMs: 10,
+        },);
+      }
+
+      const result = await callAux(
+        "transition",
+        makeModelConfig(["mock-a", "mock-b",],),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+        { provider: "mock", model: "mock-a", },
+      );
+
+      expect(result?.model,).toBe("mock-a",);
+      expect(requested,).toEqual(["mock-a",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("returns null when every expanded model fails", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeFlakyProvider(requested, new Set(["mock-a", "mock-b",],),),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-a", { role: ModelRole.Auxiliary, },);
+
+      const result = await callAux(
+        "transition",
+        makeModelConfig(["mock-a", "mock-b",],),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result,).toBeNull();
+      expect(requested,).toEqual(["mock-a", "mock-b",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
 });
 
 describe("callAux graceful failure", () => {
@@ -243,5 +653,75 @@ describe("callAux graceful failure", () => {
 
     expect(result,).toBeNull();
     await db.destroy();
+  });
+});
+
+describe("callAux BYO decrypt failure", () => {
+  const AUX_USER = "fks-aux-user";
+
+  /** BYO enabled with one opt-in provider, so a stored key is attempted. */
+  function makeByoAuxConfig(): Parameters<typeof callAux>[1] {
+    return {
+      ...makeAuxConfig(),
+      generation: {
+        defaultProvider: "mock",
+        defaultModels: {},
+        providers: {
+          openaiCompatible: [{
+            name: "mock",
+            label: "mock",
+            baseUrl: "http://mock.invalid/v1",
+            model: "m",
+            timeout: 1000,
+            retries: 0,
+            allowUserApiKey: true,
+            models: {},
+          },],
+        },
+      },
+      byoKey: { enabled: true, encryptionKey: "fks-aux-secret", },
+    } as unknown as Parameters<typeof callAux>[1];
+  }
+
+  test("an undecryptable stored key aborts before any vendor call", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      await testDb.db.insertInto("users",).values({
+        id: AUX_USER,
+        username: AUX_USER,
+        display_name: "Aux User",
+        role: "user",
+        status: "active",
+        settings: "{}",
+      },).execute();
+
+      await testDb.db.insertInto("user_api_keys",).values({
+        id: crypto.randomUUID(),
+        user_id: AUX_USER,
+        provider_name: "mock",
+        api_key_encrypted: "not-a-ciphertext",
+      },).execute();
+
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", {
+        role: ModelRole.Auxiliary,
+      },);
+
+      const result = await callAux(
+        "intent",
+        makeByoAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+        { userId: AUX_USER, },
+      );
+
+      expect(result,).toBeNull();
+      expect(requested,).toEqual([],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
   });
 });

@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** (none — hygiene/self-contained)
@@ -28,10 +28,18 @@ tsc + eslint already cover real correctness. Oxlint reports style warnings that 
 
 ## Acceptance Criteria
 
-- [ ] `lint - oxlint (correctness)` is no longer in the runner registry.
-- [ ] `bun run lint:oxlint` remains available for direct invocation.
-- [ ] `bun run check` does not list or run the removed gate.
-- [ ] No regression to existing `lint - eslint` gate.
+- [x] `lint - oxlint (correctness)` is no longer in the runner registry.
+- [x] `bun run lint:oxlint` remains available for direct invocation.
+- [x] `bun run check` does not list or run the removed gate.
+- [x] No regression to existing `lint - eslint` gate.
 
 
 git issue: 0493fc9
+
+## Resolution
+
+2026-12-19 bookkeeping close of an already-shipped fix (no code change); claim re-verified against dev.
+
+- `scripts/check/parallel/gate-table.mjs:47` states oxlint remains manual and is not reported as correctness evidence; `:46` still registers `lint - eslint`.
+- `package.json:42` exposes `lint:oxlint` for direct invocation.
+- `scripts/check-parallel.mjs` has no oxlint gate reference.

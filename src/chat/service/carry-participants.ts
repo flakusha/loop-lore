@@ -9,6 +9,9 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 
+/** Rows per multi-row insert; matches the repo's 500-row batch policy. */
+const CARRY_INSERT_CHUNK = 500;
+
 // ── Carry participants ────────────────────────────────────────
 
 /**
@@ -29,16 +32,18 @@ export async function carryParticipants(
     .where("chat_id", "=", sourceChatId,)
     .execute();
 
-  for (const p of participants) {
+  const participantRows = participants.map((p,) => ({
+    chat_id: newChatId,
+    actor_id: p.actor_id,
+    role_in_chat: p.role_in_chat,
+    persona_id: p.persona_id,
+    impersonate_actor_id: p.impersonate_actor_id,
+  }));
+
+  for (let i = 0; i < participantRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("chat_participants",)
-      .values({
-        chat_id: newChatId,
-        actor_id: p.actor_id,
-        role_in_chat: p.role_in_chat,
-        persona_id: p.persona_id,
-        impersonate_actor_id: p.impersonate_actor_id,
-      },)
+      .values(participantRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 }

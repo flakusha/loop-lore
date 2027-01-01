@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { worldItems, } from "./world-items";
+import { worldItemsBulk, } from "./world-items-bulk";
 import type { WorldEditState, } from "./world-types";
 
 // The mixin's methods rely on browser globals (apiFetch / showToast / confirm).
@@ -7,7 +8,8 @@ import type { WorldEditState, } from "./world-types";
 // htmx.ts wires at runtime via `globalThis.apiFetch` — so stub that global directly
 // (mock.module only intercepts module imports; world-items.ts has no import).
 const fetchCalls: { url: string; opts?: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts?: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
+let toasts: { type: string; message: string }[] = [];
 
 const originalApiFetch = (globalThis as Record<string, unknown>).apiFetch;
 const originalShowToast = (globalThis as Record<string, unknown>).showToast;
@@ -16,12 +18,45 @@ const originalConfirm = globalThis.confirm;
 /**
  * @param overrides
  */
-function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
+type PreviewCtx = WorldEditState & {
+  itemsError: string;
+  showGenerateForm: boolean;
+  genCategory: string;
+  genRarity: string;
+  genCount: number;
+  genSeed: string;
+  previewItems: {
+    world_id: string;
+    name: string;
+    category: string;
+    rarity: string;
+    value: number;
+    weight: number;
+    name_conflict: boolean;
+  }[];
+  previewingItems: boolean;
+  confirmingItems: boolean;
+  previewBody: Record<string, unknown> | null;
+  buildGenerateBody(): Record<string, unknown>;
+  previewGenerate(): Promise<void>;
+  confirmGenerateItems(): Promise<void>;
+  selectedItemIds: string[];
+  itemSelectionAnchor: string | null;
+  confirmBulkDeleteItems: boolean;
+  bulkDeletingItems: boolean;
+  toggleItemSelection(itemId: string, shiftKey?: boolean,): void;
+  selectAllItems(): void;
+  clearItemSelection(): void;
+  bulkDeleteItems(): Promise<void>;
+};
+
+function ctx(overrides?: Partial<PreviewCtx>,): PreviewCtx {
   return {
+    ...worldItemsBulk,
     ...(worldItems as WorldEditState),
     worldId: "w1",
     ...overrides,
-  };
+  } as PreviewCtx;
 }
 
 /**
@@ -35,14 +70,15 @@ function mockFetch(status: number, body: unknown = {},) {
 beforeEach(() => {
   fetchCalls.length = 0;
   fetchHandler = null;
+  toasts = [];
   (globalThis as Record<string, unknown>).apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
     if (!fetchHandler) { return new Response("{}", { status: 500, },); }
-    return fetchHandler(String(url,), opts ?? {},);
+    return await fetchHandler(String(url,), opts ?? {},);
   };
 
-  (globalThis as Record<string, unknown>).showToast = () => {
-    /* noop — toast assertions not needed for these paths */
+  (globalThis as Record<string, unknown>).showToast = (...args: unknown[]) => {
+    toasts.push({ type: String(args[0],), message: String(args[1],), },);
   };
 
   globalThis.confirm = () => true;
@@ -97,6 +133,99 @@ describe("worldItems.loadItems", () => {
     await c.loadItems();
     expect(c.items,).toHaveLength(0,);
     expect(c.itemsLoaded,).toBe(false,);
+  });
+
+  test("sets itemsError on a non-ok response and clears it on a later successful load", async () => {
+    mockFetch(500, {},);
+    const c = ctx();
+    await c.loadItems();
+    expect(c.itemsError,).toBe("errors.loadFailed",);
+    expect(c.loadingItems,).toBe(false,);
+
+    mockFetch(200, sampleItems,);
+    await c.loadItems();
+    expect(c.itemsError,).toBe("",);
+    expect(c.itemsLoaded,).toBe(true,);
+  });
+
+  test("sets itemsError when apiFetch rejects", async () => {
+    fetchHandler = () => Promise.reject(new Error("offline",),);
+    const c = ctx();
+    await c.loadItems();
+    expect(c.itemsError,).toBe("errors.loadFailed",);
+    expect(c.loadingItems,).toBe(false,);
+  });
+});
+
+describe("worldItems stale loads", () => {
+  test("older loadItems resolving first does not clobber the newer load's state", async () => {
+    const gates: Array<() => void> = [];
+    const gated = () =>
+      new Promise<Response>((resolve,) => {
+        gates.push(() => resolve(Response.json({ data: [sampleItems.data[0],], },),));
+      },);
+
+    let calls = 0;
+    fetchHandler = () => {
+      calls++;
+      // Both requests resolve late; the first one is released while the
+      // second (newer) is still in flight.
+      if (calls <= 2) { return gated(); }
+      return Response.json({ data: [], },);
+    };
+
+    const c = ctx();
+    const first = c.loadItems();
+    const second = c.loadItems();
+    // Release only the stale request while the newer one is still in flight.
+    gates[0]!();
+    await first;
+
+    // The stale request must not clear the newer load's loading flag…
+    expect(c.loadingItems,).toBe(true,);
+    // …and its payload must not overwrite state while the newer one runs.
+    expect(c.items,).toEqual([],);
+
+    gates[1]?.();
+    await second;
+    // The newer load wins: its payload lands once it resolves.
+    expect(c.items,).toEqual([
+      expect.objectContaining({ id: "item-1", name: "Iron Sword", },),
+    ],);
+
+    expect(c.itemsLoaded,).toBe(true,);
+    expect(c.loadingItems,).toBe(false,);
+  });
+
+  test("a stale failure does not set itemsError while a newer load is in flight", async () => {
+    const release: Array<() => void> = [];
+    let calls = 0;
+    fetchHandler = () => {
+      calls++;
+      if (calls === 1) {
+        return new Promise<Response>((resolve,) => {
+          release.push(() => resolve(new Response("{}", { status: 500, },),));
+        },);
+      }
+
+      return new Promise<Response>((resolve,) => {
+        release.push(() => resolve(Response.json(sampleItems,),));
+      },);
+    };
+
+    const c = ctx({ itemsError: "errors.loadFailed", },);
+    const first = c.loadItems();
+    const second = c.loadItems();
+    expect(c.itemsError,).toBe("",);
+    release[0]!();
+    await first;
+    expect(c.itemsError,).toBe("",);
+    expect(c.loadingItems,).toBe(true,);
+    release[1]!();
+    await second;
+    expect(c.itemsError,).toBe("",);
+    expect(c.loadingItems,).toBe(false,);
+    expect(c.items,).toHaveLength(1,);
   });
 });
 
@@ -177,6 +306,110 @@ describe("worldItems.deleteItem", () => {
   });
 });
 
+describe("worldItems selection", () => {
+  const rows = [
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-1", },
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-2", },
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-3", },
+  ];
+
+  test("toggleItemSelection supports plain and shift-range selection", () => {
+    const c = ctx({ items: rows, },);
+    c.toggleItemSelection("item-1",);
+    expect(c.selectedItemIds,).toEqual(["item-1",],);
+    expect(c.itemSelectionAnchor,).toBe("item-1",);
+    c.toggleItemSelection("item-3", true,);
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-2", "item-3",],);
+    c.toggleItemSelection("item-2",);
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-3",],);
+  });
+
+  test("selectAllItems and clearItemSelection reset the anchor", () => {
+    const c = ctx({ items: rows, },);
+    c.selectAllItems();
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-2", "item-3",],);
+    c.clearItemSelection();
+    expect(c.selectedItemIds,).toEqual([],);
+    expect(c.itemSelectionAnchor,).toBeNull();
+  });
+});
+
+describe("worldItems bulk delete", () => {
+  const rows = [
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-1", },
+    { ...(sampleItems.data[0] as (typeof sampleItems.data)[0]), id: "item-2", },
+  ];
+
+  test("bulkDeleteItems requires a second confirm before POSTing", async () => {
+    const c = ctx({ items: rows, selectedItemIds: ["item-1", "item-2",], },);
+    await c.bulkDeleteItems();
+    expect(c.confirmBulkDeleteItems,).toBe(true,);
+    expect(fetchCalls,).toHaveLength(0,);
+
+    mockFetch(200, { ok: true, succeeded: ["item-1", "item-2",], failed: [], data: [], },);
+    await c.bulkDeleteItems();
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/items/batch/delete",);
+    expect(fetchCalls[0]!.opts?.method,).toBe("POST",);
+    expect(JSON.parse(String(fetchCalls[0]!.opts?.body,),),).toEqual({ ids: ["item-1", "item-2",], },);
+    expect(toasts,).toEqual([{ type: "success", message: "toasts.itemsDeleted", },],);
+    expect(c.selectedItemIds,).toEqual([],);
+    expect(c.confirmBulkDeleteItems,).toBe(false,);
+    expect(c.bulkDeletingItems,).toBe(false,);
+  });
+
+  test("bulkDeleteItems keeps failed ids selected on partial failure", async () => {
+    mockFetch(200, {
+      ok: false,
+      succeeded: ["item-1",],
+      failed: [{ id: "item-2", reason: "not found", },],
+      data: [],
+    },);
+
+    const c = ctx({ items: rows, selectedItemIds: ["item-1", "item-2",], },);
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+    expect(toasts,).toEqual([
+      { type: "error", message: "toasts.bulkItemsPartialFailed", },
+    ],);
+
+    expect(c.selectedItemIds,).toEqual(["item-2",],);
+    expect(fetchCalls.at(-1,)!.url,).toBe("/api/v1/worlds/w1/items",);
+  });
+
+  test("bulkDeleteItems toasts a generic error on a malformed 200 response", async () => {
+    fetchHandler = () => new Response("not json", { status: 200, },);
+    const c = ctx({ items: rows, selectedItemIds: ["item-1", "item-2",], },);
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+
+    expect(toasts,).toEqual([{ type: "error", message: "toasts.failed", },],);
+    expect(c.selectedItemIds,).toEqual(["item-1", "item-2",],);
+    expect(c.confirmBulkDeleteItems,).toBe(false,);
+    expect(c.bulkDeletingItems,).toBe(false,);
+    expect(fetchCalls,).toHaveLength(1,);
+  });
+
+  test("bulkDeleteItems toasts the server message on a rejected request and a network failure", async () => {
+    fetchHandler = () => {
+      throw Object.assign(new Error("HTTP 403",), { status: 403, body: { error: "Forbidden", }, },);
+    };
+
+    const c = ctx({ selectedItemIds: ["item-1",], },);
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+    expect(toasts,).toEqual([{ type: "error", message: "Forbidden", },],);
+
+    toasts.length = 0;
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await c.bulkDeleteItems();
+    await c.bulkDeleteItems();
+    expect(toasts,).toEqual([{ type: "error", message: "toasts.networkError", },],);
+  });
+});
+
 describe("worldItems.loadInstances", () => {
   test("maps placed instances", async () => {
     mockFetch(200, [
@@ -232,5 +465,77 @@ describe("worldItems.destroyInstance", () => {
     expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/item-instances/inst-1",);
     expect(fetchCalls[0]!.opts?.method,).toBe("DELETE",);
     expect(fetchCalls.map((f,) => f.url),).toContain("/api/v1/worlds/w1/items/item-1/instances",);
+  });
+});
+
+describe("worldItems.buildGenerateBody", () => {
+  test("omits blank optional filters and trims the seed", () => {
+    const c = ctx({ genCategory: "", genRarity: "rare", genCount: 4, genSeed: "  seed-a  ", },);
+    expect(c.buildGenerateBody(),).toEqual({ count: 4, rarity: "rare", seed: "seed-a", },);
+  });
+});
+
+describe("worldItems preview flow", () => {
+  const previewItems = {
+    items: [
+      {
+        world_id: "w1",
+        name: "Rare Iron Sword",
+        category: "weapon",
+        rarity: "rare",
+        value: 150,
+        weight: 3,
+        name_conflict: true,
+      },
+    ],
+  };
+
+  test("previewGenerate pins a blank seed, POSTs the preview endpoint and maps items", async () => {
+    mockFetch(200, previewItems,);
+    const c = ctx({ genCount: 1, },);
+    await c.previewGenerate();
+
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/items/generate-preview",);
+    expect(fetchCalls[0]!.opts?.method,).toBe("POST",);
+    expect(c.genSeed.length,).toBeGreaterThan(0,);
+    expect(JSON.parse(fetchCalls[0]!.opts?.body as string,),).toMatchObject({ seed: c.genSeed, count: 1, },);
+    expect(c.previewItems,).toHaveLength(1,);
+    expect(c.previewItems[0]!.name,).toBe("Rare Iron Sword",);
+    expect(c.previewItems[0]!.name_conflict,).toBe(true,);
+    expect(c.previewingItems,).toBe(false,);
+  });
+
+  test("confirmGenerateItems posts the exact preview body then reloads", async () => {
+    fetchHandler = (url: string,) => {
+      if (url.endsWith("/generate-preview",)) { return Response.json(previewItems, { status: 200, },); }
+      if (url.endsWith("/items/generate",)) {
+        return Response.json({ items: [{ id: "item-9", },], }, {
+          status: 201,
+        },);
+      }
+
+      return Response.json(sampleItems, { status: 200, },);
+    };
+
+    const c = ctx({ genCategory: "weapon", genRarity: "rare", genCount: 1, genSeed: "same-seed", },);
+    await c.previewGenerate();
+    await c.confirmGenerateItems();
+
+    expect(fetchCalls.map((f,) => f.url),).toEqual([
+      "/api/v1/worlds/w1/items/generate-preview",
+      "/api/v1/worlds/w1/items/generate",
+      "/api/v1/worlds/w1/items",
+    ],);
+
+    expect(fetchCalls[1]!.opts?.body,).toBe(fetchCalls[0]!.opts?.body,);
+    expect(c.previewItems,).toHaveLength(0,);
+    expect(c.showGenerateForm,).toBe(false,);
+    expect(c.items,).toHaveLength(1,);
+  });
+
+  test("confirmGenerateItems is a no-op without a preview", async () => {
+    const c = ctx();
+    await c.confirmGenerateItems();
+    expect(fetchCalls,).toHaveLength(0,);
   });
 });

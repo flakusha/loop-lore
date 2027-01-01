@@ -2,33 +2,28 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
--->
-
-<!--
   Export progress panel. Bound to the `exportProgressFactory` Alpine
   plugin. Streams progress via SSE with a polling fallback.
 -->
 <div x-data="exportProgressFactory()" class="export-progress-panel">
-  <h3>Export</h3>
+  <h3>{{{t("common.export")}}}</h3>
 
-  <button type="button" :disabled="busy" @click="startExport()">Start export</button>
-  <button type="button" @click="reset()">Reset</button>
+  <button type="button" :disabled="busy" @click="startExport()" x-text="t('exportProgress.start')"></button>
+  <button type="button" @click="reset()" x-text="t('common.reset')"></button>
 
   <p x-show="currentStep" class="export-progress-step">
-    Step: <span x-text="currentStep"></span>
+    <span x-text="t('exportProgress.step')"></span> <span x-text="currentStep"></span>
   </p>
 
   <progress max="100" :value="percentage"></progress>
   <span x-text="`${percentage}% (${progress}/${total})`"></span>
 
-  <p x-show="message" x-text="message" class="export-progress-message"></p>
-  <p x-show="error" x-text="error" class="export-progress-error"></p>
+  <p x-show="message" x-text="message" class="export-progress-message" role="status"></p>
+  <p x-show="error" x-text="error" class="export-progress-error" role="alert"></p>
 
   <template x-if="status === 'completed' && downloadUrl">
     <p>
-      <a :href="downloadUrl" download>Download export (.zip)</a>
+      <a :href="downloadUrl" download x-text="t('exportProgress.download')"></a>
     </p>
   </template>
 </div>

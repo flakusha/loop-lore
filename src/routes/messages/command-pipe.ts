@@ -9,6 +9,7 @@
 
 import type { Kysely, } from "kysely";
 import { parseCommand, } from "../../assistant/command-parser";
+import { sys, } from "../../assistant/commands/i18n/system-message";
 import { MAX_PIPE_STAGES, pipeTextOf, splitPipeChain, } from "../../assistant/commands/pipe";
 import type { CommandContext, } from "../../assistant/commands/registry";
 import { getCommand, } from "../../assistant/commands/registry";
@@ -16,9 +17,16 @@ import { commandMacroRegistry, } from "../../assistant/macro/command-macros";
 import { expandMacros, } from "../../assistant/macro/engine";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import type { DispatchCommandOptions, } from "./command";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
 import { type CommandStageOutcome, runCommandStage, } from "./command-run";
-import { buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
+import {
+  battleMessageMetadata,
+  buildCommandContext,
+  commandResponse,
+  type DispatchOutcome,
+  localizedSystemMessage,
+} from "./command-shared";
 import { log, } from "./helpers";
 
 /** Expand macros against the dispatch context, binding the pipe value. */
@@ -32,10 +40,7 @@ function expansionBroken(commandName: string, segment: string,): CommandStageOut
     status: "aborted",
     reason: "invalid",
     commandName,
-    result: {
-      handled: true,
-      systemMessage: `**Command failed:** macro expansion of \`${segment}\` no longer resolves to a command.`,
-    },
+    result: sys("assistant.dispatch.macroExpansionBroken", { input: segment, },),
   };
 }
 
@@ -49,6 +54,7 @@ function expansionBroken(commandName: string, segment: string,): CommandStageOut
  * @param actorId - Calling actor id
  * @param chatId - Target chat
  * @param content - Raw pipe content (mention already stripped)
+ * @param options - Server-issued principal threaded into each stage context, plus the requester's translator
  * @returns the dispatch outcome
  */
 export async function dispatchPipeChain(
@@ -57,13 +63,15 @@ export async function dispatchPipeChain(
   actorId: string,
   chatId: string,
   content: string,
+  options: DispatchCommandOptions = {},
 ): Promise<DispatchOutcome> {
   const segments = splitPipeChain(content,).map((segment,) => segment.trim());
   if (segments.length > MAX_PIPE_STAGES) {
-    return commandResponse("pipe", {
-      handled: true,
-      systemMessage: `**Pipe failed:** a chain may hold at most ${MAX_PIPE_STAGES} stages (got ${segments.length}).`,
-    },);
+    return commandResponse(
+      "pipe",
+      sys("assistant.pipe.tooManyStages", { max: MAX_PIPE_STAGES, count: segments.length, },),
+      options.t,
+    );
   }
 
   const stageNames: string[] = [];
@@ -74,17 +82,26 @@ export async function dispatchPipeChain(
       // A leading segment that is not a command means the `|` belongs to
       // ordinary text — the dispatch falls through instead of claiming it.
       if (index === 0) { return { handled: false, }; }
-      return commandResponse("pipe", {
-        handled: true,
-        systemMessage: `**Pipe failed:** stage ${index + 1} \`${segment}\` is not a command.`,
-      },);
+      return commandResponse(
+        "pipe",
+        sys("assistant.pipe.notACommand", { stage: index + 1, input: segment, },),
+        options.t,
+      );
     }
 
     stageNames.push(name,);
   }
 
   const dispatch = await fetchDispatchContext(database, chatId, actorId,);
-  const ctx = buildCommandContext({ chatId, database, config, dispatch, userId: actorId, },);
+  const ctx = buildCommandContext({
+    chatId,
+    database,
+    config,
+    dispatch,
+    userId: actorId,
+    principal: options.principal,
+    t: options.t,
+  },);
 
   let pipeIn = "";
   const outputs: string[] = [];
@@ -98,7 +115,7 @@ export async function dispatchPipeChain(
         status: "aborted",
         reason: "invalid",
         commandName: stageNames[index] ?? "",
-        result: { handled: true, systemMessage: `**Pipe failed:** stage ${index + 1} is empty.`, },
+        result: sys("assistant.pipe.emptyStage", { stage: index + 1, },),
       };
 
       break;
@@ -122,20 +139,28 @@ export async function dispatchPipeChain(
       break;
     }
 
-    outputs.push(outcome.result.systemMessage ?? "",);
+    outputs.push(localizedSystemMessage(outcome.result, options.t,) ?? "",);
     lastAction = outcome.result.action;
     lastPayload = outcome.result.actionPayload;
     pipeIn = pipeTextOf(outcome.result,);
   }
 
-  if (aborted !== undefined) { outputs.push(aborted.result.systemMessage ?? "",); }
+  if (aborted !== undefined) { outputs.push(localizedSystemMessage(aborted.result, options.t,) ?? "",); }
   const systemMessage = outputs.filter((part,) => part.length > 0).join("\n\n---\n\n",);
 
   if (systemMessage.length > 0) {
     // Stage side effects already ran; a failed insert must not hide the
     // chain outcome as an unhandled 500.
     try {
-      await insertCommandSystemMessage(database, config, chatId, actorId, systemMessage,);
+      await insertCommandSystemMessage(
+        database,
+        config,
+        chatId,
+        actorId,
+        systemMessage,
+        false,
+        battleMessageMetadata(lastPayload,),
+      );
     } catch (error) {
       log().warn("pipe chain system message insert failed", { error: String(error,), },);
     }
@@ -151,5 +176,5 @@ export async function dispatchPipeChain(
     systemMessage,
     action: lastAction,
     actionPayload: lastPayload,
-  },);
+  }, options.t,);
 }

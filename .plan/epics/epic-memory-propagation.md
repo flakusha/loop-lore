@@ -6,7 +6,7 @@
 **Overview:** (see sections below)
 
 
-**Status:** In Progress (first slice landed)
+**Status:** In Progress
 **Status Note:** First slice (2026-10-30): scope enum + party/timeline semantics, timeline binding + injection isolation, cross-chat propagation helpers, isolation tests. `GM-only` scope from Key Features is NOT part of the ACs and remains open.
 **Priority:** High\
 **Effort:** Medium\
@@ -62,3 +62,7 @@ Defines rules for memory sharing/propagation across timelines and chats. Impleme
 ---
 
 _Notes: Extends existing `src/memory/` and `src/story/timeline/` infrastructure. Timeline storage lives in `001_init.ts` (`world_timeline_events.timeline_id`) and `chats.timeline_id` (`048_chats_timeline_id.ts`); memory timeline binding in `085_actor_memories_timeline_id.ts`. Does NOT define memory tiers — that's Memory & Knowledge's domain._
+
+## Notes
+
+- Status note (migrated from the **Status:** line): first slice landed

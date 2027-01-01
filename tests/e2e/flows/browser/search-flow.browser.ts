@@ -80,7 +80,8 @@ describe("Search & filtering E2E", () => {
 
         // Type a query matching only asset A; filter-bar debounces + searches.
         await page.fill(".list-search", "bright-orange",);
-        await page.waitForTimeout(700,);
+        // Poll the asserted state: the non-matching card leaves the grid.
+        await page.locator(`[data-testid='asset-card-${assetB}']`,).waitFor({ state: "detached", timeout: 15_000, },);
 
         // asset A card remains; asset B card is gone from the grid.
         await page.locator(`[data-testid='asset-card-${assetA}']`,).waitFor({ timeout: 30_000, },);
@@ -89,7 +90,7 @@ describe("Search & filtering E2E", () => {
 
         // Clearing the query restores both.
         await page.fill(".list-search", "",);
-        await page.waitForTimeout(700,);
+        // Clearing is polled by the asset-B waitFor below.
         await page.locator(`[data-testid='asset-card-${assetB}']`,).waitFor({ timeout: 30_000, },);
       } finally {
         errors.assert();
@@ -135,22 +136,42 @@ describe("Search & filtering E2E", () => {
 
         // Filter on a query that DOES NOT match — filteredChats should be empty.
         await page.fill(".chat-list-search", "no-such-chat-xyzzy",);
-        await page.waitForTimeout(300,);
-        const empty = await getAlpineData<Record<string, unknown>>(page, "[x-data='chatState()']",);
+        const empty = await waitForAlpineState<Record<string, unknown>>(
+          page,
+          "[x-data='chatState()']",
+          (state,) => Array.isArray(state.filteredChats,) && state.filteredChats.length === 0,
+          15_000,
+        );
+
         expect(empty.filteredChats as unknown[],).toEqual([],);
 
         // Filter on a partial query that matches the seeded solo chat.
         const partial = SEED.soloChat.name.split(" ",)[0] ?? SEED.soloChat.name;
         await page.fill(".chat-list-search", partial,);
-        await page.waitForTimeout(300,);
-        const filled = await getAlpineData<Record<string, unknown>>(page, "[x-data='chatState()']",);
+        const filled = await waitForAlpineState<Record<string, unknown>>(
+          page,
+          "[x-data='chatState()']",
+          (state,) =>
+            Array.isArray(state.filteredChats,) &&
+            (state.filteredChats as { name: string }[]).some((c,) => c.name === SEED.soloChat.name),
+          15_000,
+        );
+
         const names = (filled.filteredChats as { name: string }[]).map((c,) => c.name);
         expect(names,).toContain(SEED.soloChat.name,);
 
         // Clearing restores the full list.
         await page.fill(".chat-list-search", "",);
-        await page.waitForTimeout(300,);
-        const cleared = await getAlpineData<Record<string, unknown>>(page, "[x-data='chatState()']",);
+        // Clearing restores the full list: poll filteredChats, not just chats.
+        const cleared = await waitForAlpineState<Record<string, unknown>>(
+          page,
+          "[x-data='chatState()']",
+          (state,) =>
+            Array.isArray(state.filteredChats,) &&
+            (state.filteredChats as { name: string }[]).some((c,) => c.name === SEED.soloChat.name),
+          15_000,
+        );
+
         const clearedNames = (cleared.chats as { name: string }[]).map((c,) => c.name);
         expect(clearedNames,).toContain(SEED.soloChat.name,);
       } finally {
@@ -207,7 +228,7 @@ describe("Search & filtering E2E", () => {
         .execute();
     }, 90_000,);
 
-    test("FTS5 /api/v1/messages/search scopes results to the active chat", async () => {
+    test("FTS5 /api/v1/search scopes message results to the active chat", async () => {
       const page = await ctx.openPage();
       const errors = trackPageErrors(page, {
         allowlist: [/Failed to load resource.*403/, /Failed to load resource.*404/,],

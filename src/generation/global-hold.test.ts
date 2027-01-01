@@ -7,24 +7,28 @@
  * Engaged: `validateGenerateRequest` refuses with 409 BEFORE provider
  * resolution/tracking (no attempt row, no LLM call); unheld (missing key
  * or `"false"`) lets the request through the hold. `isGenerationHeld`
- * fail-opens when the KV read throws.
+ * fails closed (held) after one retry when the KV read throws.
  */
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { setConfig, } from "../admin/config";
+import type { Config, } from "../config/schema";
+import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, resetTestDb, } from "../test-utils/create-test-db";
 import type { GenerateRequest, } from "./generate-route/types";
 import { validateGenerateRequest, } from "./generate-route/validate";
-import { GENERATION_PAUSED_KEY, isGenerationHeld, } from "./global-hold";
+import { GENERATION_PAUSED_KEY, getGenerationHoldState, isGenerationHeld, setGenerationHeld, } from "./global-hold";
 
 let testDb: Kysely<DB>;
 let testSqlite: Database;
 
 const USER = "user-global-hold";
+
+const testConfig = createConfigSchema().defaults as Config;
 
 beforeAll(async () => {
   const env = await createTestDb();
@@ -100,14 +104,32 @@ describe("isGenerationHeld", () => {
     await expect(isGenerationHeld(testDb,),).resolves.toBe(false,);
   });
 
-  test("fail-opens when the KV read throws", async () => {
+  test("fails closed after one retry when the KV read keeps throwing", async () => {
+    let attempts = 0;
     const broken = {
       selectFrom: () => {
+        attempts++;
         throw new Error("db down",);
       },
     } as unknown as Kysely<DB>;
 
-    await expect(isGenerationHeld(broken,),).resolves.toBe(false,);
+    await expect(isGenerationHeld(broken,),).resolves.toBe(true,);
+    expect(attempts,).toBe(2,);
+  });
+
+  test("retries a transient read failure and honors the real hold", async () => {
+    await setConfig(testDb, GENERATION_PAUSED_KEY, "true", "test hold",);
+    let attempts = 0;
+    const flaky = {
+      selectFrom: (table: "system_config",) => {
+        attempts++;
+        if (attempts === 1) { throw new Error("SQLITE_BUSY",); }
+        return testDb.selectFrom(table,);
+      },
+    } as unknown as Kysely<DB>;
+
+    await expect(isGenerationHeld(flaky,),).resolves.toBe(true,);
+    expect(attempts,).toBe(2,);
   });
 });
 
@@ -119,6 +141,7 @@ describe("validateGenerateRequest - global hold", () => {
       input: makeInput(),
       database: testDb,
       userId: USER,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -132,8 +155,35 @@ describe("validateGenerateRequest - global hold", () => {
       input: makeInput(),
       database: testDb,
       userId: USER,
+      config: testConfig,
     },);
 
     expect(rejected,).toBeNull();
+  });
+});
+
+describe("setGenerationHeld / getGenerationHoldState", () => {
+  test("persists and reads hold state", async () => {
+    await setGenerationHeld(testDb, true, "test pause",);
+    const held = await getGenerationHoldState(testDb,);
+    expect(held.paused,).toBe(true,);
+    expect(held.key,).toBe(GENERATION_PAUSED_KEY,);
+    expect(typeof held.updatedAt,).toBe("string",);
+
+    await setGenerationHeld(testDb, false, "resume",);
+    const resumed = await getGenerationHoldState(testDb,);
+    expect(resumed.paused,).toBe(false,);
+  });
+
+  test("fail-opens on read error", async () => {
+    const broken = {
+      ...testDb,
+      selectFrom: () => {
+        throw new Error("db down",);
+      },
+    } as unknown as Kysely<DB>;
+
+    const state = await getGenerationHoldState(broken,);
+    expect(state,).toEqual({ paused: false, key: GENERATION_PAUSED_KEY, updatedAt: null, },);
   });
 });

@@ -35,11 +35,27 @@
   <!-- Member list -->
   <div class="participant-count"><span x-text="_participants.length"></span> {{{ t("participants.members") }}}</div>
 
-  <template x-for="p in _participants" :key="p.actor_id">
+  <select class="form-input participant-kind" x-model="_memberKind" data-testid="participant-member-kind-select">
+    <option value="all">{{{ t("chats.participantKindAll") }}}</option>
+    <option value="assistant">{{{ t("chats.participantKindAssistant") }}}</option>
+    <option value="plain">{{{ t("chats.participantKindPlain") }}}</option>
+  </select>
+
+  <template x-for="p in filteredParticipants" :key="p.actor_id">
     <div class="participant-card" data-testid="participant-card">
       <div class="participant-card-top">
         <span class="participant-name" x-text="p.display_name"></span>
         <span class="participant-role" x-text="p.role_in_chat"></span>
+        <button
+          class="btn btn-sm participant-act-now"
+          :title="t('participants.actNow')"
+          @click="actNow(p.actor_id)"
+          x-show="canActNow(p)"
+          :disabled="isGenerating || _participantsBusy"
+          data-testid="participant-act-now"
+        >
+          {{{ t("participants.actNow") }}}
+        </button>
         <button
           class="btn-icon-sm participant-remove"
           :title="t('participants.remove')"
@@ -88,6 +104,11 @@
       x-model="_participantQuery"
       data-testid="participant-search"
     />
+    <select class="form-input participant-kind" x-model="_participantKind" data-testid="participant-kind-select">
+      <option value="all">{{{ t("chats.participantKindAll") }}}</option>
+      <option value="assistant">{{{ t("chats.participantKindAssistant") }}}</option>
+      <option value="plain">{{{ t("chats.participantKindPlain") }}}</option>
+    </select>
     <select class="form-input" x-model="_selectedAddRole" data-testid="participant-role-select">
       <option value="member">member</option>
       <option value="owner">owner</option>
@@ -119,7 +140,18 @@
   <div class="participant-invites" x-init="loadChatInvites()" data-testid="chat-invites">
     <h4>{{{ t("chats.invitesTitle") }}}</h4>
     <div x-show="_chatInvitesLoading">{{{ t("chats.loadingInvites") }}}</div>
-    <div x-show="!_chatInvitesLoading && _chatInvites.length === 0">{{{ t("chats.noChatInvites") }}}</div>
+    <div
+      x-show="!_chatInvitesLoading && _chatInvitesError"
+      role="alert"
+      style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-2)"
+      data-testid="chat-invites-load-error"
+    >
+      <span x-text="_chatInvitesError"></span>
+      <button class="btn btn-secondary btn-xs" @click="loadChatInvites()" x-text="t('common.retry')"></button>
+    </div>
+    <div x-show="!_chatInvitesLoading && !_chatInvitesError && _chatInvites.length === 0">
+      {{{ t("chats.noChatInvites") }}}
+    </div>
     <template x-for="invite in _chatInvites" :key="invite.id">
       <div class="participant-add-row" data-testid="chat-invite-row">
         <span class="participant-name" x-text="invite.code"></span>

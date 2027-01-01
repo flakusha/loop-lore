@@ -243,7 +243,10 @@ export class DiscoveryService {
   async listDiscovered(actorId: string, worldId: string,): Promise<DiscoveredRecipe[]> {
     const rows = await this.db
       .selectFrom("recipe_discoveries as rd",)
-      .innerJoin("crafting_recipes as cr", "cr.id", "rd.recipe_id",)
+      .innerJoin("crafting_recipes as cr", (join,) =>
+        join
+          .onRef("cr.id", "=", "rd.recipe_id",)
+          .onRef("cr.world_id", "=", "rd.world_id",),)
       .select([
         "rd.id as id",
         "rd.actor_id as actor_id",

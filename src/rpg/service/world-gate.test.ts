@@ -37,6 +37,9 @@ describe("world-gate mechanics config", () => {
       rpg_combat: 1,
       rpg_xp: 1,
       rpg_loot: 1,
+      rpg_economy: 1,
+      rpg_trading: 1,
+      rpg_theft: 1,
       rpg_quests: 1,
       rpg_skills: 1,
     },).execute();
@@ -49,6 +52,9 @@ describe("world-gate mechanics config", () => {
       combat: true,
       xp: true,
       loot: true,
+      economy: true,
+      trading: true,
+      theft: true,
       quests: true,
       skills: true,
     },);
@@ -64,6 +70,9 @@ describe("world-gate mechanics config", () => {
       combat: false,
       xp: false,
       loot: false,
+      economy: false,
+      trading: false,
+      theft: false,
       quests: false,
       skills: false,
     },);
@@ -170,5 +179,36 @@ describe("world-gate mechanics config", () => {
     },);
 
     expect(await checkMechanicEnabled(db, worldId, RpgMechanic.Xp,),).toEqual({ allowed: true, },);
+  });
+
+  test("economy/trading/theft gate independently (theft defaults off)", async () => {
+    const worldId = crypto.randomUUID();
+    await db.insertInto("worlds",).values({
+      id: worldId,
+      name: "Economy",
+      owner_id: userId,
+      rpg_enabled: 1,
+      rpg_dice: 1,
+      rpg_checks: 1,
+      rpg_combat: 1,
+      rpg_xp: 1,
+      rpg_loot: 1,
+      rpg_economy: 1,
+      rpg_trading: 0,
+      rpg_theft: 0,
+      rpg_quests: 1,
+      rpg_skills: 1,
+    },).execute();
+
+    expect(await checkMechanicEnabled(db, worldId, RpgMechanic.Economy,),).toEqual({ allowed: true, },);
+    expect(await checkMechanicEnabled(db, worldId, RpgMechanic.Trading,),).toEqual({
+      allowed: false,
+      reason: "RPG trading mechanics are not enabled for this world",
+    },);
+
+    expect(await checkMechanicEnabled(db, worldId, RpgMechanic.Theft,),).toEqual({
+      allowed: false,
+      reason: "RPG theft mechanics are not enabled for this world",
+    },);
   });
 });

@@ -5,10 +5,12 @@
  * Face-anchor editor for the asset preview modal.
  *
  * Click-to-place marker over the preview image: the marker position is the
- * per-image anchor (prefilled from the resolved transform — seed-backed when
- * untouched), persisted to the sprite context on every placement. Manual
- * placement always wins; no automatic detector exists yet.
+ * per-image anchor (prefilled from the resolved transform of the chosen
+ * context), persisted back to that context on every placement. Manual
+ * placement always wins; automatic detection only prefills the marker.
  */
+
+import { clamp, } from "../utils";
 
 /** Normalized anchor point in 0..1 image space. */
 export interface AnchorPoint {
@@ -16,11 +18,22 @@ export interface AnchorPoint {
   y: number;
 }
 
+/** Detection result: the suggested point and which detector produced it. */
+export interface AnchorDetection {
+  point: AnchorPoint;
+  source: "server" | "browser";
+}
+
+/** Transform contexts the editor can read/write (mirrors TransformContext). */
+export type AnchorContext = "sprite" | "chat_bubble" | "avatar_circle" | "gallery";
+
 /** Transport + notification seams (injected for tests). */
 export interface AnchorEditorDeps {
   load: (assetId: string,) => Promise<AnchorPoint | null>;
   save: (assetId: string, point: AnchorPoint,) => Promise<boolean>;
   notify: (kind: "success" | "error", message: string,) => void;
+  /** Best-effort face suggestion; never persists (manual placement wins). */
+  detect?: (assetId: string, img: HTMLImageElement,) => Promise<AnchorDetection | null>;
 }
 
 /**
@@ -32,10 +45,9 @@ export interface AnchorEditorDeps {
  * @returns Normalized anchor point.
  */
 export function normalizePoint(width: number, height: number, offsetX: number, offsetY: number,): AnchorPoint {
-  const clamp = (v: number,): number => Math.min(1, Math.max(0, v,),);
   return {
-    x: width > 0 ? clamp(offsetX / width,) : 0.5,
-    y: height > 0 ? clamp(offsetY / height,) : 0.5,
+    x: width > 0 ? clamp(offsetX / width, 0, 1,) : 0.5,
+    y: height > 0 ? clamp(offsetY / height, 0, 1,) : 0.5,
   };
 }
 
@@ -51,6 +63,18 @@ function makeMarker(): HTMLElement {
   marker.style.borderRadius = "50%";
   marker.style.pointerEvents = "none";
   return marker;
+}
+
+/** "Detect face" prefill button (only mounted when a detector is wired). */
+function makeDetectButton(): HTMLButtonElement {
+  const button = document.createElement("button",);
+  button.type = "button";
+  button.className = "btn btn-ghost btn-sm";
+  button.textContent = "Detect face";
+  button.style.position = "absolute";
+  button.style.top = "8px";
+  button.style.right = "8px";
+  return button;
 }
 
 function placeMarker(marker: HTMLElement, point: AnchorPoint,): void {
@@ -72,6 +96,36 @@ export function mountAnchorEditor(img: HTMLImageElement, assetId: string, deps: 
   const marker = makeMarker();
   parent.append(marker,);
 
+  let detectButton: HTMLButtonElement | null = null;
+  if (deps.detect) {
+    const detect = deps.detect;
+    const button = makeDetectButton();
+    button.addEventListener("click", () => {
+      // One request at a time; the label doubles as the loading state.
+      if (button.disabled) { return; }
+      button.disabled = true;
+      button.textContent = "Detecting…";
+      detect(assetId, img,).then((detection,) => {
+        // Prefill only: the marker moves, nothing is saved.
+        if (detection) {
+          placeMarker(marker, detection.point,);
+          const label = detection.source === "browser" ? "browser detector" : "vision model";
+          deps.notify("success", `Face anchor suggested (${label})`,);
+        } else {
+          deps.notify("error", "No face detected",);
+        }
+      },).catch(() => {
+        deps.notify("error", "Face detection failed",);
+      },).finally(() => {
+        button.disabled = false;
+        button.textContent = "Detect face";
+      },);
+    },);
+
+    detectButton = button;
+    parent.append(detectButton,);
+  }
+
   deps.load(assetId,).then((point,) => {
     if (point) { placeMarker(marker, point,); }
   },).catch(() => undefined);
@@ -91,5 +145,6 @@ export function mountAnchorEditor(img: HTMLImageElement, assetId: string, deps: 
   return () => {
     img.removeEventListener("click", onClick,);
     marker.remove();
+    detectButton?.remove();
   };
 }

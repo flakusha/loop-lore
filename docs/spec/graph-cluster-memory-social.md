@@ -21,7 +21,7 @@
 - **Context bindings:** memory → owning entity via `source_chat_id`,
   scope, timeline; story entities scoped by `world_id`.
 
-Read path: `listActorMemories` (`src/actors/actor-memories.ts`);
+Read path: `listActorMemories` (`src/routes/actor-memories.ts`);
 sources `actor_memories` + `memory_embeddings`.
 
 ## 2. Node/edge mapping

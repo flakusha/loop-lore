@@ -1,0 +1,11 @@
+# Observability configuration example (YAML)
+# Domain: observability — health probes, metrics, telemetry
+# Twin of config.observability.example.toml
+
+observability:
+  health:
+    liveness: false # GET /health/live
+    readiness: false # GET /health/ready
+  metrics:
+    enabled: false # Prometheus text-format GET /metrics
+  telemetry: {} # piiSecret is env-only: TELEMETRY_PII_SECRET (required in production)

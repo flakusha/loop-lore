@@ -84,10 +84,9 @@ typed subdirectories** (`chat/`, `character/`). There is no
 
 - `export-progress-panel.html` — progress UI for export operations
 
-### Cross-page partials (`src/views/partials/`)
+### Cross-page partials (`src/components/`)
 
-Shared partials that are NOT in `src/components/` because they are
-domain-specific and loaded via `views/`:
+Shared partials, domain-specific and loaded via `views/`:
 
 - `character-growth-editor.html`
 - `character-journey.html`
@@ -100,7 +99,7 @@ domain-specific and loaded via `views/`:
    `src/views/chat.html` via partial include.
 3. **Character-specific:** add to `src/components/character/*.html`.
 4. **Page partial** (only loaded by one view): add to
-   `src/views/partials/*.html` if it is an inline editor; otherwise prefer
+   `src/components/*.html` if it is an inline editor; otherwise prefer
    `src/components/`.
 
 ## See Also

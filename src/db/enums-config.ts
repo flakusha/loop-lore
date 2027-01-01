@@ -92,18 +92,6 @@ export const CompressionAlgorithm = {
 /** */
 export type CompressionAlgorithm = (typeof CompressionAlgorithm)[keyof typeof CompressionAlgorithm];
 
-export const TransportErrorCode = {
-  ProtocolUnsupported: "PROTOCOL_UNSUPPORTED",
-  NegotiationFailed: "NEGOTIATION_FAILED",
-  CompressionFailed: "COMPRESSION_FAILED",
-  UpgradeFailed: "UPGRADE_FAILED",
-  ConnectionClosed: "CONNECTION_CLOSED",
-  BackpressureTimeout: "BACKPRESSURE_TIMEOUT",
-  MaxFrameExceeded: "MAX_FRAME_EXCEEDED",
-} as const;
-/** */
-export type TransportErrorCode = (typeof TransportErrorCode)[keyof typeof TransportErrorCode];
-
 // ── Response Compression ─────────────────────────────────
 export const ResponseCompression = {
   Br: "br",

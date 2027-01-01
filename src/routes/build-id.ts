@@ -20,10 +20,10 @@
  * operator can put it behind auth if they want it private.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { computeBuildIdentity, } from "../build/identity";
-import { requirePermission, } from "../middleware/permissions";
-import { jsonResponse, } from "./http-utils";
+import { ErrorResponse, } from "../validation/schemas";
+import { jsonResponse, type PermissionGuardCtx, requirePermissionUserId, } from "./http-utils";
 
 export interface BuildIdRouteOpts {
   /** Override the project root used for hashing. Defaults to the module's resolved project root. */
@@ -54,34 +54,36 @@ export function buildIdRoutes(opts: BuildIdRouteOpts = {},): Elysia {
     },
   },);
 
-  // Admin endpoint — gated via requirePermission so denials emit a security
-  // audit log entry (userId, handle, requestId, permission, method, path).
-  const adminGuard = requirePermission("admin.system",);
-  return app.guard(
-    { beforeHandle: adminGuard, },
-    (sub,) => {
-      sub.get("/api/admin/build-id", async () => {
-        const id = await computeBuildIdentity({ projectRoot: opts.projectRoot, },);
-        return jsonResponse({
-          buildHash: id.buildHash,
-          buildHashShort: id.buildHashShort,
-          gitHead: id.gitHead,
-          sourceTreeHash: id.sourceTreeHash,
-          lockfileHash: id.lockfileHash,
-          manifestHash: id.manifestHash,
-          builtAt: id.builtAt,
-          manifest: id.manifest,
-        },);
-      }, {
-        detail: {
-          summary: "Build identity (admin)",
-          description: "Full build-identity breakdown including source-tree hash and manifest. " +
-            "Gated on admin.system capability.",
-          tags: ["Federation", "BuildId", "Admin",],
-        },
-      },);
+  // Admin endpoint — gated on the admin.system capability exactly like the
+  // other /api/admin/* surfaces: 401 without a session, 403 without the
+  // capability. The central auth guard exact-allowlists this path
+  // (src/middleware/require-auth-guard.ts, exact:true so subpaths are not
+  // matched), but the allowlist only skips the session check: the capability
+  // gate below still refuses an anonymous caller before any work happens.
+  app.get("/api/admin/build-id", async (ctx,) => {
+    const userId = requirePermissionUserId(ctx as PermissionGuardCtx, "admin.system",);
+    if (typeof userId !== "string") { return userId; }
 
-      return sub;
+    const id = await computeBuildIdentity({ projectRoot: opts.projectRoot, },);
+    return jsonResponse({
+      buildHash: id.buildHash,
+      buildHashShort: id.buildHashShort,
+      gitHead: id.gitHead,
+      sourceTreeHash: id.sourceTreeHash,
+      lockfileHash: id.lockfileHash,
+      manifestHash: id.manifestHash,
+      builtAt: id.builtAt,
+      manifest: id.manifest,
+    },);
+  }, {
+    response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, },
+    detail: {
+      summary: "Build identity (admin)",
+      description: "Full build-identity breakdown including source-tree hash and manifest. " +
+        "Gated on admin.system capability.",
+      tags: ["Federation", "BuildId", "Admin",],
     },
-  );
+  },);
+
+  return app;
 }

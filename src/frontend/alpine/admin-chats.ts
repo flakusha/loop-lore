@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { AdminChatRow, AdminPaginatedEnvelope, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -10,6 +11,8 @@ const log = rootLog.child({ module: "admin-chats", },);
 
 type ChatRow = AdminChatRow;
 
+let chatsSeq = 0;
+
 const EMPTY_ADMIN_CHATS = { data: [], total: 0, page: 1, pageSize: 50, };
 
 export const adminChats = {
@@ -17,6 +20,7 @@ export const adminChats = {
   chatPage: 1,
   chatTotal: 0,
   loadingChats: false,
+  chatsError: "",
   confirmDeleteChat: "",
   chatSearch: "",
   chatTypeFilter: "",
@@ -25,21 +29,39 @@ export const adminChats = {
    * @returns {Promise<void>}
    */
   async loadChats() {
+    const seq = ++chatsSeq;
     this.loadingChats = true;
+    this.chatsError = "";
     try {
       let url = `/api/v1/admin/chats?page=${this.chatPage}&pageSize=${(this as any).pageSize}`;
       if (this.chatSearch) { url += `&q=${encodeURIComponent(this.chatSearch,)}`; }
       if (this.chatTypeFilter) { url += `&type=${this.chatTypeFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
-      if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminChatRow,), await res.json(), EMPTY_ADMIN_CHATS,);
-        this.adminChats = data.data;
-        this.chatTotal = data.total;
+      if (seq !== chatsSeq) { return; }
+      if (!res.ok) {
+        this.chatsError = t("errors.loadFailed",);
+        return;
       }
-    } catch {
+
+      const data = parseOr(
+        AdminPaginatedEnvelope(AdminChatRow,),
+        await safeResponseJson(res,),
+        EMPTY_ADMIN_CHATS,
+      );
+
+      if (seq !== chatsSeq) { return; }
+
+      this.adminChats = data.data;
+      this.chatTotal = data.total;
+    } catch (error) {
+      if (seq !== chatsSeq) { return; }
+      const status = (error as { status?: number }).status;
       log.warn("Network error loading chats",);
+      this.chatsError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("errors.loadFailed",);
     } finally {
-      this.loadingChats = false;
+      if (seq === chatsSeq) { this.loadingChats = false; }
     }
   },
   get chatPages(): number {
@@ -67,11 +89,21 @@ export const adminChats = {
         await this.loadChats();
         await (this as any).loadOverview();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**

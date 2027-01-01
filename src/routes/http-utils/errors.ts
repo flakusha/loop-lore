@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { TranslatorFn, } from "../../i18n/types";
-import { ErrorCode, HttpStatus, type HttpStatusCode, } from "./status";
+import type { Logger, } from "../../logger";
+import { type AuthFields, requestAuth, } from "./handler-context";
+import { ErrorCode, type ErrorCodeLike, HttpStatus, type HttpStatusCode, } from "./status";
 import type { ApiResponseMeta, JsonErrorOptions, } from "./types";
 
 /**
@@ -13,6 +15,14 @@ export const API_VERSION = "1" as const;
 
 /** Shared meta block for all API responses. */
 export const API_META: ApiResponseMeta = { api_version: API_VERSION, };
+
+/**
+ * @param error - caught value
+ * @returns its message for Error instances, String() otherwise
+ */
+export function errorMessage(error: unknown,): string {
+  return error instanceof Error ? error.message : String(error,);
+}
 
 const STATUS_TO_CODE: Record<number, ErrorCode> = {
   [HttpStatus.BadRequest]: ErrorCode.BadRequest,
@@ -31,7 +41,7 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
   [HttpStatus.InsufficientStorage]: ErrorCode.InsufficientStorage,
 };
 
-export function jsonError(message: string, status?: HttpStatusCode, code?: ErrorCode,): Response;
+export function jsonError(message: string, status?: HttpStatusCode, code?: ErrorCodeLike,): Response;
 export function jsonError(options: JsonErrorOptions,): Response;
 /**
  * Positional form is legacy; when `t` is set the message is an i18n key.
@@ -43,7 +53,7 @@ export function jsonError(options: JsonErrorOptions,): Response;
 export function jsonError(
   messageOrOptions: string | JsonErrorOptions,
   status: HttpStatusCode = HttpStatus.BadRequest,
-  code?: ErrorCode,
+  code?: ErrorCodeLike,
 ): Response {
   const opts = typeof messageOrOptions === "string"
     ? { message: messageOrOptions, status, code, }
@@ -155,15 +165,55 @@ export function internalErrorResponse(message: string, data?: Record<string, unk
 }
 
 /**
+ * Log an unexpected failure and answer a generic 500.
+ *
+ * Folds the `log().error(operation, …) + return jsonError("Internal
+ * server error", 500,)` pair repeated across route catch blocks. The
+ * caller passes its own module-scoped logger so the record keeps its
+ * namespace; the wire body is byte-identical to the inlined pair.
+ * @param logger - the caller's module-scoped logger
+ * @param operation - what failed (log only, never sent on the wire)
+ * @param error - the caught value
+ * @returns {Response}
+ */
+export function internalError(logger: Logger, operation: string, error: unknown,): Response {
+  logger.error(operation, error instanceof Error ? error : undefined,);
+  return internalErrorResponse("Internal server error",);
+}
+
+/**
  * Extract userId from Elysia context, or a localized 401 Response.
  * @param ctx
  * @returns the caller's userId, or a 401 Response when the context carries none
  */
 export function requireUserId(ctx: unknown,): string | Response {
-  const userId = (ctx as any).userId as string | null;
+  const { userId, t, } = requestAuth(ctx,);
   if (!userId) {
-    return unauthorizedResponse((ctx as any).t?.("errors.unauthorized",) ?? "Unauthorized",);
+    return unauthorizedResponse(t?.("errors.unauthorized",) ?? "Unauthorized",);
   }
 
   return userId;
+}
+
+/** Auth fields {@link requireAuth} hands back once a userId is present. */
+export interface RequiredAuth {
+  userId: string;
+  userRole: AuthFields["userRole"];
+  t: AuthFields["t"];
+}
+
+/**
+ * Single-parse variant of {@link requireUserId}: reads the derive's auth
+ * fields once and hands back identity, role and translator together, or the
+ * same localized 401 Response `requireUserId` builds.
+ * @param ctx
+ * @returns auth fields with a non-null userId, or a 401 Response
+ */
+export function requireAuth(ctx: unknown,): RequiredAuth | Response {
+  const { userId, userRole, t, } = requestAuth(ctx,);
+  if (typeof userId !== "string") {
+    return unauthorizedResponse(t?.("errors.unauthorized",) ?? "Unauthorized",);
+  }
+
+  return { userId, userRole, t, };
 }

@@ -13,6 +13,7 @@
  */
 import { afterAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
+import { sql, } from "kysely";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { Config, } from "../../config/schema";
@@ -27,6 +28,7 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { participantRoutes, } from "./participants";
+import { sideChannelRoutes, } from "./side-channels";
 
 const OWNER_ID = randomUUID();
 const INVITER_ID = randomUUID();
@@ -197,7 +199,15 @@ describe("participantRoutes — list, update and remove", () => {
   test("lists the participants of a chat the caller can access", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
+    const aiId = randomUUID();
+    await insertActors(db, "Nova", {
+      id: aiId,
+      owner_id: INVITER_ID,
+      agent_type: "ai",
+    } as never,);
+
     await insertChatParticipants(db, CHAT_ID, OWNER_ID,);
+    await insertChatParticipants(db, CHAT_ID, aiId,);
 
     const app = makeApp(db, INVITER_ID,);
     const res = await app.handle(
@@ -205,9 +215,19 @@ describe("participantRoutes — list, update and remove", () => {
     );
 
     expect(res.status,).toBe(200,);
-    const rows = await res.json() as Array<{ actor_id: string; display_name: string }>;
+    const rows = await res.json() as Array<{
+      actor_id: string;
+      display_name: string;
+      agent_type?: string;
+    }>;
+
     expect(rows.map((r,) => r.actor_id),).toContain(OWNER_ID,);
-    expect(rows[0]?.display_name,).toBe("Owner",);
+    expect(rows.map((r,) => r.display_name),).toContain("Owner",);
+    // Every row carries the actor kind so the FE member grid can facet with
+    // the same taxonomy as the add-participant picker.
+    const aiRow = rows.find((r,) => r.actor_id === aiId);
+    expect(aiRow?.agent_type,).toBe("ai",);
+    expect(rows.find((r,) => r.actor_id === OWNER_ID)?.agent_type,).toBe("none",);
 
     await db.destroy();
   });
@@ -239,6 +259,34 @@ describe("participantRoutes — list, update and remove", () => {
     await db.destroy();
   });
 
+  test("updating a missing participant is 404 and changes nothing", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await insertChatParticipants(db, CHAT_ID, OWNER_ID,);
+    const missingId = randomUUID();
+
+    const app = makeApp(db, INVITER_ID,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${CHAT_ID}/participants/${missingId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ talkativity: 7, },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const rows = await db.selectFrom("chat_participants",).select(["actor_id", "talkativity",],).where(
+      "chat_id",
+      "=",
+      CHAT_ID,
+    ).execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]!.actor_id,).toBe(OWNER_ID,);
+    expect(rows[0]!.talkativity,).not.toBe(7,);
+    await db.destroy();
+  });
+
   test("removes a participant from a chat that does not rotate keys", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
@@ -260,6 +308,59 @@ describe("participantRoutes — list, update and remove", () => {
 
     expect(rows.map((r,) => r.actor_id),).not.toContain(OWNER_ID,);
 
+    await db.destroy();
+  });
+});
+
+/** Side-channel creation guard + atomicity (side-channels.ts). */
+function makeSideApp(db: Kysely<DB>, userId: string, userRole: string,) {
+  const config = createConfigSchema().defaults as Config;
+  return new Elysia()
+    .derive(() => ({ userId, userRole, }))
+    .use(sideChannelRoutes({ database: db, config, },),);
+}
+
+describe("sideChannelRoutes — manager guard and atomic copy", () => {
+  test("an admin.chat holder who is not the owner can create a side channel", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const res = await makeSideApp(db, OWNER_ID, "admin",).handle(
+      new Request(`http://localhost/api/chats/${CHAT_ID}/side`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Admin Side", },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const children = await db.selectFrom("chats",).select("id",).where("parent_chat_id", "=", CHAT_ID,).execute();
+    expect(children,).toHaveLength(1,);
+    await db.destroy();
+  });
+
+  test("a member-copy failure rolls back the child chat and its members", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await insertChatParticipants(db, CHAT_ID, OWNER_ID,);
+    await sql`CREATE TRIGGER fail_side_member BEFORE INSERT ON chat_participants WHEN NEW.role_in_chat = member BEGIN SELECT RAISE(ABORT, boom); END`
+      .execute(db,);
+
+    const res = await makeSideApp(db, INVITER_ID, "member",).handle(
+      new Request(`http://localhost/api/chats/${CHAT_ID}/side`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Doomed Side", },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const children = await db.selectFrom("chats",).select("id",).where("parent_chat_id", "=", CHAT_ID,).execute();
+    expect(children,).toHaveLength(0,);
+    const orphans = await db.selectFrom("chat_participants",).select("chat_id",).where("chat_id", "!=", CHAT_ID,)
+      .execute();
+
+    expect(orphans,).toHaveLength(0,);
     await db.destroy();
   });
 });

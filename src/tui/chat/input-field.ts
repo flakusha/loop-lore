@@ -2,27 +2,41 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * pi-tui `Input` subclass with a change hook.
+ * Chat input field built on pi-tui's multi-line `Editor`.
  *
- * The completion strip must re-filter as the user types; pi-tui's `Input`
- * has `onSubmit`/`onEscape` but no change callback, so the hook is added by
- * overriding `handleInput` — the single path through which edits flow.
+ * The editor brings multi-line editing (Enter submits, Shift+Enter inserts a
+ * newline), paste, undo/redo, a kill ring and Up/Down prompt history - things
+ * the old single-line `Input` lacked. `setValue`/`getValue` are thin aliases
+ * over `setText`/`getText` so the chat call sites (and their tests) keep the
+ * pre-editor vocabulary instead of churning every caller.
  */
 
-import { PiInput, } from "../pi";
+import { Editor, getEditorTheme, } from "../pi";
 
-/** */
-export class ChatInputField extends PiInput {
-  /** Called after any keystroke the field applied. */
-  onChange?: () => void;
+/**
+ * pi-tui multi-line `Editor` with the chat field value aliases.
+ *
+ * The editor brings multi-line paste, undo/redo, a kill ring and Up/Down
+ * prompt history; `setValue`/`getValue` keep the chat call sites (and their
+ * tests) on the pre-editor vocabulary. Enter submits, Shift+Enter inserts a
+ * newline (editor defaults).
+ */
+export class ChatInputField extends Editor {
+  /** */
+  constructor() {
+    super(getEditorTheme(),);
+    // The chat frame already draws the input box.
+    this.setBorderVisible(false,);
+    this.setPromptGutter("> ",);
+  }
 
-  /**
-   * @param data - raw key data
-   * @returns whether the field consumed the key
-   */
-  override handleInput(data: string,): boolean {
-    const handled = super.handleInput(data,);
-    if (handled) { this.onChange?.(); }
-    return handled;
+  /** @param value - replacement buffer text */
+  setValue(value: string,): void {
+    this.setText(value,);
+  }
+
+  /** @returns the current buffer text */
+  getValue(): string {
+    return this.getText();
   }
 }

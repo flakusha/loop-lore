@@ -14,6 +14,7 @@
  * @module frontend/alpine/npc-relationships-api
  */
 
+import { safeResponseJson, } from "../../utils";
 import type { ActorRelationshipRow, ActorSummary, } from "./chat-types/npc";
 import { apiFetch, } from "./htmx";
 
@@ -28,7 +29,8 @@ export async function fetchRelationshipCast(): Promise<ActorSummary[] | null> {
   try {
     const res = await apiFetch(`/api/v1/actors?pageSize=${CAST_PAGE_SIZE}`,);
     if (!res.ok) { return null; }
-    const body = await res.json() as { data?: ActorSummary[] };
+    const body = await safeResponseJson(res,) as { data?: ActorSummary[] };
+    if (body === null) { throw new Error("Malformed JSON response",); }
     return Array.isArray(body.data,) ? body.data : null;
   } catch {
     return null;
@@ -52,7 +54,8 @@ export async function fetchActorRelationships(
     );
 
     if (!res.ok) { return null; }
-    const body = await res.json() as ActorRelationshipRow[];
+    const body = await safeResponseJson(res,) as ActorRelationshipRow[];
+    if (body === null) { throw new Error("Malformed JSON response",); }
     return Array.isArray(body,) ? body : null;
   } catch {
     return null;

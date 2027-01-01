@@ -122,6 +122,13 @@ describe("createGuestReadLimiter", () => {
     expect(await guard(gctx("/api/chats", { userRole: "guest", },),),).toBeUndefined();
   });
 
+  test("HEAD consumes the same guest budget as GET", async () => {
+    const { guard, } = limiter(makeConfig({ guestReadLimit: 1, },),);
+    expect(await guard(gctx("/api/chats", { userRole: "guest", method: "HEAD", },),),).toBeUndefined();
+    // The HEAD read took the budget: the next GET read is over it.
+    expect((await guard(gctx("/api/chats", { userRole: "guest", },),))?.status,).toBe(429,);
+  });
+
   test("trustProxy on keys the bucket by the proxy-appended XFF entry", async () => {
     const { guard, } = limiter(makeConfig({ guestReadLimit: 1, trustProxy: true, },),);
     const spoofed = gctx("/api/chats", {

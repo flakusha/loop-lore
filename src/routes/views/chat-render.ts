@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { Kysely, } from "kysely";
+import type { ExpressionBuilder, Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { toDate, } from "../../utils/date";
 import { renderShortcodes, } from "../shortcode-emoji";
+import { escapeHtmlAndJsString, } from "./escape-html";
 import { escapeHtml, } from "./layout";
 import type { ChatListItem, } from "./view-models/chat-list";
 
@@ -44,7 +45,7 @@ async function enrichChats(
   const chatIds = Array.from(chats, (c,) => c.id,);
   const [countsResult, lastMsgsResult,] = await Promise.allSettled([
     database.selectFrom("chat_participants",)
-      .select(["chat_id", (eb: any,) => eb.fn.count("actor_id",).as("cnt",),],)
+      .select(["chat_id", (eb: ExpressionBuilder<DB, "chat_participants">,) => eb.fn.count("actor_id",).as("cnt",),],)
       .where("chat_id", "in", chatIds,)
       .groupBy("chat_id",)
       .execute(),
@@ -115,12 +116,12 @@ function renderChatListItems(rows: readonly ChatListItem[],): string {
       }${r.lastMessage.length > 80 ? "…" : ""}</div>`
       : "";
 
-    return `<div class="chat-list-card" x-on:click="window.location.assign('/views/chat?chatid=${
-      encodeURIComponent(r.id,)
-    }')"
+    const idHtml = escapeHtml(r.id,);
+    const idJs = escapeHtmlAndJsString(encodeURIComponent(r.id,),);
+    return `<div class="chat-list-card" x-on:click="window.location.assign('/views/chat?chatid=${idJs}')"
         style="display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);border:1px solid var(--border-default);border-radius:var(--radius-md);cursor:pointer;background:var(--bg-primary);transition:background 0.15s"
         x-on:mouseenter="$el.style.background='var(--bg-tertiary)'" x-on:mouseleave="$el.style.background='var(--bg-primary)'"
-        data-testid="chat-card-${r.id}">
+        data-testid="chat-card-${idHtml}">
         <span style="font-size:18px;flex-shrink:0">${typeLabel}</span>
         <div style="flex:1;min-width:0">
           <div style="font-weight:500;font-size:14px;display:flex;align-items:center;gap:var(--space-1)">

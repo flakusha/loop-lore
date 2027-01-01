@@ -1,8 +1,11 @@
 import "./i18n.test-helper";
-import { afterAll, afterEach, describe, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test as bunTest, } from "bun:test";
 import { chatMessages, } from "./chat-messages";
 import { chatReactionMethods, } from "./chat-reactions";
 import type { ChatState, Message, } from "./types";
+
+// Serial: tests swap globalThis fetch/document per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock global apiFetch (chat-messages uses bare `apiFetch` = globalThis.apiFetch) ──
 // htmx.ts assigns globalThis.apiFetch at import; mocking the `./htmx` module export
@@ -236,14 +239,14 @@ describe("chatMessages", () => {
 });
 
 describe("loadMessages stale-response guard", () => {
-  test("slow response for old chat does not overwrite switched-to chat state", async () => {
-    afterEach(() => {
-      // Deterministic teardown: this suite reassigns the file-global mock fetch;
-      // reset it so later suites never inherit a pending deferred handler.
-      fetchHandler = null;
-      fetchCalls = [];
-    },);
+  afterEach(() => {
+    // Deterministic teardown: this suite reassigns the file-global mock fetch;
+    // reset it so later suites never inherit a pending deferred handler.
+    fetchHandler = null;
+    fetchCalls = [];
+  },);
 
+  test("slow response for old chat does not overwrite switched-to chat state", async () => {
     const state = {
       activeChat: "chat-a" as string | null,
       messages: [] as Message[],
@@ -275,10 +278,130 @@ describe("loadMessages stale-response guard", () => {
 
     await pending;
 
-    // Stale response must not clobber the new chat's (empty) message list.
+    // Stale response must not clobber the new chat's (empty) message list,
+    // nor clear the switched-to chat's loading flag (its own load resets it).
     expect(state.messages,).toEqual([],);
-    expect(state.totalPages,).toBe(0,);
+    expect(state.totalPages,).toBe(1,);
+    expect(state.loadingMessages,).toBe(true,);
+  });
+
+  test("stale load finally does not clear the switched-to chat's loadingMessages", async () => {
+    const state = {
+      activeChat: "chat-a" as string | null,
+      messages: [] as Message[],
+      totalPages: 0,
+      currentPage: 1,
+      hasMoreMessages: true,
+      loadingMessages: false,
+      loadingError: null as string | null,
+      stopSeenPolling: () => {},
+      startSeenPolling: () => {},
+      resetChatZoom: () => {},
+      loadAllReactions: mock(async () => {},),
+      loadChatPolls: mock(async () => {},),
+      loadMovementEvents: mock(async () => {},),
+      loadQuickEmojis: mock(async () => {},),
+      loadAllSeen: mock(async () => {},),
+      $nextTick: () => {},
+      updateVnMode: () => {},
+      applyAvatarBubbleGap: () => {},
+    } as unknown as ChatState;
+
+    const gateA = Promise.withResolvers<Response>();
+    const gateB = Promise.withResolvers<Response>();
+    fetchCalls = [];
+    fetchHandler = () => fetchCalls.length === 1 ? gateA.promise : gateB.promise;
+
+    const pendingA = chatMessages.loadMessages!.call(state,);
+    state.activeChat = "chat-b";
+    const pendingB = chatMessages.loadMessages!.call(state,);
+    expect(state.loadingMessages,).toBe(true,);
+
+    gateA.resolve(Response.json({
+      data: [{ ...mockMessage("old",), },],
+      pagination: { total: 1, page: 1, pageSize: 50, totalPages: 1, },
+    },),);
+
+    await pendingA;
+    expect(state.loadingMessages,).toBe(true,);
+    expect(state.messages,).toEqual([],);
+
+    gateB.resolve(Response.json({
+      data: [{ ...mockMessage("new",), },],
+      pagination: { total: 1, page: 1, pageSize: 50, totalPages: 1, },
+    },),);
+
+    await pendingB;
     expect(state.loadingMessages,).toBe(false,);
+    expect(state.messages.map((m,) => m.id),).toEqual(["new",],);
+  });
+
+  test("clears stale loadingError at load start", async () => {
+    const state = {
+      activeChat: "chat-a" as string | null,
+      messages: [] as Message[],
+      totalPages: 0,
+      currentPage: 1,
+      hasMoreMessages: true,
+      loadingMessages: false,
+      loadingError: "stale" as string | null,
+      stopSeenPolling: () => {},
+      startSeenPolling: () => {},
+    } as ChatState;
+
+    let sawErrorAtFetch: string | null | undefined;
+    fetchCalls = [];
+    fetchHandler = (_url, _opts,) => {
+      sawErrorAtFetch = state.loadingError;
+      // Force early return after fetch resolves to avoid post-load side effects.
+      state.activeChat = "chat-b";
+      return Response.json({
+        data: [],
+        pagination: { total: 0, page: 1, pageSize: 50, totalPages: 0, },
+      },);
+    };
+
+    await chatMessages.loadMessages!.call(state,);
+
+    expect(sawErrorAtFetch,).toBeNull();
+    expect(state.loadingError,).toBeNull();
+    expect(state.loadingMessages,).toBe(true,);
+  });
+
+  test("clears previous messages at load start for chat switch", async () => {
+    const state = {
+      activeChat: "chat-b" as string | null,
+      messages: [mockMessage("old",),] as Message[],
+      totalPages: 5,
+      currentPage: 3,
+      hasMoreMessages: true,
+      loadingMessages: false,
+      loadingError: null as string | null,
+      stopSeenPolling: () => {},
+      startSeenPolling: () => {},
+    } as ChatState;
+
+    let sawMessagesAtFetch: Message[] | undefined;
+    let sawTotalPagesAtFetch: number | undefined;
+    fetchCalls = [];
+    fetchHandler = (_url, _opts,) => {
+      sawMessagesAtFetch = [...state.messages,];
+      sawTotalPagesAtFetch = state.totalPages;
+      // Force stale-response early return to avoid post-load side effects.
+      state.activeChat = "chat-c";
+      return Response.json({
+        data: [],
+        pagination: { total: 0, page: 1, pageSize: 50, totalPages: 0, },
+      },);
+    };
+
+    await chatMessages.loadMessages!.call(state,);
+
+    expect(sawMessagesAtFetch,).toEqual([],);
+    expect(sawTotalPagesAtFetch,).toBe(1,);
+    expect(state.messages,).toEqual([],);
+    expect(state.totalPages,).toBe(1,);
+    expect(state.loadingMessages,).toBe(true,);
   });
 });
 
@@ -331,6 +454,35 @@ describe("chatMessages coverage", () => {
       expect(state.$refs.messageList!.scrollTop,).toBeGreaterThan(0,);
       // Pagination URL uses next page.
       expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/messages?page=2&pageSize=50",);
+    });
+
+    test("suppresses the scroll restore when preserveScroll is false", async () => {
+      const state = {
+        activeChat: "chat-1",
+        messages: [mockMessage("new-1",),],
+        currentPage: 1,
+        totalPages: 3,
+        hasMoreMessages: true,
+        loadingOlder: false,
+        $dispatch: () => {},
+        $refs: { messageList: { scrollHeight: 0, scrollTop: 0, } as any, },
+      } as unknown as ChatState;
+
+      Object.defineProperty(state.$refs.messageList, "scrollHeight", {
+        get() {
+          return state.messages.length * 100;
+        },
+        configurable: true,
+      },);
+
+      mockFetch(200, {
+        data: [mockMessage("old-1",), mockMessage("old-2",),],
+        pagination: { total: 3, page: 2, pageSize: 50, totalPages: 3, },
+      },);
+
+      await chatMessages.loadOlderMessages!.call(state as ChatState, { preserveScroll: false, },);
+      expect(state.messages,).toHaveLength(3,);
+      expect(state.$refs.messageList!.scrollTop,).toBe(0,);
     });
 
     test("no-ops when loadingOlder is already true", async () => {
@@ -434,7 +586,8 @@ describe("chatMessages coverage", () => {
       // Stale response must NOT mutate state.
       expect(state.messages.map((m,) => m.id),).toEqual(["keep",],);
       expect(state.currentPage,).toBe(1,);
-      expect(state.loadingOlder,).toBe(false,);
+      // The stale load leaves the switched-to chat's loadingOlder flag alone.
+      expect(state.loadingOlder,).toBe(true,);
     });
 
     test("emits error toast when the fetch throws", async () => {

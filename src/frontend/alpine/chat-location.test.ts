@@ -1,7 +1,10 @@
-import { afterAll, afterEach, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, expect, mock, test as bunTest, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatLocation, } from "./chat-location";
 import type { ChatState, } from "./types";
+
+// Serial: tests share the module-level fetch log — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // bun test has no `window`/`dispatchEvent`; override `globalThis.dispatchEvent`
 // to a stub that records dispatched events so we can assert on the
@@ -22,7 +25,7 @@ afterAll(() => {
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -259,13 +262,19 @@ describeOrSkip("chatLocation — _scheduleRecentLocationFlagReset", () => {
     globalThis.clearTimeout(state._locationFlagTimer!,);
   });
 
-  test("clears the recent-changed flag after the delay", async () => {
-    const { state, } = buildCtx();
-    state._chatRecentLocationChanged = true;
-    chatLocation._scheduleRecentLocationFlagReset!.call(state,);
-    await new Promise<void>((resolve,) => setTimeout(resolve, 2600,));
-    expect(state._chatRecentLocationChanged,).toBe(false,);
-    expect(state._locationFlagTimer,).toBeNull();
+  test("clears the recent-changed flag after the delay", () => {
+    vi.useFakeTimers();
+    try {
+      const { state, } = buildCtx();
+      state._chatRecentLocationChanged = true;
+      chatLocation._scheduleRecentLocationFlagReset!.call(state,);
+      expect(state._chatRecentLocationChanged,).toBe(true,);
+      vi.advanceTimersByTime(2500,);
+      expect(state._chatRecentLocationChanged,).toBe(false,);
+      expect(state._locationFlagTimer,).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 },);
 
@@ -467,5 +476,43 @@ describeOrSkip("chatLocation — loadLocationJoinable error paths", () => {
     expect(state._locationJoinableChats,).toEqual([
       { chatId: "c1", chatName: "Adventurers", participantCount: 0, lastActiveAt: null, },
     ],);
+  });
+},);
+
+describeOrSkip("chatLocation — post-await chat switch guard", () => {
+  test("does not apply a location change after switching chats mid-flight", async () => {
+    const gate = Promise.withResolvers<Response>();
+    fetchHandler = () => gate.promise;
+    const toasts: Toast[] = [];
+    const { state, counters, } = buildCtx({ _selectedLocationId: "loc-2", toasts, },);
+
+    const pending = chatLocation.changeChatLocation!.call(state,);
+    state.activeChat = "chat-2";
+    gate.resolve(Response.json({ ok: true, },),);
+    await pending;
+
+    expect(state._chatCurrentLocationId,).toBeNull();
+    expect(state._chatRecentLocationChanged,).toBe(false,);
+    expect(toasts,).toEqual([],);
+    expect(counters.loadedChats,).toBe(0,);
+    expect(counters.loadedBackgrounds,).toBe(0,);
+    // The stale mutation leaves the switched-to chat's busy flag alone.
+    expect(state._locationBusy,).toBe(true,);
+  });
+
+  test("non-ok locations response after switching chats does not wipe the new chat's list", async () => {
+    const gate = Promise.withResolvers<Response>();
+    fetchHandler = () => gate.promise;
+    const { state, } = buildCtx();
+    const before = [...state._locations,];
+
+    const pending = chatLocation.loadLocations!.call(state,);
+    state.activeChat = "chat-2";
+    gate.resolve(Response.json({}, { status: 500, },),);
+    await pending;
+
+    expect(state._locations,).toEqual(before,);
+    expect(state._locationStates,).toEqual([],);
+    expect(state._locationsLoading,).toBe(true,);
   });
 },);

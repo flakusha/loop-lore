@@ -25,8 +25,6 @@ import { chatSearch, } from "./search";
 import { professions, } from "../professions";
 import { skillTree, } from "../skill-tree";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // Chat inline state: core fields, getters, and panel mixins (incl. RPG
 // questions) spread into chatState(). Extracted from bootstrap.ts.
 
@@ -47,6 +45,10 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
   _streamToolCalls: [] as string[],
   _streamContent: "",
   _jobStatusLine: "",
+  _generationProgressLine: "",
+  _generationProgressPreview: null as string | null,
+  pendingMessage: null as { askId: string; question: string; createdAt: string } | null,
+  pendingMessageAnswer: "",
   chats: [] as { id: string; name?: string; thinking_visibility?: string }[],
   activeChat: null as string | null,
   messages: [] as {
@@ -99,8 +101,11 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
   }[],
   selectedAssetIds: [] as string[],
   _gallerySelectionAnchorId: null as string | null,
+  galleryBulkTag: "",
+  galleryBulkTagBusy: false,
   userDisplayName: t("common.user",),
   userRole: "solo",
+  userId: "",
   currentCharacter: null as {
     id: string;
     display_name?: string;
@@ -117,6 +122,9 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
     attemptId?: string;
   } | null,
   detailLevel: "Immersion",
+  // ── Tables as cards preference (default OFF — lifecycle.init() reads the
+  // localStorage mirror written by the settings save path). ──
+  tablesAsCards: false,
   /** Per-chat thinking visibility: hidden | collapsed | visible */
   get thinkingVisibility(): string {
     const chat = this.chats.find((c: { id: string; thinking_visibility?: string },) => c.id === this.activeChat);
@@ -183,6 +191,10 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
   _quickEmojis: [...DEFAULT_QUICK_EMOJIS,],
   // _draftBackup: chat-drafts sets it; default undefined to keep type stable for first-render reads.
   _draftBackup: undefined as string | undefined,
+  // Composer recall history (TASK-composer-up-down-recall-of-prior-typed-text).
+  _composerHistory: new Map<string, string[]>(),
+  _composerHistoryChat: null as string | null,
+  _composerHistoryCursor: 0,
   _searchResults: [] as {
     chatId: string;
     chatName: string;

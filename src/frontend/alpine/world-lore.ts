@@ -14,7 +14,9 @@ import { Type, } from "@sinclair/typebox";
 import { parseRevealCondition, } from "../../assistant/lore/reveal-condition";
 import { ItemRarity, } from "../../db/enums-story/items";
 import { jsonStringifyOr, parseJsonList, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { parseOr, } from "./validation";
 import { fetchWorldJson, } from "./world-fetch";
 import type { WorldLoreEntry, WorldPageState, } from "./world-types";
@@ -97,10 +99,23 @@ export function groupLoreEntries(entries: WorldLoreEntry[],): WorldPageState["lo
  * @param raw textarea content (stored JSON text form)
  * @returns {string}
  */
+/**
+ * Numeric form fallback that keeps a legitimate 0: `Number(x) || fallback`
+ * silently rewrote 0 (a valid lore priority) to the default.
+ * @param value parsed form value
+ * @param fallback used for blank/non-numeric input
+ * @returns {number} the parsed value when finite, else the fallback
+ */
+export function finiteOr(value: string | number, fallback: number,): number {
+  if (typeof value === "string" && value.trim() === "") { return fallback; }
+  const n = Number(value,);
+  return Number.isFinite(n,) ? n : fallback;
+}
+
 function revealConditionError(raw: string,): string {
   const trimmed = raw.trim();
   if (trimmed === "") { return ""; }
-  return isValidRevealCondition(trimmed,) ? "" : "Reveal condition is not valid reveal-condition JSON.";
+  return isValidRevealCondition(trimmed,) ? "" : t("worlds.loreRevealConditionInvalid",);
 }
 
 /**
@@ -118,7 +133,7 @@ function lorePayload(form: WorldPageState["loreForm"],): Record<string, unknown>
     keys: parseLoreKeys(jsonStringifyOr(
       form.keys.split(",",).map((k,) => k.trim()).filter((k,) => k.length > 0),
     ),),
-    priority: Number(form.priority,) || 100,
+    priority: finiteOr(form.priority, 100,),
     constant: form.constant ? 1 : 0,
     enabled: "enabled",
     revealCondition: revealCondition === "" ? undefined : revealCondition,
@@ -194,7 +209,7 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
   /** @returns {Promise<void>} */
   async saveLore() {
     if (!this.loreForm.content.trim()) {
-      this.loreMessage = "Content is required.";
+      this.loreMessage = t("worlds.loreContentRequired",);
       return;
     }
 
@@ -214,21 +229,19 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
         ? `/api/v1/worlds/${this.worldId}/lore-entries/${this.loreEditingId}`
         : `/api/v1/worlds/${this.worldId}/lore-entries`;
 
-      const res = await apiFetch(url, {
+      await apiFetch(url, {
         method: this.loreEditingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonStringifyOr(payload,),
       },);
 
-      if (res.ok) {
-        this.cancelLoreForm();
-        await this.loadLore();
-      } else {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        this.loreMessage = err.error ?? "Save failed";
-      }
-    } catch {
-      this.loreMessage = "Network error";
+      this.cancelLoreForm();
+      await this.loadLore();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      this.loreMessage = status
+        ? (getThrownErrorMessage(error, "",) || t("worlds.loreSaveFailed",))
+        : t("toasts.networkError",);
     } finally {
       this.loreBusy = false;
     }
@@ -241,17 +254,14 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
   async deleteLore(id: string,) {
     this.loreBusy = true;
     try {
-      const res = await apiFetch(`/api/v1/worlds/${this.worldId}/lore-entries/${id}`, {
+      await apiFetch(`/api/v1/worlds/${this.worldId}/lore-entries/${id}`, {
         method: "DELETE",
       },);
 
-      if (res.ok || res.status === 204) {
-        await this.loadLore();
-      } else {
-        this.loreMessage = "Delete failed";
-      }
-    } catch {
-      this.loreMessage = "Network error";
+      await this.loadLore();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      this.loreMessage = status ? t("worlds.loreDeleteFailed",) : t("toasts.networkError",);
     } finally {
       this.loreBusy = false;
     }

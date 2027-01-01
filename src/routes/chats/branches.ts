@@ -22,7 +22,9 @@ import type { Kysely, } from "kysely";
 import { listBranchesPage, } from "../../chat/service/branch-list";
 import { forkBranch, switchActiveBranch, } from "../../chat/service/branches";
 import type { DB, } from "../../db/schema";
-import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
+import { parseIntOr, } from "../../utils/parse-number";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { extractAuth, HttpStatus, jsonCreated, jsonError, } from "../http-utils";
 import { branchCrudRoutes, } from "./branch-crud";
 import { branchMergeRoutes, } from "./branch-merges";
 import {
@@ -49,18 +51,54 @@ export function chatBranchRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
   const fork = handleFork(database,);
   return new Elysia({ name: "chats-branches", },)
-    .post(`${prefix}/chats/:id/fork`, fork, { params: ChatIdParams.params, body: forkBody, },)
+    .post(`${prefix}/chats/:id/fork`, fork, {
+      params: ChatIdParams.params,
+      body: forkBody,
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
+    },)
     // Alias: FEAT-046 names `POST /chats/:id/branches` as the create verb. Same
     // handler and body schema — one implementation behind two paths.
-    .post(`${prefix}/chats/:id/branches`, fork, { params: ChatIdParams.params, body: forkBody, },)
+    .post(`${prefix}/chats/:id/branches`, fork, {
+      params: ChatIdParams.params,
+      body: forkBody,
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
+    },)
     .patch(
       `${prefix}/chats/:id/active-branch`,
       handleSwitch(database,),
-      { params: ChatIdParams.params, body: switchBody, },
+      {
+        params: ChatIdParams.params,
+        body: switchBody,
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+        },
+      },
     )
     .get(`${prefix}/chats/:id/branches`, handleList(database,), {
       params: ChatIdParams.params,
       query: BranchListQuery,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
     },)
     .use(branchCrudRoutes(opts, prefix,),)
     .use(branchMergeRoutes(opts, prefix,),);
@@ -78,6 +116,7 @@ function handleFork(database: Kysely<DB>,) {
         chatId,
         messageId: body.messageId,
         actorId,
+        userRole: extractAuth(ctx,).userRole,
         name: body.name,
       },);
     },
@@ -96,6 +135,7 @@ function handleSwitch(database: Kysely<DB>,) {
       chatId,
       branchId: body.branchId,
       actorId,
+      userRole: extractAuth(ctx,).userRole,
     },);
   },);
 }
@@ -111,11 +151,11 @@ function handleList(database: Kysely<DB>,) {
     // A malformed `limit` is a 400, not a silent fall back to the default.
     let limit: number | undefined;
     if (query.limit !== undefined && query.limit !== "") {
-      if (!/^\d+$/.test(query.limit,) || Number.parseInt(query.limit, 10,) < 1) {
+      if (!/^\d+$/.test(query.limit,) || parseIntOr(query.limit, 0,) < 1) {
         return jsonError("limit must be a positive integer", HttpStatus.BadRequest,);
       }
 
-      limit = Number.parseInt(query.limit, 10,);
+      limit = parseIntOr(query.limit, 0,);
     }
 
     return listBranchesPage(database, {

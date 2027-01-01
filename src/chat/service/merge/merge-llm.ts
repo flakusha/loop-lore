@@ -107,10 +107,11 @@ export function truncateLines(lines: string[], budgetTokens: number,): string[] 
   for (let i = lines.length - 1; i >= head.length; i--) {
     const cost = defaultTokenCount(lines[i]!,);
     if (used + cost > budgetTokens) { break; }
-    tail.unshift(lines[i]!,);
+    tail.push(lines[i]!,);
     used += cost;
   }
 
+  tail.reverse();
   return [...head, ...tail,];
 }
 
@@ -128,8 +129,9 @@ export function buildMergePromptMessages(params: {
   sharedContext: string[];
   versions: string[][];
   mode: string;
+  styleHint?: string;
 },): GenerationMessage[] {
-  const { systemPrompt, sharedContext, versions, mode, } = params;
+  const { systemPrompt, sharedContext, versions, mode, styleHint, } = params;
   const instruction = modeInstruction(mode as never,);
   const base = baseOrdinal(mode as never,);
   const overlay = overlayOrdinal(mode as never,);
@@ -147,6 +149,10 @@ export function buildMergePromptMessages(params: {
   if (instruction) {
     sections.push("=== INSTRUCTION ===",);
     sections.push(instruction,);
+  }
+
+  if (styleHint) {
+    sections.push("=== STYLE ===", styleHint,);
   }
 
   if (base !== null && overlay !== null) {

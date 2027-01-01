@@ -24,6 +24,8 @@ import {
 } from "../../chat/service/branch-crud";
 import { mergeBranch, type MergeBranchResult, } from "../../chat/service/branch-merge";
 import type { DB, } from "../../db/schema";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { extractAuth, } from "../http-utils";
 import {
   BranchName,
   BranchParams,
@@ -54,20 +56,47 @@ export function branchCrudRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-branches-crud", },)
     .get(`${prefix}/chats/:id/branches/:branchId`, handleDetail(database,), {
       params: BranchParams,
+      response: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: { summary: "Get chat branch detail", tags: ["Chats",], },
     },)
     .patch(`${prefix}/chats/:id/branches/:branchId`, handleRename(database,), {
       params: BranchParams,
       body: renameBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: { summary: "Rename or activate a chat branch", tags: ["Chats",], },
     },)
     .delete(`${prefix}/chats/:id/branches/:branchId`, handleDelete(database,), {
       params: BranchParams,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: { summary: "Delete a chat branch", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branches/:branchId/merge`, handleMerge(database,), {
       params: BranchParams,
       body: mergeBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: { summary: "Merge a chat branch", tags: ["Chats",], },
     },);
 }
@@ -92,6 +121,7 @@ function handleRename(database: Kysely<DB>,) {
         chatId,
         branchId,
         actorId,
+        userRole: extractAuth(ctx,).userRole,
         name: body.name,
         activate: body.activate,
       },);
@@ -105,7 +135,8 @@ function handleRename(database: Kysely<DB>,) {
  */
 function handleDelete(database: Kysely<DB>,) {
   return branchRoute<BranchRouteParams, DeleteBranchResult>(
-    ({ id: chatId, branchId, }, actorId,) => deleteBranch(database, { chatId, branchId, actorId, },),
+    ({ id: chatId, branchId, }, actorId, ctx,) =>
+      deleteBranch(database, { chatId, branchId, actorId, userRole: extractAuth(ctx,).userRole, },),
   );
 }
 
@@ -119,6 +150,7 @@ function handleMerge(database: Kysely<DB>,) {
         chatId,
         branchId,
         actorId,
+        userRole: extractAuth(ctx,).userRole,
         intoBranchId: body.intoBranchId,
       },);
     },

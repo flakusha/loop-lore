@@ -64,7 +64,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
   return (
     new Elysia({ name: "rpg-crafting-stations", },)
       // ── List station definitions ────────────────────────
-      .get(`${R}/stations`, async (ctx: any,) => {
+      .get(`${R}/stations`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldId = ctx.query.worldId as string | undefined;
@@ -73,11 +73,11 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         const stations = await svc.listStationDefs(worldId, type as never,);
         return jsonResponse({ data: stations, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, },
         detail: { summary: "List station definitions", tags: ["RPG", "Crafting",], },
       },)
       // ── Create station definition ───────────────────────
-      .post(`${R}/stations`, async (ctx: any,) => {
+      .post(`${R}/stations`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body as {
@@ -116,23 +116,30 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         }
       }, {
         body: CreateStationDefBody,
-        response: { 201: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Create station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Get station definition ──────────────────────────
-      .get(`${R}/stations/:id`, async (ctx: any,) => {
+      .get(`${R}/stations/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
         const station = await svc.getStationDef(id,);
         if (!station) { return jsonError("Station not found", HttpStatus.NotFound,); }
+        const deny = await assertWorldOwner(opts.database, userId, station.worldId,);
+        if (deny) { return deny; }
         return jsonResponse(station,);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Get station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station definition ───────────────────────
-      .patch(`${R}/stations/:id`, async (ctx: any,) => {
+      .patch(`${R}/stations/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -141,17 +148,22 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         const deny = await assertWorldOwner(opts.database, userId, existing.worldId,);
         if (deny) { return deny; }
         const body = ctx.body as Record<string, unknown>;
-        const ok = await svc.updateStationDef(id, body,);
+        const ok = await svc.updateStationDef(id, body, existing.worldId,);
         if (!ok) { return jsonError("Update failed", HttpStatus.InternalServerError,); }
         const updated = await svc.getStationDef(id,);
         return jsonResponse(updated,);
       }, {
         body: UpdateStationDefBody,
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: {
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: { summary: "Update station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Delete station definition ───────────────────────
-      .delete(`${R}/stations/:id`, async (ctx: any,) => {
+      .delete(`${R}/stations/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -159,10 +171,10 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         if (!existing) { return jsonError("Station not found", HttpStatus.NotFound,); }
         const deny = await assertWorldOwner(opts.database, userId, existing.worldId,);
         if (deny) { return deny; }
-        await svc.deleteStationDef(id,);
+        await svc.deleteStationDef(id, existing.worldId,);
         return jsonResponse({ deleted: true, },);
       }, {
-        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: { summary: "Delete station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Station instances (sibling sub-plugin) ─────────

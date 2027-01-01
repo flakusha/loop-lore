@@ -15,7 +15,7 @@ import { createLogger, } from "../../../logger";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import { insertActors, insertUsers, insertWorlds, } from "../../../test-utils/insert-helpers";
 import { uid, } from "../../../utils";
-import { CRAFT_XP_MIN, CRAFT_XP_PER_TIER, craftXpForAttempt, ProfessionsService, } from "./index";
+import { CRAFT_XP_MIN, CRAFT_XP_PER_TIER, CraftValidationError, craftXpForAttempt, ProfessionsService, } from "./index";
 
 // Resource contract: one createTestDb() per file (ephemeral sqlite), rows
 // scoped by unique ids per test, destroyed in afterAll; no ports or sleeps.
@@ -127,35 +127,55 @@ describe("ProfessionsService", () => {
     expect(result.newTitle,).toBe(ProfessionTitle.Grandmaster,);
   });
 
-  test("addSpecialization stores and enforces requirement level", async () => {
+  test("addSpecialization stores at server-fixed requirement level 1", async () => {
     const created = await svc.createProfession({ actorId, worldId, discipline: "tailoring", level: 10, },);
     const spec = await svc.addSpecialization(created.id, {
       name: "Rune Weaving",
       bonusType: ProfessionBonusType.Quality,
       bonusValue: 5,
-      requirementLevel: 10,
     },);
 
     expect(spec.isActive,).toBe(true,);
     expect(spec.professionId,).toBe(created.id,);
+    expect(spec.requirementLevel,).toBe(1,);
 
     const fetched = await svc.getProfession(created.id,);
     expect(fetched!.specializations?.map(s => s.name),).toEqual(["Rune Weaving",],);
+  });
+
+  test("addSpecialization rejects a duplicate active name", async () => {
+    const created = await svc.createProfession({ actorId, worldId, discipline: "cooking", level: 3, },);
+    await svc.addSpecialization(created.id, {
+      name: "Ember Edge",
+      bonusType: ProfessionBonusType.Success,
+      bonusValue: 5,
+    },);
 
     await expect(
       svc.addSpecialization(created.id, {
-        name: "Too Early",
-        bonusType: ProfessionBonusType.Speed,
-        bonusValue: 5,
-        requirementLevel: 11,
+        name: "Ember Edge",
+        bonusType: ProfessionBonusType.Quality,
+        bonusValue: 10,
       },),
-    ).rejects.toThrow("requires level 11",);
+    ).rejects.toThrow("already has a specialization",);
   });
 
   test("addSpecialization rejects unknown professions", async () => {
     await expect(
       svc.addSpecialization(uid(), { name: "X", bonusType: ProfessionBonusType.Success, bonusValue: 1, },),
     ).rejects.toThrow("Profession not found",);
+  });
+
+  test("domain rejections carry an explicit status on CraftValidationError", async () => {
+    const actor = uid();
+    await insertActors(db, "Typed Error Actor", { id: actor, } as never,);
+    await svc.createProfession({ actorId: actor, discipline: "alchemy", },);
+    const dup = await svc.createProfession({ actorId: actor, discipline: "alchemy", },).catch((e,) => e);
+    expect(dup,).toBeInstanceOf(CraftValidationError,);
+    expect((dup as CraftValidationError).status,).toBe(400,);
+    const missing = await svc.addExperience(uid(), 10,).catch((e,) => e);
+    expect(missing,).toBeInstanceOf(CraftValidationError,);
+    expect((missing as CraftValidationError).status,).toBe(404,);
   });
 });
 

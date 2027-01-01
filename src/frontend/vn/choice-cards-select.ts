@@ -10,6 +10,7 @@
  * trigger. Owns the re-render bridge so the resolution path never reaches
  * back into the hydration module (`choice-cards.ts`).
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "../alpine/htmx";
 import { t, } from "../alpine/i18n";
 import { jsonBody, } from "../alpine/json";
@@ -19,7 +20,7 @@ import {
   triggerReunite,
   triggerSplit,
 } from "./choice-cards-consequences";
-import { renderChoiceCards, } from "./choice-cards-render";
+import { announceChoice, renderChoiceCards, } from "./choice-cards-render";
 import {
   getChatId,
   getChoices,
@@ -69,6 +70,7 @@ export async function skipChoice(choiceId: string,): Promise<boolean> {
   setChoices(getChoices().filter((c,) => c.id !== choiceId),);
   syncPendingGate();
   renderChoices();
+  announceChoice("skipped",);
 
   return true;
 }
@@ -84,6 +86,8 @@ function reportSkipFailure(): void {
       detail: { type: "error", message: t("toasts.vnSkipFailed",), },
     },),
   );
+
+  announceChoice("failed",);
 }
 
 /**
@@ -143,18 +147,32 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
         new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
       );
 
+      announceChoice("failed",);
+
       return null;
     }
 
-    const data = await res.json();
-    const { choice: returned, locationId, } = (data.choice ?? data.data) as { choice: VnChoice; locationId?: string };
+    const data = await safeResponseJson(res,) as
+      | { choice?: VnChoice; data?: VnChoice | { choice?: VnChoice }; locationId?: string }
+      | null;
+
+    if (data === null) { throw new Error("Malformed JSON response",); }
+    // The select route answers `{ choice, locationId }`; older wiring wrapped
+    // that payload in `data` (sometimes once more around `choice`).
+    const legacy = data.data as { choice?: VnChoice } | undefined;
+    const returned = (data.choice ?? legacy?.choice ?? legacy ?? data) as VnChoice;
+    if (!returned || typeof returned !== "object") { throw new Error("Malformed choice response",); }
+    const locationId = data.locationId ?? (returned as { locationId?: string }).locationId;
     const returnedLabel = returned.label ?? returned.text ?? "Untitled choice";
 
     const updated = { ...returned, selected: true, label: returnedLabel, } as VnChoice;
-    setChoices(Array.from(choices, (c, i,) => (i === idx ? updated : c),),);
-    // Only the picked choice stopped being 'available' server-side; siblings
-    // are still resolvable, so the gate must stay closed while any remain.
+    // The server dismisses every sibling on a pick (one decision per set),
+    // so locally only the picked card remains and the gate reopen. `idx`
+    // is still used above to validate the pick exists in this list.
+    void idx;
+    setChoices([updated,],);
     syncPendingGate();
+    announceChoice("selected", returnedLabel,);
 
     let locationChanged = false;
     let splitTriggered = false;
@@ -181,6 +199,8 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
       new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
     );
 
+    announceChoice("failed",);
+
     return null;
   }
 }
@@ -206,20 +226,23 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
 
     if (!res.ok) {
       document.dispatchEvent(
-        new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
+        new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
       );
+
+      announceChoice("failed",);
 
       return false;
     }
 
-    const data = await res.json() as { choice?: VnChoice; locationId?: string };
+    const data = await safeResponseJson(res,) as { choice?: VnChoice; locationId?: string };
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const returned = data.choice;
     if (!returned) { return false; }
 
-    const returnedLabel = returned.label ?? returned.text ?? "Custom action";
-    setChoices([...getChoices(), { ...returned, selected: true, label: returnedLabel, } as VnChoice,],);
-    // The typed card resolved itself; siblings stay available server-side, so
-    // the gate stays closed while any remain — same rule as a card pick.
+    const returnedLabel = returned.label ?? returned.text ?? t("vn.customAction",);
+    // Selecting the typed card dismisses siblings server-side (same rule as
+    // a card pick): keep only the picked card locally and reopen the gate.
+    setChoices([{ ...returned, selected: true, label: returnedLabel, } as VnChoice,],);
     syncPendingGate();
 
     if (data.locationId) {
@@ -227,12 +250,15 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
     }
 
     renderChoices();
+    announceChoice("selected", returnedLabel,);
 
     return true;
   } catch {
     document.dispatchEvent(
-      new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
+      new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
     );
+
+    announceChoice("failed",);
 
     return false;
   }

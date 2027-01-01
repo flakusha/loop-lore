@@ -50,7 +50,7 @@ export async function setChatOutfitOverride(
     .where((eb,) => eb.or([eb("actor_id", "=", opts.actorId,), eb("actor_id", "is", null,),],))
     .executeTakeFirst();
 
-  if (!outfit) { throw new Error("Wardrobe item not found",); }
+  if (!outfit) { throw new WardrobeItemNotVisibleError(outfitId,); }
 
   await db
     .insertInto("chat_wardrobe_overrides",)

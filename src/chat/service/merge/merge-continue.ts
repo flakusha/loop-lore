@@ -12,11 +12,12 @@ import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { triggerAutoGeneration, } from "../../../generation/auto-gen";
 import { isLlmGenerationConfigured, } from "../../../generation/auto-gen/llm-config";
+import { enforceAgeGate, enforceNsfwConsentForChatActors, } from "../../../routes/messages/guards";
 import { insertUserMessageRow, } from "../../../routes/messages/insert-message";
 import { maybeAutoReply, } from "../../../routes/messages/reply";
 import { uid, } from "../../../utils";
-import { checkChatAccess, } from "../access";
 import type { MergeError, } from "./merge-criteria";
+import { checkMergeAccess, } from "./merge-service";
 import { loadMerge, } from "./merge-store";
 
 /** Options for {@link continueFromMerge}. */
@@ -32,6 +33,7 @@ export interface ContinueFromMergeOptions {
     responderId?: string;
   };
   request: Request;
+  requestId?: string;
   asyncStore?: unknown;
 }
 
@@ -51,11 +53,34 @@ export type ContinueFromMergeResult =
 export async function continueFromMerge(
   options: ContinueFromMergeOptions,
 ): Promise<ContinueFromMergeResult> {
-  const { database, config, params, request, asyncStore, } = options;
+  const { database, config, params, request, requestId, asyncStore, } = options;
   const { chatId, mergeId, actorId, userRole, prompt, responderId, } = params;
 
-  const access = await checkChatAccess(database, chatId, actorId, userRole,);
+  const access = await checkMergeAccess(database, chatId, actorId, userRole,);
   if (!access.ok) { return access.error; }
+
+  // Age gate (theme-5 send-time enforcement): continuation inserts a user
+  // message like a normal send, so a blocked actor must not reach it. Mirrors
+  // send-intake.ts; the branch-merge wrapper itself is auth-only.
+  if (await enforceAgeGate(database, actorId,)) {
+    return { code: "forbidden", message: "Age gate not passed", };
+  }
+
+  // NSFW consent beside the age gate (send-intake parity): a continuation
+  // inserts a user message and triggers an assistant turn for the chat, so
+  // consent is evaluated for every character participating in the chat —
+  // not just the session-user actor principal.
+  const consentRejection = await enforceNsfwConsentForChatActors({
+    database,
+    config,
+    userId: actorId,
+    chatId,
+    surface: "send",
+  },);
+
+  if (consentRejection) {
+    return { code: "forbidden", message: "NSFW access denied", };
+  }
 
   const merge = await loadMerge(database, mergeId,);
   if (!merge || merge.chat_id !== chatId) {
@@ -100,6 +125,7 @@ export async function continueFromMerge(
       prompt,
       request,
       asyncStore as never,
+      requestId,
     );
 
     return {

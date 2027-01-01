@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { asError, } from "../../utils";
 import { mustFromBase64, } from "../../utils/safe-buffer";
 import type { ImageGenFailure, ImageGenOutcome, ImageGenSuccess, } from "./types";
 
@@ -47,6 +48,6 @@ export function decodeImages(values: string[], mimeType: string,): ImageGenOutco
   try {
     return ok(Array.from(values, (v,) => decodeB64(v,),), mimeType,);
   } catch (error) {
-    return failure(`Image generation failed: ${(error as Error).message}`, 502,);
+    return failure(`Image generation failed: ${asError(error,).message}`, 502,);
   }
 }

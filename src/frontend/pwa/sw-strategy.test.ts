@@ -6,12 +6,16 @@ import {
   CACHE_NAME_PREFIX,
   cacheName,
   classifyRequest,
+  deriveSwCacheVersion,
   isShellAssetPath,
   PRECACHE_URLS,
   RUNTIME_CACHE_PREFIXES,
+  shouldServeOfflinePage,
+  slowServerResponse,
   strategyFor,
   SW_CACHE_VERSION,
   VIEW_NETWORK_TIMEOUT_MS,
+  viewFailureKind,
 } from "./sw-strategy";
 
 const ORIGIN = "https://loop-lore.example";
@@ -34,9 +38,12 @@ describe("classifyRequest — static shell → cache-first", () => {
     expect(classifyRequest(url("/offline.html",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
   });
 
-  test("runtime-cacheable asset prefixes (img/locales/components) resolve to shell", () => {
+  test("runtime-cacheable asset prefixes (img/locales) resolve to shell", () => {
     expect(classifyRequest(url("/img/characters/default-avatar.svg",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
     expect(classifyRequest(url("/locales/en.json",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
+    // /components/ was dropped from RUNTIME_CACHE_PREFIXES (stale SW prefix) —
+    // it is no longer shell-eligible and must pass through.
+    expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("passthrough",);
   });
 
   test("asset prefixes with non-shell extensions pass through", () => {
@@ -59,7 +66,32 @@ describe("classifyRequest — /views HTML → network-first with offline fallbac
 
   test("strategy is network-first with offline-page fallback", () => {
     expect(strategyFor("view",),).toBe("network-first-offline-page",);
-    expect(VIEW_NETWORK_TIMEOUT_MS,).toBeGreaterThan(0,);
+  });
+
+  test("the view timeout is 10s", () => {
+    expect(VIEW_NETWORK_TIMEOUT_MS,).toBe(10_000,);
+  });
+
+  test("a timeout classifies as slow-server, a rejection as offline", () => {
+    expect(viewFailureKind(true,),).toBe("slow-server",);
+    expect(viewFailureKind(false,),).toBe("offline",);
+  });
+
+  test("a slow server gets a retryable 504 fallback, NOT the offline page", async () => {
+    const res = slowServerResponse(`${ORIGIN}/views/chat-list`,);
+    expect(res.status,).toBe(504,);
+    expect(res.headers.get("Cache-Control",),).toBe("no-store",);
+    expect(res.headers.get("Retry-After",),).toBe("5",);
+    const body = await res.text();
+    expect(body,).toContain(`href="${ORIGIN}/views/chat-list"`,);
+    expect(body,).toContain("Retry",);
+  });
+
+  test("the slow-server fallback escapes the URL it links to", async () => {
+    const res = slowServerResponse(`${ORIGIN}/views/x?a="<b>`,);
+    const body = await res.text();
+    expect(body,).not.toContain(`"<b>`,);
+    expect(body,).toContain("&quot;&lt;b&gt;",);
   });
 });
 
@@ -122,15 +154,66 @@ describe("precache manifest hygiene", () => {
     }
   });
 
-  test("runtime cache prefixes exclude authenticated surfaces", () => {
+  test("runtime cache prefixes exclude authenticated and retired surfaces", () => {
     for (const prefix of RUNTIME_CACHE_PREFIXES) {
       expect(prefix.startsWith("/api",),).toBe(false,);
       expect(prefix.startsWith("/views",),).toBe(false,);
     }
+
+    expect(RUNTIME_CACHE_PREFIXES,).not.toContain("/components/",);
+    expect(isShellAssetPath("/components/widget.html",),).toBe(false,);
   });
 
   test("cache name embeds the version constant for versioned purge", () => {
     expect(cacheName(),).toBe(`${CACHE_NAME_PREFIX}-${SW_CACHE_VERSION}`,);
-    expect(SW_CACHE_VERSION,).toMatch(/^v\d+$/,);
+    expect(SW_CACHE_VERSION,).toMatch(/^v[0-9a-f]{8}$/,);
+  });
+});
+
+describe("deriveSwCacheVersion", () => {
+  test("stable for identical input and well-formed", () => {
+    const version = deriveSwCacheVersion(["/css/app.css", "body{}",],);
+    expect(version,).toMatch(/^v[0-9a-f]{8}$/,);
+    expect(deriveSwCacheVersion(["/css/app.css", "body{}",],),).toBe(version,);
+  });
+
+  test("changes when any precached content changes", () => {
+    const base = deriveSwCacheVersion(["/css/app.css", "body{}",],);
+    expect(deriveSwCacheVersion(["/css/app.css", "body{color:red}",],),).not.toBe(base,);
+    expect(deriveSwCacheVersion(["/css/other.css", "body{}",],),).not.toBe(base,);
+  });
+
+  test("input boundaries matter", () => {
+    expect(deriveSwCacheVersion(["ab", "c",],),).not.toBe(deriveSwCacheVersion(["a", "bc",],),);
+  });
+});
+
+describe("hashed shell bundles", () => {
+  test("hashed layout bundles classify as shell", () => {
+    for (
+      const path of [
+        "/alpine-init-2gaz7rpx.js",
+        "/chat-vendor-abc123.js",
+        "/pages-def456.js",
+        "/locale-init-a1b2c3d4.js",
+      ]
+    ) {
+      expect(isShellAssetPath(path,),).toBe(true,);
+      expect(classifyRequest(url(path,), "GET", "no-cors", ORIGIN,),).toBe("shell",);
+    }
+  });
+
+  test("bare JS bundles are no longer precached", () => {
+    for (const entry of ["/alpine-init.js", "/chat-vendor.js", "/pages.js", "/locale-init.js",]) {
+      expect(PRECACHE_URLS,).not.toContain(entry,);
+    }
+  });
+});
+
+describe("offline fallback mode", () => {
+  test("only top-level navigations receive offline.html", () => {
+    expect(shouldServeOfflinePage("navigate",),).toBe(true,);
+    expect(shouldServeOfflinePage("cors",),).toBe(false,);
+    expect(shouldServeOfflinePage("same-origin",),).toBe(false,);
   });
 });

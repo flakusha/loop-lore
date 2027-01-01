@@ -173,8 +173,15 @@ describe("Redirection E2E — auth required", () => {
         },);
       }
 
-      // Let any post-401 microtasks settle.
-      await page.waitForTimeout(200,);
+      // Poll the asserted steady state: still on login, redirect param ungrown.
+      // (Each fetch above was awaited, so its 401 handler already ran.)
+      await page.waitForFunction(
+        (baseline,) =>
+          location.pathname === "/views/login" &&
+          (new URLSearchParams(location.search,).get("redirect",)?.length ?? 0) === baseline,
+        baselineLen,
+        { polling: 100, timeout: 5_000, },
+      );
 
       const after = new URL(page.url(),).searchParams.get("redirect",);
       const afterLen = after?.length ?? 0;

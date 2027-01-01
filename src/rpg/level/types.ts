@@ -43,7 +43,8 @@ export class LevelServiceError extends Error {
       | "invalid_ability"
       | "no_pending_asi"
       | "asi_capped"
-      | "stats_unavailable",
+      | "stats_unavailable"
+      | "concurrent_update",
   ) {
     super(message,);
     this.name = "LevelServiceError";

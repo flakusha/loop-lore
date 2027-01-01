@@ -3,6 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { listInviteRows, } from "../invites/list-core";
 import { toRow, } from "./to-row";
 import type { WorldInviteRow, } from "./types";
 
@@ -16,12 +17,5 @@ export async function listWorldInvites(
   database: Kysely<DB>,
   worldId: string,
 ): Promise<WorldInviteRow[]> {
-  const rows = await database
-    .selectFrom("world_invites",)
-    .selectAll()
-    .where("world_id", "=", worldId,)
-    .orderBy("created_at", "desc",)
-    .execute();
-
-  return Array.from(rows, (row,) => toRow(row,),);
+  return Array.from(await listInviteRows(database, "world_invites", worldId,), (row,) => toRow(row,),);
 }

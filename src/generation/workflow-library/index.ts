@@ -12,6 +12,22 @@
  */
 
 export {
+  type BindingConfigLoad,
+  BINDINGS_FILE,
+  loadWorkflowBindings,
+  parametersForSpec,
+} from "./binding-config";
+export {
+  type ConfiguredWorkflowsDir,
+  DEFAULT_WORKFLOWS_DIR,
+  resolveConfiguredWorkflowsDir,
+  resolveWorkflowDirs,
+  validateWorkflowsDir,
+  WORKFLOWS_DIR_ENV,
+  WORKFLOWS_DIR_KEY,
+  type WorkflowsDirSource,
+} from "./folder";
+export {
   ensureWorkflowRegistry,
   hydrateWorkflowRegistry,
   invalidateWorkflowRegistry,

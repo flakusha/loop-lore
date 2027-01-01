@@ -11,9 +11,19 @@
  * @module alpine/model-manager
  */
 
+import { formatSize as sharedFormatSize, } from "../../utils/format-size";
 import { downloadCatalogEntry as runCatalogDownload, filenameFromUrl, } from "./catalog-download";
+import { t, } from "./i18n";
 import { detectLocalInferenceSupport, } from "./local-inference";
-import { type CatalogModel, fetchCapability, fetchCatalog, type LocalInferenceCapability, } from "./model-catalog";
+import {
+  browserSourceOptions,
+  type CatalogModel,
+  type EnabledSourceSelection,
+  fetchCapability,
+  fetchCatalog,
+  filterCatalogBySources,
+  type LocalInferenceCapability,
+} from "./model-catalog";
 import { downloadModel, type DownloadProgress, sha256Hex, } from "./model-downloader";
 import {
   isIndexedDBAvailable,
@@ -49,11 +59,15 @@ export interface ModelManagerState {
   webgpu: boolean;
   indexedDB: boolean;
   downloadsAllowed: boolean;
+  enabledSources?: EnabledSourceSelection;
+  sourceOptions: string[];
+  selectedSource: string;
   init(): Promise<void>;
   refresh(): Promise<void>;
   downloadFromUrl(): Promise<void>;
   downloadCatalogEntry(modelId: string,): Promise<void>;
   storedFiles(modelId: string,): number;
+  setSource(source: string,): Promise<void>;
   cancelDownload(): void;
   removeModel(modelId: string,): Promise<void>;
   formatSize(bytes: number,): string;
@@ -69,6 +83,8 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
   const digest = deps.digest ?? sha256Hex;
   const download = deps.download ?? downloadModel;
   let controller: AbortController | null = null;
+  let rawCatalog: CatalogModel[] = [];
+  const sourceStorageKey = "looplore:model-download-source";
 
   const state: ModelManagerState = {
     catalog: [],
@@ -85,6 +101,8 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
     webgpu: false,
     indexedDB: false,
     downloadsAllowed: true,
+    sourceOptions: ["huggingface",],
+    selectedSource: "huggingface",
 
     async init(): Promise<void> {
       const support = detectLocalInferenceSupport();
@@ -92,16 +110,41 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
       this.indexedDB = isIndexedDBAvailable();
       await this.refresh();
       try {
-        this.downloadsAllowed = (await loadCapability()).downloadsAllowed;
+        const capability = await loadCapability();
+        this.downloadsAllowed = capability.downloadsAllowed;
+        this.enabledSources = capability.enabledSources;
+        this.sourceOptions = browserSourceOptions(capability.enabledSources,);
+        const saved = typeof localStorage !== "undefined" ? localStorage.getItem(sourceStorageKey,) : null;
+        const preferred = (saved && this.sourceOptions.includes(saved,))
+          ? saved
+          : (capability.defaultSource && this.sourceOptions.includes(capability.defaultSource,)
+            ? capability.defaultSource
+            : (this.sourceOptions[0] ?? "huggingface"));
+
+        this.selectedSource = preferred;
       } catch {
         /* capability unreachable — fail open, the manifest stays fail-closed */
       }
 
       try {
-        this.catalog = await loadCatalog();
+        rawCatalog = await loadCatalog();
+        this.catalog = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,);
+        if (this.enabledSources !== undefined && rawCatalog.length > 0 && this.catalog.length === 0) {
+          this.catalogError = t("settings.catalogUnavailable",);
+        }
       } catch {
-        this.catalogError = "Model catalog unavailable — direct URL download still works.";
+        this.catalogError = t("settings.catalogUnavailable",);
       }
+    },
+
+    async setSource(source: string,): Promise<void> {
+      if (!this.sourceOptions.includes(source,)) { return; }
+      this.selectedSource = source;
+      try {
+        localStorage.setItem(sourceStorageKey, source,);
+      } catch { /* ignore */ }
+
+      this.catalog = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,);
     },
 
     async refresh(): Promise<void> {
@@ -117,19 +160,19 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
 
     async downloadFromUrl(): Promise<void> {
       if (!this.downloadsAllowed) {
-        this.error = "Model downloads are disabled on this instance.";
+        this.error = t("settings.modelDownloadsDisabled",);
         return;
       }
 
       const url = this.downloadUrl.trim();
       if (!/^https?:\/\//.test(url,)) {
-        this.error = "Enter an http(s) model file URL.";
+        this.error = t("settings.modelUrlInvalid",);
         return;
       }
 
       const modelId = this.downloadId.trim() || filenameFromUrl(url,);
       if (!modelId) {
-        this.error = "Could not derive a model name — enter one explicitly.";
+        this.error = t("settings.modelNameDeriveFailed",);
         return;
       }
 
@@ -162,7 +205,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
         this.downloadId = "";
         await this.refresh();
       } catch (cause) {
-        this.error = cause instanceof Error ? cause.message : "Download failed.";
+        this.error = cause instanceof Error ? cause.message : t("settings.modelDownloadFailed",);
       } finally {
         controller = null;
         this.downloadingId = null;
@@ -172,13 +215,17 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
 
     async downloadCatalogEntry(modelId: string,): Promise<void> {
       if (!this.downloadsAllowed) {
-        this.error = "Model downloads are disabled on this instance.";
+        this.error = t("settings.modelDownloadsDisabled",);
         return;
       }
 
-      const entry = this.catalog.find((item,) => item.id === modelId);
+      // Re-check source gating at download time: never silently fall back to HF.
+      const entry = filterCatalogBySources(rawCatalog, this.enabledSources, this.selectedSource,).find((item,) =>
+        item.id === modelId
+      );
+
       if (!entry) {
-        this.error = "Catalog entry is no longer listed.";
+        this.error = t("settings.catalogEntryMissing",);
         return;
       }
 
@@ -201,7 +248,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
 
         await this.refresh();
       } catch (cause) {
-        this.error = cause instanceof Error ? cause.message : "Download failed.";
+        this.error = cause instanceof Error ? cause.message : t("settings.modelDownloadFailed",);
       } finally {
         controller = null;
         this.downloadingId = null;
@@ -225,10 +272,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
     },
 
     formatSize(bytes: number,): string {
-      if (bytes < 1024) { return `${bytes} B`; }
-      if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-      if (bytes < 1_073_741_824) { return `${(bytes / 1_048_576).toFixed(1,)} MB`; }
-      return `${(bytes / 1_073_741_824).toFixed(2,)} GB`;
+      return sharedFormatSize(bytes,);
     },
   };
 

@@ -24,19 +24,12 @@ import {
 } from "../prompt-improve";
 import { forbiddenResponse, } from "../routes/http-utils";
 import { detectInjectionSignals, } from "../validation/prompt-injection";
+import { promptBodyError, } from "../validation/schemas/generation";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
+import { isGenerationHeld, } from "./global-hold";
 
 const STYLE_CONTEXT_MESSAGES = 5;
 const STYLE_CONTEXT_MAX_CHARS = 2000;
-
-const IMPROVE_LEVELS: readonly PromptImproveLevel[] = [
-  "spellcheck",
-  "wording",
-  "expand",
-  "strict",
-  "creative",
-  "style-chat",
-  "style-group",
-];
 
 const STYLE_LEVELS: readonly PromptImproveLevel[] = ["style-chat", "style-group",];
 
@@ -67,33 +60,35 @@ export async function handlePromptImprove(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
-  if (!req || typeof req.text !== "string" || req.text.trim().length === 0) {
-    return Response.json({ error: "Missing required field: text", status: 400, }, { status: 400, },);
+  const invalid = promptBodyError(body,);
+  if (invalid) {
+    return Response.json(invalid, { status: invalid.status, },);
   }
 
   const mode = req.mode ?? "improve";
-  if (mode !== "improve" && mode !== "analyze") {
-    return Response.json({ error: "Invalid mode; expected improve or analyze", status: 400, }, { status: 400, },);
-  }
-
   const level: PromptImproveLevel | null = mode === "improve"
     ? (req.level as PromptImproveLevel | undefined) ?? "wording"
     : null;
 
-  if (level && !IMPROVE_LEVELS.includes(level,)) {
-    return Response.json({
-      error: `Invalid level; expected one of: ${IMPROVE_LEVELS.join(", ",)}`,
-      status: 400,
-    }, { status: 400, },);
-  }
-
   // Authorization: when scoped to a chat, only admin, creator, or a
   // participant may improve text within it.
+  const dbForAccess = database ?? getDatabase();
   if (req.chatId) {
-    const dbForAccess = database ?? getDatabase();
     const access = await checkChatAccess(dbForAccess, req.chatId, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
   }
+
+  // Global hold after chat authorization so a paused system never masks its
+  // 403 refusals; before any aux-model work.
+  if (await isGenerationHeld(dbForAccess,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
+  // Per-chat pause hold after auth so non-members keep the 403 (no pause
+  // oracle) and before any aux-model work.
+  if (req.chatId && await isChatPaused(dbForAccess, req.chatId,)) { return chatPausedResponse(); }
 
   // Deterministic injection scan on the outbound draft — a strong signal set
   // refuses to launder the text through the improvement LLM.

@@ -152,6 +152,23 @@ async function makeWanderWorld(seed: number | null,): Promise<void> {
   await insertLocations(db, WORLD_ID, "B", { id: LOC_B, },);
   await insertLocations(db, WORLD_ID, "C", { id: LOC_C, },);
   await insertLocations(db, WORLD_ID, "D", { id: LOC_D, },);
+  // HEAD `2cb24082` reads wander adjacency from the write-validated
+  // `locations.connections` blob (missing blob = no neighbors), so seed
+  // the fully-connected graph the `connectionsFrom` helper assumes.
+  for (
+    const [id, others,] of [
+      [LOC_A, [LOC_B, LOC_C, LOC_D,],],
+      [LOC_B, [LOC_A, LOC_C, LOC_D,],],
+      [LOC_C, [LOC_A, LOC_B, LOC_D,],],
+      [LOC_D, [LOC_A, LOC_B, LOC_C,],],
+    ] as const
+  ) {
+    await db.updateTable("locations",)
+      .set({ connections: JSON.stringify(others,), },)
+      .where("id", "=", id,)
+      .execute();
+  }
+
   for (const id of ORDERED_LOCATIONS) {
     await insertLocationStates(db, id, WORLD_ID,);
   }

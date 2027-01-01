@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import type { ChatState, } from "../types";
 
 /** */
@@ -19,7 +20,11 @@ export async function initAnonymousModeCheck(): Promise<void> {
   try {
     const res = await apiFetch("/api/v1/encryption/status", { headers: { Accept: "application/json", }, },);
     if (res.ok) {
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as Record<string, any>;
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       _anonymousModeEnabled = data.anonymousMode ?? false;
     } else {
       _anonymousModeEnabled = false;

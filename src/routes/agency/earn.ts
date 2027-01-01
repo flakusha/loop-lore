@@ -12,13 +12,16 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { getChildLogger, } from "../../logger";
 import {
   CapExceededError,
   earnStoryPoints,
   InvalidAmountError,
 } from "../../services/agency/story-points";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   forbiddenResponse,
+  internalErrorResponse,
   jsonError,
   jsonResponse,
   requireUserId,
@@ -68,8 +71,11 @@ export function agencyEarnRoute(
             return jsonError({ message: err.message, status: 400, },);
           }
 
-          const msg = err instanceof Error ? err.message : String(err,);
-          return jsonError({ message: `earn failed: ${msg}`, status: 500, },);
+          // An unexpected failure is a server invariant, not a client error:
+          // log the real cause and answer a generic 500 instead of echoing the
+          // driver message (table/column/file names) back to the caller.
+          getChildLogger("routes.agency-earn",)?.error("earn failed", err instanceof Error ? err : undefined,);
+          return internalErrorResponse("Internal server error",);
         }
       },
       {
@@ -79,6 +85,14 @@ export function agencyEarnRoute(
           reason: t.Optional(t.String(),),
           world_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
         detail: {
           summary: "Credit story points to an actor",
           description: "Earn story points — awards story points for narrative beats and rewards.",

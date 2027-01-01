@@ -11,7 +11,8 @@
 **Epic:** epic-rpg-mechanics
 **Priority:** High
 **Effort:** Large
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** 2026-12-26 reconcile (dev @af2cc666a): core shipped — quest service + routes (`src/rpg/quests/`, `src/routes/quests/`), Tasks list below mostly ticked; nw1226a quest unlocks/import remap `19343462c` (via `44c5e533d`) overlaps. Remaining unchecked below (side quests, prerequisites, story end conditions, chains, stat/inventory/skill/achievement connections, UI) stays open — `Connect quests to achievements` AC unverified, not closed by that landing.
 
 ## Summary
 

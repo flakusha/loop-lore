@@ -12,7 +12,11 @@
  *    (audit rows FK cleanly to the actors table);
  *  - JWT session with any other actors evidence → user;
  *  - integration token (`llri_` bearer resolved from `integration_tokens`)
- *    → external-agent.
+ *    → external-agent;
+ *  - agent token (`llra_` bearer resolved from `agent_tokens`, scoped
+ *    project read shapes only — see `middleware/auth/agent-token.ts`)
+ *    → external-agent, keyed on the token row so project scope comes
+ *    from its own `rsi_agent_worktrees` rows.
  * `user-worktree` is in the vocabulary for the worktree-scoped user sessions
  * the project-spaces epic will bind — no credential path mints it yet, and
  * nothing outside the server may assert it.

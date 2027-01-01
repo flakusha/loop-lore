@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   calculateDemoralizeEffect,
   calculateInspireEffect,
@@ -11,8 +11,8 @@ import {
   calculateTauntEffect,
   type MoraleState,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -25,7 +25,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-social", },)
     .post(
       `${prefix}/battle/social/intimidate`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackerLevel: number;
@@ -43,12 +43,11 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate intimidation", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate intimidation", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Intimidation check",
           description: "Calculate intimidation effect on target morale.",
@@ -58,7 +57,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/taunt`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackerCharisma: number;
@@ -74,12 +73,11 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate taunt", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate taunt", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Taunt check",
           description: "Calculate taunt effect based on charisma and target personality.",
@@ -89,7 +87,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/surrender`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             targetMorale: MoraleState;
@@ -105,12 +103,11 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate surrender", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate surrender", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Surrender check",
           description: "Calculate chance of target surrendering.",
@@ -120,7 +117,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/rally`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             leaderCharisma: number;
@@ -136,12 +133,11 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate rally", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate rally", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Rally allies",
           description: "Calculate morale boost from rallying allies.",
@@ -151,7 +147,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/inspire`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             leaderCharisma: number;
@@ -167,12 +163,11 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate inspire", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate inspire", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Inspire allies",
           description: "Calculate morale boost from inspiring allies.",
@@ -182,7 +177,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/demoralize`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackerIntimidation: number;
@@ -198,12 +193,11 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate demoralize", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate demoralize", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Demoralize enemies",
           description: "Calculate morale reduction from demoralizing enemies.",

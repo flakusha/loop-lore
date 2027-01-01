@@ -1,0 +1,23 @@
+{
+  "name": "golden-answer-cases",
+  "cases": [
+    {
+      "id": "ga-001",
+      "question": "Where is the drowned city?",
+      "answer": "The drowned city lies beneath the tide gate.",
+      "contexts": ["The drowned city lies beneath the tide gate, sealed by the old wardens."]
+    },
+    {
+      "id": "ga-002",
+      "question": "Who sealed the tide gate?",
+      "answer": "The old wardens sealed the tide gate after the flood.",
+      "contexts": ["The old wardens sealed the tide gate after the flood."]
+    },
+    {
+      "id": "ga-003",
+      "question": "Who sealed the tide gate?",
+      "answer": "The city was built by dragons.",
+      "contexts": ["The old wardens sealed the tide gate after the flood."]
+    }
+  ]
+}

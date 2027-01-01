@@ -211,7 +211,12 @@ export async function attachMessageAvatars(opts: AttachMessageAvatarsOpts,): Pro
       const assetKey = `${actorId} ${locationId ?? ""} ${emotion ?? ""}`;
       let assetId = assetCache.get(assetKey,);
       if (assetId === undefined) {
-        assetId = (await avatars.selectAvatar(actorId, { emotion, chatId, outfitId, },))?.assetId ?? null;
+        assetId = (await avatars.selectAvatar(
+          actorId,
+          { emotion, chatId, outfitId, locationId, },
+          context.worldId ?? undefined,
+        ))?.assetId ?? null;
+
         assetCache.set(assetKey, assetId,);
       }
 

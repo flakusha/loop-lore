@@ -31,10 +31,14 @@ describe("permissions — can()", () => {
     expect(can(UserRole.Moderator, "admin.system",),).toBe(false,);
   });
 
-  it("creator gets character/world namespaces + import/export", () => {
-    expect(can(UserRole.Creator, "character.edit_any",),).toBe(true,);
-    expect(can(UserRole.Creator, "world.delete_any",),).toBe(true,);
+  it("creator gets own-scope character/world caps + import/export (no cross-user any-scope)", () => {
+    expect(can(UserRole.Creator, "character.edit_own",),).toBe(true,);
+    expect(can(UserRole.Creator, "character.delete_own",),).toBe(true,);
+    expect(can(UserRole.Creator, "world.edit_own",),).toBe(true,);
+    expect(can(UserRole.Creator, "world.delete_own",),).toBe(true,);
     expect(can(UserRole.Creator, "import.own",),).toBe(true,);
+    expect(can(UserRole.Creator, "character.edit_any",),).toBe(false,);
+    expect(can(UserRole.Creator, "world.delete_any",),).toBe(false,);
   });
 
   it("player gets self-scoped character/world + chat basics", () => {
@@ -44,9 +48,11 @@ describe("permissions — can()", () => {
     expect(can(UserRole.Player, "chat.join",),).toBe(true,);
   });
 
-  it("player cannot edit others' characters or delete chats", () => {
+  it("player cannot edit/delete others' characters (no any-scope content caps)", () => {
     expect(can(UserRole.Player, "character.edit_any",),).toBe(false,);
-    expect(can(UserRole.Player, "chat.delete",),).toBe(false,);
+    expect(can(UserRole.Player, "character.delete_any",),).toBe(false,);
+    expect(can(UserRole.Player, "world.edit_any",),).toBe(false,);
+    expect(can(UserRole.Player, "world.delete_any",),).toBe(false,);
   });
 
   it("viewer is read-only", () => {
@@ -67,9 +73,10 @@ describe("permissions — can()", () => {
     expect(can(UserRole.Bot, "character.view",),).toBe(false,);
   });
 
-  it("custom role has no default permissions", () => {
+  it("custom role has no default permissions (except world.join for invite parity)", () => {
     expect(can(UserRole.Custom, "chat.join",),).toBe(false,);
     expect(can(UserRole.Custom, "character.view",),).toBe(false,);
+    expect(can(UserRole.Custom, "world.join",),).toBe(true,);
   });
 
   it("null / unknown role is denied", () => {
@@ -181,6 +188,7 @@ const VOCABULARY = [
   "character.delete_any",
   "world.create",
   "world.view",
+  "world.join",
   "world.edit_own",
   "world.edit_any",
   "world.delete_own",
@@ -194,10 +202,12 @@ const VOCABULARY = [
   "admin.settings",
   "admin.users",
   "admin.system",
+  "admin.model-locale",
   "admin.character",
   "admin.chat",
   "admin.world",
   "admin.audit.nsfw",
+  "admin.backup",
   "export.own",
   "export.any",
   "import.own",
@@ -225,7 +235,7 @@ const CONTRACTS: readonly RoleContract[] = [
     // Moderation is the classic privilege-escalation target: `chat.*` and
     // `moderation.*` are namespace wildcards, but the ownership bypasses
     // (admin.chat / admin.character / admin.world) and the platform perms
-    // (admin.system / admin.users / admin.settings) must NOT ride along.
+    // (admin.system / admin.users / admin.settings / admin.backup) must NOT ride along.
     role: UserRole.Moderator,
     granted: [
       "chat.create",
@@ -233,10 +243,12 @@ const CONTRACTS: readonly RoleContract[] = [
       "chat.delete",
       "character.view",
       "world.view",
+      "world.join",
       "user.view",
       "user.ban",
       "moderation.review",
       "moderation.action",
+      "admin.model-locale",
     ],
   },
   {
@@ -244,10 +256,14 @@ const CONTRACTS: readonly RoleContract[] = [
     granted: [
       "chat.create",
       "chat.join",
+      "chat.delete",
       "character.create",
       "character.edit_own",
+      "character.delete_own",
       "world.create",
+      "world.join",
       "world.edit_own",
+      "world.delete_own",
       "export.own",
       "import.own",
     ],
@@ -257,10 +273,14 @@ const CONTRACTS: readonly RoleContract[] = [
     granted: [
       "chat.create",
       "chat.join",
+      "chat.delete",
       "character.create",
       "character.edit_own",
+      "character.delete_own",
       "world.create",
+      "world.join",
       "world.edit_own",
+      "world.delete_own",
       "export.own",
       "import.own",
     ],
@@ -274,23 +294,20 @@ const CONTRACTS: readonly RoleContract[] = [
       "character.create",
       "character.view",
       "character.edit_own",
-      "character.edit_any",
       "character.delete_own",
-      "character.delete_any",
       "world.create",
       "world.view",
+      "world.join",
       "world.edit_own",
-      "world.edit_any",
       "world.delete_own",
-      "world.delete_any",
       "export.own",
       "import.own",
     ],
   },
-  { role: UserRole.Viewer, granted: ["chat.join", "character.view", "world.view",], },
-  { role: UserRole.Guest, granted: ["chat.join", "character.view", "world.view",], },
-  { role: UserRole.Bot, granted: ["chat.join", "chat.create",], },
-  { role: UserRole.Custom, granted: [], },
+  { role: UserRole.Viewer, granted: ["chat.join", "character.view", "world.view", "world.join",], },
+  { role: UserRole.Guest, granted: ["chat.join", "character.view", "world.view", "world.join",], },
+  { role: UserRole.Bot, granted: ["chat.join", "chat.create", "chat.delete", "world.join",], },
+  { role: UserRole.Custom, granted: ["world.join",], },
 ];
 
 describe("permissions — exhaustive role matrix", () => {
@@ -393,13 +410,14 @@ describe("permissions — exhaustive role matrix", () => {
   it("_own permissions never imply their _any counterpart outside a bypass role", () => {
     expect(can(UserRole.User, "character.edit_own",),).toBe(true,);
     expect(can(UserRole.User, "character.edit_any",),).toBe(false,);
-    expect(can(UserRole.User, "world.delete_own",),).toBe(false,);
-    // `player` mirrors `user` and holds no delete permission at all — neither
-    // the self-scoped `_own` nor the `_any` bypass.
-    expect(can(UserRole.Player, "character.delete_own",),).toBe(false,);
+    expect(can(UserRole.User, "world.delete_own",),).toBe(true,);
+    expect(can(UserRole.User, "world.delete_any",),).toBe(false,);
+    // `player` mirrors `user` and holds own-scope content caps, not any-scope.
+    expect(can(UserRole.Player, "character.delete_own",),).toBe(true,);
     expect(can(UserRole.Player, "character.delete_any",),).toBe(false,);
-    // `creator` is the one non-wildcard role that does hold the `_any` bypass.
+    // `creator` holds own-scope delete caps but must not get cross-user any-scope.
     expect(can(UserRole.Creator, "character.delete_own",),).toBe(true,);
+    expect(can(UserRole.Creator, "character.delete_any",),).toBe(false,);
     expect(can(UserRole.Viewer, "character.edit_own",),).toBe(false,);
     expect(can(UserRole.Guest, "character.create",),).toBe(false,);
   });
@@ -416,7 +434,7 @@ describe("permissions — can() edge cases the matrix depends on", () => {
 
   it("hasAll requires every listed permission and vacuously accepts the empty list", () => {
     expect(hasAll(UserRole.User, ["chat.create", "chat.join",],),).toBe(true,);
-    expect(hasAll(UserRole.User, ["chat.create", "chat.delete",],),).toBe(false,);
+    expect(hasAll(UserRole.User, ["chat.create", "admin.system",],),).toBe(false,);
     expect(hasAll(UserRole.Guest, [],),).toBe(true,);
     expect(hasAll(null, ["chat.join",],),).toBe(false,);
   });

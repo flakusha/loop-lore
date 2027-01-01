@@ -23,7 +23,7 @@ interface FetchCall {
 }
 
 const calls: FetchCall[] = [];
-let responders: Record<string, () => Response> = {};
+let responders: Record<string, () => Response | Promise<Response>> = {};
 const originalFetch = globalThis.fetch;
 
 const SNAPSHOT = {
@@ -173,6 +173,48 @@ describe("storyTurnOrder component", () => {
     expect(component.snapshot,).toBeNull();
     expect(component.queue,).toEqual([],);
     expect(component.strategy,).toBeNull();
+  });
+
+  test("stale snapshot load does not overwrite a newer one", async () => {
+    const gates: Array<() => void> = [];
+    const gated = (body: unknown,) =>
+      new Promise<Response>((resolve,) => {
+        gates.push(() => resolve(Response.json(body,),));
+      },);
+
+    let toCalls = 0;
+    responders["GET /api/v1/chats/chat-1/turn-order"] = () => {
+      toCalls++;
+      if (toCalls <= 2) {
+        // First request resolves late (stale); second carries a newer snapshot.
+        return gated(
+          toCalls === 1
+            ? SNAPSHOT
+            : {
+              turnOrder: {
+                strategy: "initiative",
+                currentActorId: "a1",
+                nextActorId: "a2",
+                order: [],
+              },
+            },
+        );
+      }
+
+      return Response.json({ turnOrder: null, },);
+    };
+
+    const component = makeComponent();
+    const first = component._loadSnapshot("chat-1",);
+    const second = component._loadSnapshot("chat-1",);
+    // Release only the stale response while the newer one is pending.
+    gates[0]!();
+    await first;
+    expect(component.snapshot,).toBeNull();
+
+    gates[1]?.();
+    await second;
+    expect(component.snapshot?.strategy,).toBe("initiative",);
   });
 
   test("fetch failure keeps prior state and resolves", async () => {

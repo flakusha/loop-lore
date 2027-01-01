@@ -3,7 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { type ModAction, NsfwModerationService, type NsfwUserPrefs, } from "../../nsfw/moderation-service";
+import { NsfwModerationService, type NsfwUserPrefs, } from "../../nsfw/moderation-service";
 import { escapeHtml, loadView, respond, } from "./layout";
 
 /**
@@ -38,26 +38,6 @@ function renderNsfwConsent(prefs: NsfwUserPrefs,): string {
   if (prefs.bannedAt) { rows.push(consentRow("Banned at", prefs.bannedAt,),); }
   rows.push(consentRow("Consent updated", prefs.updatedAt,),);
   return rows.join("\n            ",);
-}
-
-/**
- * Render the moderation audit log rows (newest first).
- * @param actions
- */
-function renderNsfwAuditRows(actions: ModAction[],): string {
-  if (actions.length === 0) {
-    return `<tr>
-        <td colspan="4" class="empty-state" style="padding: var(--space-8)">No moderation actions recorded</td>
-      </tr>`;
-  }
-
-  return Array.from(actions, (a,) =>
-    `<tr>
-      <td style="font-size: 12px; white-space: nowrap">${escapeHtml(a.createdAt,)}</td>
-      <td style="font-size: 12px">${escapeHtml(a.actionType,)}</td>
-      <td style="font-size: 12px">${escapeHtml(a.performedBy,)}</td>
-      <td style="font-size: 12px">${escapeHtml(a.reason,)}</td>
-    </tr>`,).join("\n            ",);
 }
 
 // SECURITY: This handler MUST only be reached through the registration in
@@ -95,18 +75,13 @@ async function serveNsfwModerationAudit(
   if (!content) { return null; }
 
   const svc = new NsfwModerationService(database,);
-  const [prefsResult, actionsResult,] = await Promise.allSettled([
-    svc.getPreferences(targetUserId,),
-    svc.getAuditLog(targetUserId, { limit: 200, },),
-  ],);
-
-  // The audit view needs both; preserve all-or-nothing behavior.
-  if (prefsResult.status === "rejected") { throw prefsResult.reason; }
-  if (actionsResult.status === "rejected") { throw actionsResult.reason; }
-  const actions = actionsResult.value;
+  // Consent state stays server-rendered; the audit log is loaded client-side
+  // by nsfwModerationPage (GET /audit/:userId) so actions taken in-page
+  // refresh without a full navigation.
+  const prefsResult = await svc.getPreferences(targetUserId,);
   // Lazy default consent row when no stored prefs exist (admin view always
   // shows the consent panel, even for users who never logged in).
-  const prefs: NsfwUserPrefs = prefsResult.value ?? {
+  const prefs: NsfwUserPrefs = prefsResult ?? {
     id: "",
     userId: targetUserId,
     nsfwEnabled: true,
@@ -123,7 +98,6 @@ async function serveNsfwModerationAudit(
 
   content = content.replace("{{targetUserId}}", () => escapeHtml(targetUserId,),);
   content = content.replace("{{consentHtml}}", () => renderNsfwConsent(prefs,),);
-  content = content.replace("{{auditRows}}", () => renderNsfwAuditRows(actions,),);
 
   return respond(content, isHtmx, "NSFW Moderation Audit", userId, sessionId, request, t,);
 }

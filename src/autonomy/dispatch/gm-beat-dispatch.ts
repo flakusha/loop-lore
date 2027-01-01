@@ -34,10 +34,13 @@
 // same reason: a `perAgentCap` charge would let a world's beats exceed the
 // per-user ceiling.
 
+import { NpcActionKind, } from "../../db/enums-agency";
 import { type GmBeatFactory, runGmBeat, } from "../../story/game-master/beat";
 import { AutonomyGovernor, } from "../governor";
 import type { AutonomyScope, GovernorLimitName, } from "../governor";
 import type { AutonomyDispatch, AutonomyDispatchContext, AutonomyDispatchResult, } from "../scheduler";
+import { readTickIndex, } from "../scheduler/types";
+import { recordNpcActionEventsSafe, } from "./npc-action-events";
 
 /** Limit the dispatch gates on. One consume per beat. */
 const BEAT_LIMIT: GovernorLimitName = "per_hour_beat_dispatch";
@@ -124,5 +127,19 @@ async function runBeat(
   if (!gate.ok) { return { skipped: SKIP_BUDGET, }; }
 
   const outcome = await runGmBeat(ctx.db, ctx.worldId, createGm,);
-  return "skipped" in outcome ? { skipped: outcome.skipped, } : { dispatched: outcome.dispatched, };
+  if ("skipped" in outcome) { return { skipped: outcome.skipped, }; }
+  await recordNpcActionEventsSafe(ctx.db, {
+    worldId: ctx.worldId,
+    chatId: ctx.chatId,
+    tickIndex: (await readTickIndex(ctx,)) ?? 0,
+    nowMs: ctx.nowMs,
+    events: [{
+      kind: NpcActionKind.GmBeat,
+      actorRef: null,
+      subjectRef: null,
+      summary: `gm beat dispatched ${outcome.dispatched}`,
+    },],
+  },);
+
+  return { dispatched: outcome.dispatched, };
 }

@@ -166,7 +166,10 @@ describe("analyzePrompt guards", () => {
 
 describe("analyzePrompt failures", () => {
   test("server error surfaces failure toast + resets flag", async () => {
-    stubFetch(() => Promise.resolve(new Response(JSON.stringify({ message: "bad", },), { status: 500, },),));
+    stubFetch(() =>
+      Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { message: "bad", }, },),)
+    );
+
     const ctx = buildCtx("hello",);
     await analyze(ctx,);
     expect(toastOf(ctx,).type,).toBe("error",);
@@ -177,10 +180,10 @@ describe("analyzePrompt failures", () => {
 
   test("injection block surfaces blocked message", async () => {
     stubFetch(() =>
-      Promise.resolve(Response.json(
-        { error: "injection_detected", message: "Text rejected: prompt injection detected.", },
-        { status: 403, },
-      ),)
+      Promise.reject(Object.assign(new Error("HTTP 403",), {
+        status: 403,
+        body: { error: "injection_detected", message: "Text rejected: prompt injection detected.", },
+      },),)
     );
 
     const ctx = buildCtx("hello",);

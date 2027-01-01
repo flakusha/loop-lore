@@ -31,7 +31,7 @@ export async function withResolvedPersonality(
 
   try {
     const state = resolvePersonalityState(chat.id, chat.gm_config,);
-    const block = await composePersonalityBlock(db, state,);
+    const block = await composePersonalityBlock(db, state, params.userId ?? null,);
     return block ? { ...params, assistantPersonality: block, } : params;
   } catch (error) {
     getLogger().debug("prompt-assembler: personality lookup failed, skipping personality injection", { err: error, },);

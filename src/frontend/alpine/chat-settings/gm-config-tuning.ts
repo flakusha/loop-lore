@@ -26,10 +26,9 @@ import type { GmConfig, } from "../types";
  * even one whose stored blob predates tuning — renders effective values via
  * `effectiveAssistantParams` below.
  *
- * Online-chat caveat: `assistantTuning` is a GM-execution sub-key, so the
- * backend 409s it on online chats (see `GM_CONFIG_PRESENTATION_KEYS`). Draft
- * chats persist it; online saves forward only the presentation subset, which
- * drops the key without error until the backend allowlists it.
+ * Online chats: `assistantTuning` is allowlisted with the presentation keys
+ * (`GM_CONFIG_PRESENTATION_KEYS` in `chat/service/access.ts`), so it round-trips
+ * on an online chat too — it is a per-chat sampling override, not a key mechanic.
  */
 
 /** Server-side generation defaults mirrored for the effective-params display. */

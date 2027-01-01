@@ -42,6 +42,7 @@ describe("/duplicate", () => {
     chatId: "chat-1",
     db,
     userId,
+    userRole: "user",
     activeChat: { id: "chat-1", worldId, },
   });
 

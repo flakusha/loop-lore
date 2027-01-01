@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { getThrownErrorMessage, } from "../../fe-fetch";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -37,11 +38,13 @@ export const editing = {
    */
   async saveTemplate(this: AdminTemplates,) {
     if (!this.editingTemplate || !this.selectedProfile) { return; }
+    const profileId = this.selectedProfile.id;
+    const edit = this.editingTemplate;
     this.savingTemplate = true;
     try {
-      const { detail, mode, value, } = this.editingTemplate;
-      const res = await apiFetch(
-        `/api/v1/admin/templates/${this.selectedProfile.id}`,
+      const { detail, mode, value, } = edit;
+      await apiFetch(
+        `/api/v1/admin/templates/${profileId}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json", },
@@ -49,9 +52,9 @@ export const editing = {
         },
       );
 
-      if (res.ok) {
-        showToast("success", t("toasts.templateSaved",),);
-        // Update local state
+      showToast("success", t("toasts.templateSaved",),);
+      // Update local state only if the operator is still looking at this profile.
+      if (this.selectedProfile?.id === profileId) {
         if (this.selectedProfile.templates) {
           if (!this.selectedProfile.templates[detail]) {
             this.selectedProfile.templates[detail] = {};
@@ -60,15 +63,13 @@ export const editing = {
           this.selectedProfile.templates[detail][mode] = value;
         }
 
-        this.editingTemplate = null;
-        // Refresh list counts
-        await this.loadTemplates();
-      } else {
-        const err = await res.json();
-        showToast("error", err.error || t("toasts.failedSave",),);
+        if (this.editingTemplate === edit) { this.editingTemplate = null; }
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+
+      // Refresh list counts
+      await this.loadTemplates();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failedSave",),),);
     } finally {
       this.savingTemplate = false;
     }
@@ -82,10 +83,12 @@ export const editing = {
    */
   async saveDefaults(this: AdminTemplates,) {
     if (!this.selectedProfile) { return; }
+    const profileId = this.selectedProfile.id;
+    const d = this.selectedProfile.defaults;
+    const maxTokenHint = this.selectedProfile.maxTokenHint;
     try {
-      const d = this.selectedProfile.defaults;
-      const res = await apiFetch(
-        `/api/v1/admin/templates/${this.selectedProfile.id}/defaults`,
+      await apiFetch(
+        `/api/v1/admin/templates/${profileId}/defaults`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json", },
@@ -94,20 +97,15 @@ export const editing = {
             steps: d.steps,
             sampler: d.sampler,
             scheduler: d.scheduler,
-            maxTokenHint: this.selectedProfile.maxTokenHint,
+            maxTokenHint,
           },),
         },
       );
 
-      if (res.ok) {
-        showToast("success", t("toasts.defaultsSaved",),);
-        await this.loadTemplates();
-      } else {
-        const err = await res.json();
-        showToast("error", err.error || t("toasts.failedSave",),);
-      }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+      showToast("success", t("toasts.defaultsSaved",),);
+      await this.loadTemplates();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failedSave",),),);
     }
   },
 };

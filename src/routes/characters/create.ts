@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { requireAssetOwner, } from "../../assets/controller";
 import { linkAsset, } from "../../assets/service/links";
 import { ActorType, AgentType, AssetLinkEntity, } from "../../db/enums";
 import { can, } from "../../users/permissions";
@@ -11,7 +12,20 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { forbiddenResponse, jsonCreated, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
+import {
+  attachVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
+
+/** Voice fields accepted alongside the base actor body. */
+const VoiceCreateBody = t.Object({
+  voiceDescription: t.Optional(t.String({ maxLength: VOICE_DESCRIPTION_MAX_CHARS, },),),
+  voiceSampleAssetId: t.Optional(t.Nullable(t.String(),),),
+},);
 
 /**
  * @param opts
@@ -28,11 +42,12 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-create", },)
     .post(
       `${prefix}/actors`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
-        if (!can(ctx.userRole, "character.create",)) {
-          return forbiddenResponse(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+        if (!can(auth.userRole, "character.create",)) {
+          return forbiddenResponse(auth.t?.("errors.forbidden",) ?? "Forbidden",);
         }
 
         const {
@@ -52,7 +67,22 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           systemPrompt,
         } = ctx.body;
 
-        const assetId = (ctx.body as { assetId?: string | null }).assetId ?? null;
+        const body: Record<string, unknown> = ctx.body;
+        const rawAssetId = body["assetId"];
+        const assetId = typeof rawAssetId === "string" ? rawAssetId : null;
+        const rawVoiceDescription = body["voiceDescription"];
+        const voiceDescription = typeof rawVoiceDescription === "string" ? rawVoiceDescription : undefined;
+        const rawVoiceSampleAssetId = body["voiceSampleAssetId"];
+        const voiceSampleAssetId = typeof rawVoiceSampleAssetId === "string"
+          ? rawVoiceSampleAssetId
+          : rawVoiceSampleAssetId === null
+          ? null
+          : undefined;
+
+        if (assetId) {
+          const ownedAvatar = await requireAssetOwner(database, assetId, userId,);
+          if (ownedAvatar instanceof Response) { return ownedAvatar; }
+        }
 
         // Spec mandatory set (description/personality/appearance + wardrobe) is
         // enforced at the import/validator layer (parser strict gate,
@@ -67,51 +97,74 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
         }
 
-        const settings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const baseSettings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const settings = settingsWithVoiceDescription(baseSettings, voiceDescription,) ?? "{}";
         const id = uid();
-        await database
-          .insertInto("actors",)
-          .values({
-            id,
-            actor_type: actorType ?? ActorType.Character,
-            display_name: displayName,
-            user_id: userId,
-            owner_id: userId,
-            agent_type: agentType ?? AgentType.Ai,
-            agent_role: agentRole ?? null,
-            content_rating: contentRating ?? "sfw",
-            description: description ?? null,
-            personality: personality ?? null,
-            appearance: appearance ?? null,
-            default_outfit: defaultOutfit ?? null,
-            outfits: outfits ?? null,
-            scenario: scenario ?? null,
-            welcome_message: welcomeMessage ?? null,
-            system_prompt: systemPrompt ?? null,
-            settings,
-            import_spec: "raw",
-            data_source_format: "json",
-            data_raw: null,
-            row_version: 0,
-          },)
-          .execute();
+        let voiceFailure: Response | undefined;
 
-        if (assetId) {
-          await writeLink({
-            database,
-            assetId,
-            link: { entityType: AssetLinkEntity.Actor, entityId: id, label: "avatar", },
-          },);
-        }
+        await database.transaction().execute(async (trx,) => {
+          if (voiceSampleAssetId) {
+            const attached = await attachVoiceSample({
+              database: trx,
+              actorId: id,
+              assetId: voiceSampleAssetId,
+              userId,
+              userRole: auth.userRole,
+            },);
+
+            if (!attached.ok) {
+              voiceFailure = voiceAttachError(attached.reason,);
+              return;
+            }
+          }
+
+          await trx
+            .insertInto("actors",)
+            .values({
+              id,
+              actor_type: actorType ?? ActorType.Character,
+              display_name: displayName,
+              user_id: userId,
+              owner_id: userId,
+              agent_type: agentType ?? AgentType.Ai,
+              agent_role: agentRole ?? null,
+              content_rating: contentRating ?? "sfw",
+              description: description ?? null,
+              personality: personality ?? null,
+              appearance: appearance ?? null,
+              default_outfit: defaultOutfit ?? null,
+              outfits: outfits ?? null,
+              scenario: scenario ?? null,
+              welcome_message: welcomeMessage ?? null,
+              system_prompt: systemPrompt ?? null,
+              settings,
+              import_spec: "raw",
+              data_source_format: "json",
+              data_raw: null,
+              row_version: 0,
+            },)
+            .execute();
+
+          if (assetId) {
+            await writeLink({
+              database: trx,
+              assetId,
+              link: { entityType: AssetLinkEntity.Actor, entityId: id, label: "avatar", },
+            },);
+          }
+        },);
+
+        if (voiceFailure) { return voiceFailure; }
 
         return jsonCreated({ id, },);
       },
       {
-        body: ActorCreateBody,
+        body: t.Intersect([ActorCreateBody, VoiceCreateBody,],),
         response: {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create actor",

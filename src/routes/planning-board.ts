@@ -12,11 +12,12 @@
  * Ownership: `requireUserId` + `service.list(userId)` (owner-scoped query), the
  * same guard `planning.ts` uses for the REST verbs.
  */
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { type BoardCard, type BoardColumn, buildBoard, } from "../planning/board";
 import { createPlanningService, type PlanItemRow, } from "../planning/service";
+import { ErrorResponse, } from "../validation/schemas";
 import { requireUserId, } from "./http-utils";
 import { escapeHtml, htmlResponse, } from "./views/layout";
 
@@ -32,6 +33,11 @@ export function planningBoardRoutes({ database, }: { database: Kysely<DB> }, pre
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
       return htmlResponse(await renderKanbanBoard(database, userId,),);
+    }, {
+      response: {
+        200: t.Any(),
+        401: ErrorResponse,
+      },
     },);
 }
 
@@ -126,6 +132,16 @@ function renderCard(card: BoardCard,): string {
       escapeHtml(card.chatUrl,)
     }" data-testid="planning-card-chat-${card.id}">chat</a>`;
 
+  const due = card.dueAt === null
+    ? ""
+    : `<span class="planning-kanban-card-due${
+      card.overdue ? " planning-kanban-card-overdue" : ""
+    }" data-testid="planning-card-due-${card.id}">${escapeHtml(card.dueAt,)}${card.overdue ? " (overdue)" : ""}</span>`;
+
+  const priority = card.priority === 0
+    ? ""
+    : `<span class="planning-kanban-card-priority" data-testid="planning-card-priority-${card.id}">P${card.priority}</span>`;
+
   const related = card.related
     .map((item,) =>
       `<a class="planning-kanban-card-related" href="#planning-card-${escapeHtml(item.id,)}">${
@@ -142,7 +158,7 @@ function renderCard(card: BoardCard,): string {
 
   return `<article class="planning-kanban-card" id="planning-card-${card.id}" data-testid="planning-card-${card.id}" data-id="${card.id}" data-state="${card.state}" draggable="true" @dragstart="dragStart($event, '${card.id}')">
 <span class="planning-kanban-card-title">${escapeHtml(card.title,)}</span>
-${chatLink}
+${priority}${due}${chatLink}
 <span class="planning-kanban-card-related-list">${related}</span>
 <span class="planning-kanban-card-moves">${moves}</span>
 </article>`;

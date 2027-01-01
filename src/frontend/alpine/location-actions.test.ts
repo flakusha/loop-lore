@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { locationActions, } from "./location-actions";
 import type { WorldPageState, } from "./world-types";
@@ -230,7 +231,7 @@ describe("locationActions.moveChatTo", () => {
 
     await c.moveChatTo("c1", "loc2",);
 
-    expect(toasts,).toEqual([{ kind: "error", message: "Failed to move chat", },],);
+    expect(toasts,).toEqual([{ kind: "error", message: "Failed", },],);
     expect(c.travelBusy,).toBe(false,);
   });
 

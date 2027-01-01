@@ -27,6 +27,8 @@ export interface ChatBranchRow {
 export interface ChatBranchesState extends AlpineMagicThis {
   /** Load branches for the active chat into `$store.ui.branches`. */
   loadBranches(): Promise<void>;
+  /** Append the next cursor page of branches (no-op without a cursor). */
+  loadMoreBranches(): Promise<void>;
   /** Fork the active chat at `messageId`; prompts for a name when omitted. */
   forkFromMessage(messageId: string, name?: string,): Promise<void>;
   /** Switch the active branch (PATCH /chats/:id/active-branch). */

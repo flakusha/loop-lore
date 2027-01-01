@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// escapeHtml: the canonical server-side helper (`Bun.escapeHTML` since the
+// Bun.escapeHTML adoption), imported from ../views/escape-html and re-exported
+// below — strictly stricter than this module's old four-character copy, one
+// escape table instead of a duplicate.
+import { authCookieName, readNamedCookie, } from "../../config/instance-cookie";
 import type { TranslatorFn, } from "../../i18n/types";
-import { LL_TOKEN, } from "../../regex/cookies";
+import { mediaRangeQuality, } from "../../transport/negotiation-parsers";
 import { type HttpStatusCode, jsonError, } from "../http-utils";
-
-/**
- * @param str
- * @returns `str` with the five HTML-significant characters escaped
- */
-function escapeHtml(str: string,): string {
-  return str
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
-}
+import { escapeHtml, } from "../views/escape-html";
 
 /**
  * @param msg
@@ -41,17 +35,16 @@ function errorHtml(msg: string,): Response {
  */
 function wantsJson(request: Request,): boolean {
   if (request.headers.get("HX-Request",) === "true") { return false; }
-  const accept = request.headers.get("Accept",)?.toLowerCase() ?? "";
-  if (accept.includes("application/json",)) {
-    // Explicit Accept mentions JSON. `text/html` wins if both are present
-    // because the caller prefers HTML rendering.
-    if (accept.includes("text/html",)) { return false; }
-    return true;
-  }
+  const accept = request.headers.get("Accept",);
 
-  // No Accept header at all → treat as legacy htmx form (default for
-  // browsers without XHR). Caller can override with explicit Accept.
-  return false;
+  const jsonQuality = mediaRangeQuality(accept, "application/json",);
+
+  // JSON only on an explicit, acceptable JSON range that does not lose to
+  // HTML. `*/*` alone ties both at the same q and keeps the legacy HTML
+  // error page (curl/browser defaults); `application/json;q=0` is a refusal.
+  if (jsonQuality <= 0) { return false; }
+
+  return jsonQuality > mediaRangeQuality(accept, "text/html",);
 }
 
 /**
@@ -120,9 +113,7 @@ function errorResponse(
  * @returns the `ll_token` cookie value, or null when absent
  */
 function getTokenFromCookie(request: Request,): string | null {
-  const cookieHeader = request.headers.get("Cookie",);
-  if (!cookieHeader) { return null; }
-  return LL_TOKEN.exec(cookieHeader,)?.[1] ?? null;
+  return readNamedCookie(request.headers.get("Cookie",), authCookieName(),);
 }
 
 export {

@@ -58,8 +58,9 @@ command palette that lists available commands with **dynamic precise/fuzzy match
   be localized (see `../internationalization.md`).
 
 Examples: `/swipe`, `/summarize`, `/inventory`, `/roll`, `/impersonate`, `/gm`,
-`/moderate`. (No dedicated command reference doc yet — the `/api/assistant` surface
-described in `../../reference/api.md` is aspirational.)
+`/moderate`, `/workflow`, `/confirm`, `/cancel`, `/refine`. (No dedicated command
+reference doc yet — the `/api/assistant` surface described in
+`../../reference/api.md` is aspirational.)
 
 ## Group Chat (In Progress)
 

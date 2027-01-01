@@ -13,6 +13,8 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import type { Config, } from "../../config/schema";
+import { createConfigSchema, } from "../../config/schema-class";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
@@ -23,6 +25,8 @@ let testDb: Kysely<DB>;
 let testSqlite: Database;
 
 const USER = "user-hold";
+
+const testConfig = createConfigSchema().defaults as Config;
 
 beforeAll(async () => {
   const env = await createTestDb();
@@ -100,6 +104,7 @@ describe("validateGenerateRequest - per-chat hold", () => {
       input: makeInput(),
       database: testDb,
       userId: USER,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -113,6 +118,7 @@ describe("validateGenerateRequest - per-chat hold", () => {
       input: makeInput({ chatId: "chat-live", },),
       database: testDb,
       userId: USER,
+      config: testConfig,
     },);
 
     expect(rejected,).toBeNull();

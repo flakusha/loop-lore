@@ -28,6 +28,7 @@ import type {
   StreamHandler,
   ToolCall,
 } from "../providers/types";
+import { getBuffer, } from "../stream-buffer";
 
 createLogger({ level: "error", },);
 
@@ -309,6 +310,45 @@ describeOrSkipStrict("streamToClient coverage", () => {
     ],);
 
     expect(state.memoryCalls.length,).toBe(1,);
+  });
+
+  test("buffer stream-update frames carry accumulated text snapshots; thinking uses dedicated frame type", async () => {
+    resetState();
+    const { provider, } = textProvider(
+      [
+        { type: "content", content: "Hel", },
+        { type: "thinking", content: "hmm", },
+        { type: "content", content: "lo", },
+      ],
+      { content: "Hello", finishReason: "stop", },
+    );
+
+    const { response, chatId, } = run(provider, "cov-p-snapshot", undefined, true,);
+    await collectEvents(response,);
+    const buffered = getBuffer(chatId,)?.replay(0,) ?? [];
+    const updates = buffered.filter((e,) => e.type === "stream-update");
+
+    // R1: every content flush carries the accumulated markdown snapshot,
+    // not the per-chunk delta; the final append repeats the full text.
+    expect(updates.map((e,) => e.text),).toEqual([
+      "Hel",
+      "Hello",
+      // The done frame is flushed through flushChunk (type "stream-update",
+      // no text) — pre-existing buffer shape, unchanged by this contract.
+      undefined,
+      "Hello",
+    ],);
+
+    // Thinking buffers under the dedicated type with its accumulated
+    // snapshot, so md-mode GET subscribers render it through the thinking
+    // sink and never replace the assistant row. The html payload is the
+    // unchanged sseData JSON (POST/HTML-mode bytes identical).
+    const thinkingFrames = buffered.filter((e,) => e.type === "stream-thinking");
+    expect(thinkingFrames.map((e,) => e.text),).toEqual(["hmm",],);
+    expect(thinkingFrames[0]!.html,).toBe('data: {"type":"thinking","content":"hmm"}\n\n',);
+
+    // tool_call frames stay HTML-only by design (none on this path).
+    expect(buffered.filter((e,) => e.type === "tool_call").every((e,) => e.text === undefined),).toBe(true,);
   });
 
   test("chunk-detection rejection is swallowed; done still closes without an active entry", async () => {

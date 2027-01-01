@@ -111,7 +111,7 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 
 ### Local Demo / Solo Sessions
 
-- No authentication required — `auth.required = false`
+- No authentication required — `auth.required = false` (allowed only in `bun dev` run mode with `AUTH_REQUIRED` unset)
 - Single implicit user (role: `solo`)
 - Session created on first request, persisted in DB
 - Works over HTTP or HTTPS (cert config optional)
@@ -125,7 +125,7 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 - Remote HTTPS via reverse proxy (recommended) or bun's TLS options
 - Config: `TLS_KEY` / `SERVER_TLS_KEY`, `TLS_CERT` / `SERVER_TLS_CERT` env vars or `server.tls.key`/`server.tls.cert` in config file
 - Auto-generation runs when cert files are missing and OpenSSL is available
-- HTTPS port: HTTP port + 443 (e.g., HTTP on 3000, HTTPS on 3443)
+- HTTPS port: explicit `server.httpsPort` / `SERVER_HTTPS_PORT` (default `0` = random port when TLS is configured; never derived from the HTTP port)
 
 ## Multi-User Setup (Distributed)
 
@@ -135,26 +135,27 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 - SQLite with WAL mode for concurrent reads
 - Suitable for small groups (5-20 users)
 
-### Option 2: Single process + Postgres (medium scale)
+### Option 2: Single process + Postgres (medium scale — planned)
 
-- Same architecture, swap adapter to Postgres
+- Same architecture, swap adapter to Postgres (not wired yet: `DbType`
+  enum value only)
 - Better concurrent write performance
 
-### Option 3: Containerized + reverse proxy (production)
+### Option 3: Containerized + reverse proxy (production — planned)
 
 - Each Bun instance behind nginx/caddy
-- Postgres backend
+- Postgres backend (planned; no dialect wired yet)
 - Redis for session cache (optional)
 - Horizontal scale via additional Bun workers
 
 ## Configuration
 
-Config keys defined in `src/config/schema.ts` → `AuthConfig`.
+Config keys defined in `src/config/schema/` → `AuthConfig`.
 
 Env overrides:
 
 ```shell
-AUTH_REQUIRED=true                  # true=multi-user, false=demo/solo
+AUTH_REQUIRED=true                  # true=multi-user; false=demo/solo (dev run mode only)
 AUTH_GUEST_ACCESS=false             # true=visitors without an account get a read-mostly guest context
 AUTH_REGISTRATION_OPEN=true         # allow /api/auth/register (must be enforced)
 SESSION_TIMEOUT_HOURS=24            # idle session timeout

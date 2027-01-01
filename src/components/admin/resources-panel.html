@@ -1,0 +1,476 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Provisioned resources tab — state lives in frontend/alpine/admin-resources.ts. Secrets are write-only. -->
+<div x-data="adminResources()" style="padding: var(--space-6)" data-testid="admin-resources-panel">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4)">
+    <div>
+      <h2 style="font-size: 14px; font-weight: 600; margin: 0">{{{t("admin.resources.title")}}}</h2>
+      <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px">{{{t("admin.resources.help")}}}</div>
+    </div>
+    <div style="display: flex; gap: var(--space-2)">
+      <button
+        class="btn btn-secondary btn-sm"
+        @click="load()"
+        :disabled="loading || working"
+        data-testid="admin-resources-refresh"
+      >
+        {{{t("admin.resources.refresh")}}}
+      </button>
+    </div>
+  </div>
+
+  <div
+    x-show="loading"
+    style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
+    data-testid="admin-resources-loading"
+  >
+    {{{t("admin.resources.loading")}}}
+  </div>
+  <div
+    x-show="error !== ''"
+    role="alert"
+    style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-3)"
+    x-text="error"
+    data-testid="admin-resources-error"
+  >
+  </div>
+  <div
+    x-show="message !== ''"
+    role="status"
+    style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-bottom: var(--space-3)"
+    x-text="message"
+    data-testid="admin-resources-message"
+  >
+  </div>
+
+  <section
+    style="margin-bottom: var(--space-5); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
+    data-testid="admin-inference-section"
+  >
+    <h3 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
+      {{{t("admin.resources.inferenceTitle")}}}
+    </h3>
+    <div
+      x-show="!loading && inferenceResources.length === 0"
+      class="empty-state"
+      style="padding: var(--space-4)"
+      data-testid="admin-inference-empty"
+    >
+      {{{t("admin.resources.inferenceEmpty")}}}
+    </div>
+    <div x-show="inferenceResources.length > 0" style="overflow-x: auto" data-testid="admin-inference-table">
+      <div
+        style="display: grid; grid-template-columns: 120px 70px 110px 1fr 120px 70px 150px; gap: var(--space-2); font-size: 11px; color: var(--text-secondary); text-transform: uppercase; min-width: 820px"
+        data-testid="admin-inference-header"
+      >
+        <span x-text="t('admin.resources.id')"></span>
+        <span x-text="t('admin.resources.kind')"></span>
+        <span x-text="t('admin.resources.provider')"></span>
+        <span x-text="t('admin.resources.endpoint')"></span>
+        <span x-text="t('admin.resources.quota')"></span>
+        <span x-text="t('admin.resources.status')"></span>
+        <span x-text="t('admin.resources.actions')"></span>
+      </div>
+      <template x-for="resource in inferenceResources" :key="resource.id">
+        <div
+          style="border-top: 1px solid var(--border-default, #e9ecef); padding: var(--space-2) 0; min-width: 820px"
+          data-testid="admin-inference-row"
+        >
+          <div style="display: grid; grid-template-columns: 120px 70px 110px 1fr 120px 70px 150px; gap: var(--space-2); font-size: 12px; align-items: center">
+            <span x-text="resource.id"></span>
+            <span x-text="resource.kind"></span>
+            <span x-text="resource.provider"></span>
+            <span x-text="resource.endpoint" style="word-break: break-all"></span>
+            <span
+              x-text="resource.quota.tokensPerMinute === undefined ? String(resource.quota.requestsPerMinute) + ' rpm' : String(resource.quota.requestsPerMinute) + ' rpm / ' + String(resource.quota.tokensPerMinute) + ' tpm'"
+            ></span>
+            <span x-text="resource.status"></span>
+            <span style="display: flex; gap: var(--space-1)">
+              <button
+                class="btn btn-secondary btn-xs"
+                @click="probeInference(resource.id)"
+                :disabled="working"
+                data-testid="admin-inference-test"
+              >
+                {{{t("admin.resources.test")}}}
+              </button>
+              <button
+                class="btn btn-danger btn-xs"
+                @click="revokeInference(resource.id)"
+                :disabled="working"
+                data-testid="admin-inference-revoke"
+              >
+                {{{t("admin.resources.revoke")}}}
+              </button>
+            </span>
+          </div>
+          <template x-if="probeFor('inference', resource.id)">
+            <div
+              style="font-size: 11px; color: var(--text-secondary); margin-top: var(--space-1)"
+              data-testid="admin-inference-probe"
+            >
+              <template x-if="probeFor('inference', resource.id).ok">
+                <span>
+                  <span x-text="t('admin.resources.probeOk')"></span>
+                  <span x-text="probeFor('inference', resource.id).status"></span>
+                </span>
+              </template>
+              <template x-if="!probeFor('inference', resource.id).ok">
+                <span>
+                  <span
+                    x-text="t('admin.resources.probeUnavailable', { reason: probeFor('inference', resource.id).reason })"
+                  ></span>
+                  <span x-text="t('admin.resources.probeFallback')"></span>
+                  <span x-text="probeFor('inference', resource.id).fallback"></span>
+                </span>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+
+    <div
+      style="margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
+      data-testid="admin-inference-form"
+    >
+      <h4 style="font-size: 12px; font-weight: 600; margin: 0 0 var(--space-2)">
+        {{{t("admin.resources.addInference")}}}
+      </h4>
+      <div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end">
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.kind")}}}
+          <select
+            class="form-input"
+            x-model="inferenceForm.kind"
+            style="font-size: 12px"
+            data-testid="admin-inference-kind"
+          >
+            <option value="llm">{{{t("admin.resources.kindLlm")}}}</option>
+            <option value="sd">{{{t("admin.resources.kindSd")}}}</option>
+            <option value="comfyui">{{{t("admin.resources.kindComfyui")}}}</option>
+          </select>
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.provider")}}}
+          <input
+            class="form-input"
+            type="text"
+            x-model="inferenceForm.provider"
+            style="font-size: 12px"
+            data-testid="admin-inference-provider"
+          />
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.endpoint")}}}
+          <input
+            class="form-input"
+            type="text"
+            x-model="inferenceForm.endpoint"
+            style="font-size: 12px; min-width: 220px"
+            data-testid="admin-inference-endpoint"
+          />
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.secret")}}}
+          <input
+            class="form-input"
+            type="password"
+            autocomplete="off"
+            x-model="inferenceForm.secret"
+            style="font-size: 12px"
+            data-testid="admin-inference-secret"
+          />
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.requestsPerMinute")}}}
+          <input
+            class="form-input"
+            type="number"
+            min="0"
+            x-model="inferenceForm.requestsPerMinute"
+            style="font-size: 12px; max-width: 110px"
+            data-testid="admin-inference-rpm"
+          />
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.tokensPerMinute")}}}
+          <input
+            class="form-input"
+            type="number"
+            min="0"
+            x-model="inferenceForm.tokensPerMinute"
+            style="font-size: 12px; max-width: 110px"
+            data-testid="admin-inference-tpm"
+          />
+        </label>
+        <button
+          class="btn btn-primary btn-sm"
+          @click="addInference()"
+          :disabled="working"
+          data-testid="admin-inference-add"
+        >
+          {{{t("admin.resources.addInference")}}}
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section
+    style="margin-bottom: var(--space-5); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
+    data-testid="admin-storage-section"
+  >
+    <h3 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
+      {{{t("admin.resources.storageTitle")}}}
+    </h3>
+    <div
+      x-show="!loading && storageResources.length === 0"
+      class="empty-state"
+      style="padding: var(--space-4)"
+      data-testid="admin-storage-empty"
+    >
+      {{{t("admin.resources.storageEmpty")}}}
+    </div>
+    <div x-show="storageResources.length > 0" style="overflow-x: auto" data-testid="admin-storage-table">
+      <div
+        style="display: grid; grid-template-columns: 120px 70px 1fr 130px 70px 150px; gap: var(--space-2); font-size: 11px; color: var(--text-secondary); text-transform: uppercase; min-width: 700px"
+        data-testid="admin-storage-header"
+      >
+        <span x-text="t('admin.resources.id')"></span>
+        <span x-text="t('admin.resources.kind')"></span>
+        <span x-text="t('admin.resources.endpoint')"></span>
+        <span x-text="t('admin.resources.storageQuotaBytes')"></span>
+        <span x-text="t('admin.resources.status')"></span>
+        <span x-text="t('admin.resources.actions')"></span>
+      </div>
+      <template x-for="resource in storageResources" :key="resource.id">
+        <div
+          style="border-top: 1px solid var(--border-default, #e9ecef); padding: var(--space-2) 0; min-width: 700px"
+          data-testid="admin-storage-row"
+        >
+          <div style="display: grid; grid-template-columns: 120px 70px 1fr 130px 70px 150px; gap: var(--space-2); font-size: 12px; align-items: center">
+            <span x-text="resource.id"></span>
+            <span x-text="resource.kind"></span>
+            <span x-text="resource.endpoint" style="word-break: break-all"></span>
+            <span x-text="resource.storageQuotaBytes"></span>
+            <span x-text="resource.status"></span>
+            <span style="display: flex; gap: var(--space-1)">
+              <button
+                class="btn btn-secondary btn-xs"
+                @click="probeStorage(resource.id)"
+                :disabled="working"
+                data-testid="admin-storage-test"
+              >
+                {{{t("admin.resources.test")}}}
+              </button>
+              <button
+                class="btn btn-danger btn-xs"
+                @click="revokeStorage(resource.id)"
+                :disabled="working"
+                data-testid="admin-storage-revoke"
+              >
+                {{{t("admin.resources.revoke")}}}
+              </button>
+            </span>
+          </div>
+          <template x-if="probeFor('storage', resource.id)">
+            <div
+              style="font-size: 11px; color: var(--text-secondary); margin-top: var(--space-1)"
+              data-testid="admin-storage-probe"
+            >
+              <template x-if="probeFor('storage', resource.id).ok">
+                <span>
+                  <span x-text="t('admin.resources.probeOk')"></span>
+                  <span x-text="probeFor('storage', resource.id).status"></span>
+                </span>
+              </template>
+              <template x-if="!probeFor('storage', resource.id).ok">
+                <span>
+                  <span
+                    x-text="t('admin.resources.probeUnavailable', { reason: probeFor('storage', resource.id).reason })"
+                  ></span>
+                  <span x-text="t('admin.resources.probeFallback')"></span>
+                  <span x-text="probeFor('storage', resource.id).fallback"></span>
+                </span>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+
+    <div
+      style="margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
+      data-testid="admin-storage-form"
+    >
+      <h4 style="font-size: 12px; font-weight: 600; margin: 0 0 var(--space-2)">
+        {{{t("admin.resources.addStorage")}}}
+      </h4>
+      <div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end">
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.kind")}}}
+          <select
+            class="form-input"
+            x-model="storageForm.kind"
+            style="font-size: 12px"
+            data-testid="admin-storage-kind"
+          >
+            <option value="s3">{{{t("admin.resources.kindS3")}}}</option>
+            <option value="webdav">{{{t("admin.resources.kindWebdav")}}}</option>
+          </select>
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.endpoint")}}}
+          <input
+            class="form-input"
+            type="text"
+            x-model="storageForm.endpoint"
+            style="font-size: 12px; min-width: 220px"
+            data-testid="admin-storage-endpoint"
+          />
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.secret")}}}
+          <input
+            class="form-input"
+            type="password"
+            autocomplete="off"
+            x-model="storageForm.secret"
+            style="font-size: 12px"
+            data-testid="admin-storage-secret"
+          />
+        </label>
+        <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+          {{{t("admin.resources.storageQuotaBytes")}}}
+          <input
+            class="form-input"
+            type="number"
+            min="0"
+            x-model="storageForm.storageQuotaBytes"
+            style="font-size: 12px; max-width: 130px"
+            data-testid="admin-storage-quota"
+          />
+        </label>
+        <button
+          class="btn btn-primary btn-sm"
+          @click="addStorage()"
+          :disabled="working"
+          data-testid="admin-storage-add"
+        >
+          {{{t("admin.resources.addStorage")}}}
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section
+    style="padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
+    data-testid="admin-backups-section"
+  >
+    <h3 style="font-size: 13px; font-weight: 600; margin: 0 0 var(--space-3)">
+      {{{t("admin.resources.backupsTitle")}}}
+    </h3>
+    <div style="display: grid; gap: var(--space-2); max-width: 680px">
+      <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+        {{{t("admin.resources.resourceType")}}}
+        <input
+          class="form-input"
+          type="text"
+          x-model="backupForm.resourceType"
+          style="font-size: 12px"
+          data-testid="admin-backup-resource-type"
+        />
+      </label>
+      <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+        {{{t("admin.resources.payload")}}}
+        <textarea
+          class="form-input"
+          rows="3"
+          x-model="backupForm.payload"
+          style="font-size: 12px"
+          data-testid="admin-backup-payload"
+        ></textarea>
+      </label>
+      <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px; max-width: 200px">
+        {{{t("admin.resources.storageQuotaBytes")}}}
+        <input
+          class="form-input"
+          type="number"
+          min="0"
+          x-model="backupForm.storageQuotaBytes"
+          style="font-size: 12px"
+          data-testid="admin-backup-quota"
+        />
+      </label>
+      <div>
+        <button
+          class="btn btn-primary btn-sm"
+          @click="writeBackup()"
+          :disabled="working"
+          data-testid="admin-backup-write"
+        >
+          {{{t("admin.resources.writeBackup")}}}
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top: var(--space-4); max-width: 680px">
+      <label style="font-size: 11px; display: flex; flex-direction: column; gap: 2px">
+        {{{t("admin.resources.verifyId")}}}
+        <input
+          class="form-input"
+          type="text"
+          x-model="verifyId"
+          style="font-size: 12px"
+          data-testid="admin-backup-verify-id"
+        />
+      </label>
+      <div style="margin-top: var(--space-2)">
+        <button
+          class="btn btn-secondary btn-sm"
+          @click="verifyBackup()"
+          :disabled="working"
+          data-testid="admin-backup-verify"
+        >
+          {{{t("admin.resources.verifyBackup")}}}
+        </button>
+      </div>
+    </div>
+
+    <template x-if="backupResult !== null">
+      <div
+        style="margin-top: var(--space-4); padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px"
+        data-testid="admin-backup-result"
+      >
+        <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">
+          {{{t("admin.resources.backupResultTitle")}}}
+        </div>
+        <div style="font-size: 12px; display: grid; gap: 2px">
+          <div><span>{{{t("admin.resources.id")}}}</span>: <span x-text="backupResult.id"></span></div>
+          <div>
+            <span>{{{t("admin.resources.resourceType")}}}</span>: <span x-text="backupResult.resourceType"></span>
+          </div>
+          <div>
+            <span>{{{t("admin.resources.contentHash")}}}</span>: <span x-text="backupResult.contentHash"></span>
+          </div>
+          <div>
+            <span>{{{t("admin.resources.serverHash")}}}</span>: <span x-text="backupResult.serverHash ?? '—'"></span>
+          </div>
+          <div><span>{{{t("admin.resources.version")}}}</span>: <span x-text="backupResult.version"></span></div>
+          <div>
+            <span>{{{t("admin.resources.storageQuotaBytes")}}}</span>: <span
+              x-text="backupResult.storageQuotaBytes"
+            ></span>
+          </div>
+          <div>
+            <span>{{{t("admin.resources.ok")}}}</span>:
+            <span
+              x-text="backupResult.ok === null ? t('admin.resources.notChecked') : (backupResult.ok ? t('admin.resources.okTrue') : t('admin.resources.okFalse'))"
+            ></span>
+          </div>
+        </div>
+      </div>
+    </template>
+  </section>
+</div>

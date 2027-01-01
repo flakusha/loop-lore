@@ -155,7 +155,7 @@ describe("widget mapping", () => {
 });
 
 describe("pruning and report", () => {
-  it("excludes muted/bypassed nodes and prunes dangling inputs", () => {
+  it("mode 2 mutes and prunes dangling inputs; mode 4 node is dropped", () => {
     const workflow: UiWorkflow = {
       nodes: [
         { id: 1, type: "CheckpointLoader", widgets_values: ["a.ckpt",], },
@@ -169,7 +169,7 @@ describe("pruning and report", () => {
         {
           id: 3,
           type: "KSampler",
-          mode: 8,
+          mode: 4,
           inputs: [{ name: "model", type: "MODEL", link: 5, },],
           widgets_values: ["fixed", 3, 4,],
         },
@@ -193,6 +193,127 @@ describe("pruning and report", () => {
     expect(graph["3"],).toBeUndefined();
     expect(graph["4"]?.inputs["model"],).toBeUndefined();
     expect(report.prunedDangling,).toEqual([{ node: "4", input: "model", from: "2", },],);
+  });
+
+  it("mode 4 rewires consumers to the bypassed node passthrough input", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        { id: 1, type: "CheckpointLoader", widgets_values: ["a.ckpt",], },
+        {
+          id: 3,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 5, },],
+          widgets_values: ["fixed", 3, 4,],
+        },
+        {
+          id: 4,
+          type: "KSampler",
+          inputs: [{ name: "model", type: "MODEL", link: 6, },],
+          widgets_values: ["fixed", 5, 6,],
+        },
+      ],
+      links: [
+        [5, 1, 0, 3, 0, "MODEL",],
+        [6, 3, 0, 4, 0, "MODEL",],
+      ],
+    };
+
+    const { graph, report, } = convertWorkflow(workflow, SNAPSHOT,);
+    expect(report.bypassedDropped,).toEqual(["3",],);
+    expect(graph["3"],).toBeUndefined();
+    expect(graph["4"]?.inputs["model"],).toEqual(["1", 0,],);
+    expect(report.prunedDangling,).toEqual([],);
+  });
+
+  it("mode 4 passthrough chains multi-hop through bypassed nodes", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        { id: 1, type: "CheckpointLoader", widgets_values: ["a.ckpt",], },
+        {
+          id: 2,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 5, },],
+          widgets_values: ["fixed", 1, 2,],
+        },
+        {
+          id: 3,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 6, },],
+          widgets_values: ["fixed", 3, 4,],
+        },
+        {
+          id: 4,
+          type: "KSampler",
+          inputs: [{ name: "model", type: "MODEL", link: 7, },],
+          widgets_values: ["fixed", 5, 6,],
+        },
+      ],
+      links: [
+        [5, 1, 0, 2, 0, "MODEL",],
+        [6, 2, 0, 3, 0, "MODEL",],
+        [7, 3, 0, 4, 0, "MODEL",],
+      ],
+    };
+
+    const { graph, report, } = convertWorkflow(workflow, SNAPSHOT,);
+    expect(graph["4"]?.inputs["model"],).toEqual(["1", 0,],);
+    expect(report.prunedDangling,).toEqual([],);
+  });
+
+  it("mode 4 bypass cycle terminates and prunes", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        {
+          id: 2,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 5, },],
+          widgets_values: ["fixed", 1, 2,],
+        },
+        {
+          id: 3,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 6, },],
+          widgets_values: ["fixed", 3, 4,],
+        },
+        {
+          id: 4,
+          type: "KSampler",
+          inputs: [{ name: "model", type: "MODEL", link: 7, },],
+          widgets_values: ["fixed", 5, 6,],
+        },
+      ],
+      links: [
+        [5, 3, 0, 2, 0, "MODEL",],
+        [6, 2, 0, 3, 0, "MODEL",],
+        [7, 2, 0, 4, 0, "MODEL",],
+      ],
+    };
+
+    const { graph, report, } = convertWorkflow(workflow, SNAPSHOT,);
+    expect(report.bypassedDropped,).toEqual(["2", "3",],);
+    expect(graph["4"]?.inputs["model"],).toBeUndefined();
+    expect(report.prunedDangling,).toEqual([{ node: "4", input: "model", from: "2", },],);
+  });
+
+  it("mode 4 with no passthrough into a sole sink throws", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        { id: 1, type: "CheckpointLoader", mode: 4, widgets_values: ["a.ckpt",], },
+        {
+          id: 2,
+          type: "SaveImage",
+          inputs: [{ name: "images", type: "IMAGE", link: 5, },],
+        },
+      ],
+      links: [[5, 1, 0, 2, 0, "IMAGE",],],
+    };
+
+    expect(failureOf(() => convertWorkflow(workflow, SNAPSHOT,)),).toBe("bypass-no-passthrough",);
   });
 
   it("skips notes and records pack identity", () => {
@@ -235,6 +356,15 @@ describe("error paths", () => {
   it("rejects malformed workflows", () => {
     const workflow = { nodes: {}, } as unknown as UiWorkflow;
     expect(failureOf(() => convertWorkflow(workflow, SNAPSHOT,)),).toBe("malformed-workflow",);
+  });
+
+  it("rejects unknown modes including legacy mode 8", () => {
+    const workflow: UiWorkflow = {
+      nodes: [{ id: 1, type: "CheckpointLoader", mode: 8, widgets_values: ["a.ckpt",], },],
+    };
+
+    expect(failureOf(() => convertWorkflow(workflow, SNAPSHOT,)),).toBe("unknown-mode",);
+    expect(() => convertWorkflow(workflow, SNAPSHOT,)).toThrow(/unknown-mode/,);
   });
 
   it("rejects unresolvable subgraph references", () => {

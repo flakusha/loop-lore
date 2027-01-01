@@ -39,6 +39,8 @@ The chain, verified end to end in the frontend:
 
 So the entire sprite-variant path is inert in the default single-character case.
 
+2026-12-05 extension: `Message` already exposes `emotion`, `avatar_asset_id` and `actor_id` (`src/frontend/alpine/chat-types/messages.ts:72-79`), but `toVnMessage` (`src/frontend/alpine/chat-settings/vn.ts:23-34`) drops all three, as well as `speakerId`. `VnMessage` supports them (`src/frontend/vn/scene-renderer/types.ts:17-23,40-45`) and `msgToScene` already consumes them (`src/frontend/vn/scene-renderer/render.ts:38-62`). Carry these fields through in the same change so cast variants can actually resolve; the bubble path already uses them (`src/frontend/alpine/mood/emotion-variants.ts:25-59`).
+
 **Where the data must come from.** The chat already knows its participants —
 `resolveChatKnownEntityNames`
 (`src/generation/auto-gen/resolve-known-names.ts:36-68`) reads
@@ -82,6 +84,8 @@ accepted in the epic's Non-Goals.
       still applies when the server sends no cast
 - [ ] Tests pass; `bun run typecheck`, `bun run typecheck:frontend`, and
       `bun run lint` clean
+- [ ] `toVnMessage` also carries `emotion`, `avatar_asset_id` and an `actor_id`-derived `speakerId`; a one-entry cast is built from them when the server sends no cast.
+- [ ] A regression test fails against today's six-field mapping and passes with the enriched `VnMessage`.
 
 **Notes / Evidence:**
 

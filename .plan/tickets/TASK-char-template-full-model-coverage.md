@@ -80,3 +80,50 @@ template. Result: ~90% of a character cannot be expressed via config seeding.
 
 - This is a coordination task, not a schema-redesign task. Reuse existing services.
 - Relationship seeding must resolve cross-template IDs (seed order = topological by reference).
+
+## Resolution (2027-01-01, lane next-0101d-B)
+
+Stale-checked every AC item against live code. **Status left for orchestrator post-merge sync.**
+
+Already live before this lane (no change needed): `outfits`/`loadouts`,
+`skills`/`professions` (seed/rpg-sheets.ts), and canonical card fields
+`alternate_greetings`, `post_history_instructions`, `creator_notes`,
+`character_version`, `growth_mode`, `llm_assist_enabled`
+(seed/templates.ts actor insert).
+
+Implemented:
+
+- `stats` stat block: `StatsTemplate` (packages/core types.ts:89,150) seeded
+  onto `character_stats` via `ensureCharacterStats` (seed/canonical-extras.ts:54;
+  wired seed/templates.ts).
+- Behavioral dimensions + voice: `internal_traits` with `aspirations`,
+  `moral_disposition`, `autonomy`, `coping`, `approach`, `voice`
+  (VoicePatterns surface), `visibility` (types.ts:91,172) persisted via
+  `CharacterInternalTraitsService.upsert` (seed/canonical-extras.ts:69).
+  Aspiration visibility/priority validated at seed time (unknown → seed error).
+- Config meta-schema entries for both fields
+  (packages/core section.ts) and regenerated
+  `schemas/config.characters.schema.json`.
+- `character.example.yaml`: commented `stats` + `internal_traits`/`voice` block.
+- Tests: seed/templates-rpg.test.ts (stats + internal traits persist,
+  re-seed idempotent, invalid aspiration visibility → seed error).
+
+BLOCKED remainder (guardrail: enum/state-machine schema direction — do not build here):
+
+- `extensions` (inventory, world_modifiers, feature_flags, translations) and
+  `lorebook`, `nsfw_categories`/`nsfw_hard_limits`, `nickname`: present only on
+  the in-memory `CanonicalCharacter` (src/characters/spec/character.ts:163-236);
+  the `actors` table has no such columns and no store/mapper populates them
+  (src/db/schema-core.ts:699-742). Seeding them needs a schema-direction decision.
+- `relationships`: service shape (`RelationshipType`, standing/trust/familiarity
+  in src/characters/services/relationships-service/types.ts:15-25) does not map
+  1:1 from canonical `CharacterRelationship` (type/strength, spec/character.ts:78-93);
+  mapping is an enum-direction decision.
+- `voice` as the distinct `VoiceProfile` schema (formality/verbosity/pace/accent)
+  in TASK-character-voice-profile: that ticket is Not Started with open schema
+  questions; this lane seeds the shipped VoicePatterns surface only.
+
+Acceptance verdicts: stat block ✓, behavioral dimensions ✓, voice (shipped
+surface) ✓, alternate greetings ✓ (pre-existing); inventory/relationships/
+lorebook/nsfw BLOCKED above; idempotent re-seed ✓ for implemented fields;
+example YAML ✓ for implemented fields (+ pre-existing canonical block).

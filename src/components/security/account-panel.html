@@ -1,0 +1,316 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!--
+  Account Security Panel. Bound to the `accountPanel` Alpine component
+  (src/frontend/alpine/settings/account.ts). Standalone x-data like
+  sessionsPanel. Secrets stay in memory only and clear on destroy.
+-->
+<div
+  class="settings-section"
+  x-data="accountPanel()"
+  x-init="init()"
+  x-on:pagehide.window="destroy()"
+  data-testid="account-panel"
+>
+  <div class="section-title">{{{t("account.title") || "Account Security"}}}</div>
+  <div class="section-description">
+    {{{t("account.description") || "Manage sign-in factors, your authenticator app, and your password."}}}
+  </div>
+
+  <p x-show="error" class="text-sm text-red-600 mb-3" x-text="error" data-testid="account-error"></p>
+  <p x-show="notice" class="text-sm text-green-700 mb-3" x-text="notice" data-testid="account-notice"></p>
+
+  <!-- Existing factors -->
+  <ul class="divide-y divide-gray-100 mb-6" data-testid="account-factors">
+    <template x-for="factor in factors" :key="factor.factorId">
+      <li class="py-3 flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-sm font-medium truncate" x-text="factor.kind" data-testid="account-factor-kind"></div>
+          <div class="text-xs text-gray-500" x-text="factor.target ?? ''"></div>
+          <div class="text-xs text-gray-400">
+            <span x-show="factor.verifiedAt">{{{t("account.verified") || "Verified"}}}</span>
+            <span x-show="!factor.verifiedAt">{{{t("account.unverified") || "Not verified"}}}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            x-show="factor.kind === 'totp'"
+            @click="disableFactorId = factor.factorId"
+            :disabled="loading"
+            class="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 text-sm rounded-lg transition-colors"
+            data-testid="account-totp-disable-open"
+          >
+            {{{t("account.totpDisable") || "Disable authenticator"}}}
+          </button>
+          <button
+            @click="deleteFactor(factor.factorId)"
+            :disabled="loading"
+            class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg transition-colors"
+            data-testid="account-factor-delete"
+          >
+            {{{t("account.removeFactor") || "Remove"}}}
+          </button>
+        </div>
+      </li>
+    </template>
+  </ul>
+
+  <!-- TOTP disable confirmation (code prompt) -->
+  <form x-show="disableFactorId" @submit.prevent="disableTotp()" class="mb-6" data-testid="account-totp-disable-form">
+    <label class="text-sm block mb-2">
+      {{{t("account.totpDisableCode") || "Enter current authenticator code to disable"}}}
+      <input
+        type="text"
+        x-model="disableCode"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-totp-disable-code"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-red-600 text-white text-sm rounded-lg"
+      data-testid="account-totp-disable-confirm"
+    >
+      {{{t("account.totpDisableConfirm") || "Confirm disable"}}}
+    </button>
+    <button
+      type="button"
+      @click="disableFactorId = null; disableCode = ''"
+      class="px-3 py-1.5 bg-gray-200 text-sm rounded-lg"
+    >
+      {{{t("common.cancel") || "Cancel"}}}
+    </button>
+  </form>
+
+  <!-- Delivery factor enrollment -->
+  <div class="section-title text-base">{{{t("account.deliveryTitle") || "Delivery factor (email / messenger)"}}}</div>
+  <form @submit.prevent="enrollDelivery()" class="mb-4" data-testid="account-delivery-enroll-form">
+    <label class="text-sm block mb-2">
+      {{{t("account.kind") || "Kind"}}}
+      <select
+        x-model="enrollKind"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-enroll-kind"
+      >
+        <option value="email">email</option>
+        <option value="messenger-matrix">messenger-matrix</option>
+        <option value="messenger-im">messenger-im</option>
+      </select>
+    </label>
+    <label class="text-sm block mb-2">
+      {{{t("account.destination") || "Destination"}}}
+      <input
+        type="text"
+        x-model="enrollTarget"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-enroll-target"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+      data-testid="account-delivery-enroll"
+    >
+      {{{t("account.sendCode") || "Send verification code"}}}
+    </button>
+  </form>
+  <form
+    x-show="pendingChallengeId"
+    @submit.prevent="verifyDelivery()"
+    class="mb-6"
+    data-testid="account-delivery-verify-form"
+  >
+    <label class="text-sm block mb-2">
+      {{{t("account.verifyCode") || "Verification code"}}}
+      <input
+        type="text"
+        x-model="enrollCode"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-enroll-code"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+      data-testid="account-delivery-verify"
+    >
+      {{{t("account.verify") || "Verify"}}}
+    </button>
+  </form>
+
+  <!-- TOTP enrollment -->
+  <div class="section-title text-base">{{{t("account.totpTitle") || "Authenticator app (TOTP)"}}}</div>
+  <div x-show="totpSecret" class="mb-4" data-testid="account-totp-secret-block">
+    <p class="text-sm mb-2">
+      {{{t("account.totpSecretHint") || "Enter this secret manually in your authenticator app, then confirm with a code.
+      Shown once."}}}
+    </p>
+    <p class="text-xs break-all mb-1" x-text="totpSecret" data-testid="account-totp-secret"></p>
+    <p class="text-xs break-all mb-3" x-text="totpUri" data-testid="account-totp-uri"></p>
+    <form @submit.prevent="confirmTotp()" data-testid="account-totp-confirm-form">
+      <label class="text-sm block mb-2">
+        {{{t("account.totpCode") || "Authenticator code"}}}
+        <input
+          type="text"
+          x-model="totpCode"
+          autocomplete="off"
+          class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+          data-testid="account-totp-code"
+        />
+      </label>
+      <button
+        type="submit"
+        class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+        data-testid="account-totp-confirm"
+      >
+        {{{t("account.totpConfirm") || "Confirm authenticator"}}}
+      </button>
+    </form>
+  </div>
+  <button
+    x-show="!totpSecret"
+    @click="enrollTotp()"
+    :disabled="loading"
+    class="px-3 py-1.5 bg-gray-200 text-gray-800 text-sm rounded-lg mb-4"
+    data-testid="account-totp-enroll"
+  >
+    {{{t("account.totpEnroll") || "Set up authenticator app"}}}
+  </button>
+
+  <!-- Recovery codes (shown once, memory only) -->
+  <div x-show="recoveryCodes.length > 0" class="mb-6" data-testid="account-recovery-block">
+    <p class="text-sm mb-2">
+      {{{t("account.recoveryHint") || "Save these recovery codes now. They are shown once and will not be shown
+      again."}}}
+    </p>
+    <ul class="text-sm font-mono mb-3" aria-busy="true" data-testid="account-recovery-codes">
+      <template x-for="code in recoveryCodes" :key="code">
+        <li x-text="code"></li>
+      </template>
+    </ul>
+    <button
+      @click="acknowledgeRecoveryCodes()"
+      class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+      data-testid="account-recovery-ack"
+    >
+      {{{t("account.recoveryAcknowledge") || "I saved these codes"}}}
+    </button>
+  </div>
+
+  <!-- Password change -->
+  <div class="section-title text-base">{{{t("account.passwordTitle") || "Password"}}}</div>
+  <p class="text-xs text-gray-500 mb-2">
+    {{{t("account.passwordChangeHint") || "Changing your password revokes other sessions; this session stays signed
+    in."}}}
+  </p>
+  <form @submit.prevent="changePassword()" class="mb-6" data-testid="account-password-form">
+    <label class="text-sm block mb-2">
+      {{{t("account.currentPassword") || "Current password"}}}
+      <input
+        type="password"
+        x-model="currentPassword"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-current-password"
+      />
+    </label>
+    <label class="text-sm block mb-2">
+      {{{t("account.newPassword") || "New password"}}}
+      <input
+        type="password"
+        x-model="newPassword"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-new-password"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+      data-testid="account-password-change"
+    >
+      {{{t("account.changePassword") || "Change password"}}}
+    </button>
+  </form>
+
+  <!-- Email verification request -->
+  <div class="section-title text-base">{{{t("account.emailVerifyTitle") || "Email verification"}}}</div>
+  <form @submit.prevent="requestEmailVerify()" data-testid="account-email-verify-form">
+    <label class="text-sm block mb-2">
+      {{{t("account.email") || "Email"}}}
+      <input
+        type="email"
+        x-model="emailVerifyAddress"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-email-verify-address"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-200 text-gray-800 text-sm rounded-lg"
+      data-testid="account-email-verify-request"
+    >
+      {{{t("account.emailVerifyRequest") || "Send verification email"}}}
+    </button>
+  </form>
+
+  <!-- Email address change (recovery contact; login stays handle + password) -->
+  <div class="section-title text-base">{{{t("account.emailChangeTitle") || "Change email address"}}}</div>
+  <p class="text-xs text-gray-500 mb-2">
+    {{{t("account.emailChangeHint") || "Email is a recovery contact — signing in stays handle + password. A code is
+    sent to the new address; your current email only changes after you confirm it."}}}
+  </p>
+  <p x-show="currentEmail" class="text-sm mb-2">
+    {{{t("account.currentEmail") || "Current email"}}}: <span
+      x-text="currentEmail"
+      data-testid="account-current-email"
+    ></span>
+  </p>
+  <form @submit.prevent="requestEmailChange()" class="mb-4" data-testid="account-email-change-form">
+    <label class="text-sm block mb-2">
+      {{{t("account.newEmail") || "New email"}}}
+      <input
+        type="email"
+        x-model="newEmail"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-new-email"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-200 text-gray-800 text-sm rounded-lg"
+      data-testid="account-email-change-request"
+    >
+      {{{t("account.emailChangeRequest") || "Send change code"}}}
+    </button>
+  </form>
+  <form
+    x-show="emailChangePending"
+    @submit.prevent="confirmEmailChange()"
+    data-testid="account-email-change-confirm-form"
+  >
+    <label class="text-sm block mb-2">
+      {{{t("account.emailChangeToken") || "Confirmation code"}}}
+      <input
+        type="text"
+        x-model="emailChangeToken"
+        autocomplete="off"
+        class="block mt-1 w-full border rounded-lg px-3 py-1.5"
+        data-testid="account-email-change-token"
+      />
+    </label>
+    <button
+      type="submit"
+      class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded-lg"
+      data-testid="account-email-change-confirm"
+    >
+      {{{t("account.emailChangeConfirm") || "Confirm email change"}}}
+    </button>
+  </form>
+</div>

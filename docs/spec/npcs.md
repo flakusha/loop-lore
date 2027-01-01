@@ -7,8 +7,8 @@
 
 ## Implemented
 
-- State: `npc_states` table (`src/db/schema-story.ts`; created in `src/db/migrations/001_init.ts` ~L2368) — health, mental_state, location_id, schedule, relationships, knowledge. Managed by `src/story/world-state/` (init/queries/context) and `src/story/events/application/` handlers.
-- Movement: `src/rpg/npc-navigation/service/` (schedule parsing, pathfinding, movement tick) via `/api/rpg/npc-navigation/*` and `src/routes/npc-movement.ts`.
+- State: `npc_states` table (`src/db/schema-story.ts`; created in `src/db/migrations/001_core.ts` ~L2368) — health, mental_state, location_id, schedule, relationships, knowledge. Managed by `src/story/world-state/` (init/queries/context) and `src/story/events/application/` handlers.
+- Movement: `src/rpg/npc-navigation/service/` (schedule parsing, pathfinding, movement tick) via `/api/rpg/npc-navigation/*` and `src/routes/npc-movement/`.
 - Battle AI: `src/battle/npc-integration/` (decision, personality, battle memory, surrender) via `/api/battle/npc/*`.
 - Inventory: NPC-carried items resolve via `world_items.owner_actor_id` (`src/story/items/npc-inventory.ts`).
 

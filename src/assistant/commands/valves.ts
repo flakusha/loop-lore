@@ -13,6 +13,8 @@
 import type { TObject, TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { jsonStringifyOr, } from "../../utils";
+import { sys, } from "./i18n/system-message";
+import type { CommandResult, } from "./registry";
 
 /** A valve value after conversion: strings stay strings, numbers/booleans coerce. */
 export type ValveValue = string | number | boolean;
@@ -62,10 +64,10 @@ export function valveSpecs(schema: TObject,): CommandValveSpec[] {
   },);
 }
 
-/** The dispatcher's valve resolution outcome. */
+/** The dispatcher's valve resolution outcome; a rejection is a ready-made handled result. */
 export type ValveOutcome =
   | { ok: true; values: Record<string, ValveValue> }
-  | { ok: false; message: string };
+  | { ok: false; result: CommandResult };
 
 /**
  * Human-readable type summary of one schema property (for usage text).
@@ -108,7 +110,7 @@ export function valveUsage(schema: TObject,): string {
  * The returned values carry defaults, so handlers read them without
  * fallback chains.
  * @param input - Command name, schema, and the parsed named-arg map
- * @returns resolved values, or a structured rejection message
+ * @returns resolved values, or a structured rejection result
  */
 export function resolveCommandValves(input: {
   command: string;
@@ -122,9 +124,10 @@ export function resolveCommandValves(input: {
     const listed = unknownKeys.map((key,) => `--${key}`).join(", ",);
     return {
       ok: false,
-      message: `**Invalid arguments for /${command}:** unknown argument${
-        unknownKeys.length === 1 ? "" : "s"
-      } ${listed}. Expected: ${valveUsage(schema,)}`,
+      result: sys(
+        unknownKeys.length === 1 ? "assistant.valves.unknownArgument" : "assistant.valves.unknownArguments",
+        { command, listed, expected: valveUsage(schema,), },
+      ),
     };
   }
 
@@ -143,6 +146,6 @@ export function resolveCommandValves(input: {
 
   return {
     ok: false,
-    message: `**Invalid arguments for /${command}:** ${problems}. Expected: ${valveUsage(schema,)}`,
+    result: sys("assistant.valves.invalidValues", { command, problems, expected: valveUsage(schema,), },),
   };
 }

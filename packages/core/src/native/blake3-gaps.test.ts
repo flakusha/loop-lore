@@ -13,8 +13,11 @@
  * sets exactly when `--parallel` was passed).
  */
 
-import { describeOrSkip as describeOrSkipIsolated, ISOLATED as ISOLATED_RUN, } from "@/test-utils/isolate-only";
 import { expect, mock, test, } from "bun:test";
+import {
+  describeOrSkip as describeOrSkipIsolated,
+  ISOLATED as ISOLATED_RUN,
+} from "../../../../src/test-utils/isolate-only";
 import { blake3Hash as fallbackBlake3, } from "./fallback/blake3";
 
 const stub = { status: 0, };
@@ -30,12 +33,12 @@ const fakeHandle = {
 
 if (ISOLATED_RUN) {
   mock.module("./loader", () => ({
-    getNativeModule: () => ({ handle: fakeHandle, version: (0 << 16) | (4 << 8), }),
+    getNativeModule: () => ({ handle: fakeHandle, version: (0 << 16) | (5 << 8), }),
     isNativeAvailable: () => true,
     getNativeStatus: () => ({
       available: true,
       implementation: "rust" as const,
-      version: (0 << 16) | (4 << 8),
+      version: (0 << 16) | (5 << 8),
       binaryPath: "/fake/libloop_lore_native.so",
       platform: process.platform,
     }),

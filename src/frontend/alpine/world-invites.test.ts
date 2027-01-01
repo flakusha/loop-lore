@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { worldInvites, } from "./world-invites";
 import type { WorldEditState, } from "./world-types";
@@ -16,7 +17,7 @@ const originalShowToast = g.showToast;
 const originalConfirm = globalThis.confirm;
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts?: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
 let toasts: { type: string; message: string }[] = [];
 
 function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
@@ -28,7 +29,13 @@ function ctx(overrides?: Partial<WorldEditState>,): WorldEditState {
 }
 
 function mockFetch(status: number, body: unknown = {},): void {
-  fetchHandler = () => Response.json(body, { status, },);
+  fetchHandler = () => {
+    if (status >= 400) {
+      return Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    }
+
+    return Response.json(body, { status, },);
+  };
 }
 
 beforeEach(() => {
@@ -37,7 +44,7 @@ beforeEach(() => {
   toasts = [];
   g.apiFetch = async (url: string | URL, opts?: RequestInit,) => {
     fetchCalls.push({ url: String(url,), opts, },);
-    if (!fetchHandler) { return new Response("{}", { status: 500, },); }
+    if (!fetchHandler) { return Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, },),); }
     return fetchHandler(String(url,), opts ?? {},);
   };
 
@@ -72,13 +79,26 @@ describe("worldInvites.loadInvites", () => {
     expect(fetchCalls[0]!.url,).toBe("/api/v1/worlds/w1/invites",);
   });
 
-  test("keeps stale rows on failure", async () => {
+  test("keeps stale rows and sets a visible error on failure, cleared on retry", async () => {
     mockFetch(500, {},);
     const c = ctx();
     await c.loadInvites();
     expect(c.invites,).toEqual([],);
     expect(c.invitesLoaded,).toBe(false,);
     expect(c.loadingInvites,).toBe(false,);
+    expect(c.invitesError,).toBe("Failed to load",);
+
+    fetchHandler = async () => {
+      throw Object.assign(new Error("HTTP 503",), { status: 503, body: { error: "invites unavailable", }, },);
+    };
+
+    await c.loadInvites();
+    expect(c.invitesError,).toBe("invites unavailable",);
+
+    mockFetch(200, { data: [], },);
+    await c.loadInvites();
+    expect(c.invitesError,).toBe("",);
+    expect(c.invitesLoaded,).toBe(true,);
   });
 
   test("tolerates missing data field", async () => {

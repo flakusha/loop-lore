@@ -7,11 +7,16 @@
  * and the orphans, never adopt an orphan and never re-create a vanished file.
  */
 
-import { describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { ASSETS_DEFAULTS, } from "../config/sections/assets";
+import {
+  resetEffectiveServerBindForTests,
+  setEffectiveServerBind,
+} from "../config/state-dir";
 import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -45,6 +50,50 @@ async function seedAsset(
     { id: opts.id, created_at: "2026-01-01T00:00:00Z", },
   );
 }
+
+describe("instance-anchored reconcile", () => {
+  const ENV_STATE = "LOOP_LORE_STATE_DIR";
+  let savedState: string | undefined;
+  let stateRoot = "";
+
+  beforeEach(() => {
+    savedState = process.env[ENV_STATE];
+    stateRoot = mkdtempSync(join(tmpdir(), "loop-lore-reconcile-instance-",),);
+    process.env[ENV_STATE] = stateRoot;
+  },);
+
+  afterEach(() => {
+    resetEffectiveServerBindForTests();
+    if (savedState === undefined) { delete process.env[ENV_STATE]; }
+    else { process.env[ENV_STATE] = savedState; }
+
+    rmSync(stateRoot, { recursive: true, force: true, },);
+  },);
+
+  test("the walk follows the runtime instance dir, not the frozen DATA_DIR", async () => {
+    setEffectiveServerBind({ port: 4401, },);
+    const instanceUploads = join(stateRoot, "port-4401", "uploads",);
+
+    const { db, } = await createTestDb();
+    await insertUsers(db, "owner", "Owner", { id: OWNER, },);
+    await seedAsset(db, instanceUploads, { id: "a1", bytes: 128, },);
+
+    // ASSETS_DEFAULTS.uploadDir is frozen at `${DATA_DIR}/uploads`, which does
+    // not exist here; the seeded file lives in the anchored instance dir. An
+    // in-sync report proves the walk was re-anchored.
+    const report = await reconcileStorageUsage({
+      database: db,
+      uploadDir: ASSETS_DEFAULTS.uploadDir,
+    },);
+
+    expect(report.status,).toBe("in-sync",);
+    expect(report.dbBytes,).toBe(128,);
+    expect(report.diskBytes,).toBe(128,);
+    expect(report.storageMissing,).toBe(false,);
+    expect(report.vanishedIds,).toEqual([],);
+    expect(report.orphanPaths,).toEqual([],);
+  });
+});
 
 describe("storage reconcile", () => {
   test("in sync when the DB and the disk agree", async () => {

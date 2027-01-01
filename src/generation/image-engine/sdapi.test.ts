@@ -54,6 +54,26 @@ describe("generateSDAPI", () => {
     }
   });
 
+  it("returns a 502 failure when images is not an array", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ images: null, },), {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },)) as unknown as typeof fetch;
+
+    const outcome = await generateSDAPI(CONFIG, {
+      prompt: "a castle",
+      n: 1,
+      outputFormat: "png",
+    },);
+
+    expect(outcome.ok,).toBe(false,);
+    if (!outcome.ok) {
+      expect(outcome.status,).toBe(502,);
+      expect(outcome.error,).toContain("expected images array",);
+    }
+  });
+
   it("decodes returned images and trims trailing slashes from the base URL", async () => {
     let capturedUrl = "";
     globalThis.fetch = (async (url: string | URL | Request,) => {

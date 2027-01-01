@@ -25,7 +25,7 @@ import { randomUUID, } from "node:crypto";
 import { translateMessageToLocale, } from "../../chat/message-translations";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
-import { ChatParticipantRole, MessageRole, } from "../../db/enums";
+import { ChatParticipantRole, ChatVisibility, MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, LLMProvider, } from "../../generation/providers/types";
@@ -58,10 +58,10 @@ function makeConfig(): Config {
 }
 
 /** `userId: null` builds the unauthenticated caller (no id in the context). */
-function makeApp(db: Kysely<DB>, userId: string | null,) {
+function makeApp(db: Kysely<DB>, userId: string | null, role = "user",) {
   const config = makeConfig();
   return new Elysia()
-    .derive(() => ({ userId, userRole: userId === null ? null : "user", }))
+    .derive(() => ({ userId, userRole: userId === null ? null : role, }))
     .use(translationRoutes({ database: db, config, },),);
 }
 
@@ -312,5 +312,78 @@ describe("message translation routes", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  // -- write membership (checkChatMembership) ---------------------
+
+  test("a public-chat reader who is not a member gets a 404 on POST and no row is written", async () => {
+    await fixture.db.updateTable("chats",)
+      .set({ visibility: ChatVisibility.Public, },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    const res = await makeApp(fixture.db, outsiderId,).handle(
+      new Request(`http://localhost/api/messages/${messageId}/translations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locale: "es", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    // Read-level access already passed (public chat), so the denial is the
+    // membership gate, not the message lookup: no provider call, no row.
+    expect(providerCalls,).toBe(0,);
+    const rows = await fixture.db.selectFrom("message_translations",).selectAll()
+      .where("message_id", "=", messageId,).execute();
+
+    expect(rows,).toHaveLength(0,);
+  });
+
+  test("a participant can still translate on demand", async () => {
+    await fixture.db.updateTable("chats",)
+      .set({ visibility: ChatVisibility.Public, },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    await insertChatParticipants(fixture.db, chatId, outsiderId, {
+      role_in_chat: ChatParticipantRole.Member,
+    },);
+
+    const res = await makeApp(fixture.db, outsiderId,).handle(
+      new Request(`http://localhost/api/messages/${messageId}/translations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locale: "es", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(providerCalls,).toBeGreaterThan(0,);
+    const rows = await fixture.db.selectFrom("message_translations",).selectAll()
+      .where("message_id", "=", messageId,).execute();
+
+    expect(rows,).toHaveLength(1,);
+  });
+
+  test("admin.chat passes the membership gate on POST", async () => {
+    await fixture.db.updateTable("chats",)
+      .set({ visibility: ChatVisibility.Public, },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    const res = await makeApp(fixture.db, outsiderId, "admin",).handle(
+      new Request(`http://localhost/api/messages/${messageId}/translations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locale: "es", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const rows = await fixture.db.selectFrom("message_translations",).selectAll()
+      .where("message_id", "=", messageId,).execute();
+
+    expect(rows,).toHaveLength(1,);
   });
 });

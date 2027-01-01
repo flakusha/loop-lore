@@ -4,29 +4,31 @@
 # $schema: ../schemas/loop-lore-config.schema.json
 #
 # NOTE: paths below are examples for configs/ directory layout.
-# Defaults are computed from DATA_DIR (src/config/constants.ts) which
-# resolves relative to the source file location, not CWD or config dir.
+# Defaults live under the per-instance XDG state dir; `${DATA_DIR}` resolves to
+# THIS instance's dir, never to CWD or the config dir.
 # Overriding a path here makes it literal — not relative to this file.
 
 server:
   port: 3000
   host: "localhost"
-  tls:
-    key: "../loop-lore-data/certs/key.pem" # auto-generated if missing
-    cert: "../loop-lore-data/certs/cert.pem" # auto-generated if missing
+  # tls: # resolves inside THIS instance's state dir
+  #   key: "${DATA_DIR}/certs/key.pem" # auto-generated if missing
+  #   cert: "${DATA_DIR}/certs/cert.pem" # auto-generated if missing
 
 db:
-  type: sqlite # "sqlite" or "postgres"
-  sqliteFilename: "../loop-lore-data/loop-lore.db"
+  # type: "sqlite" or "postgres"
+  type: sqlite
+  # sqliteFilename: "../loop-lore-data/loop-lore.db" # WARNING: repo-sibling paths escape the per-instance state dir — keep commented for the XDG default (the server ignores this knob — the DB path comes from LOOP_LORE_DB_PATH)
   # For Postgres:
   # type: postgres
   # url: "postgres://user:pass@localhost:5432/loop-lore"
 
 assets:
   enabled: true
-  uploadDir: "../loop-lore-data/uploads"
+  # uploadDir: "${DATA_DIR}/uploads" # resolves inside THIS instance's state dir
   maxFileSize: 10485760 # 10 MB
   compression: true
+  perceptualHash: false # opt-in dHash similarity signal on image assets (never a dedup key)
 
 assistant:
   enabled: true
@@ -53,7 +55,7 @@ docs:
   # public: ["guide", "frontend", "assets", "actors"]    # uncomment to restrict visible sections
 
 auth:
-  required: false # true = remote auth, false = solo/demo mode
+  required: false # true = remote auth; false = solo/demo (dev run mode only, AUTH_REQUIRED unset)
   guestAccess: false # true = visitors without an account get a read-mostly guest context
   registrationOpen: true
   sessionTimeoutHours: 24
@@ -67,22 +69,6 @@ ageGate:
   minimumAge: 18
   mode: self-declaration # none | self-declaration | verification
 
-# ── Transport ──
-transport:
-  defaultProtocol: http/1.1
-  enableWebSocket: true
-  enableWebTransport: false
-  enableH2: false
-  enableH3: false
-  compression:
-    enabled: false
-    default: none
-    threshold: 256
-  limits:
-    maxFrameSize: 65536
-    maxPayload: 327680
-    maxConcurrentStreams: 100
-
 # ── Messages ──
 messages:
   autoHideInvalid: false
@@ -92,10 +78,34 @@ messages:
   generationTimeoutMs: 30000
   idempotencyExpiryHours: 24
 
+# ── Prompt context window ──
+# 0 (default) follows the model's registered context window; when no window
+# is registered the safe 32K fallback applies. A positive value caps the window.
+prompt:
+  recommendedContextTokens: 0
+  # recommendedContextTokens: 4096  # prune earlier than the model window
+  # itemsTokenBudget: 1024  # tokens reserved for the carried/visible items section
+
+# ── RAG (retrieval over uploaded documents) ──
+rag:
+  enabled: true
+  topK: 8
+  minScore: 0.25
+  maxTokens: 512
+  rerank: false
+  # maxChunkChars: 1200        # max characters per ingested chunk
+  # overlapChars: 200          # characters repeated between chunks
+  # lexicalWeight: 0.3         # FTS weight in hybrid fusion
+  # vectorWeight: 0.7          # vector weight in hybrid fusion
+  # uploadMaxBytes: 1048576    # max uploaded document size
+  # maxChunksPerDoc: 2000      # chunk budget per document
+  # uploadPerMin: 10           # uploads per user per minute
+  # queryPerMin: 60            # retrieval queries per user per minute
+  # retrieveTimeoutMs: 2000    # per-call retrieval deadline
+
 # ── NSFW ──
 nsfw:
   allowNsfw: true
-  nsfwMinAge: 18
   # useLlmClassifier: false  # Augment NSFW keyword detection with an LLM content rating classifier
   # (uses configs/templates/llm.yaml systemPrompts.nsfw). Adds an AUX LLM
   # call to the generation path. Default false.
@@ -139,6 +149,16 @@ generation:
   #       negativePrompt: "worst quality"
   defaultModels: {}
 
+  # ── Model acquisition sources (server-side ComfyUI downloads) ──
+  # Absent: huggingface enabled, modelscope/huggingbay disabled.
+  # Set huggingface: false to stop HuggingFace server downloads.
+  # localModels:
+  #   sources:
+  #     huggingface: false
+  #     modelscope: { enabled: true }
+  #     huggingbay: { enabled: true }
+  #     default: modelscope
+
   # ── Video generation providers (ComfyUI video workflows) ──
   # video:
   #   - name: comfy-video-local
@@ -158,7 +178,7 @@ generation:
   # autoStart:
   #   llamaCpp:
   #     enabled: true
-  #     modelPath: "org/repo:Q4_K_M"
+  #     # modelPath: "org/repo:Q4_K_M"     # omit for router mode (cached presets on demand)
   #     port: 9011
   #     alias: my-model                    # model alias for API
   #     ctxSize: 8192
@@ -179,6 +199,7 @@ generation:
   #     specType: "draft-eagle3,ngram-map-k4v"
   #     specDraftNMax: 4
   #     reasoningBudget: -1                # -1 = unlimited thinking
+  #     slotPersistence: false              # KV slots via --slot-save-path under the instance state dir
   #   sdCpp:
   #     enabled: true
   #     modelType: checkpoint                  # checkpoint (-m) or diffusion (--diffusion-model)
@@ -207,6 +228,25 @@ generation:
   #   # llamaSwap:
   #   #   enabled: true
   #   #   configPath: "~/git-ai/ai-scripts/llama-swap.yaml"  # ~ expands to $HOME
+  #   #   binaryPath: vendor/llama-swap/bin/llama-swap  # written by bun run init --with-vendor; wins over PATH
+  #   # ── standalone ComfyUI (auto-start, default OFF) ─────
+  #   # comfyui:
+  #   #   enabled: true
+  #   #   binary: python                     # launch command
+  #   #   args: ["main.py", "--listen", "--port", "8188"]  # must bind the baseUrl port
+  #   #   baseUrl: "http://127.0.0.1:8188"   # explicit port required; GET /system_stats readiness
+  #   #   readinessTimeoutMs: 120000
+  #   # ── honkbox server (auto-start) ───────────────────────
+  #   # honkbox:
+  #   #   enabled: true
+  #   #   port: 9010                         # GET /health readiness probe (60s timeout)
+  #   #   # host: 127.0.0.1                  # loopback only — honkbox refuses unauthenticated
+  #   #                                    # non-loopback binds
+  #   #   # apiKey: "..."                    # bearer credential honkbox requires ([server] auth = "bearer");
+  #   #                                    # also accepted via HONKBOX_API_KEY in the instance env file
+  #   #   # configPath: "~/git-ai/honkbox/config.toml"  # ~ expands to $HOME
+  #   #   # model: local-chat                # model alias via the OpenAI-compatible API
+  #   #   # extraArgs: ["--log-level", "debug"]
 
 # ── BYO API Keys ──
 byoKey:
@@ -265,3 +305,126 @@ dynamicResponse:
 
 frontend:
   mode: htmx
+
+# External ACP harness profiles (opt-in). Shipped flavors: omp, opencode,
+# codex, claude-code, hermes, openclaw, antigravity, gemini-cli, cline,
+# cursor, goose, kiro. Credentials stay inside the harness CLI; command
+# is its ACP spawn argv. Every fs-capable profile needs an absolute
+# sandboxRoot and at least one concrete provider/id tier model.
+# harness:
+#   acp:
+#     enabled: false
+#     profiles:
+#       - name: gemini-cli
+#         harness: gemini-cli
+#         command: [gemini, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: gemini/gemini-2.5-pro
+#             capabilities: [tools, thinking]
+#       - name: cline
+#         harness: cline
+#         command: [cline, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: cline/claude-sonnet-4-6
+#             capabilities: [tools, thinking]
+#       - name: cursor
+#         harness: cursor
+#         command: [cursor, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: cursor/gpt-5
+#             capabilities: [tools, thinking]
+#       - name: goose
+#         harness: goose
+#         command: [goose, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: goose/gpt-5
+#             capabilities: [tools, thinking]
+#       - name: kiro
+#         harness: kiro
+#         command: [kiro, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: kiro/claude-sonnet-4-6
+#             capabilities: [tools, thinking]
+
+# ── Observability (health probes / metrics / telemetry PII) ──
+# Opt-in probes; all default off. piiSecret is env-only (TELEMETRY_PII_SECRET)
+# and required in production.
+# observability:
+#   health:
+#     liveness: false
+#     readiness: false
+#   metrics:
+#     enabled: false
+#   telemetry:
+#     piiSecret: "" # env-only: TELEMETRY_PII_SECRET
+
+# ── Idempotency (response replay for retried mutating calls) ──
+# idempotency:
+#   enabled: true
+#   backend: table # table | memory
+#   ttlMs: 86400000 # 24h
+#   bypassHeader: true
+
+# ── Hooks (fast review & trigger system) ──
+# hooks:
+#   enableMoodHooks: true
+#   enableEmotionHooks: true
+#   enableNsfwHooks: true
+#   enableModerationHooks: true
+#   enableModerationLlmClassifier: true
+#   enableImmersionGate: true
+#   enableImmersionLlmClassifier: false # opt-in LLM audit of immersion verdicts
+
+# ── Cron (internal scheduled tasks) ──
+# cron:
+#   enabled: true
+#   grading:
+#     enabled: true
+#   jobs: {}
+#   asyncOffload:
+#     minAgeMinutes: 5
+#     ttlHours: 24
+#     deleteExpiredAfterHours: 48
+#     maxDirBytes: 1073741824 # 1 GiB spill bound
+
+# ── Seeding (first-boot users/content; off by default) ──
+# seeding:
+#   enabled: false
+#   users: []
+#   # seedData: {}        # content owned by seeded users
+#   # environments: {}    # per-NODE_ENV users/seedData overrides
+
+# ── Federation (mesh interconnect; opt-in, off by default) ──
+# meshPsk is env-only (MESH_PSK).
+# federation:
+#   enabled: false
+#   nodeRole: instance # instance | relay
+#   seeds: []
+#   peers: []
+#   # peers:
+#   #   - origin: "https://peer.example.com"
+#   #     sharedTokenEnv: "PEER_TOKEN" # env var name; token never written to config
+#   meshPsk: "" # env-only: MESH_PSK
+#   duplication:
+#     mode: trusted # trusted | listed | none
+#     peers: []
+#   workloadOffload:
+#     classes: []
+
+# ── Testing (external-server e2e only; all fields optional) ──
+# testing:
+#   llamaModel: "/path/to/model.gguf"
+#   sdModel: "/path/to/model.safetensors"
+#   llamaPort: 9011
+#   sdPort: 9010
+#   llamaSwapConfig: "/path/to/llama-swap.yaml"

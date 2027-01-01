@@ -5,7 +5,8 @@
  * `/object_info` spec shapes: tag, bounds, and static-option readers.
  *
  * The pinned snapshot carries bare tags (`["INT"]`, `["COMBO"]`) or
- * rich specs (`["FLOAT", { min, max, step }]`, `[["a", "b"]]`).
+ * rich specs (`["FLOAT", { min, max, step }]`, `[["a", "b"]]`,
+ * `["COMBO", ["a", "b"]]`).
  * These readers decode that shape; type mapping lives in `type-map.ts`.
  *
  * @module comfyui-params/spec-shape
@@ -65,7 +66,8 @@ export function staticOptions(spec: readonly unknown[] | undefined,): Array<{ la
   if (spec === undefined || spec.length === 0) { return null; }
 
   const first = spec[0];
-  if (!Array.isArray(first,)) { return null; }
+  const list = first === "COMBO" ? spec[1] : first;
+  if (!Array.isArray(list,)) { return null; }
 
-  return first.map((option,) => ({ label: String(option,), value: option, }));
+  return list.map((option,) => ({ label: String(option,), value: option, }));
 }

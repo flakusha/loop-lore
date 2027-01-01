@@ -24,6 +24,10 @@ export const ShadowNoteBody = t.Object({
     "narrative_hook",
   ],),
   content: t.String({ minLength: 1, },),
+  // Injection visibility (existing enum vocab, enums-gm.ts): `hidden` =
+  // gm_only (GM-role chats only), `user_visible` = shared (user can read it
+  // on the surface, LLM may see it in any role). Defaults to user_visible.
+  visibility: t.Optional(t.UnionEnum(["user_visible", "hidden",],),),
   // Free-form activation trigger, stored verbatim (modulo control-character
   // stripping) and bounded at 512 chars. Evaluation is the GM/assistant's
   // job; the column only carries the declaration.

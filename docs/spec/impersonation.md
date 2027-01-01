@@ -39,12 +39,14 @@ else                    → no <user_persona> section
 
 ```
 PUT /api/chats/:id/impersonate
-Body: { "impersonateActorId": "actor-id" | null }
+Body: { "impersonateActorId": "actor-id" | null, "assistantActorId"?: "actor-id" | null }
 ```
 
-- Sets `impersonate_actor_id` on the caller's `chat_participants` row.
-- Passing `null` or omitting stops impersonation.
-- **1-per-(world, location) constraint**: in world chats, an actor can only be impersonated by one user at a time within the same world AND current location; chats with no current location fall back to the world-level check.
+- Without `assistantActorId`: any authenticated chat participant may set or clear impersonation on their **own** `chat_participants` row (participant-self; keyed by caller).
+- With `assistantActorId`: **manager-only** (chat owner or admin). Sets or clears impersonation on that assistant participant's row via the assistant leg; service checks participation/role constraints.
+- Returns 404 when the caller has no participant row in this chat (self leg) or the target row/character is not found (assistant leg).
+- Passing `impersonateActorId: null` clears impersonation.
+- **1-per-(world, location, timeline) constraint**: in world chats, an actor can only be impersonated by one user at a time within the same world, current location, and timeline; chats with no current location fall back to the world+timeline check.
 - Returns 400 if another user already impersonates that actor in scope.
 
 ### Set persona
@@ -54,7 +56,8 @@ PUT /api/chats/:id/persona
 Body: { "personaId": "persona-id" | null }
 ```
 
-- Sets `persona_id` on the caller's `chat_participants` row.
+- Any authenticated chat participant may set or clear their **own** persona (participant-self; write keyed by `(chat_id, actor_id = caller)`).
+- Returns 404 when the caller has no participant row in this chat.
 - Passing `null` clears the persona (uses default user identity).
 
 ### Persona CRUD
@@ -102,12 +105,12 @@ POST   /api/personas/:id/convert-to-character — creates an actor from persona 
 
 - Full CRUD for managing personas (create, edit, delete, set default).
 
-## 1-Per-(World, Location) Constraint
+## 1-Per-(World, Location, Timeline) Constraint
 
-**Rule**: In a world-linked chat, the same character (`impersonate_actor_id`) can only be impersonated by one user at a time within the same world AND current location. A chat with no current location (detached) falls back to the world-level check.
+**Rule**: In a world-linked chat, the same character (`impersonate_actor_id`) can only be impersonated by one user at a time within the same world, current location, and timeline. A chat with no current location (detached) falls back to the world+timeline check.
 
 - Private/disconnected chats are exempt (no world_id).
-- Enforcement: `updateImpersonation()` in `chat/service/participants.ts` queries `chat_participants JOIN chats` on `world_id`, narrowed by `current_location_id` when the chat has one, before setting.
+- Enforcement: `applyImpersonation()` in `chat/service/participants.ts` queries `chat_participants JOIN chats` on `world_id`, narrowed by `current_location_id` when the chat has one, and scoped by `timeline_id`, before setting.
 - Conflict returns `ServiceError { code: "bad_request" }` → HTTP 400.
 - Clearing impersonation (null) always succeeds.
 
@@ -115,4 +118,6 @@ POST   /api/personas/:id/convert-to-character — creates an actor from persona 
 
 - When impersonating, the AI sees the character's memories (normal memory provisioning applies).
 - User's persona description supplements the impersonated character in the prompt.
+- Message authorship remains the real actor id; the impersonated identity is a prompt/turn overlay.
+- Impersonated actors are excluded from AI turn selection.
 - No special memory isolation enforcement yet (future: memory shareability filters).

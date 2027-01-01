@@ -33,7 +33,13 @@ if (ISOLATED) {
 
 const { callLlm, } = await import("./call-llm");
 
-const usage = { promptTokens: 1, completionTokens: 2, totalTokens: 3, };
+const usage = {
+  promptTokens: 1,
+  completionTokens: 2,
+  totalTokens: 3,
+  cachedInputTokens: 1,
+  cacheCreationInputTokens: 0,
+};
 
 function contentChunk(chunks: string[],): (providers: unknown, req: unknown, handler: StreamHandler,) => Promise<{
   content: string;
@@ -55,7 +61,7 @@ function contentChunk(chunks: string[],): (providers: unknown, req: unknown, han
 function makeOpts(overrides: {
   driver?: (providers: unknown, req: unknown, handler?: StreamHandler,) => Promise<never>;
   tracking?: { attemptId: string; abortSignal: AbortSignal };
-  buffer?: { append: (kind: string, payload: string,) => void };
+  buffer?: { append: (kind: string, payload: { html: string; text?: string },) => number };
   resolvedProvider?: { provider: { capabilities: { streaming: boolean } } };
   chatStreaming?: number | null;
   defaultStream?: boolean | null;
@@ -91,9 +97,51 @@ describeOrSkip("callLlm — generation-error-handling gaps", () => {
     detectorStub.mockImplementation(async () => "continue");
   },);
 
+  test("streaming buffer events carry the raw markdown text alongside html", async () => {
+    const appended: { kind: string; html: string; text?: string }[] = [];
+    const buffer = {
+      append: (kind: string, payload: { html: string; text?: string },) => {
+        appended.push({ kind, html: payload.html, text: payload.text, },);
+        return appended.length - 1;
+      },
+    };
+
+    await callLlm(makeOpts({ driver: contentChunk(["hello ", "world",],) as unknown as never, buffer, },),);
+
+    expect(appended.length,).toBeGreaterThan(0,);
+    expect(appended.every((e,) => e.kind === "stream-update"),).toBe(true,);
+    expect(appended.at(-1,)?.text,).toBe("hello world",);
+    expect(appended.at(-1,)?.html,).toContain("hello world",);
+  });
+
+  test("non-stream buffer event carries the raw markdown text alongside html", async () => {
+    const appended: { kind: string; html: string; text?: string }[] = [];
+    const buffer = {
+      append: (kind: string, payload: { html: string; text?: string },) => {
+        appended.push({ kind, html: payload.html, text: payload.text, },);
+        return appended.length - 1;
+      },
+    };
+
+    const driver = async () => ({ content: "plain body", thinking: undefined, finishReason: "stop", usage, }) as never;
+    await callLlm(
+      makeOpts({
+        driver: driver as unknown as never,
+        buffer,
+        resolvedProvider: { provider: { capabilities: { streaming: false, }, }, },
+        chatStreaming: 0,
+      },),
+    );
+
+    expect(appended.length,).toBe(1,);
+    expect(appended[0]!.text,).toBe("plain body",);
+    expect(appended[0]!.html,).toContain("plain body",);
+  });
+
   test("streaming without tracking skips the detector", async () => {
     const result = await callLlm(makeOpts({ driver: contentChunk(["a",],) as unknown as never, },),);
     expect(result.content,).toBe("a",);
+    expect(result.tokenUsage,).toEqual(usage,);
   });
 
   test("aborted signal stops accumulation mid-stream", async () => {

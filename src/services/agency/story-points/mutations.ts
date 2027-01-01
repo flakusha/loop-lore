@@ -10,7 +10,6 @@
 import { type Kysely, sql, } from "kysely";
 import { randomBytes, } from "node:crypto";
 import type { DB, } from "../../../db";
-import { refreshActorStoryPointsCache, } from "../actor-story-points-cache";
 import { getStoryPointBalance, } from "./queries";
 import {
   assertValidAmount,
@@ -121,7 +120,6 @@ export async function earnStoryPoints(
   },);
 
   const after = await getStoryPointBalance(db, params.actorId, worldKey,);
-  void refreshActorStoryPointsCache(db, params.actorId, worldKey,); // never rejects; logs its own failures
   return {
     ...after,
     ledger_id: storedId,
@@ -227,7 +225,6 @@ export async function spendStoryPoints(
   },);
 
   const after = await getStoryPointBalance(db, params.actorId, worldKey,);
-  void refreshActorStoryPointsCache(db, params.actorId, worldKey,); // never rejects; logs its own failures
   return {
     ...after,
     ledger_id: storedId,
@@ -254,29 +251,17 @@ export async function setStoryPointCap(
   if (cap !== null) { assertValidAmount(cap,); }
   const worldKey = worldId ?? null;
 
-  const existing = await db
-    .selectFrom("actor_story_points",)
-    .select("id",)
-    .where("actor_id", "=", actorId,)
-    .where("world_id", "is", worldKey,)
-    .executeTakeFirst();
-
-  if (existing === undefined) {
-    await sql`
-      INSERT INTO actor_story_points (
-        id, actor_id, world_id, balance, earned_total, spent_total, cap, created_at, updated_at
-      )
-      VALUES (
-        lower(hex(randomblob(16))), ${actorId}, ${worldKey}, 0, 0, 0, ${cap}, datetime('now'), datetime('now')
-      )
-    `.execute(db,);
-
-    return;
-  }
+  const conflictTarget = worldKey === null
+    ? sql`(actor_id) WHERE world_id IS NULL`
+    : sql`(actor_id, world_id) WHERE world_id IS NOT NULL`;
 
   await sql`
-    UPDATE actor_story_points
-    SET cap = ${cap}, updated_at = datetime('now')
-    WHERE id = ${existing.id}
+    INSERT INTO actor_story_points (
+      id, actor_id, world_id, balance, earned_total, spent_total, cap, created_at, updated_at
+    )
+    VALUES (
+      lower(hex(randomblob(16))), ${actorId}, ${worldKey}, 0, 0, 0, ${cap}, datetime('now'), datetime('now')
+    )
+    ON CONFLICT ${conflictTarget} DO UPDATE SET cap = ${cap}, updated_at = datetime('now')
   `.execute(db,);
 }

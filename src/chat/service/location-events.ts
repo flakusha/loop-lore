@@ -12,12 +12,13 @@
  * and previous locations are unrecoverable from DB state alone.
  */
 import type { Kysely, } from "kysely";
+import type { EventSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 
 // ── Types ────────────────────────────────────────────────────
 
 /** Who or what triggered the location change. */
-export type LocationChangeSource = "auto" | "manual" | "migration";
+export type LocationChangeSource = EventSource;
 
 /** Parameters to record a location change. */
 export interface RecordLocationChangeParams {

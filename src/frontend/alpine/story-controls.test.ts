@@ -68,19 +68,24 @@ describeOrSkip("storyControl", () => {
     expect(fetchCalls[0]?.opts.body,).toBeUndefined();
   });
 
-  test("returns ok:false with the server message on non-OK response", async () => {
-    mockFetch(404, { message: "story engine wiring pending", },);
+  test("returns ok:false with the server message on a thrown non-2xx", async () => {
+    // feFetch throws on non-2xx carrying the response body on the error.
+    fetchError = Object.assign(new Error("Not Found",), {
+      body: { message: "story engine wiring pending", },
+      status: 404,
+    },);
+
     const result = await storyControl("chat-1", "step",);
     expect(result.ok,).toBe(false,);
     expect(result.message,).toBe("story engine wiring pending",);
   });
 
   test("falls back to a default message when the error body has none", async () => {
-    mockFetch(500, {},);
+    fetchError = Object.assign(new Error("Internal Server Error",), { status: 500, },);
     const result = await storyControl("chat-1", "step",);
     expect(result.ok,).toBe(false,);
     expect(result.message,).toContain("step",);
-    expect(result.message,).toContain("500",);
+    expect(result.message,).toContain("unavailable",);
   });
 
   test("returns a graceful failure on network error", async () => {

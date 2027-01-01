@@ -80,6 +80,16 @@ describe("PUT /api/users/:id/settings", () => {
     expect(JSON.parse(row?.settings ?? "{}",).theme,).toBe("dark",);
   });
 
+  test("a registry-invalid value is rejected with 400", async () => {
+    const app = createApp(db, userId,);
+
+    const res = await app.handle(putSettings(userId, { enterToSend: "yes", },),);
+
+    expect(res.status,).toBe(400,);
+    const row = await db.selectFrom("users",).select("settings",).where("id", "=", userId,).executeTakeFirst();
+    expect(JSON.parse(row?.settings ?? "{}",).enterToSend,).toBeUndefined();
+  });
+
   test("a key outside the allowlist is rejected with 400", async () => {
     const app = createApp(db, userId,);
 

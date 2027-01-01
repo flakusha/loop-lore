@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { checkChatSettingsAccess, updateGmGuidance, } from "../../chat/service";
-import { ChatIdParams, GmGuidanceUpdateBody, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, GmGuidanceUpdateBody, } from "../../validation/schemas";
 import {
   forbiddenResponse as forbidden,
   jsonResponse,
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -28,10 +29,10 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-gm-guidance", },)
     .put(
       `${prefix}/chats/:id/gm-guidance`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole;
         const id = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof GmGuidanceUpdateBody.static;
 
@@ -41,6 +42,8 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
         const result = await updateGmGuidance(database, id, {
           storyMode: body.storyMode,
           gmGuidance: body.gmGuidance,
+          pov: body.pov,
+          verbosity: body.verbosity,
         },);
 
         if ("code" in result) {
@@ -49,6 +52,16 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonResponse({ ok: true, },);
       },
-      { body: GmGuidanceUpdateBody, params: ChatIdParams, },
+      {
+        body: GmGuidanceUpdateBody,
+        params: ChatIdParams,
+        response: {
+          200: t.Object({ ok: t.Boolean(), },),
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          422: ErrorResponse,
+        },
+      },
     );
 }

@@ -30,3 +30,14 @@ export function isReadablePost(
     post.author_id === userId ||
     isAdmin;
 }
+
+/** Load a post and apply {@link isReadablePost}; undefined when missing or denied. */
+export async function loadReadablePost(
+  svc: { getPost: (id: string,) => Promise<PolicyPost | undefined> },
+  id: string,
+  userId: string,
+  isAdmin: boolean,
+): Promise<PolicyPost | undefined> {
+  const post = await svc.getPost(id,);
+  return post !== undefined && isReadablePost(post, userId, isAdmin,) ? post : undefined;
+}

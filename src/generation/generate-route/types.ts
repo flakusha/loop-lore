@@ -28,6 +28,8 @@ export interface GenerateRequest {
   prompt?: GenerationMessage[];
   /** Inject actor `mes_example` few-shot pairs into the prompt (default: true for chat-reply). */
   includeExamples?: boolean;
+  /** Scope prompt history/memories/game state to the active branch chain (XG-36). */
+  spoilerFree?: boolean;
   /** System prompt override */
   systemPrompt?: string;
   /** Generation params */
@@ -78,6 +80,12 @@ export interface GenerateRequest {
   dynatempRange?: number;
   dynatempExponent?: number;
   reasoningBudget?: number;
+  /** llama.cpp thinking-level knob (per-request `reasoning_effort`) */
+  reasoningEffort?: string;
+  /** llama-server chat-template kwargs passthrough (`chat_template_kwargs`) */
+  chatTemplateKwargs?: Record<string, unknown>;
+  /** llama-server thinking-tag extraction (`reasoning_format`, e.g. `deepseek`) */
+  reasoningFormat?: string;
   presencePenalty?: number;
   frequencyPenalty?: number;
   /** Reuse cached prompt prefix (llama-server `cache_prompt`) */

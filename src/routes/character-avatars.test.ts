@@ -8,11 +8,13 @@
  * still safe: every describe has a private DB. No fixed file path, no port, no
  * process-global, no ordering dependence.
  */
+import { Value, } from "@sinclair/typebox/value";
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { AvatarService, } from "../characters/services/avatar-service";
+import { AvatarSelectionRule, } from "../db/enums";
 import { AssetLinkEntity, } from "../db/enums-content";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
@@ -24,6 +26,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../test-utils/insert-helpers";
+import { WorldAvatarConfigResponse, } from "../validation/schemas";
 import { characterAvatarsRoutes, } from "./character-avatars";
 
 /** Minimal shape of the route table Elysia builds, for duplicate checks. */
@@ -324,6 +327,71 @@ describe("Avatar config", () => {
 
     expect(res.status,).toBe(404,);
   });
+
+  test("PUT avatar config rejects an unknown selection rule with 422", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/avatars/config`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ selection_rule_override: "TOTALLY_BOGUS_RULE", },),
+      },),
+    );
+
+    expect(res.status,).toBe(422,);
+    const stored = await db
+      .selectFrom("character_avatar_config",)
+      .select("selection_rule",)
+      .where("actor_id", "=", OWNER,)
+      .execute();
+
+    expect(stored.map((row,) => row.selection_rule),).not.toContain("TOTALLY_BOGUS_RULE",);
+  });
+
+  test("PUT avatar config rejects ignored fallback_avatar_id with 422", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/avatars/config`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ fallback_avatar_id: OTHER, },),
+      },),
+    );
+
+    expect(res.status,).toBe(422,);
+  });
+
+  test("PUT avatar config accepts every canonical selection rule", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    for (const rule of Object.values(AvatarSelectionRule,)) {
+      const res = await app.handle(
+        new Request(`http://localhost/api/actors/${OWNER}/avatars/config`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ selection_rule_override: rule, },),
+        },),
+      );
+
+      expect(res.status,).toBe(201,);
+    }
+
+    const omitted = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/avatars/config`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({},),
+      },),
+    );
+
+    expect(omitted.status,).toBe(201,);
+    const stored = await db
+      .selectFrom("character_avatar_config",)
+      .select("selection_rule",)
+      .where("actor_id", "=", OWNER,)
+      .executeTakeFirst();
+
+    expect(stored?.selection_rule,).toBe(Object.values(AvatarSelectionRule,).at(-1,),);
+  });
 });
 
 describe("Routes recovered from the shadowed character-avatars/ directory", () => {
@@ -460,8 +528,12 @@ describe("Routes recovered from the shadowed character-avatars/ directory", () =
 
     const get = await app.handle(new Request(`http://localhost/api/worlds/${WORLD}/avatars/config/${OWNER}`,),);
     expect(get.status,).toBe(200,);
-    const config = await get.json() as { selectionRuleOverride: string };
-    expect(config.selectionRuleOverride,).toBe("mood_first",);
+    const config = await get.json() as Record<string, unknown>;
+    const payload = { ...config, };
+    // jsonResponse adds the framework meta envelope; validate the config payload.
+    delete payload.meta;
+    expect(Value.Check(WorldAvatarConfigResponse, payload,),).toBe(true,);
+    expect(payload.selectionRuleOverride,).toBe("mood_first",);
   });
 
   test("PUT world avatar config rejects an unknown selection rule and persists nothing", async () => {
@@ -474,7 +546,7 @@ describe("Routes recovered from the shadowed character-avatars/ directory", () =
       },),
     );
 
-    expect(res.status,).toBe(400,);
+    expect(res.status,).toBe(422,);
 
     const stored = await db
       .selectFrom("world_avatar_config",)
@@ -483,6 +555,19 @@ describe("Routes recovered from the shadowed character-avatars/ directory", () =
       .execute();
 
     expect(stored.map((row,) => String(row.selection_rule_override ?? "",)),).not.toContain("TOTALLY_BOGUS_RULE",);
+  });
+
+  test("PUT world avatar config rejects ignored fallback_avatar_id with 422", async () => {
+    const app = makeApp(db, OWNER_USER, "user",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${WORLD}/avatars/config/${OWNER}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ fallback_avatar_id: OTHER, },),
+      },),
+    );
+
+    expect(res.status,).toBe(422,);
   });
 
   test("PUT world avatar config accepts an omitted rule", async () => {

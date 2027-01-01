@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { SeductionService, } from "../../rpg/seduction/service";
 import type { ReputationTier, } from "../../schemas";
-import { NsfwSeductionAttemptBody, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, NsfwSeductionAttemptBody, } from "../../validation/schemas";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   checkNsfwTargetAccess,
   log,
@@ -28,8 +29,8 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-seduction", },)
       .get(
         `${prefix}/nsfw/desire/:actorId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -39,15 +40,15 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             const profile = await seductionService.getDesireProfile(ctx.params.actorId,);
             return jsonResponse(profile,);
           } catch (error) {
-            log().error("Failed to get desire profile", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get desire profile", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .put(
         `${prefix}/nsfw/desire/:actorId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -62,15 +63,15 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse({ success, },);
           } catch (error) {
-            log().error("Failed to update desire profile", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to update desire profile", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/skills/:actorId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -80,14 +81,14 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             const skills = await seductionService.getActorSkills(ctx.params.actorId,);
             return jsonResponse(skills,);
           } catch (error) {
-            log().error("Failed to get seduction skills", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get seduction skills", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .post(
         `${prefix}/nsfw/seduction/attempt`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           try {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
@@ -96,10 +97,13 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             const actorId = (body.actorId as string) ?? "";
             const targetId = (body.targetId as string) ?? "";
 
-            const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
+            const ownership = await requireNsfwActorAccess(database, actorId, requestAuth(ctx,),);
             if (typeof ownership !== "string") { return ownership; }
 
-            if (targetId && !(await checkNsfwTargetAccess(database, targetId, userId, ctx.userRole ?? null, chatId,))) {
+            if (
+              targetId &&
+              !(await checkNsfwTargetAccess(database, targetId, userId, requestAuth(ctx,).userRole, chatId,))
+            ) {
               return jsonError("Forbidden", 403,);
             }
 
@@ -122,16 +126,15 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(result,);
           } catch (error) {
-            log().error("Failed to attempt seduction", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to attempt seduction", error,);
           }
         },
-        { body: NsfwSeductionAttemptBody, },
+        { body: NsfwSeductionAttemptBody, response: { 200: t.Any(), 422: ErrorResponse, }, },
       )
       .get(
         `${prefix}/nsfw/arousal/:actorId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -142,15 +145,15 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             const arousal = await seductionService.getArousal(ctx.params.actorId, worldId,);
             return jsonResponse(arousal,);
           } catch (error) {
-            log().error("Failed to get arousal state", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get arousal state", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
       .post(
         `${prefix}/nsfw/arousal/:actorId`,
-        async (ctx: any,) => {
-          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+        async (ctx,) => {
+          const auth = await requireNsfwActorAccess(database, ctx.params.actorId, requestAuth(ctx,),);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
@@ -167,10 +170,10 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse({ level: newLevel, },);
           } catch (error) {
-            log().error("Failed to modify arousal", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to modify arousal", error,);
           }
         },
+        { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },
       )
   );
 }

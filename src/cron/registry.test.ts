@@ -5,9 +5,13 @@ import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../config/schema";
 import { configSchema, } from "../config/schema-class";
 import type { Db, } from "../db";
+import { featuresForOpts, } from "../features/surface";
 import { createLogger, getLogger, } from "../logger";
+import { createTestDb, } from "../test-utils/create-test-db";
+import { runCronCatchUp, } from "./catch-up";
+import { isCatchUpStale, recordCatchUpSuccess, } from "./maintenance-marker";
 import { defineJob, getScheduler, startScheduler, } from "./registry";
-import type { CronFactory, CronHandle, CronJobDef, } from "./types";
+import type { CronFactory, CronHandle, CronJobDef, JobContext, } from "./types";
 
 createLogger({ level: "fatal", },);
 
@@ -43,12 +47,13 @@ function makeFactory(captured: Captured[],): CronFactory {
 function makeDeps(overrides: {
   jobs?: CronJobDef[];
   cronImpl?: CronFactory;
-  cronConfig?: Config["cron"];
+  cronConfig?: Partial<Config["cron"]>;
 } = {},):
   & { database: Db; config: Config; logger: ReturnType<typeof getLogger> }
   & Pick<typeof overrides, "jobs" | "cronImpl">
 {
-  const config = { ...configSchema.defaults, cron: overrides.cronConfig ?? { enabled: true, jobs: {}, }, };
+  const cronDefaults = configSchema.defaults.cron;
+  const config = { ...configSchema.defaults, cron: { ...cronDefaults, ...overrides.cronConfig, }, };
   return {
     database: {} as Db,
     config,
@@ -143,6 +148,44 @@ describe("cron registry", () => {
     }
   });
 
+  test("overlapping runOnce does not double-run an in-flight job", async () => {
+    const captured: Captured[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    let runs = 0;
+    const scheduler = startScheduler(makeDeps({
+      cronImpl: makeFactory(captured,),
+      jobs: [
+        defineJob({
+          name: "a.slow",
+          schedule: "@hourly",
+          enabled: true,
+          run: async () => {
+            runs += 1;
+            await gate;
+            return { runs, };
+          },
+        },),
+      ],
+    },),);
+
+    try {
+      const first = scheduler.runOnce("a.slow",);
+      const second = await scheduler.runOnce("a.slow",);
+      expect(second,).toEqual({ skipped: "in_flight", },);
+
+      release();
+      await expect(first,).resolves.toEqual({ runs: 1, },);
+      expect(runs,).toBe(1,);
+      expect(scheduler.getStatus()[0]?.runCount,).toBe(1,);
+    } finally {
+      scheduler.stop();
+    }
+  });
+
   test("rejects unknown overrides and invalid schedules", () => {
     const captured: Captured[] = [];
     expect(() =>
@@ -214,6 +257,171 @@ describe("cron registry", () => {
       expect(captured[0]?.handle.unrefed,).toBe(false,);
     } finally {
       scheduler.stop();
+    }
+  });
+
+  test("status reads reuse the boot-validated next run without reparsing", () => {
+    const original = Bun.cron.parse;
+    let parses = 0;
+    (Bun.cron as unknown as { parse: typeof Bun.cron.parse }).parse = ((
+      expression: string,
+    ) => {
+      parses += 1;
+      return original(expression,);
+    }) as typeof Bun.cron.parse;
+
+    let scheduler: ReturnType<typeof startScheduler> | undefined;
+    try {
+      scheduler = startScheduler(makeDeps({
+        cronImpl: makeFactory([],),
+        jobs: [defineJob({
+          name: "a.job",
+          schedule: "@hourly",
+          enabled: true,
+          run: async () => {},
+        },),],
+      },),);
+
+      expect(parses,).toBe(1,);
+      scheduler.getStatus();
+      scheduler.getStatus();
+      expect(parses,).toBe(1,);
+      expect(scheduler.getStatus()[0]?.nextRunAt,).not.toBeNull();
+    } finally {
+      (Bun.cron as unknown as { parse: typeof Bun.cron.parse }).parse = original;
+      scheduler?.stop();
+    }
+  });
+
+  test("catchUp replays a missed daily tick exactly once and never twice", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const ctx = await createTestDb();
+    try {
+      let runs = 0;
+      const job = defineJob({
+        name: "test.catchup",
+        schedule: "0 3 * * *",
+        enabled: true,
+        catchUpMs: DAY_MS,
+        run: async () => {
+          runs += 1;
+        },
+      },);
+
+      const deps = {
+        database: ctx.db,
+        config: configSchema.defaults,
+        logger: getLogger(),
+        jobs: [job,],
+        cronImpl: makeFactory([],),
+      };
+
+      const first = startScheduler(deps,);
+      try {
+        await first.catchUp();
+        expect(runs,).toBe(1,);
+        // Success marker persisted: a second call in the same process is a no-op.
+        await first.catchUp();
+        expect(runs,).toBe(1,);
+      } finally {
+        first.stop();
+      }
+
+      // Restart over the same DB: the marker dedupes across boots.
+      const second = startScheduler({ ...deps, cronImpl: makeFactory([],), },);
+      try {
+        await second.catchUp();
+        expect(runs,).toBe(1,);
+
+        // A tick missed while down (marker older than the window) replays once...
+        await ctx.db
+          .updateTable("maintenance_state",)
+          .set({ last_success_at: new Date(Date.now() - 2 * DAY_MS,).toISOString(), },)
+          .execute();
+
+        await second.catchUp();
+        expect(runs,).toBe(2,);
+
+        // ...and never twice.
+        await second.catchUp();
+        expect(runs,).toBe(2,);
+      } finally {
+        second.stop();
+      }
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("catchUp skips claim-path jobs: both flags replay once, via runCronCatchUp", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const ctx = await createTestDb();
+    try {
+      let runs = 0;
+      const job = defineJob({
+        name: "test.catchup-both",
+        schedule: "0 3 * * *",
+        enabled: true,
+        catchUp: true,
+        catchUpMs: DAY_MS,
+        run: async () => {
+          runs += 1;
+        },
+      },);
+
+      const scheduler = startScheduler({
+        database: ctx.db,
+        config: configSchema.defaults,
+        logger: getLogger(),
+        jobs: [job,],
+        cronImpl: makeFactory([],),
+      },);
+
+      try {
+        // The registry path must not replay a claim-path-owned job.
+        await scheduler.catchUp();
+        expect(runs,).toBe(0,);
+      } finally {
+        scheduler.stop();
+      }
+
+      const result = await runCronCatchUp({
+        database: ctx.db,
+        config: configSchema.defaults,
+        logger: getLogger(),
+        jobs: [job,],
+      },);
+
+      expect(result.ran,).toEqual(["test.catchup-both",],);
+      expect(runs,).toBe(1,);
+
+      // The marker helpers the registry path delegates to, exercised directly:
+      // a recorded success is fresh; a job with no marker at all is stale.
+      const markerJob = {
+        def: { name: "test.catchup-both", catchUpMs: DAY_MS, },
+        lastRunAt: new Date().toISOString(),
+      };
+
+      const jobCtx: JobContext = {
+        database: ctx.db,
+        config: configSchema.defaults,
+        features: featuresForOpts({ config: configSchema.defaults, },),
+        logger: getLogger(),
+      };
+
+      await recordCatchUpSuccess(markerJob, jobCtx, ctx.db,);
+      expect(await isCatchUpStale(markerJob, ctx.db, getLogger(),),).toBe(false,);
+      expect(
+        await isCatchUpStale(
+          { def: { name: "test.never-ran", catchUpMs: DAY_MS, }, lastRunAt: null, },
+          ctx.db,
+          getLogger(),
+        ),
+      ).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
     }
   });
 });

@@ -134,7 +134,7 @@ describe("harnessModels.loadHarnessModels", () => {
   });
 
   test("a refused request shows the refusal, not an empty-looking success", async () => {
-    handler = async () => new Response("", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, },),);
     const state = freshState();
     await state.loadHarnessModels();
 

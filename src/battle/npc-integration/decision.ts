@@ -25,7 +25,8 @@ export function makeNPCDecision(
   allyCount: number,
   battleMemories: NPCBattleMemory[],
 ): NPCCombatDecision {
-  const healthPercent = (currentHealth / maxHealth) * 100;
+  // An absent max health must not poison every weight with NaN.
+  const healthPercent = maxHealth > 0 ? (currentHealth / maxHealth) * 100 : 0;
   const isOutnumbered = enemyCount > allyCount;
 
   // Calculate decision weights based on personality

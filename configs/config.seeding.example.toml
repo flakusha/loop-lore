@@ -1,0 +1,15 @@
+# Seeding configuration example
+# Domain: seeding — seeded users and content on startup
+
+[seeding]
+enabled = false
+users = []
+# seedData = {} # characters / worlds / chats owned by seeded users (by username)
+# environments = {} # per-NODE_ENV overrides replacing users / seedData
+
+# Example user (password may reference an env var as "${VAR_NAME}"):
+# [[seeding.users]]
+# username = "alice"
+# password = "${SEED_ALICE_PASSWORD}"
+# role = "user"
+# seedActor = true # default true — mirror actor row so the user can own content

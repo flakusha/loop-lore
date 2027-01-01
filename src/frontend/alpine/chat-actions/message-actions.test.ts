@@ -48,12 +48,15 @@ interface ActionCtx {
   isGroupChat: boolean;
   messages: MsgRow[];
   _improvingMessageId: string | null;
+  _improvePreview: { messageId: string; chatId: string; before: string; after: string } | null;
   _assetPickerFor: string | null;
   _assetPickerAssets: { id: string; type?: string; mime_type?: string }[];
   _assetPickerLoading: boolean;
   toasts: Toast[];
   $dispatch?: (event: string, detail?: unknown,) => void;
   closeAssetPicker: () => void;
+  acceptImprovePreview: () => Promise<void>;
+  rejectImprovePreview: () => void;
 }
 
 /**
@@ -70,6 +73,7 @@ function buildCtx(overrides?: Partial<ActionCtx>,): ActionCtx {
       { id: "m2", role: "assistant", content: "reply", },
     ],
     _improvingMessageId: null,
+    _improvePreview: null,
     _assetPickerFor: null,
     _assetPickerAssets: [],
     _assetPickerLoading: false,
@@ -83,6 +87,10 @@ function buildCtx(overrides?: Partial<ActionCtx>,): ActionCtx {
     closeAssetPicker: () => {
       messageActions.closeAssetPicker!.call(ctx as never,);
     },
+    acceptImprovePreview: () => messageActions.acceptImprovePreview!.call(ctx as never,),
+    rejectImprovePreview: () => {
+      messageActions.rejectImprovePreview!.call(ctx as never,);
+    },
     ...overrides,
   };
 
@@ -95,7 +103,7 @@ afterEach(() => {
 },);
 
 describeOrSkip("messageActions.improveMessage", () => {
-  test("improves a user message in place: prompt → PATCH → splice, no thread reload", async () => {
+  test("does not PATCH until accept: accept PATCHes once and splices", async () => {
     const ctx = buildCtx();
     handler = async (url,) => {
       if (url === "/api/v1/generation/prompt") {
@@ -111,7 +119,8 @@ describeOrSkip("messageActions.improveMessage", () => {
 
     await messageActions.improveMessage!.call(ctx as never, "m1",);
 
-    expect(calls,).toHaveLength(2,);
+    // Only the prompt ran; the message is untouched while the preview is open.
+    expect(calls,).toHaveLength(1,);
     expect(calls[0]?.url,).toBe("/api/v1/generation/prompt",);
     expect(JSON.parse(calls[0]?.opts.body as string,),).toEqual({
       mode: "improve",
@@ -120,6 +129,19 @@ describeOrSkip("messageActions.improveMessage", () => {
       chatId: "chat-1",
     },);
 
+    expect(ctx._improvePreview,).toEqual({
+      messageId: "m1",
+      chatId: "chat-1",
+      before: "draft prompt",
+      after: "much better prompt",
+    },);
+
+    expect(ctx.messages[0]?.content,).toBe("draft prompt",);
+    expect(ctx._improvingMessageId,).toBeNull();
+
+    await ctx.acceptImprovePreview();
+
+    expect(calls,).toHaveLength(2,);
     expect(calls[1]?.url,).toBe("/api/v1/messages/m1",);
     expect(calls[1]?.opts.method,).toBe("PATCH",);
     expect(JSON.parse(calls[1]?.opts.body as string,),).toEqual({ content: "much better prompt", },);
@@ -128,6 +150,7 @@ describeOrSkip("messageActions.improveMessage", () => {
     expect(ctx.messages[0]?.edited_at?.length,).toBeGreaterThan(0,);
     expect(calls.some((c,) => c.url.includes("/chats/chat-1/messages",)),).toBe(false,);
     expect(ctx.toasts[0]?.type,).toBe("success",);
+    expect(ctx._improvePreview,).toBeNull();
     expect(ctx._improvingMessageId,).toBeNull();
   });
 
@@ -179,10 +202,70 @@ describeOrSkip("messageActions.improveMessage", () => {
         : Response.json({ message: "forbidden", }, { status: 403, },);
 
     await messageActions.improveMessage!.call(ctx as never, "m1",);
+    await ctx.acceptImprovePreview();
 
     expect(calls,).toHaveLength(2,);
     expect(ctx.messages[0]?.content,).toBe("draft prompt",);
     expect(ctx.toasts[0]?.type,).toBe("error",);
+    expect(ctx._improvePreview,).toBeNull();
+    expect(ctx._improvingMessageId,).toBeNull();
+  });
+
+  test("reject leaves the message byte-identical and never PATCHes", async () => {
+    const ctx = buildCtx();
+    handler = async () => Response.json({ data: { content: "improved", }, },);
+
+    await messageActions.improveMessage!.call(ctx as never, "m1",);
+    ctx.rejectImprovePreview();
+
+    expect(calls,).toHaveLength(1,);
+    expect(ctx.messages[0]?.content,).toBe("draft prompt",);
+    expect(ctx._improvePreview,).toBeNull();
+    expect(ctx._improvingMessageId,).toBeNull();
+  });
+
+  test("stale preview after a chat switch does not PATCH", async () => {
+    const ctx = buildCtx();
+    handler = async () => Response.json({ data: { content: "improved", }, },);
+
+    await messageActions.improveMessage!.call(ctx as never, "m1",);
+    ctx.activeChat = "chat-2";
+    await ctx.acceptImprovePreview();
+
+    expect(calls,).toHaveLength(1,);
+    expect(ctx.messages[0]?.content,).toBe("draft prompt",);
+    expect(ctx._improvePreview,).toBeNull();
+    expect(ctx._improvingMessageId,).toBeNull();
+  });
+
+  test("stale preview after the message content changed does not PATCH", async () => {
+    const ctx = buildCtx();
+    handler = async () => Response.json({ data: { content: "improved", }, },);
+
+    await messageActions.improveMessage!.call(ctx as never, "m1",);
+    ctx.messages[0]!.content = "edited meanwhile";
+    await ctx.acceptImprovePreview();
+
+    expect(calls,).toHaveLength(1,);
+    expect(ctx.messages[0]?.content,).toBe("edited meanwhile",);
+    expect(ctx._improvePreview,).toBeNull();
+    expect(ctx._improvingMessageId,).toBeNull();
+  });
+
+  test("double accept is single-shot", async () => {
+    const ctx = buildCtx();
+    handler = async (url,) =>
+      url === "/api/v1/generation/prompt"
+        ? Response.json({ data: { content: "improved", }, },)
+        : Response.json({ id: "m1", },);
+
+    await messageActions.improveMessage!.call(ctx as never, "m1",);
+    await Promise.all([ctx.acceptImprovePreview(), ctx.acceptImprovePreview(),],);
+
+    expect(calls.filter((c,) => c.opts.method === "PATCH"),).toHaveLength(1,);
+    expect(ctx.messages[0]?.content,).toBe("improved",);
+    expect(ctx._improvePreview,).toBeNull();
+    expect(ctx._improvingMessageId,).toBeNull();
   });
 },);
 

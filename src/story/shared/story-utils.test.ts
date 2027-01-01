@@ -13,7 +13,14 @@ import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { requireQuestTransition, transitionQuestStatus, } from "./story-utils";
+import {
+  collectScoresAndVariance,
+  countByStatus,
+  requireQuestTransition,
+  skippedResult,
+  transitionQuestStatus,
+  varianceResult,
+} from "./story-utils";
 
 let db: Kysely<DB>;
 let worldId: string;
@@ -133,5 +140,85 @@ describe("requireQuestTransition", () => {
   test("throws TransitionError for a terminal re-transition", async () => {
     const questId = await insertQuest(QuestStatus.Completed,);
     await expect(requireQuestTransition(db, questId, QuestStatus.Failed,),).rejects.toThrow(TransitionError,);
+  });
+});
+
+describe("skippedResult", () => {
+  test("defaults actual to an empty object and keeps the reason", () => {
+    const expected = { score: 7, };
+    const result = skippedResult(expected, "fixture missing",);
+    expect(result,).toEqual({ status: "skipped", expected, actual: {}, reason: "fixture missing", },);
+  });
+
+  test("preserves an explicit actual payload", () => {
+    const expected = { score: 7, };
+    const actual = { score: 3, };
+    const result = skippedResult(expected, "partial run", actual,);
+    expect(result.status,).toBe("skipped",);
+    expect(result.expected,).toEqual(expected,);
+    expect(result.actual,).toEqual(actual,);
+    expect(result.reason,).toBe("partial run",);
+  });
+});
+
+describe("countByStatus", () => {
+  test("returns zero counts for empty input", () => {
+    expect(countByStatus([],),).toEqual({ passed: 0, failed: 0, skipped: 0, },);
+  });
+
+  test("counts known statuses and ignores unknown ones", () => {
+    const results = [
+      { status: "passed", },
+      { status: "passed", },
+      { status: "failed", },
+      { status: "skipped", },
+      { status: "bogus", },
+    ];
+
+    expect(countByStatus(results,),).toEqual({ passed: 2, failed: 1, skipped: 1, },);
+  });
+});
+
+describe("varianceResult", () => {
+  test("builds a passed result and drops the reason", () => {
+    const expected = { variance: 2, };
+    const result = varianceResult([1, 3, 2,], 2, true, expected, "ignored when passed",);
+    expect(result,).toEqual({
+      status: "passed",
+      expected,
+      actual: { scores: [1, 3, 2,], variance: 2, },
+      reason: undefined,
+    },);
+  });
+
+  test("builds a failed result and keeps the reason", () => {
+    const expected = { variance: 1, };
+    const result = varianceResult([1, 5,], 4, false, expected, "spread too wide",);
+    expect(result,).toEqual({
+      status: "failed",
+      expected,
+      actual: { scores: [1, 5,], variance: 4, },
+      reason: "spread too wide",
+    },);
+  });
+});
+
+describe("collectScoresAndVariance", () => {
+  test("calls the callback once per iteration in order and returns max - min", () => {
+    const seen: number[] = [];
+    const { scores, variance, } = collectScoresAndVariance((i,) => {
+      seen.push(i,);
+      return 10 + 3 * i;
+    }, 3,);
+
+    expect(seen,).toEqual([0, 1, 2,],);
+    expect(scores,).toEqual([10, 13, 16,],);
+    expect(variance,).toBe(6,);
+  });
+
+  test("reports zero variance for a constant callback", () => {
+    const { scores, variance, } = collectScoresAndVariance(() => 4.5, 2,);
+    expect(scores,).toEqual([4.5, 4.5,],);
+    expect(variance,).toBe(0,);
   });
 });

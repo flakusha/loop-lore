@@ -8,6 +8,8 @@
 // catalog (`GET /language/translate/v2/languages`, anchored to English
 // names).
 
+import { safeResponseJson, } from "../../../utils";
+import { makeHealthCheckDispatch, } from "../health-check";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { GoogleLanguage, GoogleTranslateState, } from "./types";
@@ -28,7 +30,9 @@ export async function listModelsDispatch(state: GoogleTranslateState,): Promise<
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as { data?: { languages?: GoogleLanguage[] } };
+  const parsed = await safeResponseJson(response,) as any;
+  if (parsed === null) { throw new Error("Malformed JSON response",); }
+  const data = parsed as { data?: { languages?: GoogleLanguage[] } };
   const languages = data.data?.languages;
   return Array.isArray(languages,)
     ? Array.from(languages, (l,) => ({ id: l.language, raw: l, }),)
@@ -39,26 +43,4 @@ export async function listModelsDispatch(state: GoogleTranslateState,): Promise<
  * @param state
  * @returns {Promise<{ status: "ok" | "degraded" | "down"; model?: string | undefined; latencyMs?: number | undefined; error?: string | undefined; }>}
  */
-export async function healthCheckDispatch(state: GoogleTranslateState,): Promise<{
-  status: "ok" | "degraded" | "down";
-  model?: string;
-  latencyMs?: number;
-  error?: string;
-}> {
-  const start = Date.now();
-  try {
-    const models = await listModelsDispatch(state,);
-    const latencyMs = Date.now() - start;
-    return {
-      status: models.length > 0 ? "ok" : "degraded",
-      model: models[0]?.id,
-      latencyMs,
-    };
-  } catch (error) {
-    return {
-      status: "down",
-      error: (error as Error).message,
-      latencyMs: Date.now() - start,
-    };
-  }
-}
+export const healthCheckDispatch = makeHealthCheckDispatch(listModelsDispatch,);

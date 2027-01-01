@@ -169,6 +169,15 @@ export async function setRelationship(
     const statusNow = row?.status ?? INITIAL_STATUS;
     const standing = clampStanding((row?.standing ?? 0) + (options.deltaStanding ?? 0),);
     const nextStatus = options.status ?? statusForStanding(standing,);
+    // Re-check the transition rule against the row the tx actually read: the
+    // pre-tx check above ran on a snapshot a racing verb may have moved.
+    if (nextStatus === "allied" && BLOCKED_ALLIANCE_FROM.has(statusNow,)) {
+      throw new FactionError(
+        "invalid-transition",
+        `cannot ally while ${statusNow}: negotiate a peace first`,
+      );
+    }
+
     const worldId = await resolveWorldId(trx, lowId, row,);
     const history: DiplomacyEvent[] = [
       ...(row?.history ?? []),
@@ -196,6 +205,18 @@ export async function setRelationship(
         throw new FactionError("conflict", "relationship changed concurrently; retry",);
       }
     } else {
+      // The row carries one world; the FKs check existence, not a shared
+      // world, so a cross-world pair would persist without this guard.
+      const pair = await trx
+        .selectFrom("factions",)
+        .select(["id", "world_id",],)
+        .where("id", "in", [lowId, highId,],)
+        .execute();
+
+      if (pair.length !== 2 || pair.some((faction,) => faction.world_id !== worldId)) {
+        throw new FactionError("invalid-input", "factions must belong to the same world",);
+      }
+
       await trx
         .insertInto("faction_relationships",)
         .values({

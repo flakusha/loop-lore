@@ -128,7 +128,7 @@ function resolveNumeric(
 
 /**
  * Validate the effect payload shape: quest id / grant item id must be
- * non-empty strings, the progress delta a finite number, complete a boolean.
+ * non-empty strings, the progress delta a finite integer, complete a boolean.
  * @param effect
  * @throws {QuestionError} `invalid_input` when the effect is malformed.
  * @returns {void}
@@ -140,9 +140,9 @@ export function assertValidEffect(effect: QuestionEffect,): void {
       throw new QuestionError("Effect quest id must not be empty", "invalid_input",);
     }
 
-    if (quest.progressDelta !== undefined && !Number.isFinite(quest.progressDelta,)) {
+    if (quest.progressDelta !== undefined && !Number.isInteger(quest.progressDelta,)) {
       throw new QuestionError(
-        "Effect quest progressDelta must be a finite number",
+        "Effect quest progressDelta must be a finite integer",
         "invalid_input",
       );
     }

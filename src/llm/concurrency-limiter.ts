@@ -32,7 +32,6 @@ export interface SemaphoreOptions {
 
 /** Async semaphore. */
 export class ConcurrencyLimiter {
-  private max: number;
   /**
    * Effect Semaphore owns all permit accounting. Abandon safety: `run` wraps
    * the body in `withPermits(1)`, whose release is registered as a fiber exit
@@ -42,6 +41,7 @@ export class ConcurrencyLimiter {
    * `take`/`release`; there the caller remains contract-bound to invoke the
    * releaser exactly once (JS cannot observe a dropped closure), as before.
    */
+  private max: number;
   private readonly semaphore: SemaphoreIntrospection;
 
   /**
@@ -82,12 +82,12 @@ export class ConcurrencyLimiter {
       throw new RangeError(`ConcurrencyLimiter: max must be a positive integer, got ${max}`,);
     }
 
-    const delta = max - this.max;
     this.max = max;
-    if (delta > 0) {
-      // Release additional permits so parked waiters wake up.
-      Effect.runSync(this.semaphore.release(delta,),);
-    }
+    // Effect owns permit accounting: resize sets the ceiling (withdrawing
+    // unused permits when lowered) and wakes parked waiters when raised.
+    // Hand-rolled release(delta) on a raise after a lower pushed `taken`
+    // negative and over-granted permits.
+    Effect.runSync(this.semaphore.resize(max,),);
   }
 
   /**

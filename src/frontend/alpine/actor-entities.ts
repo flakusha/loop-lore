@@ -6,6 +6,7 @@
 // ── Actor entity CRUD panel state.
 // Generic plugin for `/api/v1/actors/:actorId/{notes,items,lore-entries}`.
 // One factory instance per panel; the kind is bound at construction.
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -116,8 +117,9 @@ const emptyForm = (kind: EntityKind,): Record<string, string> => {
   return out;
 };
 
-/** Build a state with defaults for a given kind, no auto-load. Exported so
- * tests can avoid the factory's auto `load()` side effect.
+/** Build a state with defaults for a given kind, no load side effect:
+ * the factory deliberately does not load (pre-proxy writes bypass Alpine
+ * reactivity); panels trigger load() via a post-proxy x-init.
  * @param kind
  * @returns a fresh state object for the given entity kind.
  */
@@ -166,18 +168,25 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
     try {
       const url = `/api/v1/actors/${actorId}/${this._entKind}`;
       const res = await apiFetch(url,);
+      if (this._entActorId !== actorId) { return; }
       if (!res.ok) {
         this.rowsError = t("status.entitiesLoadFailed",);
         return;
       }
 
-      const body = (await res.json()) as { data?: ActorEntityRow[] };
+      const body = (await safeResponseJson(res,)) as { data?: ActorEntityRow[] };
+      if (this._entActorId !== actorId) { return; }
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.rows = Array.isArray(body.data,) ? body.data : [];
     } catch (error) {
+      if (this._entActorId !== actorId) { return; }
       log.error("Failed to load entities", error instanceof Error ? error : undefined, { kind: this._entKind, },);
       this.rowsError = t("status.entitiesLoadFailed",);
     } finally {
-      this.rowsLoading = false;
+      if (this._entActorId === actorId) { this.rowsLoading = false; }
     }
   },
 
@@ -204,7 +213,7 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -293,7 +302,6 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
 export function actorEntitiesFactory(actorId: string, kind: EntityKind,): ActorEntitiesState {
   const state = stateFromKind(kind,);
   state._entActorId = actorId;
-  void state.load();
   return state;
 }
 

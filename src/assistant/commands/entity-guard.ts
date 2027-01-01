@@ -20,6 +20,8 @@ import type { DB, } from "../../db/schema";
 import { checkActorOwnership, } from "../../routes/actor-auth";
 import { checkWorldOwnership, } from "../../routes/story-items/handlers";
 import { requireWorldOwner, } from "../../routes/worlds/access";
+import { msg, } from "./i18n/system-message";
+import type { SystemMessageDescriptor, } from "./registry";
 
 /** World-scoped entity kinds with an existing update route. */
 export type WorldEntityKind = "world" | "location" | "item";
@@ -33,7 +35,7 @@ export interface EntityScope {
 
 export type EntityScopeResult =
   | { ok: true; scope: EntityScope }
-  | { ok: false; message: string };
+  | { ok: false; message: SystemMessageDescriptor };
 
 /** The fields `/modify` reads from a character row. */
 export interface OwnedCharacter {
@@ -42,13 +44,15 @@ export interface OwnedCharacter {
   personality?: string;
   appearance?: string;
   scenario?: string;
+  /** The actor's own system prompt, when set. */
+  systemPrompt?: string;
   /** Optimistic-locking version the actor PUT route requires. */
   contentVersion: number;
 }
 
 export type OwnedCharacterResult =
   | { ok: true; character: OwnedCharacter }
-  | { ok: false; message: string };
+  | { ok: false; message: SystemMessageDescriptor };
 
 /**
  * Load a world-scoped entity behind its route's own guard.
@@ -67,7 +71,7 @@ export async function requireOwnedWorldEntity(
   userRole: string | null,
 ): Promise<EntityScopeResult> {
   if (kind === "world") {
-    const denied = `World ${entityId} not found or not owned by you.`;
+    const denied = msg("assistant.entityGuard.worldDenied", { id: entityId, },);
     const row = await db
       .selectFrom("worlds",)
       .select(["id", "name", "description",],)
@@ -86,7 +90,7 @@ export async function requireOwnedWorldEntity(
   }
 
   if (kind === "location") {
-    const denied = `Location ${entityId} not found or not owned by you.`;
+    const denied = msg("assistant.entityGuard.locationDenied", { id: entityId, },);
     const row = await db
       .selectFrom("locations",)
       .select(["id", "name", "description", "world_id",],)
@@ -104,7 +108,7 @@ export async function requireOwnedWorldEntity(
     };
   }
 
-  const denied = `Item ${entityId} not found or not owned by you.`;
+  const denied = msg("assistant.entityGuard.itemDenied", { id: entityId, },);
   const row = await db
     .selectFrom("items",)
     .select(["id", "name", "description", "world_id",],)
@@ -139,8 +143,8 @@ export async function requireOwnedWorld(
   kind: "location" | "item",
   userId: string | null,
   userRole: string | null,
-): Promise<{ ok: true } | { ok: false; message: string }> {
-  const denied = `World ${worldId} not found or not owned by you.`;
+): Promise<{ ok: true } | { ok: false; message: SystemMessageDescriptor }> {
+  const denied = msg("assistant.entityGuard.worldDenied", { id: worldId, },);
   if (kind === "location") {
     const err = await requireWorldOwner(db, worldId, userId, userRole,);
     return err ? { ok: false, message: denied, } : { ok: true, };
@@ -164,7 +168,7 @@ export async function requireOwnedCharacter(
   userId: string | null,
   userRole: string | null,
 ): Promise<OwnedCharacterResult> {
-  const denied = `Character ${actorId} not found or not owned by you.`;
+  const denied = msg("assistant.entityGuard.characterDenied", { id: actorId, },);
   // `actors.owner_id` is nullable, so a caller without a user id would match
   // an unowned row (`null === null`) inside checkActorOwnership. The actor PUT
   // route rejects an unauthenticated caller before the ownership check
@@ -172,7 +176,7 @@ export async function requireOwnedCharacter(
   if (!userId) { return { ok: false, message: denied, }; }
   const row = await db
     .selectFrom("actors",)
-    .select(["display_name", "description", "personality", "appearance", "scenario", "row_version",],)
+    .select(["display_name", "description", "personality", "appearance", "scenario", "system_prompt", "row_version",],)
     .where("id", "=", actorId,)
     .executeTakeFirst();
 
@@ -189,6 +193,7 @@ export async function requireOwnedCharacter(
       personality: row.personality ?? undefined,
       appearance: row.appearance ?? undefined,
       scenario: row.scenario ?? undefined,
+      systemPrompt: row.system_prompt ?? undefined,
       contentVersion: row.row_version,
     },
   };

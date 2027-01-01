@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { clamp, safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
-import type { SettingsState, } from "./types";
+import type {
+  QuotaGaugeDimension,
+  QuotaGaugeResource,
+  SettingsState,
+} from "./types";
 
 const log = rootLog.child({ module: "settings-quota", },);
 
-export interface QuotaGaugeDimension {
-  key: string;
-  used: number;
-  ceiling: number | null;
-}
-
-export interface QuotaGaugeResource {
-  id: string;
-  provider: string;
-  type: string;
-  status: string;
-  overQuota: boolean;
-  dimensions: QuotaGaugeDimension[];
-}
+export type { QuotaGaugeDimension, QuotaGaugeResource, };
 
 /**
  * 0..1 fraction of a ceiling consumed; unlimited (null/0) reads as 0.
@@ -30,7 +22,7 @@ export interface QuotaGaugeResource {
  */
 export function quotaPercentUsed(used: number, ceiling: number | null,): number {
   if (ceiling === null || ceiling <= 0) { return 0; }
-  return Math.min(1, Math.max(0, used / ceiling,),);
+  return clamp(used / ceiling, 0, 1,);
 }
 
 /**
@@ -59,7 +51,8 @@ export function quota(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/generation/quota-state", { headers: { Accept: "application/json", }, },);
         if (!res.ok) { return; }
-        const data = await res.json() as { resources?: QuotaGaugeResource[]; isAdmin?: boolean };
+        const data = await safeResponseJson(res,) as { resources?: QuotaGaugeResource[]; isAdmin?: boolean };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.quotaResources = data.resources ?? [];
         this.quotaIsAdmin = data.isAdmin === true;
         this.quotaNotice = this.quotaResources.some((r,) => r.overQuota)

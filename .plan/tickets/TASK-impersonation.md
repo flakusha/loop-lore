@@ -8,11 +8,14 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
-**Status Note:** Implemented
+> **Superseded by:** `.plan/tickets/TASK-impersonation-system.md` — canonical ticket for `epic-impersonation` (reconciliation 2026-12-24, `TASK-personas-impersonation-plan-docs-bookkeeping-sweep`). Preserved for reference only; update the canonical ticket instead.
+
+**Status:** Wontfix
+**Status Note:** Superseded by `TASK-impersonation-system.md` (duplicate pair collapsed 2026-12-24)
 **Priority:** Medium
 **Effort:** Low (remaining)
 **Epic:** epic-impersonation
+**Caveats:** Docs-only superseded stub — none applicable (no runtime change; validated by scoped plan validate format/status-vocab/linkage).
 
 ## Summary
 
@@ -43,4 +46,5 @@ Character impersonation — 1 character can be impersonated once per world (exce
 ## Linked Epics
 
 - `.plan/epics/epic-impersonation.md`
+- `.plan/tickets/TASK-impersonation-system.md` — canonical ticket (this file superseded)
 - `docs/spec/impersonation.md`

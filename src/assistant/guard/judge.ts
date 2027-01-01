@@ -26,7 +26,7 @@ import type { AuxCallOptions, AuxCallResult, AuxTaskName, } from "../../aux-pipe
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { clampUnit, jsonParseOr, } from "../../utils";
+import { asError, clampUnit, jsonParseOr, } from "../../utils";
 
 /** Minimum confidence for an approval. Below this the judge denies. */
 export const MIN_JUDGE_CONFIDENCE = 0.7;
@@ -181,7 +181,7 @@ export async function judgeToolCall(req: JudgeRequest,): Promise<JudgeVerdict> {
     verdict = {
       approved: false,
       confidence: 0,
-      rationale: `aux judge failed: ${(error as Error).message}`,
+      rationale: `aux judge failed: ${asError(error,).message}`,
       escalationAttempt: false,
       source: "fallback-deny",
     };

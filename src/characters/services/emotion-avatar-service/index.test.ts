@@ -23,7 +23,7 @@ import { insertActors, insertUsers, } from "../../../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { createAvatar, } from "../avatar-service/crud";
 import { DEFAULT_EMOTIONS, } from "./emotions";
-import { EmotionAvatarService, } from "./index";
+import { EmotionAvatarInputError, EmotionAvatarService, } from "./index";
 
 let uploadDir = "";
 
@@ -87,6 +87,16 @@ describeOrSkip("EmotionAvatarService.startBatchGeneration", () => {
     await expect(
       service.startBatchGeneration({ actorId, baseAvatarId: "no-such-avatar", },),
     ).rejects.toThrow("not found",);
+  },);
+
+  it.skipIf(!ISOLATED,)("rejects a missing or foreign base avatar with EmotionAvatarInputError", async () => {
+    await expect(
+      service.startBatchGeneration({ actorId, baseAvatarId: "no-such-avatar", },),
+    ).rejects.toBeInstanceOf(EmotionAvatarInputError,);
+
+    await expect(
+      service.startBatchGeneration({ actorId: randomUUID(), baseAvatarId: avatarId, },),
+    ).rejects.toBeInstanceOf(EmotionAvatarInputError,);
   },);
 
   it.skipIf(!ISOLATED,)("an empty emotion list falls back to the default set", async () => {

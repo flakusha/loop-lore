@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import "./chat-outfit-switcher";
+
+// Serial: tests share the module-level chat/actor state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type SwitcherState = {
   chatId: string | null;
@@ -29,7 +32,7 @@ function fresh(): SwitcherState {
 
 // ── Mock apiFetch (chat-outfit-switcher imports htmx) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -99,6 +102,69 @@ describeOrSkip("outfitSwitcher.load", () => {
     await s.load();
     expect(s.outfits,).toHaveLength(1,);
     expect(s.overrideId,).toBeNull();
+  });
+},);
+
+describeOrSkip("outfitSwitcher.load stale guard", () => {
+  test("a late response for a switched-away chat does not overwrite the dropdown", async () => {
+    const s = fresh();
+    mockChatScope("c1", "a1",);
+    const resolvers: ((r: Response,) => void)[] = [];
+    let call = 0;
+    fetchHandler = (url,) => {
+      call += 1;
+      if (call <= 2) {
+        return new Promise<Response>((resolve,) => {
+          resolvers.push(resolve,);
+        },);
+      }
+
+      return url.includes("/wardrobe-override/",)
+        ? Response.json({ outfit_id: "o9", },)
+        : Response.json([{ id: "o9", name: "New Look", },],);
+    };
+
+    const stale = s.load();
+    mockChatScope("c2", "a2",);
+    await s.load();
+    expect(s.chatId,).toBe("c2",);
+    expect(s.outfits,).toEqual([{ id: "o9", name: "New Look", },],);
+    expect(s.overrideId,).toBe("o9",);
+
+    resolvers[0]!(Response.json([{ id: "o1", name: "Old Cloak", },],),);
+    resolvers[1]!(Response.json({ outfit_id: "o1", },),);
+    await stale;
+    expect(s.chatId,).toBe("c2",);
+    expect(s.outfits,).toEqual([{ id: "o9", name: "New Look", },],);
+    expect(s.overrideId,).toBe("o9",);
+    expect(s.loading,).toBe(false,);
+  });
+
+  test("a stale load finishing first does not clear the newer load indicator", async () => {
+    const s = fresh();
+    mockChatScope("c1", "a1",);
+    const resolvers: ((r: Response,) => void)[] = [];
+    fetchHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolvers.push(resolve,);
+      },);
+
+    const stale = s.load();
+    mockChatScope("c2", "a2",);
+    const current = s.load();
+    expect(resolvers,).toHaveLength(4,);
+
+    resolvers[0]!(Response.json([{ id: "o1", name: "Old", },],),);
+    resolvers[1]!(Response.json({ outfit_id: "o1", },),);
+    await stale;
+    // the c2/a2 load is still in flight: its flag must survive the stale finally.
+    expect(s.loading,).toBe(true,);
+
+    resolvers[2]!(Response.json([{ id: "o9", name: "New", },],),);
+    resolvers[3]!(Response.json({ outfit_id: "o9", },),);
+    await current;
+    expect(s.loading,).toBe(false,);
+    expect(s.outfits,).toEqual([{ id: "o9", name: "New", },],);
   });
 },);
 

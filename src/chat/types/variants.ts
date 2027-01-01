@@ -49,7 +49,7 @@ export const CHAT_VARIANTS = [
 
 export type GmConfig =
   | { moderation: { slow_mode_ms?: number; pinned?: string[]; lock?: boolean } }
-  | { validation: { harness: string; expected_outputs?: string[]; scoring?: string } }
+  | { validation: { harness: string } }
   | { gm_profile: { kind: "llm" | "user" | "hybrid"; persona_ref?: string; autonomy_level?: number } }
   | { cast: string[]; director?: string }
   | {
@@ -98,7 +98,7 @@ export const VARIANT_DEFAULTS: Record<ChatVariant, VariantDefaults> = {
     chat_mode: ChatMode.Story,
     chat_purpose: ChatPurpose.Assistant,
     max_turns: null,
-    auto_advance: 0,
+    auto_advance: 1,
     gm_config: null,
     talkativity: 4,
     prompt_override_default: null,
@@ -164,7 +164,7 @@ export const VARIANT_DEFAULTS: Record<ChatVariant, VariantDefaults> = {
     chat_mode: ChatMode.Story,
     chat_purpose: ChatPurpose.Guided,
     max_turns: null,
-    auto_advance: 0,
+    auto_advance: 1,
     gm_config: { gm_profile: { kind: "llm", }, },
     talkativity: 6,
     prompt_override_default: null,
@@ -186,7 +186,7 @@ export const VARIANT_DEFAULTS: Record<ChatVariant, VariantDefaults> = {
     chat_mode: ChatMode.Story,
     chat_purpose: ChatPurpose.Roleplay,
     max_turns: null,
-    auto_advance: 0,
+    auto_advance: 1,
     gm_config: { cast: [], },
     talkativity: 6,
     prompt_override_default: null,
@@ -197,7 +197,7 @@ export const VARIANT_DEFAULTS: Record<ChatVariant, VariantDefaults> = {
     chat_mode: ChatMode.Story,
     chat_purpose: ChatPurpose.Rpg,
     max_turns: null,
-    auto_advance: 0,
+    auto_advance: 1,
     gm_config: { gm_profile: { kind: "llm", }, },
     talkativity: 6,
     prompt_override_default: null,

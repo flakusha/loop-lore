@@ -6,14 +6,47 @@
  */
 
 import { t, } from "elysia";
-import { QuestCategorySchema, } from "./primitives";
+import { QuestCategorySchema, WorldEventTypeSchema, } from "./primitives";
 
 // ── Quest schemas ─────────────────────────────────────────
 
+const QuestRewardItem = t.Object({
+  itemId: t.String(),
+  quantity: t.Number(),
+},);
+
+const QuestWorldChange = t.Object({
+  type: WorldEventTypeSchema,
+  actorId: t.Optional(t.String(),),
+  locationId: t.Optional(t.String(),),
+  timestamp: t.String(),
+  data: t.Record(t.String(), t.Unknown(),),
+  description: t.String(),
+},);
+
+export const QuestRewardSchema = t.Object({
+  xp: t.Optional(t.Number(),),
+  items: t.Optional(t.Array(QuestRewardItem,),),
+  worldChanges: t.Optional(t.Array(QuestWorldChange,),),
+  loreUnlocks: t.Optional(t.Array(t.String(),),),
+  unlockQuests: t.Optional(t.Array(t.String(),),),
+},);
+
+export const QuestNarrativeHookSchema = t.Object({
+  progress: t.Number({ minimum: 0, },),
+  narrative: t.String({ minLength: 1, },),
+},);
+
 export const QuestUpdateBody = t.Object({
   name: t.Optional(t.String(),),
-  description: t.Optional(t.String(),),
-  status: t.Optional(t.String(),),
+  description: t.Optional(t.Nullable(t.String(),),),
+  priority: t.Optional(t.Integer(),),
+  target: t.Optional(t.Integer({ minimum: 1, },),),
+  deadline: t.Optional(t.Nullable(t.String(),),),
+  rewards: t.Optional(t.Nullable(QuestRewardSchema,),),
+  narrativeHooks: t.Optional(t.Nullable(t.Array(QuestNarrativeHookSchema,),),),
+  giverActorId: t.Optional(t.Nullable(t.String(),),),
+  assigneeActorId: t.Optional(t.Nullable(t.String(),),),
 },);
 
 // Handler (src/routes/quests/handlers.ts handleProgress) and the quests view

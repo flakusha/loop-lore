@@ -13,7 +13,7 @@ import { LoreEntryStatus, } from "../../db/enums-story/world";
 import type { DB, } from "../../db/schema";
 import { invalidateWorkflowRegistry, } from "../../generation/workflow-library";
 import { ErrorResponse, } from "../../validation/schemas";
-import { jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, requireUserId, } from "../http-utils";
 import { getWorkflowRow, } from "./rows";
 import { log, workflowGuard, workflowNotFound, } from "./shared";
 
@@ -36,37 +36,41 @@ export function flagRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              const { id, } = ctx.params;
+              try {
+                const { id, } = ctx.params;
 
-              const row = await getWorkflowRow(database, id,);
-              if (!row) { return workflowNotFound(id,); }
+                const row = await getWorkflowRow(database, id,);
+                if (!row) { return workflowNotFound(id,); }
 
-              const now = new Date().toISOString();
-              // uq_prompt_templates_default_family / _global allow exactly one
-              // default per (model_family, modality), so the incumbent is
-              // demoted in the same transaction that promotes this row.
-              await database.transaction().execute(async (trx,) => {
-                const demote = trx.updateTable("prompt_templates",)
-                  .set({ is_default: DefaultState.NotDefault, updated_at: now, },)
-                  .where("modality", "=", "workflow",)
-                  .where("is_default", "=", DefaultState.Default,)
-                  .where("id", "!=", id,);
+                const now = new Date().toISOString();
+                // uq_prompt_templates_default_family / _global allow exactly one
+                // default per (model_family, modality), so the incumbent is
+                // demoted in the same transaction that promotes this row.
+                await database.transaction().execute(async (trx,) => {
+                  const demote = trx.updateTable("prompt_templates",)
+                    .set({ is_default: DefaultState.NotDefault, updated_at: now, },)
+                    .where("modality", "=", "workflow",)
+                    .where("is_default", "=", DefaultState.Default,)
+                    .where("id", "!=", id,);
 
-                if (row.model_family === null) {
-                  await demote.where("model_family", "is", null,).execute();
-                } else {
-                  await demote.where("model_family", "=", row.model_family,).execute();
-                }
+                  if (row.model_family === null) {
+                    await demote.where("model_family", "is", null,).execute();
+                  } else {
+                    await demote.where("model_family", "=", row.model_family,).execute();
+                  }
 
-                await trx.updateTable("prompt_templates",)
-                  .set({ is_default: DefaultState.Default, updated_at: now, },)
-                  .where("id", "=", id,)
-                  .execute();
-              },);
+                  await trx.updateTable("prompt_templates",)
+                    .set({ is_default: DefaultState.Default, updated_at: now, },)
+                    .where("id", "=", id,)
+                    .execute();
+                },);
 
-              invalidateWorkflowRegistry();
-              log().info("workflow set as default", { id, modelFamily: row.model_family, },);
-              return jsonResponse({ id, is_default: DefaultState.Default, },);
+                invalidateWorkflowRegistry();
+                log().info("workflow set as default", { id, modelFamily: row.model_family, },);
+                return jsonResponse({ id, is_default: DefaultState.Default, },);
+              } catch (error) {
+                return internalError(log(), "Set default workflow failed", error,);
+              }
             },
             {
               response: {
@@ -74,6 +78,7 @@ export function flagRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 401: ErrorResponse,
                 403: ErrorResponse,
                 404: ErrorResponse,
+                500: ErrorResponse,
               },
             },
           )
@@ -83,21 +88,25 @@ export function flagRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              const { id, } = ctx.params;
+              try {
+                const { id, } = ctx.params;
 
-              const row = await getWorkflowRow(database, id,);
-              if (!row) { return workflowNotFound(id,); }
-              const enabled = row.enabled === LoreEntryStatus.Disabled
-                ? LoreEntryStatus.Enabled
-                : LoreEntryStatus.Disabled;
+                const row = await getWorkflowRow(database, id,);
+                if (!row) { return workflowNotFound(id,); }
+                const enabled = row.enabled === LoreEntryStatus.Disabled
+                  ? LoreEntryStatus.Enabled
+                  : LoreEntryStatus.Disabled;
 
-              await database.updateTable("prompt_templates",)
-                .set({ enabled, updated_at: new Date().toISOString(), },)
-                .where("id", "=", id,).where("modality", "=", "workflow",).execute();
+                await database.updateTable("prompt_templates",)
+                  .set({ enabled, updated_at: new Date().toISOString(), },)
+                  .where("id", "=", id,).where("modality", "=", "workflow",).execute();
 
-              invalidateWorkflowRegistry();
-              log().info("workflow enabled toggled", { id, enabled, },);
-              return jsonResponse({ id, enabled, },);
+                invalidateWorkflowRegistry();
+                log().info("workflow enabled toggled", { id, enabled, },);
+                return jsonResponse({ id, enabled, },);
+              } catch (error) {
+                return internalError(log(), "Toggle workflow enabled failed", error,);
+              }
             },
             {
               response: {
@@ -105,6 +114,7 @@ export function flagRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 401: ErrorResponse,
                 403: ErrorResponse,
                 404: ErrorResponse,
+                500: ErrorResponse,
               },
             },
           ),)

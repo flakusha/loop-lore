@@ -23,15 +23,29 @@
 import type { Kysely, } from "kysely";
 import { hashSeed, mulberry32, } from "../autonomy/rng";
 import type { DB, } from "../db/schema";
+import { TaggedError, } from "../errors/tagged";
 import { getLogger, } from "../logger";
 import { jsonStringifyOr, } from "../utils";
 import { toDate, } from "../utils/date";
 import { type Anomaly, PERMANENT_DURATION_SECONDS, type PlaceAnomalyInput, } from "./anomaly-types";
 import { findWorld, } from "./lookup";
 
-/** Raised for unknown worlds/locations and invalid anomaly inputs. */
-export class AnomalyError extends Error {
-  override readonly name = "AnomalyError";
+/** Machine-readable reason for an anomaly-domain rejection. */
+export type AnomalyErrorTag = "anomaly-not-found" | "anomaly-invalid";
+
+/**
+ * Raised for unknown worlds/locations and invalid anomaly inputs.
+ * `anomaly-not-found` maps to HTTP 404, `anomaly-invalid` to 400.
+ */
+export class AnomalyError extends TaggedError<AnomalyErrorTag> {
+  /** @param tag - `anomaly-not-found` for missing world/location, `anomaly-invalid` for bad input */
+  constructor(
+    public override readonly tag: AnomalyErrorTag,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options,);
+  }
 }
 
 /** Result of one discovery attempt. */
@@ -68,17 +82,17 @@ export async function placeAnomaly(
   },
 ): Promise<Anomaly> {
   const name = input.name.trim();
-  if (name.length === 0) { throw new AnomalyError("anomaly name must be a non-empty string",); }
+  if (name.length === 0) { throw new AnomalyError("anomaly-invalid", "anomaly name must be a non-empty string",); }
 
   if (
     input.discoveryChance !== undefined &&
     (input.discoveryChance < 0 || input.discoveryChance > 1)
   ) {
-    throw new AnomalyError("discoveryChance must be between 0 and 1",);
+    throw new AnomalyError("anomaly-invalid", "discoveryChance must be between 0 and 1",);
   }
 
   const world = await findWorld(db, worldId,);
-  if (world === undefined) { throw new AnomalyError(`world "${worldId}" does not exist`,); }
+  if (world === undefined) { throw new AnomalyError("anomaly-not-found", `world "${worldId}" does not exist`,); }
 
   const location = await db
     .selectFrom("locations",)
@@ -86,9 +100,15 @@ export async function placeAnomaly(
     .where("id", "=", locationId,)
     .executeTakeFirst();
 
-  if (location === undefined) { throw new AnomalyError(`location "${locationId}" does not exist`,); }
+  if (location === undefined) {
+    throw new AnomalyError(
+      "anomaly-not-found",
+      `location "${locationId}" does not exist`,
+    );
+  }
+
   if (location.world_id !== worldId) {
-    throw new AnomalyError(`location "${locationId}" does not belong to world "${worldId}"`,);
+    throw new AnomalyError("anomaly-invalid", `location "${locationId}" does not belong to world "${worldId}"`,);
   }
 
   const duration = input.durationSeconds ?? PERMANENT_DURATION_SECONDS;
@@ -115,11 +135,29 @@ export async function placeAnomaly(
 
   // `RETURNING id` rather than reading `insertedId`: the PK is a TEXT hex
   // default, not a rowid, so the driver's lastInsertRowid is unrelated.
-  const inserted = await db
-    .insertInto("location_anomalies",)
-    .values(row,)
-    .returning("id",)
-    .executeTakeFirstOrThrow();
+  let inserted: { id: string };
+  try {
+    inserted = await db
+      .insertInto("location_anomalies",)
+      .values(row,)
+      .returning("id",)
+      .executeTakeFirstOrThrow();
+  } catch (error) {
+    // Pre-validation → write race: the location was deleted between the
+    // check above and this insert. Re-verify and surface not-found instead
+    // of leaking a driver error; anything else is a genuine fault.
+    const stillThere = await db
+      .selectFrom("locations",)
+      .select("id",)
+      .where("id", "=", locationId,)
+      .executeTakeFirst();
+
+    if (stillThere === undefined) {
+      throw new AnomalyError("anomaly-not-found", `location "${locationId}" does not exist`, { cause: error, },);
+    }
+
+    throw error;
+  }
 
   getLogger().debug("placed anomaly", { anomalyId: inserted.id, locationId, worldId, },);
 
@@ -176,7 +214,9 @@ export async function discoverAnomaly(
     .where("world_id", "=", worldId,)
     .executeTakeFirst();
 
-  if (anomaly === undefined) { throw new AnomalyError(`anomaly "${anomalyId}" does not exist`,); }
+  if (anomaly === undefined) {
+    throw new AnomalyError("anomaly-not-found", `anomaly "${anomalyId}" does not exist`,);
+  }
 
   const roll = mulberry32(hashSeed(seed, anomalyId,),);
   if (roll() >= anomaly.discovery_chance) { return { discovered: false, anomaly, }; }

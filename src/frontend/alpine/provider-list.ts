@@ -15,6 +15,7 @@
  * One helper, one classification: every caller gets the same degraded
  * outcome and the same notice key, which the view translates.
  */
+import { safeResponseJson, } from "../../utils";
 
 /** One provider row as the endpoint serves it. */
 export interface ProviderSummary {
@@ -43,19 +44,16 @@ export async function fetchProviderList(): Promise<ProviderListOutcome> {
   let res: Response;
   try {
     res = await apiFetch("/api/v1/providers", { headers: { Accept: "application/json", }, },);
-  } catch {
+  } catch (error) {
+    if ((error as { status?: number } | null)?.status === 403) {
+      return { providers: [], forbidden: true, failed: false, notice: "common.providerListAdminOnly", };
+    }
+
     return { providers: [], forbidden: false, failed: true, notice: "common.providerListUnavailable", };
   }
 
-  if (res.status === 403) {
-    return { providers: [], forbidden: true, failed: false, notice: "common.providerListAdminOnly", };
-  }
-
-  if (!res.ok) {
-    return { providers: [], forbidden: false, failed: true, notice: "common.providerListUnavailable", };
-  }
-
-  const data = (await res.json()) as { providers?: ProviderSummary[] };
+  const data = (await safeResponseJson(res,)) as { providers?: ProviderSummary[] };
+  if (data === null) { throw new Error("Malformed JSON response",); }
   const providers = Array.isArray(data.providers,) ? data.providers : [];
 
   return { providers, forbidden: false, failed: false, notice: "", };

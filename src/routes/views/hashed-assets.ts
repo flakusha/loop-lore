@@ -4,7 +4,7 @@
 import { statSync, } from "node:fs";
 import { buildHashLookup, } from "../../content/hash-injection";
 import { HASH_INJECTION_LINK, HASH_INJECTION_SCRIPT, } from "../../regex/html-sanitize";
-import { DIST_PUBLIC_DIR, } from "./constants";
+import { resolveAssetRoots, } from "../../server/asset-roots";
 
 let hashLookupCache: { dir: string; mtimeMs: number; lookup: Map<string, string> } | null = null;
 
@@ -16,8 +16,9 @@ let hashLookupCache: { dir: string; mtimeMs: number; lookup: Map<string, string>
  *
  * The view renderer reads the RAW `src/views/layout.html`, whose script/link
  * references still name the un-hashed bundles (`/alpine-init.js`). The build
- * emits hashed names only, and `injectContentHashes` rewrites HTML under
- * `dist/public` — a tree this renderer never reads — so without this rewrite
+ * emits hashed names only, and `injectContentHashes` rewrites HTML under the
+ * build output tree (per-instance assets dir, or `dist/public` for the default
+ * instance) — a tree this renderer never reads — so without this rewrite
  * every runtime-rendered view 404s its bundle and Alpine never initializes.
  * `window.Alpine` stays undefined, so every `x-data` root and `app()` /
  * `notificationsBell()` call in the layout body itself throws.
@@ -32,7 +33,7 @@ let hashLookupCache: { dir: string; mtimeMs: number; lookup: Map<string, string>
  * @param publicDir - build-output tree holding the hashed names
  * @returns HTML with resolved asset references
  */
-export function resolveHashedAssets(html: string, publicDir: string = DIST_PUBLIC_DIR,): string {
+export function resolveHashedAssets(html: string, publicDir: string = resolveAssetRoots().publicDir,): string {
   let mtimeMs: number | undefined;
   try {
     mtimeMs = statSync(publicDir, { throwIfNoEntry: false, },)?.mtimeMs;

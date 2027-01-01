@@ -28,8 +28,12 @@ import {
   insertActorLocations,
   insertActors,
   insertCharacterStats,
+  insertItems,
   insertLocations,
+  insertLocationStorage,
+  insertLocationStorageItems,
   insertUsers,
+  insertWorldItems,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
 import { createFacadeRegistry, type FacadeRegistry, runFacadeOp, } from "../registry";
@@ -154,11 +158,72 @@ describe("facade rpg ops", () => {
     expect(result.ok,).toBe(true,);
     expect(result.status,).toBe(200,);
 
-    const json = result.json as { data: { name: string; itemType: string; quantity: number }[]; total: number };
+    const json = result.json as {
+      data: { name: string; description: string | null; itemType: string; quantity: number }[];
+      total: number;
+    };
+
     expect(json.total,).toBe(1,);
     expect(json.data[0]?.name,).toBe("Notched sword",);
+    // No row description and no linked definition — the field stays null.
+    expect(json.data[0]?.description,).toBeNull();
     expect(json.data[0]?.itemType,).toBe("weapon",);
     expect(json.data[0]?.quantity,).toBe(1,);
+  });
+
+  test("rpg.inventory returns the row's own description and validates against the output schema", async () => {
+    await seedRpg();
+    await insertActorItems(db, OWN_ACTOR, "Healing draught", ItemCategory.Consumable, {
+      description: "  A bitter red tonic.  ",
+    },);
+
+    const result = await runFacadeOp(
+      buildRegistry(),
+      ctxFor(USER,),
+      "rpg.inventory",
+      { actorId: OWN_ACTOR, },
+    );
+
+    expect(result.ok,).toBe(true,);
+    const json = result.json as { data: { description: string | null }[] };
+    // Whitespace is trimmed; the row's own description wins.
+    expect(json.data.find((item,) => item.description !== null)?.description,).toBe("A bitter red tonic.",);
+
+    // The declared output schema covers the field the payload carries.
+    const items = (RpgInventoryOutputSchema.properties as Record<string, unknown>).data as {
+      items?: { properties?: Record<string, unknown> };
+    };
+
+    expect(items.items?.properties?.description,).toEqual({ type: ["string", "null",], },);
+    for (const item of json.data) {
+      expect(typeof item.description === "string" || item.description === null,).toBe(true,);
+    }
+  });
+
+  test("rpg.inventory falls back to the linked definition's description when the row's own is null", async () => {
+    await seedRpg();
+    const itemId = await insertItems(db, "facade-rpg-world", "Notched sword", ItemCategory.Weapon, {
+      id: "facade-rpg-item-def",
+      description: "An old blade, notched from years of service.",
+    },);
+
+    await insertActorItems(db, OWN_ACTOR, "Notched sword", ItemCategory.Weapon, {
+      item_id: itemId,
+    },);
+
+    const result = await runFacadeOp(
+      buildRegistry(),
+      ctxFor(USER,),
+      "rpg.inventory",
+      { actorId: OWN_ACTOR, },
+    );
+
+    expect(result.ok,).toBe(true,);
+    const json = result.json as { data: { name: string; description: string | null }[] };
+    // The seeded unlinked row stays null; the linked row uses the definition's text.
+    expect(json.data.find((item,) => item.description === null),).toBeDefined();
+    expect(json.data.find((item,) => item.description !== null)?.description,)
+      .toBe("An old blade, notched from years of service.",);
   });
 
   test("rpg.location returns the caller's physical and spatial location", async () => {
@@ -177,6 +242,72 @@ describe("facade rpg ops", () => {
     const json = result.json as { physical: { name: string }; spatial: { name: string } };
     expect(json.physical.name,).toBe("The Common Room",);
     expect(json.spatial.name,).toBe("The Village Square",);
+  });
+
+  test("rpg.location reports the world-scoped item view of the physical place additively", async () => {
+    await seedRpg();
+
+    const sword = await insertItems(db, "facade-rpg-world", "Sword", ItemCategory.Weapon, {
+      description: "A dull sword.",
+    },);
+
+    await insertWorldItems(db, "facade-rpg-world", sword, {
+      id: "facade-rpg-sword",
+      location_id: "facade-rpg-place",
+      quantity: 1,
+    },);
+
+    const chest = await insertLocationStorage(db, "facade-rpg-world", "facade-rpg-place", "Chest", {
+      id: "facade-rpg-chest",
+    },);
+
+    const arrows = await insertItems(db, "facade-rpg-world", "Arrows", ItemCategory.Consumable, {
+      description: "Bundle of arrows",
+    },);
+
+    await insertLocationStorageItems(db, chest, arrows, { quantity: 12, },);
+
+    const result = await runFacadeOp(buildRegistry(), ctxFor(USER,), "rpg.location", { actorId: OWN_ACTOR, },);
+
+    expect(result.ok,).toBe(true,);
+    expect(result.status,).toBe(200,);
+
+    // Existing fields unchanged; the item view arrives additively.
+    const json = result.json as {
+      physical: { name: string };
+      spatial: { name: string };
+      enteredAt: string;
+      itemsAtLocation: {
+        loose: { world_item_id: string; name: string; quantity: number }[];
+        stored: {
+          containerId: string;
+          containerName: string;
+          name: string;
+          quantity: number;
+          description: string | null;
+        }[];
+      };
+    };
+
+    expect(json.physical.name,).toBe("The Common Room",);
+    expect(json.spatial.name,).toBe("The Village Square",);
+    expect(json.enteredAt,).toBeString();
+
+    expect(json.itemsAtLocation.loose,).toHaveLength(1,);
+    expect(json.itemsAtLocation.loose[0],).toMatchObject({
+      world_item_id: "facade-rpg-sword",
+      name: "Sword",
+      quantity: 1,
+    },);
+
+    expect(json.itemsAtLocation.stored,).toHaveLength(1,);
+    expect(json.itemsAtLocation.stored[0],).toMatchObject({
+      containerId: "facade-rpg-chest",
+      containerName: "Chest",
+      name: "Arrows",
+      quantity: 12,
+      description: "Bundle of arrows",
+    },);
   });
 
   test("a malformed body is refused with the facade's own 400 shape", async () => {

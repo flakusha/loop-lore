@@ -11,6 +11,11 @@ describe("SANITIZE_CONFIG", () => {
     expect(SANITIZE_CONFIG.ALLOWED_TAGS,).toContain("strong",);
   });
 
+  test("allows table footer and caption tags", () => {
+    expect(SANITIZE_CONFIG.ALLOWED_TAGS,).toContain("tfoot",);
+    expect(SANITIZE_CONFIG.ALLOWED_TAGS,).toContain("caption",);
+  });
+
   test("allows anchor tags with safe attributes", () => {
     expect(SANITIZE_CONFIG.ALLOWED_TAGS,).toContain("a",);
     expect(SANITIZE_CONFIG.ALLOWED_ATTR,).toContain("href",);

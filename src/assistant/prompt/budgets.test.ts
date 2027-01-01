@@ -22,8 +22,10 @@ import type { AssembleContext, } from "./types";
 /** Minimal section ctx — only the fields `resolveSectionBudget` consumes. */
 type BudgetCtx = Pick<AssembleContext, "db" | "chat" | "config">;
 
-const configWith = (lore: number, memory: number,): BudgetCtx["config"] =>
-  ({ prompt: new PromptSection({ loreTokenBudget: lore, memoryTokenBudget: memory, },), }) as BudgetCtx["config"];
+const configWith = (lore: number, memory: number, items = 1024,): BudgetCtx["config"] =>
+  ({
+    prompt: new PromptSection({ loreTokenBudget: lore, memoryTokenBudget: memory, itemsTokenBudget: items, },),
+  }) as BudgetCtx["config"];
 
 const ctxFor = (db: Kysely<DB>, worldId: string | null, config: BudgetCtx["config"],): BudgetCtx => ({
   db,
@@ -115,6 +117,18 @@ describe("resolveSectionBudget — per-world context-share ratio", () => {
           "memory",
         ),
       ).toBe(128,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("items budget resolves from config and scales with the world ratio", async () => {
+    const { db, } = await createTestDb();
+    try {
+      expect(await resolveSectionBudget(ctxFor(db, null, configWith(256, 512, 2048,),), "items",),).toBe(2048,);
+      const worldId = await setupWorldWithRatio(db, 2,);
+      expect(await resolveSectionBudget(ctxFor(db, worldId, configWith(256, 512, 2048,),), "items",),).toBe(4096,);
+      expect(await resolveSectionBudget(ctxFor(db, worldId, configWith(256, 512,),), "items",),).toBe(2048,);
     } finally {
       await db.destroy();
     }

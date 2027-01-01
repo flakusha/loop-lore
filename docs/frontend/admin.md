@@ -401,6 +401,15 @@ Click a log row to expand details:
 └──────────────────────────────────────────────────────┘
 ```
 
+### Export
+
+The Audit Log panel offers JSON and CSV downloads via
+`GET /api/admin/audit/export?format=json|csv` with the active filters applied,
+plus a row-level Details action reading `GET /api/admin/audit/:id` through
+`x-text` only. Exports require `admin.system` (and the NSFW capability for
+`nsfw.gate.*` filters); the field allowlist scrubs inline secrets/PII and never
+selects raw payload columns.
+
 ### Log Retention
 
 - Default: 90 days
@@ -544,10 +553,21 @@ Server configuration accessible only to admins.
 
 ### Export
 
-Saved keys download as YAML (`GET /api/admin/system-config/export?format=yaml`)
-or TOML (`?format=toml`). Secret-valued keys export as `***REDACTED***`.
-Each export writes a `system-config.export` audit entry. Browser download
-folder applies — no server-side path choice.
+Two admin-gated exports exist (`admin.system` permission required). Neither
+is a backup of secrets.
+
+**Saved keys (DB rows)** — `GET /api/admin/system-config/export?format=yaml|toml`
+exports the `system_config` table only. Secret-named keys are replaced with
+`***REDACTED***`. Each export writes a `system-config.export` audit entry.
+Browser download folder applies — no server-side path choice.
+
+**Effective config (merged view)** — `GET /api/admin/effective-config/export`
+returns JSON merging the file config with `system_config` rows (stored rows
+win on overlap). Secret-named keys and unresolved `secret:` references are
+omitted from the values and listed by dotted path in the `omitted` array.
+Audit logging for this export is specified separately from the
+`system-config.export` entry. Use these exports for inspection and
+diagnostics only, not as a secrets backup or restore artifact.
 
 ### Typed Schema
 
@@ -585,14 +605,26 @@ to an implicit allow.
 Each configured profile carries a provider ToS usage class from the static
 matrix (`src/integrations/harness/provider-tos.ts`):
 
-| Flavor      | Usage classes         | Acknowledgement required |
-| ----------- | --------------------- | ------------------------ |
-| omp         | `api`, `local`        | No — ungated             |
-| opencode    | `api`, `local`        | No — ungated             |
-| codex       | `subscription-backed` | Yes                      |
-| claude-code | `subscription-backed` | Yes                      |
-| hermes      | `api`, `local`        | No — ungated             |
-| openclaw    | `api`, `local`        | No — ungated             |
+| Flavor      | Usage classes                | Acknowledgement required |
+| ----------- | ---------------------------- | ------------------------ |
+| omp         | `api`, `local`               | No — ungated             |
+| opencode    | `api`, `local`               | No — ungated             |
+| codex       | `subscription-backed`, `api` | Yes                      |
+| claude-code | `subscription-backed`, `api` | Yes                      |
+| hermes      | `api`, `local`               | No — ungated             |
+| openclaw    | `api`, `local`               | No — ungated             |
+| antigravity | `subscription-backed`, `api` | Yes                      |
+| gemini-cli  | `api`, `local`               | No — ungated             |
+| cline       | `api`, `local`               | No — ungated             |
+| cursor      | `api`, `local`               | No — ungated             |
+| goose       | `api`, `local`               | No — ungated             |
+| kiro        | `api`, `local`               | No — ungated             |
+
+Usage classes are the flavor ToS metadata; the ack gate follows
+`subscriptionBacked` (`providerTosGated`). Separate non-programming
+entitlement restrictions (`providerTosRestriction`) apply per auth mode
+(for example `cursor` subscription mode and `gemini-cli` consumer login) and
+do not change this programming ack gate.
 
 A gated profile with no acknowledgement is skipped at dispatch with code
 `tos_unacknowledged` plus a structured log (`profile`, `code`); the
@@ -605,7 +637,7 @@ locale keys (`src/public/locales/en.json`).
 
 ### Run Telemetry
 
-Read endpoints served from the append-only exec log (`.harness/executions.jsonl`):
+Read endpoints served from the append-only exec log (`<state>/<instance>/harness/executions.jsonl`):
 
 | Endpoint                                 | Content                                  |
 | ---------------------------------------- | ---------------------------------------- |
@@ -615,6 +647,21 @@ Read endpoints served from the append-only exec log (`.harness/executions.jsonl`
 | `GET /api/v1/harness/stats`              | Per-model / task-type / pattern rollups  |
 | `GET /api/v1/harness/settings`           | Effective view + ToS matrix + availability (`?refresh=1` re-probes binaries) |
 | `PUT /api/v1/harness/settings`           | Save enable flag + acknowledgements (validated before persist; rejects unknown profile, non-boolean ack) |
+
+---
+
+## Local Models and Resources
+
+Shipped operator panels alongside the System and Audit sections:
+
+- **Local Models** — llama-server auto-start status (mode, binary probe, live
+  router model list; see [`docs/guide/local-models.md`](../guide/local-models.md))
+  and the Model News feed with Dismiss/Restore triage
+  (`POST /api/v1/admin/model-news/triage`) and weight-change checks
+  (`GET /api/v1/admin/model-news/weight-change/{modelId}`).
+- **Resources** — inference and storage resource management (list, create,
+  delete, connection test) plus backup trigger/verify over
+  `/api/v1/admin/resources/*`.
 
 ---
 

@@ -7,7 +7,9 @@
  * applyEvents: iterate validated events, apply each via its handler,
  * collect per-event results, and persist successes to the timeline.
  */
+import { getLogger, } from "../../../logger";
 import { ItemsService, } from "../../items";
+import { processEvent as processQuestEvent, } from "../../quest-engine/progress";
 import { appendTimelineEvents, } from "../../timeline";
 import type { WorldEvent, } from "../../types";
 import { applySingleEvent, } from "./handlers";
@@ -23,7 +25,9 @@ import type { AppliedEvent, ApplyEventsOpts, } from "./types";
  * @param root0.storyId
  * @returns {Promise<AppliedEvent[]>}
  */
-export async function applyEvents({ db, worldId, events, trx, storyId, }: ApplyEventsOpts,): Promise<AppliedEvent[]> {
+export async function applyEvents(
+  { db, worldId, events, trx, storyId, chatId, }: ApplyEventsOpts,
+): Promise<AppliedEvent[]> {
   const database = trx ?? db;
   const results: AppliedEvent[] = [];
   const items = new ItemsService(database,);
@@ -44,6 +48,21 @@ export async function applyEvents({ db, worldId, events, trx, storyId, }: ApplyE
   const successfulEvents: WorldEvent[] = [];
   for (const r of results) {
     if (r.applied) { successfulEvents.push(r.event,); }
+  }
+
+  if (successfulEvents.length > 0 && chatId) {
+    // Single production dispatch point for quest auto-advance (Q2): applied
+    // play events progress matching active quests once per batch. Failures
+    // are logged, not fatal — the events themselves already applied.
+    try {
+      await processQuestEvent({ db: database, items, }, worldId, chatId, successfulEvents,);
+    } catch (error) {
+      getLogger().child({ module: "story-events", },).error(
+        "quest progress from applied events failed",
+        error instanceof Error ? error : new Error(String(error,),),
+        { worldId, chatId, },
+      );
+    }
   }
 
   if (successfulEvents.length > 0) {

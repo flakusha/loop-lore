@@ -10,10 +10,10 @@ import {
   MoodDeltaBody,
   MoodStateResponse,
   MoodUpdateBody,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -28,16 +28,16 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "character-mood-state", },)
-      .get(`${prefix}/actors/:actorId/mood`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/mood`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
         const { actorId, } = ctx.params;
         const worldId = ctx.query.worldId;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -45,7 +45,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
         const mood = await moodService.getMood(actorId, worldId,);
         if (!mood) {
           return jsonError({
-            message: ctx.t?.("characters.moodNotFound",) ?? "Mood not found",
+            message: requestAuth(ctx,).t?.("characters.moodNotFound",) ?? "Mood not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -57,6 +57,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: MoodStateResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Get actor mood",
@@ -64,16 +65,16 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/mood`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/mood`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
         const { actorId, } = ctx.params;
         const { worldId, happiness, baseMood, moodStability, } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -94,6 +95,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create actor mood",
@@ -101,7 +103,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .put(`${prefix}/actors/:actorId/mood`, async (ctx: any,) => {
+      .put(`${prefix}/actors/:actorId/mood`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
@@ -114,9 +116,9 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           expressionModifiers,
         } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -133,9 +135,10 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ActorIdParams,
         body: MoodUpdateBody,
         response: {
-          200: SuccessResponse,
+          200: t.Object({ ok: t.Boolean(), },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Update actor mood",
@@ -143,16 +146,16 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/mood/delta`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/mood/delta`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
         const { actorId, } = ctx.params;
         const { worldId, delta, } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -163,9 +166,10 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
         params: ActorIdParams,
         body: MoodDeltaBody,
         response: {
-          200: MoodStateResponse,
+          200: t.Number(),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Apply happiness delta",

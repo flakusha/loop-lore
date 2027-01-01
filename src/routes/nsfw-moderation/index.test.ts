@@ -93,6 +93,32 @@ describe("nsfwModerationRoutes barrel", () => {
     expect([400, 403, 404, 414, 422,],).toContain(res.status,);
   });
 
+  test("preferences PUT rejects an unknown maxRating with 400", async () => {
+    const res = await makeApp("u1",).handle(
+      new Request("http://localhost/api/nsfw/moderation/preferences/u1", {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ maxRating: "nsfw_ultra", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("preferences PUT accepts a known maxRating from the core enum", async () => {
+    const res = await makeApp("u1",).handle(
+      new Request("http://localhost/api/nsfw/moderation/preferences/u1", {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ maxRating: "sfw", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { data: { maxRating: string } };
+    expect(body.data.maxRating,).toBe("sfw",);
+  });
+
   test("appeal action with malformed JSON returns 4xx/403", async () => {
     const res = await makeApp("u1",).handle(
       new Request("http://localhost/api/nsfw/moderation/appeals", {

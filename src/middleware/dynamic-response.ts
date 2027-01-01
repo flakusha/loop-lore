@@ -24,10 +24,16 @@
  *   - Streaming-safe: SSE (`text/event-stream`) and already-encoded responses
  *     are skipped, so the body stream is never buffered for those.
  *   - Additive: never clobbers an existing `Content-Encoding`.
+ *   - Bounded: bodies above `maxBytes` are served unmodified — a declared
+ *     `Content-Length` over the cap is never even read, and a buffered body
+ *     over the cap skips minify + compression.
  *   - Content-type driven: only an allowlist of text types is processed;
  *     images, fonts, and binary passthrough untouched.
+ *   - ETag: upstream ETags survive only byte-for-byte passthrough; transformed
+ *     bodies get a digest of the bytes actually returned.
  */
 
+import { createHash, } from "node:crypto";
 import { brotliCompressSync, gzipSync, } from "node:zlib";
 import type { DynamicResponseConfig, } from "../config/schema";
 import { minifyCSS, minifyHTMLContent, minifyJS, } from "../content/minify";
@@ -64,7 +70,10 @@ function classifyBody(contentType: string,): BodyKind | null {
   return null;
 }
 
-/** */
+/** Largest body the middleware buffers/compresses on the event loop. */
+export const MAX_DYNAMIC_BODY_BYTES = 1024 * 1024;
+
+/** Applies the dynamic-response optimization policy to responses. */
 export class DynamicResponsePolicy {
   private readonly log: Logger;
 
@@ -87,7 +96,7 @@ export class DynamicResponsePolicy {
    * @returns A new Response (or the original when no step applies).
    */
   async apply({ request, response, }: DynamicApplyOptions,): Promise<Response> {
-    if (!this.config.enabled) { return response; }
+    if (!this.config?.enabled) { return response; }
     if (!response.body) { return response; }
     if (BODYLESS_STATUS.has(response.status,)) { return response; }
     if (response.headers.has("Content-Encoding",)) { return response; }
@@ -95,7 +104,21 @@ export class DynamicResponsePolicy {
     const kind = classifyBody(response.headers.get("content-type",) ?? "",);
     if (!kind) { return response; }
 
-    const original = await response.text();
+    // AB-1: never buffer/compress an unbounded body synchronously on the
+    // event loop. A declared oversized length is refused before reading.
+    const declared = Number(response.headers.get("content-length",) ?? "",);
+    // Effective cap: the configured maxBytes, never above the hard ceiling.
+    const cap = Math.min(this.config.maxBytes ?? MAX_DYNAMIC_BODY_BYTES, MAX_DYNAMIC_BODY_BYTES,);
+    if (Number.isFinite(declared,) && declared > cap) { return response; }
+
+    // Bounded read: a chunked body with no declared length must not be
+    // fully buffered before the cap check. Over-cap ⇒ rebuilt passthrough
+    // response (buffered prefix + unread remainder chained), body intact.
+    const read = await this.readCapped(response, cap,);
+
+    if (read instanceof Response) { return read; }
+
+    const original = read;
 
     // ── Validate + minify ──────────────────────────────────
     const body = this.config.minify || this.config.validate
@@ -106,16 +129,87 @@ export class DynamicResponsePolicy {
     const headers = new Headers(response.headers,);
     headers.delete("Content-Length",);
 
+    let payload: string | Uint8Array<ArrayBuffer> = body;
+    let transformed = body !== original;
+
     if (this.config.compress) {
       const encoded = this.compressBody({ request, body, },);
       if (encoded) {
         headers.set("Content-Encoding", encoded.encoding,);
         headers.set("Vary", this.mergeVary(headers.get("Vary",),),);
-        return new Response(new Uint8Array(encoded.buffer,), { status: response.status, headers, },);
+        payload = new Uint8Array(encoded.buffer,);
+        transformed = true;
       }
     }
 
-    return new Response(body, { status: response.status, headers, },);
+    // An upstream ETag describes the upstream bytes. Once this middleware
+    // changes them, the ETag must identify the representation actually sent.
+    if (transformed) {
+      headers.set("ETag", `"${createHash("sha256",).update(payload,).digest("hex",)}"`,);
+    }
+
+    return new Response(payload, { status: response.status, statusText: response.statusText, headers, },);
+  }
+
+  /**
+   * Read a response body up to `cap` bytes. Returns the decoded text when
+   * the body fits; on overflow returns a rebuilt passthrough Response
+   * chaining the buffered prefix to the unread remainder, so the caller
+   * serves the original bytes without ever materializing the whole body.
+   * @param response
+   * @param cap
+   */
+  private async readCapped(response: Response, cap: number,): Promise<string | Response> {
+    const reader = response.body!.getReader();
+
+    const chunks: Uint8Array[] = [];
+
+    let total = 0;
+
+    for (;;) {
+      const { done, value, } = await reader.read();
+
+      if (done) { break; }
+
+      total += value.byteLength;
+
+      if (total > cap) {
+        chunks.push(value,);
+
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller,) {
+            for (const chunk of chunks) { controller.enqueue(chunk,); }
+          },
+          async pull(controller,) {
+            const next = await reader.read();
+
+            if (next.done) {
+              controller.close();
+              return;
+            }
+
+            controller.enqueue(next.value,);
+          },
+          cancel(reason,) {
+            return reader.cancel(reason,);
+          },
+        },);
+
+        const headers = new Headers(response.headers,);
+
+        headers.delete("Content-Length",);
+
+        return new Response(stream, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        },);
+      }
+
+      chunks.push(value,);
+    }
+
+    return Buffer.concat(chunks,).toString("utf8",);
   }
 
   /**
@@ -164,6 +258,8 @@ export class DynamicResponsePolicy {
   private async runMinifier(body: string, kind: "html" | "css" | "js",): Promise<string> {
     switch (kind) {
       case "html": {
+        // Contract: keep data-testid, hx-*, Alpine, mustache and nonce hooks;
+        // no attribute stripping here — see TASK-document-and-enforce-runtime-html-response-attribute-policy.
         return minifyHTMLContent(body,);
       }
 

@@ -5,6 +5,8 @@
  * Editor half of the Builder tab: create/edit a chain from registry
  * templates, order the steps, bind per-stage params, save.
  */
+import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { BUILDER_PATH, } from "./shared";
 import type { ComfyuiBuilder, } from "./types";
@@ -142,16 +144,16 @@ export const builderFormState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
       },);
 
       if (res.ok) {
-        showToast("success", "Chain saved",);
+        showToast("success", t("toasts.chainSaved",),);
         this.showEditor = false;
         await this.loadChains();
         return;
       }
 
-      const data = await res.json().catch(() => null) as { error?: string; message?: string } | null;
-      this.saveError = data?.error ?? data?.message ?? "Failed to save chain";
+      const data = await safeResponseJson(res,) as { error?: string; message?: string } | null;
+      this.saveError = data?.error ?? data?.message ?? t("toasts.failed",);
     } catch {
-      this.saveError = "Network error saving chain";
+      this.saveError = t("toasts.networkError",);
     } finally {
       this.savingChain = false;
     }

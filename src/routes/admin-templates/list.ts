@@ -8,12 +8,16 @@ import {
   BUILTIN_PROFILES,
   DEFAULT_PROFILE_REGISTRY,
 } from "../../generation/prompt-templates";
+import { ErrorResponse, } from "../../validation/schemas";
+import { AdminTemplateListResponse, } from "../../validation/schemas/responses-admin";
 import {
   HttpStatus,
+  internalError,
   jsonError,
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { countTemplates, loadStoredTemplates, log, mergeProfiles, } from "./shared";
 
 /**
@@ -28,8 +32,8 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-templates-list", },)
       // ── List all profiles (builtin + custom) ───────────────
-      .get(`${prefix}/admin/templates`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.settings",);
+      .get(`${prefix}/admin/templates`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
         try {
@@ -54,16 +58,19 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             customCount: Object.keys(stored.profiles,).length,
           },);
         } catch (error) {
-          log().error(`Failed to list templates: ${String(error,)}`,);
-          return jsonError({
-            message: "Failed to list templates",
-            status: HttpStatus.InternalServerError,
-          },);
+          return internalError(log(), "Failed to list templates", error,);
         }
+      }, {
+        response: {
+          200: AdminTemplateListResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          500: ErrorResponse,
+        },
       },)
       // ── Get full registry (all profiles with templates) ────
-      .get(`${prefix}/admin/templates/registry`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.settings",);
+      .get(`${prefix}/admin/templates/registry`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
         try {
@@ -76,31 +83,31 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             modelMatching: DEFAULT_PROFILE_REGISTRY.modelMatching,
           },);
         } catch (error) {
-          log().error(`Failed to get registry: ${String(error,)}`,);
-          return jsonError({
-            message: "Failed to get registry",
-            status: HttpStatus.InternalServerError,
-          },);
+          return internalError(log(), "Failed to get registry", error,);
         }
-      },)
+      }, { response: { 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, }, },)
       // ── Get one profile ───────────────────────────────────
-      .get(`${prefix}/admin/templates/:id`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.settings",);
+      .get(`${prefix}/admin/templates/:id`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
-        const { id, } = ctx.params as { id: string };
-        const stored = await loadStoredTemplates(database,);
-        const merged = mergeProfiles(BUILTIN_PROFILES, stored.profiles,);
-        const profile = merged[id];
+        try {
+          const { id, } = ctx.params as { id: string };
+          const stored = await loadStoredTemplates(database,);
+          const merged = mergeProfiles(BUILTIN_PROFILES, stored.profiles,);
+          const profile = merged[id];
 
-        if (!profile) {
-          return jsonError({ message: "Profile not found", status: HttpStatus.NotFound, },);
+          if (!profile) {
+            return jsonError({ message: "Profile not found", status: HttpStatus.NotFound, },);
+          }
+
+          return jsonResponse({
+            ...profile,
+            isBuiltin: id in BUILTIN_PROFILES,
+          },);
+        } catch (error) {
+          return internalError(log(), "Failed to get template profile", error,);
         }
-
-        return jsonResponse({
-          ...profile,
-          isBuiltin: id in BUILTIN_PROFILES,
-        },);
-      },)
+      }, { response: { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, }, },)
   );
 }

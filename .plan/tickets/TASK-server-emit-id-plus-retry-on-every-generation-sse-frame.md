@@ -3,7 +3,7 @@
 
 # TASK: server: emit id plus retry on every generation SSE frame
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-realtime-transports
@@ -32,3 +32,19 @@ HarnessReuse Group-1 server slice (T2): emit `id:` + `retry:` on every generatio
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Resolution
+
+Implemented in `src/generation/generation-routes/stream.ts`:
+
+- `SSE_RETRY_MS = 3000` at `stream.ts:13`; the stream emits `retry: 3000` once at stream start (`stream.ts:91-93`).
+- `formatSseFrame` at `stream.ts:25-28` writes `id: ${id}\nevent: ${type}\n${dataBlock}\n\n`, so every event frame carries an `id:`.
+- Event frames emit `event.sequence + 1` (`stream.ts:105-109`, `stream.ts:149-151`), matching `StreamBuffer.replay(from)` semantics so a reconnect resumes strictly after the last seen event.
+- Synthetic terminal frames use `terminalFrameId` (`stream.ts:38-40`, applied at `stream.ts:114`, `:133`, `:159`, `:175`) so ids stay strictly increasing.
+- `Last-Event-ID` is parsed at `stream.ts:78-80` and passed to `buffer.replay(replayFrom)` at `stream.ts:105`.
+
+Tests in `src/generation/generation-routes/stream.test.ts`:
+
+- `:120` asserts `retry: 3000` is emitted exactly once at stream start and event ids are strictly monotonic (`["id: 1", "id: 2", "id: 3"]`).
+- `:143` asserts `Last-Event-ID: 1` replays only later events.
+- `:160` reads the `id:` from a first response and resumes with it, asserting strictly-later ids `[2, 3, 4]` and that the earlier event is skipped.

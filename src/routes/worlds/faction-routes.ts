@@ -4,16 +4,16 @@
 /**
  * Faction + diplomacy endpoints (epic-world-diplomacy-karma):
  *   GET|POST    /api/worlds/:worldId/factions
- *   POST|DELETE /api/worlds/:worldId/factions/:factionId/members[/:actorId]
+ *   GET|POST|DELETE /api/worlds/:worldId/factions/:factionId/members[/:actorId]
  *   GET         /api/worlds/:worldId/factions/:factionId/relationships/:otherId
  *   POST        /api/worlds/:worldId/factions/relationships[/{war,peace,alliance,alliance/break}]
  */
 import { Elysia, t, } from "elysia";
 import { ErrorResponse, } from "../../validation/schemas";
-import { addMember, createFaction, listFactions, removeMember, } from "../../worlds/factions";
+import { addMember, createFaction, listFactions, listMembers, removeMember, } from "../../worlds/factions";
 import { getFactionRelationship, setRelationship, } from "../../worlds/factions-relationships";
 import { resolveActorAccess, } from "../actor-access";
-import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, } from "../http-utils";
+import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import {
   DataResponse,
@@ -37,21 +37,23 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
   const app = new Elysia({ name: "worlds-factions", },)
     .get(
       `${prefix}/worlds/:worldId/factions`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
         const factions = await listFactions(database, ctx.params.worldId,);
         return jsonResponse({ data: factions, },);
       },
-      {
-        response: { 200: t.Object({ data: t.Array(t.Any(),), },), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: { summary: "List factions", description: "Factions defined in a world.", tags: ["Worlds",], },
-      },
+      routeSpec({
+        response: { 200: t.Object({ data: t.Array(t.Any(),), },), 404: ErrorResponse, },
+        summary: "List factions",
+        description: "Factions defined in a world.",
+        tags: ["Worlds",],
+      },),
     )
     .post(
       `${prefix}/worlds/:worldId/factions`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -61,7 +63,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
             worldId: ctx.params.worldId,
             name: ctx.body.name,
             description: ctx.body.description,
-            alignment: ctx.body.alignment,
+            alignment: ctx.body.alignment as Parameters<typeof createFaction>[0]["alignment"],
           },);
 
           return jsonCreated({ id: faction.id, },);
@@ -75,13 +77,46 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           description: t.Optional(t.String({ maxLength: 4000, },),),
           alignment: t.Optional(t.String(),),
         },),
-        response: { 201: t.Object({ id: t.String(), },), ...Errors, },
-        detail: { summary: "Create faction", description: "Define a faction in a world.", tags: ["Worlds",], },
+        ...routeSpec({
+          response: { 201: t.Object({ id: t.String(), },), ...Errors, 422: ErrorResponse, },
+          summary: "Create faction",
+          description: "Define a faction in a world.",
+          tags: ["Worlds",],
+        },),
       },
+    )
+    .get(
+      `${prefix}/worlds/:worldId/factions/:factionId/members`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const factionErr = await requireFactionsInWorld(database, ctx.params.worldId, [ctx.params.factionId,],);
+        if (factionErr) { return factionErr; }
+        const members = await listMembers(database, ctx.params.factionId,);
+        return jsonResponse({ data: members, },);
+      },
+      routeSpec({
+        response: {
+          200: t.Object({
+            data: t.Array(t.Object({
+              id: t.String(),
+              actorId: t.String(),
+              name: t.Union([t.String(), t.Null(),],),
+              role: t.String(),
+              joinedAt: t.String(),
+            },),),
+          },),
+          ...Errors,
+        },
+        summary: "List faction members",
+        description: "Actors seated in a faction, with display name and role.",
+        tags: ["Worlds",],
+      },),
     )
     .post(
       `${prefix}/worlds/:worldId/factions/:factionId/members`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -97,7 +132,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
             db: database,
             factionId: ctx.params.factionId,
             actorId: ctx.body.actorId,
-            role: ctx.body.role,
+            role: ctx.body.role as Parameters<typeof addMember>[0]["role"],
           },);
 
           return jsonCreated({ id: member.id, },);
@@ -107,13 +142,17 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         body: t.Object({ actorId: t.String({ minLength: 1, },), role: t.Optional(t.String(),), },),
-        response: { 201: t.Object({ id: t.String(), },), ...Errors, },
-        detail: { summary: "Add faction member", description: "Seat an actor in a faction.", tags: ["Worlds",], },
+        ...routeSpec({
+          response: { 201: t.Object({ id: t.String(), },), ...Errors, 422: ErrorResponse, },
+          summary: "Add faction member",
+          description: "Seat an actor in a faction.",
+          tags: ["Worlds",],
+        },),
       },
     )
     .delete(
       `${prefix}/worlds/:worldId/factions/:factionId/members/:actorId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -126,14 +165,16 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           return factionErrorResponse(e,);
         }
       },
-      {
+      routeSpec({
         response: { ...DataResponse, ...Errors, },
-        detail: { summary: "Remove faction member", description: "Drop an actor's seat.", tags: ["Worlds",], },
-      },
+        summary: "Remove faction member",
+        description: "Drop an actor's seat.",
+        tags: ["Worlds",],
+      },),
     )
     .get(
       `${prefix}/worlds/:worldId/factions/:factionId/relationships/:otherId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -150,18 +191,16 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
 
         return jsonResponse({ data: relationship, },);
       },
-      {
-        response: { ...DataResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
-          summary: "Get faction relationship",
-          description: "Pair status, score, and history.",
-          tags: ["Worlds",],
-        },
-      },
+      routeSpec({
+        response: { ...DataResponse, 400: ErrorResponse, 404: ErrorResponse, },
+        summary: "Get faction relationship",
+        description: "Pair status, score, and history.",
+        tags: ["Worlds",],
+      },),
     )
     .post(
       `${prefix}/worlds/:worldId/factions/relationships`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -176,7 +215,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
             db: database,
             factionA: ctx.body.factionA,
             factionB: ctx.body.factionB,
-            status: ctx.body.status,
+            status: ctx.body.status as Parameters<typeof setRelationship>[0]["status"],
             deltaStanding: ctx.body.deltaStanding,
             reason: ctx.body.reason,
           },);
@@ -194,19 +233,27 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
           deltaStanding: t.Optional(t.Number({ minimum: -100, maximum: 100, },),),
           reason: t.Optional(t.String({ maxLength: 2000, },),),
         },),
-        response: { ...DataResponse, ...Errors, },
-        detail: { summary: "Set relationship", description: "Change a pair's status or score.", tags: ["Worlds",], },
+        ...routeSpec({
+          response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
+          summary: "Set relationship",
+          description: "Change a pair's status or score.",
+          tags: ["Worlds",],
+        },),
       },
     );
 
   for (const route of DIPLOMACY_ROUTES) {
     app.post(
       `${prefix}/worlds/:worldId/factions/relationships/${route.path}`,
-      async (ctx: any,) => runDiplomacy(database, ctx, route.verb,),
+      async (ctx,) => runDiplomacy(database, ctx, route.verb,),
       {
         body: PairBody,
-        response: { ...DataResponse, ...Errors, },
-        detail: { summary: route.summary, description: route.description, tags: ["Worlds",], },
+        ...routeSpec({
+          response: { ...DataResponse, ...Errors, 422: ErrorResponse, },
+          summary: route.summary,
+          description: route.description,
+          tags: ["Worlds",],
+        },),
       },
     );
   }

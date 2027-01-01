@@ -140,6 +140,46 @@ export async function listFactions(db: Kysely<DB>, worldId: string,): Promise<Fa
     .execute();
 }
 
+/** A seated faction member with the actor's display name resolved. */
+export interface FactionMember {
+  id: string;
+  actorId: string;
+  name: string | null;
+  role: FactionRole;
+  joinedAt: string;
+}
+
+/**
+ * List every seated member of a faction, oldest seat first.
+ * @param db Kysely handle
+ * @param factionId faction to list
+ * @returns members joined to their actor display name (null when the actor row is gone)
+ */
+export async function listMembers(db: Kysely<DB>, factionId: string,): Promise<FactionMember[]> {
+  const rows = await db
+    .selectFrom("faction_memberships",)
+    .leftJoin("actors", "actors.id", "faction_memberships.actor_id",)
+    .select([
+      "faction_memberships.id",
+      "faction_memberships.actor_id",
+      "faction_memberships.role",
+      "faction_memberships.joined_at",
+      "actors.display_name",
+    ],)
+    .where("faction_memberships.faction_id", "=", factionId,)
+    .orderBy("faction_memberships.joined_at", "asc",)
+    .orderBy("faction_memberships.id", "asc",)
+    .execute();
+
+  return rows.map((row,) => ({
+    id: row.id,
+    actorId: row.actor_id,
+    name: row.display_name ?? null,
+    role: row.role,
+    joinedAt: row.joined_at,
+  }));
+}
+
 /** Options for `addMember`. */
 export interface AddMemberOptions {
   db: Kysely<DB>;

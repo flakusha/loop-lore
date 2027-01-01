@@ -11,7 +11,7 @@
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
-import { trackPageErrors, } from "../../helpers/htmx-alpine";
+import { closeGuardedPage, trackPageErrors, waitForAlpineState, } from "../../helpers/htmx-alpine";
 import { SEED, } from "../../helpers/seed";
 
 const PERSONA_ID = "b1000001-0000-4000-a000-000000000001";
@@ -43,7 +43,11 @@ describe("Personas flow E2E", () => {
     await page.goto(`${ctx.url}/views/personas`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
     await page.locator("[data-testid='personas-header']",).waitFor({ state: "attached", timeout: 30_000, },);
     await page.locator("[data-testid='persona-list']",).waitFor({ state: "visible", timeout: 30_000, },);
-    await page.waitForTimeout(300,);
+    await waitForAlpineState<{ loading: boolean }>(
+      page,
+      "[x-data='personasPage()']",
+      (state,) => state.loading === false,
+    );
   }
 
   test("seeded persona renders in the list", async () => {
@@ -56,9 +60,7 @@ describe("Personas flow E2E", () => {
         .getByText(PERSONA_NAME,)
         .waitFor({ state: "visible", timeout: 15_000, },);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 
@@ -103,9 +105,7 @@ describe("Personas flow E2E", () => {
 
       expect(listed,).toBe(true,);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 
@@ -156,9 +156,7 @@ describe("Personas flow E2E", () => {
 
       expect(listed, "deleted persona should not appear in API list",).toBe(true,);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 });

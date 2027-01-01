@@ -12,7 +12,7 @@ import {
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { reindexMessageTokens, } from "../token-store";
-import { createMessageProviders, } from "./messages";
+import { countMessageKeywordMatches, createMessageProviders, } from "./messages";
 
 let db: Kysely<DB>;
 let sqlite: Database;
@@ -208,5 +208,49 @@ describe("search/providers/messages (token)", () => {
     const query = { q: "secret", mode: "hybrid", includeEncrypted: true, } as const;
     const withResolver = createMessageProviders(db, { resolveKey: async () => null, },);
     expect(withResolver.token(query, scope,),).resolves.toEqual([],);
+  });
+});
+
+describe("search/providers/messages (U15 count/sort/offset)", () => {
+  test("keyword count parity with hits; outsider counts zero", async () => {
+    const { keyword, } = createMessageProviders(db,);
+    const hits = await keyword(
+      { q: "tavern", mode: "keyword", },
+      { kind: "messages" as const, userId: ownerId, },
+    );
+
+    expect(hits.length,).toBeGreaterThan(0,);
+    expect(await countMessageKeywordMatches(db, { q: "tavern", userId: ownerId, },),).toBe(hits.length,);
+    expect(await countMessageKeywordMatches(db, { q: "tavern", userId: outsiderId, },),).toBe(0,);
+    expect(await countMessageKeywordMatches(db, { q: "", userId: ownerId, },),).toBe(0,);
+  });
+
+  test("newest sort + offset page disjointly", async () => {
+    const hostId = uid();
+    const actorId = uid();
+    await insertActors(db, "Quillmark Actor", { id: actorId, user_id: ownerId, } as never,);
+    await insertChats(db, "Quillmark chat", ownerId, { id: hostId, } as never,);
+    const stamps = ["2026-01-01T00:00:00.000Z", "2026-01-03T00:00:00.000Z", "2026-01-02T00:00:00.000Z",];
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const id = uid();
+      await insertMessages(db, hostId, actorId, MessageRole.User, `quillmark ${i}`, {
+        id,
+        content_plaintext: `quillmark ${i}`,
+        created_at: stamps[i],
+      } as never,);
+
+      ids.push(id,);
+    }
+
+    const scope = { kind: "messages" as const, userId: ownerId, chatId: hostId, };
+    const newest = createMessageProviders(db, { sort: "newest", },);
+    const all = await newest.keyword({ q: "quillmark", mode: "keyword", topK: 10, }, scope,);
+    const [id0, id1, id2,] = ids as [string, string, string,];
+    expect(all.map((h,) => h.id),).toEqual([id1, id2, id0,],);
+    const paged = createMessageProviders(db, { sort: "newest", offset: 2, },);
+    const page2 = await paged.keyword({ q: "quillmark", mode: "keyword", topK: 2, }, scope,);
+    expect(page2.map((h,) => h.id),).toEqual([id0,],);
+    expect(await countMessageKeywordMatches(db, { q: "quillmark", userId: ownerId, chatId: hostId, },),).toBe(3,);
   });
 });

@@ -6,6 +6,7 @@ import { equipmentRoutes, } from "./equipment";
 import { battleEquipmentDurabilityRoutes, } from "./equipment-durability";
 import { moraleRoutes, } from "./morale";
 import { npcRoutes, } from "./npc";
+import { battleReadRoutes, } from "./read";
 import { resolutionRoutes, } from "./resolution";
 import { socialRoutes, } from "./social";
 import type { HandlerOpts, } from "./types";
@@ -31,6 +32,7 @@ export function battleRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database: _database, } = opts;
 
   return new Elysia({ name: "battle", },)
+    .use(battleReadRoutes(opts, prefix,),)
     .use(equipmentRoutes(opts, prefix,),)
     .use(battleEquipmentDurabilityRoutes(opts, prefix,),)
     .use(socialRoutes(opts, prefix,),)

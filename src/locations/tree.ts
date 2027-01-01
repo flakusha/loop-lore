@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 261
+// size-allow: 285
 
 /**
  * Tree Integrity Service — Fractal Locations (TASK-locations-tree-integrity-service).
@@ -18,7 +18,8 @@
  *
  * Cycle rejection and the depth ceiling (LOCATION_DEPTH_LIMIT) are NOT trigger-
  * enforced: SQLite triggers cannot express the recursive walk, so both live in
- * this service — `insertLocation` for depth, `moveSubtree` for cycles.
+ * this service — `insertLocation` and `moveSubtree` enforce depth, and
+ * `moveSubtree` rejects cycles.
  *
  * This service exists for: (1) the tests that should pass without DB triggers
  * (e.g. in-memory repos, unit tests), (2) operations that need batched repair
@@ -29,7 +30,8 @@ import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db";
-import { LOCATION_DEPTH_LIMIT, } from "../db/enums-story/world";
+import { LOCATION_DEPTH_LIMIT, type LocationKind, type MobilityMode, } from "../db/enums-story/world";
+import { TaggedError, } from "../errors/tagged";
 
 export interface LocationTreeNode {
   id: string;
@@ -38,9 +40,13 @@ export interface LocationTreeNode {
   depth: number;
 }
 
-/** A `LocationTreeNode` plus its immediate children, recursively. `tree()` also emits `name` for display. */
+/** A `LocationTreeNode` plus its immediate children, recursively. `tree()` also emits the display name and the materialized fractal-location fields. */
 export type LocationTreeBranch = LocationTreeNode & {
   name: string;
+  kind: LocationKind;
+  mobility_mode: MobilityMode;
+  current_route_id: string | null;
+  travel_progress: number;
   children: LocationTreeBranch[];
 };
 
@@ -57,7 +63,31 @@ export interface InsertLocationInput {
  * Why `moveSubtree` refused a move. `code` lets callers map to HTTP statuses
  * without string-matching messages.
  */
-export type LocationMoveReason = "self-parent" | "not-found" | "cross-world" | "cycle";
+export type LocationMoveReason = "self-parent" | "not-found" | "cross-world" | "cycle" | "depth";
+
+/**
+ * Why `insertLocation` (and the HTTP create route, via {@link LocationTreeService.validateParent})
+ * refused a prospective location. `tag` lets callers map to HTTP statuses
+ * without string-matching messages.
+ */
+export type LocationInsertReason = "parent-not-found" | "cross-world-parent" | "depth-limit";
+
+/**
+ * Typed rejection from `LocationTreeService.insertLocation`:
+ * `parent-not-found` / `cross-world-parent` / `depth-limit` are expected
+ * business denials mapped to HTTP 400 at the route boundary.
+ */
+export class LocationInsertError extends TaggedError<LocationInsertReason> {
+  /** @param tag - why the insert was rejected */
+  constructor(
+    public override readonly tag: LocationInsertReason,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options,);
+    this.name = "LocationInsertError";
+  }
+}
 
 /** Typed rejection from `LocationTreeService.moveSubtree`. */
 export class LocationMoveError extends Error {
@@ -100,27 +130,46 @@ export class LocationTreeService {
   }
 
   /**
+   * Parent checks shared by {@link insertLocation} and the HTTP create route:
+   * the parent must exist, live in the same world, and keep the child within
+   * LOCATION_DEPTH_LIMIT.
+   * @param worldId world the new location will live in
+   * @param parentLocationId prospective parent (null = root insert, no checks)
+   * @throws {LocationInsertError} `parent-not-found`, `cross-world-parent`, or
+   *   `depth-limit` (message names the limit value)
+   */
+  async validateParent(worldId: string, parentLocationId: string | null,): Promise<void> {
+    if (parentLocationId === null) { return; }
+
+    const parent = await this.db
+      .selectFrom("locations",)
+      .where("id", "=", parentLocationId,)
+      .select(["id", "world_id", "path",],)
+      .executeTakeFirst();
+
+    if (!parent) { throw new LocationInsertError("parent-not-found", "parent location not found",); }
+    if (parent.world_id !== worldId) {
+      throw new LocationInsertError("cross-world-parent", "cross-world parent rejected",);
+    }
+
+    const prospectiveDepth = LocationTreeService.depth(parent.path,) + 1;
+    if (prospectiveDepth > LOCATION_DEPTH_LIMIT) {
+      throw new LocationInsertError(
+        "depth-limit",
+        `location depth exceeds limit (${LOCATION_DEPTH_LIMIT})`,
+      );
+    }
+  }
+
+  /**
    * Insert a Location with depth + cross-world checks at the application layer.
    * The trigger on `path` materializes the path automatically. Returns the new id.
    * @param input
    * @returns the new location's id
-   * @throws {Error} If the parent is missing, cross-world, or depth limit exceeded.
+   * @throws {LocationInsertError} If the parent is missing, cross-world, or depth limit exceeded.
    */
   async insertLocation(input: InsertLocationInput,): Promise<string> {
-    if (input.parentLocationId !== null) {
-      const parent = await this.db
-        .selectFrom("locations",)
-        .where("id", "=", input.parentLocationId,)
-        .select(["id", "world_id", "path",],)
-        .executeTakeFirst();
-
-      if (!parent) { throw new Error("parent location not found",); }
-      if (parent.world_id !== input.worldId) { throw new Error("cross-world parent rejected",); }
-      const prospectiveDepth = LocationTreeService.depth(parent.path,) + 1;
-      if (prospectiveDepth > LOCATION_DEPTH_LIMIT) {
-        throw new Error(`location depth exceeds limit (${LOCATION_DEPTH_LIMIT})`,);
-      }
-    }
+    await this.validateParent(input.worldId, input.parentLocationId,);
 
     const newId = randomUUID();
     await this.db
@@ -230,11 +279,20 @@ export class LocationTreeService {
     const all = await this.db
       .selectFrom("locations",)
       .where("world_id", "=", worldId,)
-      .select(["id", "name", "parent_location_id",],)
+      .select([
+        "id",
+        "name",
+        "parent_location_id",
+        "path",
+        "kind",
+        "mobility_mode",
+        "current_route_id",
+        "travel_progress",
+      ],)
       .orderBy("name", "asc",)
       .execute();
 
-    type Flat = { id: string; name: string; parent_location_id: string | null };
+    type Flat = Omit<LocationTreeBranch, "children">;
     const byParent = new Map<string | null, Flat[]>();
     for (const row of all as Flat[]) {
       const key = row.parent_location_id;
@@ -246,11 +304,8 @@ export class LocationTreeService {
     const build = (parentId: string | null,): LocationTreeBranch[] => {
       const kids = byParent.get(parentId,) ?? [];
       return kids.map((k,) => ({
-        id: k.id,
-        name: k.name,
-        parent_location_id: k.parent_location_id,
-        depth: 0,
-        path: k.id,
+        ...k,
+        depth: k.path.split("/",).length - 2,
         children: build(k.id,),
       }));
     };
@@ -262,9 +317,10 @@ export class LocationTreeService {
    * Move a subtree under a new parent (cross-world and cycle rejected at the app layer).
    * @param locationId
    * @param newParentId
-   * @throws {LocationMoveError} self-parent, not-found, cross-world, or cycle rejection
+   * @throws {LocationMoveError} self-parent, not-found, cross-world, cycle, or depth rejection
    */
   async moveSubtree(locationId: string, newParentId: string | null,): Promise<void> {
+    let parentDepth = -1;
     if (newParentId === locationId) {
       throw new LocationMoveError("self-parent", "location cannot be its own parent",);
     }
@@ -288,6 +344,16 @@ export class LocationTreeService {
       if (ancestors.some((a,) => a.id === locationId)) {
         throw new LocationMoveError("cycle", "move would create a cycle",);
       }
+
+      parentDepth = ancestors.length;
+    }
+
+    // The INSERT/UPDATE depth triggers inspect only the new parent's path, so a
+    // deep subtree moved under a deep parent can slip past them.
+    const descendants = await this.getDescendants(locationId,);
+    const subtreeHeight = descendants.reduce((max, d,) => Math.max(max, d.depth,), 0,);
+    if (parentDepth + 1 + subtreeHeight > LOCATION_DEPTH_LIMIT) {
+      throw new LocationMoveError("depth", "move would exceed the location depth limit",);
     }
 
     await this.db.updateTable("locations",).where("id", "=", locationId,).set({

@@ -2,52 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Memory section helpers — trust modifier, provision context, memory fetching. */
-import type { Kysely, } from "kysely";
-import { RelationshipsService, } from "../../../characters/services/relationships-service";
+import { type Kysely, sql, } from "kysely";
+import { isSpoilerScopeActive, type SpoilerScope, } from "../../../chat/spoiler-free";
 import type { DB, } from "../../../db/schema";
 import { parseEmotionImpact, } from "../../../memory/emotion-impact";
 import type { ProvisionContext, } from "../../../memory/provision";
 import type { MemoryEntry, } from "../../../memory/types";
+import { NSFW_RATING_HIERARCHY, NSFWContentRating, } from "../../../schemas";
 import { safeJsonParse, } from "../../../utils";
-
-/**
- * Compute the trust modifier for a viewer based on average trust
- * across all chat participants.
- * @param db
- * @param viewerId
- * @param participantIds
- * @param worldId
- * @returns void
- */
-async function computeTrustModifier(
-  db: Kysely<DB>,
-  viewerId: string,
-  participantIds: string[],
-  worldId: string | null,
-): Promise<number> {
-  if (participantIds.length === 0) { return 0; }
-
-  const relationshipsService = RelationshipsService(db,);
-  let totalTrust = 0;
-  let count = 0;
-
-  for (const participantId of participantIds) {
-    if (participantId === viewerId) { continue; }
-    const rel = await relationshipsService.getRelationship(
-      viewerId,
-      participantId,
-      worldId ?? undefined,
-    );
-
-    if (rel) {
-      totalTrust += rel.trust;
-      count++;
-    }
-  }
-
-  if (count === 0) { return 0; }
-  return Math.max(-1, Math.min(1, (totalTrust / count) / 100,),);
-}
+import { computeTrustModifier, } from "./memories-trust";
 
 /**
  * Build a ProvisionContext from the prompt assembly context.
@@ -56,6 +19,7 @@ async function computeTrustModifier(
  * @param chatId
  * @param worldId
  * @param ownerId
+ * @param opts - optional spoiler-free branch scope (XG-36)
  * @returns void
  */
 export async function buildProvisionContext(
@@ -64,6 +28,7 @@ export async function buildProvisionContext(
   chatId: string,
   worldId: string | null,
   ownerId: string = actorId,
+  opts?: { spoilerFree?: boolean; spoilerScope?: SpoilerScope },
 ): Promise<ProvisionContext> {
   const participants = await db
     .selectFrom("chat_participants",)
@@ -74,6 +39,66 @@ export async function buildProvisionContext(
   const participantIds = Array.from(participants, (p,) => p.actor_id,);
   const trustModifier = await computeTrustModifier(db, actorId, participantIds, worldId,);
   const scopeCtx = await resolveChatScopeContext(db, chatId,);
+  const activeSpoilerScope = isSpoilerScopeActive(opts?.spoilerScope,) ? opts?.spoilerScope : null;
+
+  // Snapshot key for memory restore: one world version per stored game-state
+  // block, and the branch that wrote the latest one.
+  // ponytail: chat-wide counter; add per-branch counters if branches diverge.
+  const snapshot = await db
+    .selectFrom("game_states",)
+    .select("branch_id",)
+    .where("chat_id", "=", chatId,)
+    .orderBy("created_at", "desc",)
+    .orderBy(sql`rowid`, "desc",)
+    .limit(1,)
+    .executeTakeFirst();
+
+  const allowedSpoilerMessageIds = activeSpoilerScope ? [...activeSpoilerScope.allowedMessageIds,] : [];
+  const version = activeSpoilerScope
+    ? await db
+      .selectFrom("game_states",)
+      .select(db.fn.count<number>("id",).as("n",),)
+      .where("chat_id", "=", chatId,)
+      .where("branch_id", "=", activeSpoilerScope.branchId,)
+      .where((eb,) =>
+        eb.or([
+          eb("message_id", "is", null,),
+          ...(allowedSpoilerMessageIds.length > 0
+            ? [eb("message_id", "in", allowedSpoilerMessageIds,),]
+            : []),
+        ],)
+      )
+      .executeTakeFirst()
+    : await db
+      .selectFrom("game_states",)
+      .select(db.fn.count<number>("id",).as("n",),)
+      .where("chat_id", "=", chatId,)
+      .executeTakeFirst();
+
+  // Consuming-chat rating ceiling for memory isolation: chat override wins
+  // over world override; "disabled" means SFW. User preference is not
+  // consulted here (no user id at this layer) - the override is the decisive
+  // SFW signal, and the viewing actor rating is the weakest link below it.
+  const chatRow = await db.selectFrom("chats",)
+    .select(["nsfw_override", "world_id",],)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  const worldOverride = chatRow?.world_id
+    ? (await db.selectFrom("worlds",).select("nsfw_override",).where("id", "=", chatRow.world_id,).executeTakeFirst())
+      ?.nsfw_override
+    : null;
+
+  const nsfwOverride = chatRow?.nsfw_override ?? worldOverride ?? null;
+  const targetNsfwEnabled = nsfwOverride !== "disabled";
+  const viewer = await db.selectFrom("actors",)
+    .select("content_rating",)
+    .where("id", "=", actorId,)
+    .executeTakeFirst();
+
+  const targetNsfwRating: NSFWContentRating = targetNsfwEnabled
+    ? viewer?.content_rating as NSFWContentRating | undefined ?? NSFWContentRating.SFW
+    : NSFWContentRating.SFW;
 
   return {
     viewerId: actorId,
@@ -81,9 +106,16 @@ export async function buildProvisionContext(
     chatId,
     worldId,
     participantIds,
+    targetNsfwEnabled,
+    targetNsfwRating,
     timelineId: scopeCtx.timelineId,
     partyChatIds: scopeCtx.partyChatIds,
     trustModifier,
+    worldVersion: version?.n ?? 0,
+    // Spoiler-free reads scope memories to the active branch chain, never a
+    // latest snapshot written by another branch (no active branch keeps legacy).
+    branchId: activeSpoilerScope ? activeSpoilerScope.branchId : snapshot?.branch_id ?? undefined,
+    spoilerScope: opts?.spoilerScope,
   };
 }
 
@@ -149,10 +181,28 @@ export interface FetchMemoriesOpts {
    * (`timeline_id` NULL) and rows bound to this timeline; drops rows from
    * other timelines (epic-memory-propagation injection isolation). */
   timelineId?: string;
+  /** Viewer's world-state head version; hides future-version rows. */
+  worldVersion?: number;
+  /** Viewer's replay/swipe branch; keeps branch-agnostic rows plus this branch. */
+  branchId?: string;
 }
+/** Parse the namespaced NSFW stamp out of a memory row context JSON. */
+function parseNsfwStamp(context: string | null,): Pick<MemoryEntry, "sourceNsfwEnabled" | "sourceNsfwRating"> {
+  const parsed = safeJsonParse<{ nsfw?: { enabled?: boolean; rating?: string } }>(context ?? "",);
+  const nsfw = parsed.ok ? parsed.value.nsfw : undefined;
+  const rating = typeof nsfw?.rating === "string" && (NSFW_RATING_HIERARCHY as readonly string[]).includes(nsfw.rating,)
+    ? nsfw.rating as MemoryEntry["sourceNsfwRating"]
+    : undefined;
+
+  return {
+    sourceNsfwEnabled: typeof nsfw?.enabled === "boolean" ? nsfw.enabled : undefined,
+    sourceNsfwRating: rating,
+  };
+}
+
 export async function fetchActorMemories(
   db: Kysely<DB>,
-  { actorId, limit = 50, onlyChatId, timelineId, }: FetchMemoriesOpts,
+  { actorId, limit = 50, onlyChatId, timelineId, worldVersion, branchId, }: FetchMemoriesOpts,
 ): Promise<MemoryEntry[]> {
   const rows = await db
     .selectFrom("actor_memories",)
@@ -169,6 +219,31 @@ export async function fetchActorMemories(
           eb("timeline_id", "=", timelineId as string,),
         ],)
       ),)
+    .$if(worldVersion !== undefined, (qb,) => qb.where("world_version", "<=", worldVersion as number,),)
+    // Branch restore: NULL rows are inherited by every branch; bound rows
+    // stay on their own branch.
+    .$if(branchId !== undefined, (qb,) =>
+      qb.where((eb,) =>
+        eb.or([
+          eb("branch_id", "is", null,),
+          eb("branch_id", "=", branchId as string,),
+        ],)
+      ),)
+    // Deterministic candidate ordering. `limit` is a WINDOW over the actor's
+    // rows, not the final ranking, so it must not silently prefer the oldest
+    // rows (SQLite's default rowid order). Pinned rows come first because the
+    // downstream budget/injection stages treat pins as always-keep; then
+    // newest-first by creation, with id as a stable tie-break.
+    //
+    // Importance is deliberately NOT the primary key: callers re-rank after
+    // provision (semantic similarity, then emotion-weighted importance in
+    // `selectWithinBudget`), so sorting by importance here would only narrow
+    // the candidate pool to old high-importance rows and keep dropping new
+    // ones. `created_at` (not `updated_at`) is the stable recency proxy -
+    // access touches `last_accessed_at` only.
+    .orderBy(sql`case when pinned = 'pinned' then 0 else 1 end`, "asc",)
+    .orderBy("created_at", "desc",)
+    .orderBy("id", "asc",)
     .limit(limit,)
     .execute();
 
@@ -208,7 +283,12 @@ export async function fetchActorMemories(
     scope: (r.scope ?? "character") as MemoryEntry["scope"],
     privacy: (r.privacy ?? "shared") as MemoryEntry["privacy"],
     timelineId: r.timeline_id ?? undefined,
+    worldVersion: r.world_version,
+    branchId: r.branch_id ?? undefined,
     shareability: r.shareability,
+    // Rating stamp lives in the existing `context` JSON (namespaced), written
+    // at extraction; legacy rows have no stamp and stay injectable.
+    ...parseNsfwStamp(r.context,),
     emotionImpact: parseEmotionImpact(r.emotion_impact,),
     expiresAt: r.expires_at ?? undefined,
     createdAt: r.created_at,

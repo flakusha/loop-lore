@@ -11,6 +11,7 @@
  * instead of aborting.
  */
 
+import { asError, } from "../../utils";
 import { CaptchaBlockedError, ProviderRateLimitedError, SearchProviderError, } from "./errors";
 import { maySearch, quarantineOnCaptcha, quarantineOnRateLimit, searchBreaker, } from "./quarantine";
 
@@ -72,7 +73,7 @@ export async function searchWithFallback(
         searchBreaker.onFailure(provider.name,);
       }
 
-      failures.push(`${provider.name}: ${(error as Error).message}`,);
+      failures.push(`${provider.name}: ${asError(error,).message}`,);
     }
   }
 

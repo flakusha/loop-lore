@@ -3,7 +3,12 @@
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
-import { EXPECTED_404_NOISE_ALLOWLIST, trackPageErrors, waitForAlpineReady, } from "../../helpers/htmx-alpine";
+import {
+  EXPECTED_404_NOISE_ALLOWLIST,
+  trackPageErrors,
+  waitForAlpineReady,
+  waitForDomState,
+} from "../../helpers/htmx-alpine";
 import { seedAll, } from "../../helpers/seed";
 
 describe("Navigation E2E", () => {
@@ -23,8 +28,13 @@ describe("Navigation E2E", () => {
     await page.goto(ctx.url + path, { waitUntil: "commit", timeout: 30_000, },);
     await page.locator("[data-testid='app-root']",).waitFor({ state: "attached", timeout: 30_000, },);
     await waitForAlpineReady(page,);
-    // sleep: Alpine event binding on nested elements after DOM settle
-    await page.waitForTimeout(500,);
+    // Tighten past the first initialized element: every [x-data] subtree
+    // must have Alpine bindings attached before sidebar clicks dispatch.
+    await waitForDomState(page, () => {
+      const els = Array.from(document.querySelectorAll("[x-data]",),);
+      return els.length > 0 &&
+        els.every((el,) => (el as HTMLElement & { _x_dataStack?: unknown })._x_dataStack !== undefined);
+    }, 15_000,);
   }
 
   async function clickNav(page: Awaited<ReturnType<BrowserTestContext["browser"]["newPage"]>>, selector: string,) {

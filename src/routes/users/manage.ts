@@ -15,12 +15,14 @@ import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { forbidden, notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
-  SettingsUpdateAllowedKeys,
-  SuccessResponse,
+  settingsBodyRejection,
   UserIdParams,
   UserProfileUpdateBody,
 } from "../../validation/schemas";
+import { wouldRemoveLastAdmin, } from "../admin/users";
 import { HttpStatus, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { prepareUserProfilePatch, } from "./settings-patch";
 import type { UsersRoutesOpts, } from "./types";
 
 /**
@@ -36,8 +38,8 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
 
           // Non-admin can only view own profile via /api/users/me
           if (!can(userRole, "admin.users",)) {
@@ -60,6 +62,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get user by ID",
@@ -73,9 +76,9 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
-          const body = (ctx as any).body as typeof UserProfileUpdateBody;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
+          const body = ctx.body;
 
           // User can update own profile; admin can update any
           if (targetId !== userId && !can(userRole, "admin.users",)) {
@@ -84,14 +87,8 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
 
           const updates: Record<string, unknown> = {};
           if (body.displayName !== undefined) { updates.display_name = body.displayName; }
-          if (body.settings) {
-            const settingsResult = safeJsonStringify(body.settings,);
-            if (!settingsResult.ok) {
-              return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
-            }
-
-            updates.settings = settingsResult.value;
-          }
+          const rejection = prepareUserProfilePatch(body.settings, updates,);
+          if (rejection) { return rejection; }
 
           // Check target user exists
           const targetUser = await opts.database
@@ -110,10 +107,12 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           body: UserProfileUpdateBody,
           params: UserIdParams,
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
+            400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Update user by ID",
@@ -127,9 +126,9 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
-          const body = (ctx as any).body as Record<string, unknown>;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
+          const body = ctx.body as Record<string, unknown>;
 
           if (targetId !== userId && !can(userRole, "admin.users",)) {
             return forbidden();
@@ -145,24 +144,10 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             return jsonError({ message: "User not found", status: HttpStatus.NotFound, },);
           }
 
-          // Closed allowlist, same one PATCH /api/settings enforces: without it
-          // the whole body is spread into another user's settings blob.
-          const rejectedKeys = Object.keys(body,).filter(
-            (key,) => !(SettingsUpdateAllowedKeys as readonly string[]).includes(key,),
-          );
-
-          if (rejectedKeys.length > 0) {
-            // Same envelope PATCH /api/settings returns for the same rejection.
-            return Response.json(
-              {
-                error: "Unknown settings keys are not allowed",
-                code: "BAD_REQUEST",
-                details: { rejectedKeys, allowedKeys: [...SettingsUpdateAllowedKeys,], },
-                meta: { api_version: "1", },
-              },
-              { status: HttpStatus.BadRequest, },
-            );
-          }
+          // Closed allowlist and value shapes, same as PATCH /api/settings:
+          // without it the whole body is spread into another user's settings.
+          const rejection = settingsBodyRejection(body,);
+          if (rejection) { return rejection; }
 
           const currentSettings = current.settings ? jsonParseOr(current.settings, {},) : {};
           const merged = { ...currentSettings, ...body, };
@@ -188,6 +173,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Replace user settings",
@@ -199,14 +185,31 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
       .delete(
         `${prefix}/users/:id`,
         async (ctx,) => {
-          const userRole = (ctx as any).userRole as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const { userRole, } = requestAuth(ctx,);
+          const targetId = ctx.params.id;
 
           if (!can(userRole, "admin.users",)) {
             return forbidden();
           }
 
-          await opts.database.deleteFrom("users",).where("id", "=", targetId,).execute();
+          // Keep the count guard and the delete in one transaction: SQLite
+          // serializes writers, so two concurrent deletes cannot both observe
+          // two admins and then both remove one.
+          const refused = await opts.database.transaction().execute(async (trx,) => {
+            if (await wouldRemoveLastAdmin(trx, targetId,)) { return true; }
+            // RAG scope teardown (Y-2/B2): only user-scoped docs go; world/
+            // chat-scoped rows (scope_user_id NULL) belong to those scopes.
+            await trx.deleteFrom("rag_documents",).where("scope_user_id", "=", targetId,).execute();
+            await trx.deleteFrom("users",).where("id", "=", targetId,).execute();
+            return false;
+          },);
+
+          if (refused) {
+            return jsonError({
+              message: "Cannot delete the last admin account",
+              status: HttpStatus.BadRequest,
+            },);
+          }
 
           return jsonNoContent();
         },
@@ -214,8 +217,10 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           params: UserIdParams,
           response: {
             204: t.Void(),
+            400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Delete user",

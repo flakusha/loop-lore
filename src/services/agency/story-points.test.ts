@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import type { DB, } from "../../db";
 import { createInMemoryDb, } from "./__helpers/in-mem-db";
-import { refreshActorStoryPointsCache, } from "./actor-story-points-cache";
 import {
   CapExceededError,
   earnStoryPoints,
@@ -227,6 +226,27 @@ describe("cap enforcement", () => {
     const bal = await getStoryPointBalance(db, ACTOR, null,);
     expect(bal.cap,).toBeNull();
     expect(bal.balance,).toBe(5,);
+  });
+
+  test("concurrent first-time cap sets upsert a single row", async () => {
+    const freshActor = "actor-cap-race";
+    await Promise.all([
+      setStoryPointCap(db, freshActor, WORLD, 10,),
+      setStoryPointCap(db, freshActor, WORLD, 20,),
+    ],);
+
+    const rows = await db
+      .selectFrom("actor_story_points",)
+      .select("id",)
+      .where("actor_id", "=", freshActor,)
+      .where("world_id", "=", WORLD,)
+      .execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect((await getStoryPointBalance(db, freshActor, WORLD,)).cap,).toBe(20,);
+
+    await setStoryPointCap(db, freshActor, WORLD, null,);
+    expect((await getStoryPointBalance(db, freshActor, WORLD,)).cap,).toBeNull();
   });
 
   test("cap enforced separately per (actor, world) tuple", async () => {
@@ -499,24 +519,5 @@ describe("spendStoryPoints — concurrency", () => {
     const bal = await getStoryPointBalance(db, ACTOR, null,);
     expect(bal.balance,).toBe(1,);
     expect(bal.spent_total,).toBe(9,);
-  });
-});
-
-describe("refreshActorStoryPointsCache - best-effort contract", () => {
-  test("resolves instead of rejecting when the denormalization fails", async () => {
-    // A closed handle makes getStoryPointBalance throw. The refresh is
-    // best-effort: the canonical ledger is already committed by the time it
-    // runs, so the failure is logged and absorbed rather than propagated.
-    //
-    // This is exactly what lets earn/spend call it as a bare `void` with no
-    // .catch() - without the internal try/catch those call sites would emit
-    // an unhandled rejection.
-    // BUG-story-points-mutations-double-swallow-cache-refresh-failures.
-    const { db: dead, raw: deadRaw, } = await createInMemoryDb();
-    deadRaw.close();
-
-    await expect(
-      refreshActorStoryPointsCache(dead, ACTOR, null,),
-    ).resolves.toBeUndefined();
   });
 });

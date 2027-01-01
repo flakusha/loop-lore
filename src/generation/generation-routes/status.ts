@@ -6,7 +6,7 @@ import { checkChatAccess, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { getActiveAttemptId, listActiveGenerations, } from "../cancellation-manager";
-import { isChatGenerating, } from "../index";
+import { getBuffer, isChatGenerating, } from "../index";
 
 // ── Route: Check status ───────────────────────────────────
 
@@ -45,9 +45,12 @@ export async function handleGenerationStatus(
     ? (listActiveGenerations().find((g,) => g.attemptId === attemptId) ?? null)
     : null;
 
+  const buffer = getBuffer(chatId,);
+
   return jsonResponse({
     isActive,
     attemptId: attemptId ?? null,
+    lastSeq: buffer ? buffer.currentSequence : null,
     generation: activeGen
       ? {
         attemptId: activeGen.attemptId,

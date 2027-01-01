@@ -2,14 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import { validateFileSize, } from "../../assets/service/validate";
 import { extractCharx, } from "../../characters/charx";
 import { handleImportExportError, } from "../../characters/errors";
 import { parseCharacterCard, } from "../../characters/parser";
+import { ASSETS_DEFAULTS, } from "../../config/sections/assets";
 import type { DB, } from "../../db/schema";
 import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
 import { HttpStatus, jsonError, unauthorizedResponse, } from "../http-utils";
 import { importActor, } from "./actor";
+import type { ImportBytesProvenance, } from "./types";
+
+export type { ImportBytesProvenance, } from "./types";
 
 /**
  * True when the file is a CHARX archive (by extension or ZIP magic bytes).
@@ -37,6 +42,7 @@ async function importFromCharx(
   database: Kysely<DB>,
   userId: string,
   uploadDir: string | undefined,
+  provenance?: ImportBytesProvenance,
 ): Promise<Response> {
   const charxResult = await extractCharx(fileBytes,);
   const charxAssets: { name: string; type: string; data: Buffer }[] = [];
@@ -60,6 +66,7 @@ async function importFromCharx(
     sourceFormat: "charx",
     charxAssets,
     uploadDir,
+    provenance,
   },);
 }
 
@@ -77,6 +84,7 @@ async function importFromStandard(
   database: Kysely<DB>,
   userId: string,
   uploadDir: string | undefined,
+  provenance?: ImportBytesProvenance,
 ): Promise<Response> {
   const result = await parseCharacterCard(fileBytes, filename,);
 
@@ -100,7 +108,48 @@ async function importFromStandard(
     sourceFormat: result.format,
     charxAssets: pngAvatar ? [pngAvatar,] : undefined,
     uploadDir,
+    provenance,
   },);
+}
+
+/**
+ * Import a character card from raw bytes (CHARX or standard).
+ * @param fileBytes
+ * @param filename
+ * @param database
+ * @param userId
+ * @param uploadDir
+ * @param provenance
+ * @returns {Promise<Response>}
+ */
+export async function importFromBytes(
+  fileBytes: Buffer,
+  filename: string,
+  database: Kysely<DB>,
+  userId: string,
+  uploadDir?: string,
+  provenance?: ImportBytesProvenance,
+): Promise<Response> {
+  try {
+    if (isCharxFile(filename, fileBytes,)) {
+      return await importFromCharx(fileBytes, filename, database, userId, uploadDir, provenance,);
+    }
+
+    return await importFromStandard(fileBytes, filename, database, userId, uploadDir, provenance,);
+  } catch (error) {
+    // Handle structured import errors
+    const handled = handleImportExportError(error,);
+    if (handled.handled) {
+      return handled.response;
+    }
+
+    // Handle other errors
+    const parseError = error as { code?: string; message?: string; suggestion?: string };
+    return jsonError({
+      message: parseError.message ?? "Failed to parse character card",
+      status: HttpStatus.BadRequest,
+    },);
+  }
 }
 
 /**
@@ -108,6 +157,8 @@ async function importFromStandard(
  * @param database
  * @param userId
  * @param uploadDir
+ * @param maxFileSize - upload size cap in bytes; defaults to the asset
+ *   pipeline's configured maximum (`assets.maxFileSize`).
  * @returns {Promise<Response>}
  */
 export async function handleImport(
@@ -115,6 +166,7 @@ export async function handleImport(
   database: Kysely<DB>,
   userId: string,
   uploadDir?: string,
+  maxFileSize: number = ASSETS_DEFAULTS.maxFileSize,
 ): Promise<Response> {
   if (!userId) { return unauthorizedResponse(); }
 
@@ -127,6 +179,15 @@ export async function handleImport(
       return jsonError({ message: "file field is required", status: HttpStatus.BadRequest, },);
     }
 
+    // Reject on the parsed File size BEFORE reading the bytes: arrayBuffer()
+    // allocates the whole upload, so an oversized body would be copied into
+    // memory only to be thrown away (memory DoS by an authenticated user).
+    // Same contract as handleUpload (packages/assets upload.ts).
+    const sizeError = validateFileSize(file.size, maxFileSize,);
+    if (sizeError) {
+      return jsonError({ message: sizeError, status: HttpStatus.BadRequest, },);
+    }
+
     const fileBytesResult = safeFromUint8Array(new Uint8Array(await file.arrayBuffer(),),);
     if (!fileBytesResult.ok) {
       return jsonError({ message: fileBytesResult.error.message, status: HttpStatus.BadRequest, },);
@@ -135,26 +196,7 @@ export async function handleImport(
     const fileBytes = fileBytesResult.buffer;
     const filename = file.name ?? "";
 
-    try {
-      if (isCharxFile(filename, fileBytes,)) {
-        return await importFromCharx(fileBytes, filename, database, userId, uploadDir,);
-      }
-
-      return await importFromStandard(fileBytes, filename, database, userId, uploadDir,);
-    } catch (error) {
-      // Handle structured import errors
-      const handled = handleImportExportError(error,);
-      if (handled.handled) {
-        return handled.response;
-      }
-
-      // Handle other errors
-      const parseError = error as { code?: string; message?: string; suggestion?: string };
-      return jsonError({
-        message: parseError.message ?? "Failed to parse character card",
-        status: HttpStatus.BadRequest,
-      },);
-    }
+    return await importFromBytes(fileBytes, filename, database, userId, uploadDir,);
   }
 
   return jsonError({ message: "Expected multipart/form-data", status: HttpStatus.BadRequest, },);

@@ -96,7 +96,7 @@ Accessible from the right panel or the More menu in the chat header. Shows:
 To control context window usage:
 
 - **Token budget**: a configurable maximum token allocation for memories (default: 1024 tokens)
-- **Priority**: when the budget is exceeded, lower-confidence memories are dropped first. Pinned memories are never dropped.
+- **Priority**: when the budget is exceeded, memories rank by emotion-weighted importance (then confidence) and the lowest-ranked are dropped first. Pinned memories are never dropped.
 - **Auto-purge**: if a memory hasn't been referenced in the last N chats (configurable, default 10), it's marked as "stale" and may be dropped when budget is exceeded
 - **User notification**: in Detailed mode, the memory panel shows token usage (e.g., "247 / 1024 tokens used")
 

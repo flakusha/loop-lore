@@ -1,0 +1,6 @@
+# Frontend configuration example (YAML)
+# Domain: frontend — frontend rendering mode
+# Twin of config.frontend.example.toml
+
+frontend:
+  mode: "htmx" # htmx (default) | spa | none (API-only)

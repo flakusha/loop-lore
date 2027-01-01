@@ -8,15 +8,18 @@
  *      (3-digit numeric prefix). Stray .ts (README siblings, helpers,
  *      tests) get flagged.
  *   2. Numeric prefixes are unique within the loader scope
- *      (src/db/migrations/) — the directory migrate.ts's readdirSync
- *      actually scans. Duplicate prefixes there were the original
- *      ticket's failure mode (041a_/041b_ etc. ordered alphabetically
- *      by localeCompare rather than by author intent).
- *   3. Names sort numerically by prefix, then alphabetically — the same
- *      rule src/db/migrate.ts:compareMigrationNames enforces at runtime.
+ *      (src/db/migrations/) — the directory the production loader scans.
+ *      Duplicate prefixes were the original ticket's failure mode
+ *      (041a_/041b_ etc. ordered alphabetically rather than by author intent).
  *
- * Post-collapse (DB v0), migrations/ holds a single 001_init.ts plus any
- * future NNN_*.ts appends; no parts/ subdirectory exists.
+ * Load order is NOT a filesystem-order invariant: src/db/migrate.ts sorts
+ * its readdir snapshot with compareMigrationNames, so ordering is identical
+ * on dev and in fresh worktrees. The comparator is tested directly in
+ * check-migration-ordering.test.ts; this gate covers only what a sort cannot
+ * fix — stray files and ambiguous prefixes.
+ *
+ * The S2 baseline holds 001_core.ts through 014_support_singletons.ts plus
+ * later NNN_*.ts appends; no parts/ subdirectory exists.
  *
  * BUG-migration-ordering-ambiguous-via-localecompare-duplicate-num.
  *
@@ -41,6 +44,19 @@ interface FileRow {
   readonly relDir: string;
 }
 
+/** Next free numeric prefix after the largest occupied slot (001 when none). */
+export const nextFreePrefix = (prefixes: readonly number[],): number =>
+  prefixes.reduce((max, p,) => Math.max(max, p,), 0,) + 1;
+
+/** Prefixes missing between 1 and the largest occupied slot (gapless rule). */
+export const missingPrefixes = (prefixes: readonly number[],): number[] => {
+  const present = new Set(prefixes,);
+  const max = prefixes.reduce((m, p,) => Math.max(m, p,), 0,);
+  const missing: number[] = [];
+  for (let i = 1; i <= max; i++) { if (!present.has(i,)) { missing.push(i,); } }
+  return missing;
+};
+
 const LOADER_SCOPE: ReadonlyArray<{ abs: string; relDir: string }> = [
   { abs: MIGRATIONS_ROOT, relDir: "src/db/migrations", },
 ];
@@ -62,6 +78,9 @@ const scanScope = (scope: ReadonlyArray<{ abs: string; relDir: string }>,): Scop
     }
     for (const entry of entries) {
       if (!entry.endsWith(".ts",)) { continue; }
+      // Static loader registry (bundle-safe imports): not a migration file,
+      // and the runtime loader no longer discovers files by directory scan.
+      if (entry === "registry.ts") { continue; }
       const m = entry.match(FILENAME,);
       if (m) { collected.push({ name: entry, prefix: m[1]!, relDir, },); }
       else { stray.push(path.join(relDir, entry,),); }
@@ -101,6 +120,7 @@ const groupByPrefix = (rows: readonly FileRow[],): Record<string, FileRow[]> => 
   return grouped;
 };
 
+const loaderPrefixes = loaderReport.collected.map((f,) => Number(f.prefix,));
 const loaderCollisions = Object.entries(groupByPrefix(loaderReport.collected,),)
   .filter(([, files,],) => files.length > 1);
 if (loaderCollisions.length === 0) {
@@ -115,28 +135,25 @@ if (loaderCollisions.length === 0) {
     console.error(`      prefix ${prefix}:`,);
     for (const f of files) { console.error(`        - ${path.join(f.relDir, f.name,)}`,); }
   }
+  const slot = String(nextFreePrefix(loaderPrefixes,),).padStart(3, "0",);
+  console.error(
+    `      renumber the later-landing branch's colliding migration(s) to the next free prefix ${slot}`,
+    `(preserve order; update the filename, header comment, and registry.ts)`,
+  );
 }
 
-const numericSort = (a: FileRow, b: FileRow,): number => {
-  if (a.prefix !== b.prefix) { return Number(a.prefix,) - Number(b.prefix,); }
-  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-};
-const sorted = [...loaderReport.collected,].sort(numericSort,);
-let orderOk = true;
-for (let i = 0; i < sorted.length; i++) {
-  if (sorted[i] !== sorted[i]) {
-    orderOk = false;
-    break;
+const missing = missingPrefixes(loaderPrefixes,);
+if (missing.length > 0) {
+  fail(`loader scope: numeric prefix gaps (${missing.length}): ${missing.join(", ",)}`,);
+} else if (loaderPrefixes.length > 0) {
+  ok(`loader scope: prefixes are gapless from 001`,);
+}
+console.log(`  next free prefix: ${String(nextFreePrefix(loaderPrefixes,),).padStart(3, "0",)}`,);
+
+if (import.meta.main) {
+  if (failed) {
+    console.error("\nMigration ordering gate FAILED.",);
+    process.exit(1,);
   }
+  console.log("\nMigration ordering gate PASSED.",);
 }
-if (orderOk) {
-  ok("loader scope: declared order is stable under numeric + alphabetical comparator",);
-} else {
-  fail("loader scope: declared order disagrees with comparator — re-run after sort fix",);
-}
-
-if (failed) {
-  console.error("\nMigration ordering gate FAILED.",);
-  process.exit(1,);
-}
-console.log("\nMigration ordering gate PASSED.",);

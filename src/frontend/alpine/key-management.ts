@@ -8,6 +8,7 @@
  * Renders in the settings modal under the "keys" tab.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { formatDisplayDate, } from "./chat-utils/time";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -56,7 +57,11 @@ keyManagement = function() {
           throw new Error(t("crypto.keyLoadFailed",),);
         }
 
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as Record<string, any>;
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.keys = data.keys ?? [];
       } catch (error) {
         this.error = error instanceof Error ? error.message : t("crypto.keyLoadFailed",);
@@ -82,7 +87,11 @@ keyManagement = function() {
         },);
 
         if (!res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           throw new Error(data.message ?? t("crypto.keyGenerateFailed",),);
         }
 
@@ -101,6 +110,10 @@ keyManagement = function() {
      * @returns {Promise<void>}
      */
     async rotateKey() {
+      if (
+        !confirm("Rotate the active encryption key? Existing encrypted data is re-encrypted; this cannot be undone.",)
+      ) { return; }
+
       this.loading = true;
       this.error = null;
       try {
@@ -110,7 +123,11 @@ keyManagement = function() {
         },);
 
         if (!res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           throw new Error(data.message ?? t("crypto.keyRotateFailed",),);
         }
 
@@ -147,7 +164,11 @@ keyManagement = function() {
         },);
 
         if (!res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           throw new Error(data.message ?? t("crypto.keyRevokeFailed",),);
         }
 

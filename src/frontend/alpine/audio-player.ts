@@ -15,6 +15,8 @@
  * reload. Track URLs are asset raw URLs (`/api/v1/assets/<id>/raw`), the
  * shape the ambient-generation route returns.
  */
+import { clamp, } from "../../utils";
+import { parseFloatOr, } from "../utils/parse-number";
 import type { AlpineState, } from "./types";
 
 /** Slowest playback speed the speed control offers. */
@@ -112,9 +114,9 @@ function readStoredVolume(): number | null {
   try {
     const raw = localStorage.getItem(VOLUME_STORAGE_KEY,);
     if (raw === null) { return null; }
-    const parsed = Number.parseFloat(raw,);
+    const parsed = parseFloatOr(raw, Number.NaN,);
     if (!Number.isFinite(parsed,)) { return null; }
-    return Math.min(Math.max(parsed, 0,), 1,);
+    return clamp(parsed, 0, 1,);
   } catch {
     return null;
   }
@@ -149,9 +151,9 @@ export function audioPlayerFactory(options: AudioPlayerOptions = {},): AlpineSta
     ready: false,
     currentTime: 0,
     duration: 0,
-    volume: Math.min(Math.max(options.volume ?? stored ?? 1, 0,), 1,),
+    volume: clamp(options.volume ?? stored ?? 1, 0, 1,),
     muted: false,
-    speed: Math.min(Math.max(options.speed ?? 1, MIN_SPEED,), MAX_SPEED,),
+    speed: clamp(options.speed ?? 1, MIN_SPEED, MAX_SPEED,),
     loop: options.loop ?? false,
     error: "",
 
@@ -218,7 +220,7 @@ export function audioPlayerFactory(options: AudioPlayerOptions = {},): AlpineSta
      */
     seekTo(seconds: number,): void {
       const limit = this.duration > 0 ? this.duration : Number.MAX_SAFE_INTEGER;
-      const target = Math.min(Math.max(Number.isFinite(seconds,) ? seconds : 0, 0,), limit,);
+      const target = clamp(Number.isFinite(seconds,) ? seconds : 0, 0, limit,);
       const audio = this._audio();
       if (audio) { audio.currentTime = target; }
       this.currentTime = target;
@@ -237,7 +239,7 @@ export function audioPlayerFactory(options: AudioPlayerOptions = {},): AlpineSta
      * @returns {void}
      */
     setVolume(value: number,): void {
-      const volume = Math.min(Math.max(Number.isFinite(value,) ? value : 0, 0,), 1,);
+      const volume = clamp(Number.isFinite(value,) ? value : 0, 0, 1,);
       this.volume = volume;
       const audio = this._audio();
       if (audio) { audio.volume = volume; }
@@ -258,7 +260,7 @@ export function audioPlayerFactory(options: AudioPlayerOptions = {},): AlpineSta
      * @returns {void}
      */
     setSpeed(value: number,): void {
-      const speed = Math.min(Math.max(Number.isFinite(value,) ? value : 1, MIN_SPEED,), MAX_SPEED,);
+      const speed = clamp(Number.isFinite(value,) ? value : 1, MIN_SPEED, MAX_SPEED,);
       this.speed = speed;
       const audio = this._audio();
       if (audio) { audio.playbackRate = speed; }

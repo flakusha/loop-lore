@@ -9,7 +9,7 @@
 
 
 **Status:** Done
-**Status Note:** fixed 2026-09-05
+**Status Note:** fixed 2026-09-05. 2026-12-26 re-verified: NaN fallback fix in `src/memory/purge.ts` stands (see Resolution); the re-decay anchor issue tracked on `TASK-memory-decay-logic` is separate and remains open.
 **Priority:** medium
 **Effort:** Small
 

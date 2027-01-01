@@ -25,7 +25,9 @@
 import { type ChildProcess, spawn, } from "node:child_process";
 import fs from "node:fs";
 import { delimiter, join, } from "node:path";
-import { safeJsonStringify, } from "../../utils";
+import { TtlCache, } from "../../cache/ttl-cache";
+import { asError, safeJsonStringify, } from "../../utils";
+import { scrubEnv, } from "./env-scrub";
 
 /** Availability verdict for one profile's configured binary. */
 export type HarnessBinaryAvailability =
@@ -62,7 +64,7 @@ const DEFAULT_VERSION_TIMEOUT_MS = 2_500;
  * Verdict cache, keyed by (PATH scope, command[0]). Populated lazily by
  * {@link probeHarnessCommand}; cleared only by the reset seam.
  */
-const cache = new Map<string, HarnessBinaryAvailability>();
+const cache = new TtlCache<HarnessBinaryAvailability>();
 
 /**
  * Reset the verdict cache — test seam, mirroring
@@ -129,9 +131,9 @@ function probeVersion(binary: string, timeoutMs: number,): Promise<VersionProbeO
   };
 
   try {
-    child = spawn(binary, ["--version",], { stdio: ["ignore", "pipe", "pipe",], },);
+    child = spawn(binary, ["--version",], { stdio: ["ignore", "pipe", "pipe",], env: scrubEnv(), },);
   } catch (error) {
-    done({ spawned: false, reason: `spawn failed: ${(error as Error).message}`, },);
+    done({ spawned: false, reason: `spawn failed: ${asError(error,).message}`, },);
     return promise;
   }
 
@@ -196,7 +198,7 @@ async function runProbe(
       ? { available: true, version: outcome.version, }
       : { available: false, reason: outcome.reason, };
   } catch (error) {
-    return { available: false, reason: `probe failed: ${(error as Error).message}`, };
+    return { available: false, reason: `probe failed: ${asError(error,).message}`, };
   }
 }
 

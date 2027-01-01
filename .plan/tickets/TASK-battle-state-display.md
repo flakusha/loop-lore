@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Wontfix
+**Status:** Done
 **Status Note:** superseded as a standalone component — the state display shipped inside the chat battle panel (`src/frontend/battle/render.ts` roster): HP progressbar (`health-bar.ts`), status-effect badges (`status-effects.ts`), environmental-effect badges (`environmental-effects.ts`), current-turn highlight and queue (`turn-order.ts`), mobile layout (`src/public/css/vn.css:1270`). Position display, battle-phase indicator and mana/stamina bars have no payload source and are not tracked gaps.
 **Priority:** P0 — Critical
 **Caveats:** superseded — no new code; stale-state risk if the battle roster widget regresses
@@ -227,3 +227,13 @@ export interface BattleEnvironment {
 - TASK-battle-action-selector.md
 - TASK-battle-turn-order.md
 - TASK-battle-log.md
+
+## Resolution (2027-01-01)
+
+Superseded standalone state display shipped inside the chat-embedded battle panel (see Status Note).
+
+- Roster/HP/conditions: `src/frontend/battle/render.ts:81-116` (`renderRoster`, health bar); `src/frontend/battle/health-bar.ts:33-48`; status badges `src/frontend/battle/status-effects.ts:19-39`; environmental badges `src/frontend/battle/environmental-effects.ts:23-47`.
+- Turn order strip: `src/frontend/battle/turn-order.ts:37-54,62-93`, wired in `src/frontend/battle/panel.ts:226`.
+- Battle log: `src/frontend/battle/battle-log.ts` (`role=log`, `scrollToLatest`, roll chip at :53-71); CSS `src/public/css/vn.css:1049,1058,1114`.
+- Tests: `src/frontend/battle/health-bar.test.ts`, `turn-order.test.ts`, `status-effects.test.ts`, `environmental-effects.test.ts`, `battle-log.test.ts`.
+- Residual: mana/stamina bars, combatant position and battle-phase display have no payload source and remain out of scope per the Status Note.

@@ -8,13 +8,21 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { __unregisterCommandForTests, type CommandContext, registerCommand, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getProvider, registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import { createLogger, } from "../../logger";
+import { type PrincipalKind, principalKind, } from "../../middleware/principal-kind";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertAssets, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertAssets,
+  insertChatParticipants,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { createRoutes, } from "./create";
 
@@ -51,15 +59,19 @@ const registryPristine = (() => {
  * @param userId
  * @param userRole
  * @param config
+ * @param kind - server-minted principal kind for the request fixture
+ * @param credentialId - server-minted credential id for the fixture
  */
 function makeApp(
   db: Kysely<DB>,
   userId: string | null,
   userRole: string | null,
   config: Config = testConfig,
+  kind?: PrincipalKind,
+  credentialId: string | null = null,
 ): Elysia {
   return new Elysia({ name: "test-create-coverage", },)
-    .derive({ as: "scoped", }, () => ({ userId, userRole, }),)
+    .derive({ as: "scoped", }, () => ({ userId, userRole, principalKind: kind, credentialId, }),)
     .use(createRoutes({ database: db, config, },),) as unknown as Elysia;
 }
 
@@ -187,6 +199,36 @@ describe("createRoutes coverage", () => {
     expect(res.status,).toBe(404,);
   });
 
+  test("a public-chat non-member gets 404 and no row is written", async () => {
+    // Public chat: checkChatAccess passes for a stranger, so the denial
+    // below is provably the membership gate, not the access lookup.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", chatA,).execute();
+    try {
+      const app = makeApp(db, stranger, "user",);
+      const res = await postMessage(app, chatA, { content: "drive-by send", },);
+      expect(res.status,).toBe(404,);
+      const rows = await db
+        .selectFrom("messages",)
+        .select("id",)
+        .where("chat_id", "=", chatA,)
+        .where("content_plaintext", "=", "drive-by send",)
+        .execute();
+
+      expect(rows,).toHaveLength(0,);
+    } finally {
+      await db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", chatA,).execute();
+    }
+  });
+
+  test("a participant can still send (membership gate passes)", async () => {
+    const member = uid();
+    await seedUser(db, member, "Member",);
+    await insertChatParticipants(db, chatA, member, {} as never,);
+    const app = makeApp(db, member, "user",);
+    const res = await postMessage(app, chatA, { content: "member hello", },);
+    expect(res.status,).toBe(201,);
+  });
+
   test("idempotency key collapses retried POSTs to one row", async () => {
     const app = makeApp(db, owner, "user",);
     const key = `idem-${uid()}`;
@@ -250,14 +292,13 @@ describe("createRoutes coverage", () => {
     expect(id2.id,).toBe(id1.id,);
   });
 
-  test("idempotencyKey: very long key (1 KB) is accepted", async () => {
-    // No maxLength on idempotencyKey in the schema. Pin that pathological
-    // keys pass validation. (Pin the contract; downstream consumers may
-    // want to bound this themselves.)
+  test("idempotencyKey: maxLength boundary (255 accepted, 256 rejected)", async () => {
     const app = makeApp(db, owner, "user",);
-    const longKey = "k".repeat(1024,);
-    const res = await postMessage(app, chatA, { content: "long key", idempotencyKey: longKey, },);
-    expect(res.status,).toBe(201,);
+    const atLimit = await postMessage(app, chatA, { content: "long key", idempotencyKey: "k".repeat(255,), },);
+    expect(atLimit.status,).toBe(201,);
+
+    const overLimit = await postMessage(app, chatA, { content: "long key", idempotencyKey: "k".repeat(256,), },);
+    expect(overLimit.status,).toBe(422,);
   });
 
   test("content: whitespace-only ('   ') is rejected with 400 (BUG-message-whitespace-only-accepted)", async () => {
@@ -353,7 +394,7 @@ describe("createRoutes coverage", () => {
   });
 
   test("explicit attachment plus an @asset mention of the same asset dedupe to one row", async () => {
-    const assetId = "asset-mention-2";
+    const assetId = crypto.randomUUID();
     await insertAssets(db, owner, "n.png", "image/png", "image", 10, "/n.png", { id: assetId, },);
     const app = makeApp(db, owner, "user",);
     const res = await postMessage(app, chatA, {
@@ -444,4 +485,28 @@ describe("createRoutes coverage", () => {
       }
     },
   );
+
+  test("threads the server-derived principal through POST into the command ctx", async () => {
+    const commandName = "principal-threading-probe";
+    let captured: CommandContext | undefined;
+    registerCommand(commandName, async (_args, ctx,) => {
+      captured = ctx;
+      return { handled: true, systemMessage: "probe-ran", };
+    }, { capabilities: ["read-chat",], },);
+
+    try {
+      const fixtureKind = principalKind("internal-service",);
+      const app = makeApp(db, owner, "user", testConfig, fixtureKind, "cred-probe",);
+      const res = await postMessage(app, chatA, { content: `/${commandName}`, },);
+
+      expect(res.status,).toBe(200,);
+      expect(captured?.principal,).toEqual({
+        kind: fixtureKind,
+        userId: owner,
+        credentialId: "cred-probe",
+      },);
+    } finally {
+      __unregisterCommandForTests(commandName,);
+    }
+  });
 });

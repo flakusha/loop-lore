@@ -63,6 +63,11 @@ export function exportBaseFields(character: CanonicalCharacter,): Record<string,
     data.extensions = character.extensions;
   }
 
+  // Self-reported provenance travels with the exported card.
+  if (character.contentProvenance !== undefined) {
+    data.contentProvenance = character.contentProvenance;
+  }
+
   return data;
 }
 
@@ -123,6 +128,7 @@ export function exportLorebook(
     scan_depth: lorebook.scan_depth,
     token_budget: lorebook.token_budget,
     recursive_scanning: lorebook.recursive_scanning,
+    ...(lorebook.contentProvenance === undefined ? {} : { contentProvenance: lorebook.contentProvenance, }),
     entries: exportLorebookEntries(lorebook.entries, options,),
   };
 }

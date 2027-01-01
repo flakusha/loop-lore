@@ -1,0 +1,18 @@
+# Prompt configuration example (YAML)
+# Domain: prompt — prompt-assembly token budgets and recall caps
+# Twin of config.prompt.example.toml
+
+prompt:
+  loreTokenBudget: 1024 # 128-8192; world-lore section token budget
+  memoryTokenBudget: 1024 # 128-8192; injected memories token budget
+  itemsTokenBudget: 1024 # 128-8192; carried/visible items token budget
+  recommendedContextTokens: 0 # 0 = follow model window; 1024-2000000 caps it explicitly
+  loreMaxCandidates: 1000 # max lore entries loaded per section before budget admission
+  loreMaxSteerings: 5 # max steering entries injected per prompt
+  loreMaxConvergentEvents: 10 # max convergent timeline events injected per prompt
+  memoryFetchLimit: 50 # max candidate memories fetched for the speaking actor
+  memoryOtherParticipantLimit: 5 # max candidate memories fetched per non-speaking participant
+  memorySemanticWindowMessages: 5 # recent messages embedded as the semantic-recall query
+  memorySemanticMinScore: 0.3 # minimum cosine score for a semantically recalled memory
+  compactionModelRole: "aux" # aux | general; model role for LLM context compaction summaries
+  lorePrefilter: "auto" # auto | off; FTS5 lore prefilter mode

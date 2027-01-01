@@ -6,7 +6,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertAssets, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { createAssetProviders, } from "./assets";
+import { countAssetMatches, createAssetProviders, } from "./assets";
 
 let db: Kysely<DB>;
 let sqlite: Database;
@@ -98,5 +98,62 @@ describe("search/providers/assets (exact)", () => {
     );
 
     expect(denied,).toEqual([],);
+  });
+});
+
+describe("countAssetMatches (bounded SQL count)", () => {
+  test("term count parity with fuzzy hits, per visibility", async () => {
+    const { fuzzy, } = createAssetProviders(db,);
+    const ownerHits = await fuzzy({ q: "tavern", mode: "fuzzy", }, { kind: "assets", userId: ownerId, },);
+    expect(await countAssetMatches(db, { q: "tavern", userId: ownerId, },),).toBe(ownerHits.length,);
+    expect(await countAssetMatches(db, { q: "tavern", userId: ownerId, },),).toBe(2,);
+
+    const strangerHits = await fuzzy({ q: "tavern", mode: "fuzzy", }, { kind: "assets", userId: strangerId, },);
+    expect(await countAssetMatches(db, { q: "tavern", userId: strangerId, },),).toBe(strangerHits.length,);
+    expect(await countAssetMatches(db, { q: "tavern", userId: strangerId, },),).toBe(1,);
+  });
+
+  test("browse count = every visible filtered row", async () => {
+    expect(await countAssetMatches(db, { q: "", userId: ownerId, dsl: { conditions: [], }, },),).toBe(3,);
+    expect(await countAssetMatches(db, { q: "", userId: strangerId, dsl: { conditions: [], }, },),).toBe(2,);
+    expect(await countAssetMatches(db, { q: "", userId: ownerId, },),).toBe(0,);
+  });
+
+  test("cap early-stops at cap+1 while exact count stays exact", async () => {
+    for (let i = 0; i < 3; i++) {
+      await insertAssets(
+        db,
+        ownerId,
+        `Cap tavern ${i}.png`,
+        "image/png",
+        AssetType.Image,
+        10,
+        `/cap-${i}.png`,
+        { visibility: AssetVisibility.Private, } as never,
+      );
+    }
+
+    expect(await countAssetMatches(db, { q: "tavern", userId: ownerId, },),).toBe(5,);
+    expect(await countAssetMatches(db, { q: "tavern", userId: ownerId, cap: 2, },),).toBe(3,);
+    expect(await countAssetMatches(db, { q: "tavern", userId: ownerId, cap: 99, },),).toBe(5,);
+  });
+
+  test("sort name and offset page the fuzzy tier disjointly", async () => {
+    const named = createAssetProviders(db, null, { sort: "name", },);
+    const page1 = await named.fuzzy(
+      { q: "tavern", mode: "fuzzy", topK: 2, },
+      { kind: "assets", userId: ownerId, },
+    );
+
+    const names = page1.map((h,) => h.payload.filename);
+    expect(names,).toEqual([...names,].sort(),);
+    const paged = createAssetProviders(db, null, { sort: "name", offset: 2, },);
+    const page2 = await paged.fuzzy(
+      { q: "tavern", mode: "fuzzy", topK: 2, },
+      { kind: "assets", userId: ownerId, },
+    );
+
+    const overlap = page1.filter((h,) => page2.some((p,) => p.id === h.id));
+    expect(overlap,).toEqual([],);
   });
 });

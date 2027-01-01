@@ -4,11 +4,12 @@
 # FEAT: Message Swipe & Replay Branch (Regenerate / Retry Generation)
 
 **Status:** Not Started
+**Status Note:** Shipped branch/swipe pieces checked below (2026-12-13); replay-branch endpoint, source-kind provenance and generate-from remain open.
 **Priority:** medium
 **Effort:** Medium
-**Summary:** (none captured)
-**Context:** (none captured)
-**Acceptance Criteria:** (none captured)
+**Summary:** Swipe/replay branch: shipped pieces Done; provenance + generate-from AC retained.
+**Context:** XG-22 stale-premise close/flip, 2026-12-13 duplicate check; epic-messages.
+**Acceptance Criteria:** Checked = shipped branch/swipe pieces; unchecked = replay + provenance + generate-from.
 
 
 **Status**: Not Started
@@ -39,7 +40,7 @@ Two related capabilities, both in scope:
 
 ## Current State (verified)
 
-The infrastructure already exists in code and docs; only the plan + some wiring is missing:
+2026-12-13: the shipped branch/swipe pieces in this table are marked Done in the AC below; the replay-branch endpoint, source-kind provenance and generate-from wiring remain open:
 
 | Piece                                           | Status | Location                                                   |
 | ----------------------------------------------- | ------ | ---------------------------------------------------------- |
@@ -79,15 +80,19 @@ online chat. Regenerate overrides (temperature/model) are per-request, not bound
 
 ## Acceptance Criteria
 
-- [ ] `POST /api/messages/:id/regenerate` creates a new sibling variant (not a mutation)
-- [ ] `swipe_index` increments; old variant preserved as alternative
-- [ ] Active-timeline flatten selects the new variant; old branch reachable via swipe
-- [ ] Regenerate latest message works via `TASK-quick-regen-button` mechanics
-- [ ] Optional `carryDescendants` replays the subtree under the new branch
-- [ ] Permission check (author/owner); idempotency (no concurrent regen)
-- [ ] UI: variant counter updates, swipe left/right cycles, swipe-right-on-last requests new gen
-- [ ] Online chat allows swipe/replay (session-state op); no key-mechanic mutation
-- [ ] Tests: variant creation, flatten with new branch, counter, idempotency
+- [x] `swipe_index` increments; old variant preserved as alternative (shipped).
+- [x] Active-timeline flatten selects variants; old branch reachable via swipe (shipped).
+- [x] Regenerate latest message works via `TASK-quick-regen-button` mechanics (shipped).
+- [x] UI: variant counter updates, swipe left/right cycles (shipped).
+- [x] Online chat allows swipe/replay (session-state op); no key-mechanic mutation (shipped).
+- [ ] Replay AC: `POST /api/messages/:id/regenerate` creates a new sibling variant (not a mutation).
+- [ ] Optional `carryDescendants` replays the subtree under the new branch.
+- [ ] Permission check (author/owner); idempotency (no concurrent regen).
+- [ ] Source-kind provenance on variants (generation/import/manual).
+- [ ] `POST /api/messages/:id/generate-from` reusing `forkBranch` + `switchActiveBranch`.
+- [ ] Message-list label for the active variant/branch.
+- [ ] UI: swipe-right-on-last requests a new generation via `generate-from`.
+- [ ] Tests: variant creation, flatten with new branch, counter, idempotency, provenance.
 
 ## Files
 

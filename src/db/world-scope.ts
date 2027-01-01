@@ -5,9 +5,11 @@
  * Shared world-scoping helpers.
  *
  * Every `world_id`-scoped table in the game domain (crafting, gathering,
- * recipes, …) needs the same WHERE clause pre-applied to every SELECT,
- * UPDATE, and DELETE. Inlining `db.selectFrom(table).where("world_id",
- * "=", worldId)` at every call site is noisy and easy to get wrong.
+ * recipes, …) needs the same WHERE clause pre-applied to every SELECT.
+ * `worldScoped` returns a `SelectQueryBuilder` only — UPDATE/DELETE call
+ * sites still apply the `world_id` predicate themselves. Inlining
+ * `db.selectFrom(table).where("world_id", "=", worldId)` at every call
+ * site is noisy and easy to get wrong.
  *
  * This module lifts that pattern into two reusable pieces:
  *
@@ -42,18 +44,25 @@ export type WorldScopedTable = {
  *     const q = worldScoped(db, "crafting_station_instances", worldId);
  *     const rows = await q.selectAll().execute();
  *
+ * The returned builder is world-scoped and UNBOUNDED by default; callers
+ * should chain `.limit(n)` (or pass `limit`) when the result set can be
+ * large. Omitting a limit is deliberate so list reads are never silently
+ * truncated.
+ *
  * Accepts any Kysely-compatible `DB` handle, including the test-only
  * `Kysely<DB>` and the production handle exposed by `getDatabase()`.
  *
  * @param db      Kysely database handle.
  * @param table   Table name (must be in `WorldScopedTable`).
  * @param worldId World id to scope the query to.
+ * @param limit   Optional row cap; non-finite values are ignored.
  * @returns A query builder ready for the caller to chain against.
  */
 export function worldScoped<T extends WorldScopedTable,>(
   db: Kysely<DB>,
   table: T,
   worldId: string,
+  limit?: number,
 ): SelectQueryBuilder<DB, T, {}> {
   // Kysely's `selectFrom` over a union of `WorldScopedTable` types
   // produces a builder whose `.where()` signature is incompatible across
@@ -61,7 +70,12 @@ export function worldScoped<T extends WorldScopedTable,>(
   // The structural invariant is guaranteed by `WorldScopedTable` (every
   // table in the union has `world_id`), so we narrow with a cast.
   const base = db.selectFrom(table,) as SelectQueryBuilder<DB, T, {}>;
-  return base.where("world_id" as never, "=", worldId as never,) as SelectQueryBuilder<DB, T, {}>;
+  const scoped = base.where("world_id" as never, "=", worldId as never,);
+  // Omitting a limit leaves the query unbounded; a non-finite limit
+  // (NaN, ±Infinity) is ignored rather than bound into SQL.
+  return (typeof limit === "number" && Number.isFinite(limit,)
+    ? scoped.limit(Math.max(Math.trunc(limit,), 1,),)
+    : scoped) as SelectQueryBuilder<DB, T, {}>;
 }
 
 /**

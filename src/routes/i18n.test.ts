@@ -33,6 +33,7 @@ interface LocaleEntry {
 interface LocaleListBody {
   locales?: LocaleEntry[];
   default?: string;
+  supportsAuto?: boolean;
   error?: string;
   locale?: string;
 }
@@ -57,6 +58,7 @@ describe("i18n routes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as LocaleListBody;
     expect(body.default,).toBe("en",);
+    expect(body.supportsAuto,).toBe(true,);
     expect(body.locales?.length,).toBeGreaterThanOrEqual(10,);
 
     const en = body.locales?.find((l,) => l.id === "en");
@@ -128,6 +130,33 @@ describe("i18n routes", () => {
     expect((await res.json() as LocaleListBody).error,).toBeDefined();
   });
 
+  test("PATCH /i18n/locale rejects prototype keys with the unsupported-locale error", async () => {
+    const unsupported = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/i18n/locale", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locale: "xx", },),
+      },),
+    );
+
+    const unsupportedBody = await unsupported.json() as LocaleListBody;
+
+    for (const key of ["constructor", "toString", "valueOf", "__proto__", "hasOwnProperty",]) {
+      const res = await makeApp(db, "user1",).handle(
+        new Request("http://localhost/api/i18n/locale", {
+          method: "PATCH",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ locale: key, },),
+        },),
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = await res.json() as LocaleListBody;
+      expect(body.error,).toBeDefined();
+      expect(body.error,).toBe(unsupportedBody.error,);
+    }
+  });
+
   test("PATCH /i18n/locale persists locale in user settings", async () => {
     const res = await makeApp(db, "user1",).handle(
       new Request("http://localhost/api/i18n/locale", {
@@ -148,6 +177,28 @@ describe("i18n routes", () => {
 
     const settings = JSON.parse(user?.settings ?? "{}",) as Record<string, unknown>;
     expect(settings.locale,).toBe("ja",);
+  });
+
+  test("PATCH /i18n/locale accepts auto and stores the sentinel", async () => {
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/i18n/locale", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locale: "auto", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect((await res.json() as LocaleListBody).locale,).toBe("auto",);
+
+    const user = await db
+      .selectFrom("users",)
+      .select("settings",)
+      .where("id", "=", "user1",)
+      .executeTakeFirst();
+
+    const settings = JSON.parse(user?.settings ?? "{}",) as Record<string, unknown>;
+    expect(settings.locale,).toBe("auto",);
   });
 
   test("PATCH /i18n/locale preserves existing settings", async () => {

@@ -6,10 +6,13 @@
 import { describe, expect, test, } from "bun:test";
 import type { AssistantWorkflowConfig, } from "../config/sections/templates";
 import {
+  emitAssistantTrace,
   findWorkflowById,
+  isAssistantTraceEnabled,
   matchWorkflowIntent,
   matchWorkflowTrigger,
   routeAssistantMessage,
+  routeAssistantMessageTraced,
   withShadowSteering,
 } from "./workflow-routing";
 
@@ -136,6 +139,78 @@ describe("routeAssistantMessage", () => {
       const target = routeAssistantMessage({ message, workflows: [VIDEO, ENTITY,], isStoryMode: false, },);
       expect(target,).toBeDefined();
       expect(target.kind,).toMatch(/^(command|workflow|gm|chat)$/,);
+    }
+  });
+});
+
+describe("routeAssistantMessageTraced (S2 trace)", () => {
+  test("command route carries the matched command name", () => {
+    const routed = routeAssistantMessageTraced({ message: "/roll 2d6", workflows: [VIDEO,], isStoryMode: true, },);
+    expect(routed.target,).toEqual({ kind: "command", name: "roll", },);
+    expect(routed.trace,).toEqual({ kind: "command", name: "roll", },);
+  });
+
+  test("trigger match records workflow id + trigger kind", () => {
+    const routed = routeAssistantMessageTraced({
+      message: "minimax video of a harbor",
+      workflows: [VIDEO,],
+      isStoryMode: true,
+    },);
+
+    expect(routed.trace,).toEqual({ kind: "workflow", workflowId: "video-minimax-h3", matchKind: "trigger", },);
+  });
+
+  test("intent match records workflow id + intent kind", () => {
+    const entity: AssistantWorkflowConfig = {
+      ...makeWorkflow("entity-npc",),
+      intent: { type: "generate", target: "npc", },
+      entityType: "npc",
+    };
+
+    const routed = routeAssistantMessageTraced({
+      message: "I need a new npc for the tavern",
+      workflows: [entity,],
+      isStoryMode: false,
+    },);
+
+    expect(routed.trace,).toEqual({ kind: "workflow", workflowId: "entity-npc", matchKind: "intent", },);
+  });
+
+  test("gm and chat fallbacks carry deterministic reasons", () => {
+    expect(routeAssistantMessageTraced({ message: "hello", workflows: [], isStoryMode: true, },).trace,).toEqual({
+      kind: "gm",
+      reason: "story-mode",
+    },);
+
+    expect(routeAssistantMessageTraced({ message: "hello", workflows: [], isStoryMode: false, },).trace,).toEqual({
+      kind: "chat",
+      reason: "no-match",
+    },);
+  });
+
+  test("trace never embeds the raw message", () => {
+    const routed = routeAssistantMessageTraced({
+      message: "hello SECRET-PROMPT-TEXT",
+      workflows: [],
+      isStoryMode: false,
+    },);
+
+    expect(JSON.stringify(routed.trace,),).not.toContain("SECRET-PROMPT-TEXT",);
+  });
+});
+
+describe("assistant trace gate (S2)", () => {
+  test("off by default; emit is a no-op when disabled", () => {
+    const prev = process.env.LOOP_LORE_ASSISTANT_TRACE;
+    delete process.env.LOOP_LORE_ASSISTANT_TRACE;
+    try {
+      expect(isAssistantTraceEnabled(),).toBe(false,);
+      expect(() => emitAssistantTrace("test", { kind: "chat", },)).not.toThrow();
+      process.env.LOOP_LORE_ASSISTANT_TRACE = "1";
+      expect(isAssistantTraceEnabled(),).toBe(true,);
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_ASSISTANT_TRACE; }
+      else { process.env.LOOP_LORE_ASSISTANT_TRACE = prev; }
     }
   });
 });

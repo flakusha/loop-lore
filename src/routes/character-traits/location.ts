@@ -9,7 +9,6 @@ import { TraitsService, } from "../../characters/services/traits-service";
 import {
   ErrorResponse,
   LocationTraitCreateBody,
-  SuccessResponse,
   TraitResponse,
 } from "../../validation/schemas";
 import { type HandlerOpts, requireActorAccess, } from "../actor-auth";
@@ -34,6 +33,15 @@ const ActorIdLocationTraitParams = t.Object({
 export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
   const traitsService = TraitsService(database,);
+  const locationExists = async (locationId: string,): Promise<boolean> => {
+    const location = await database
+      .selectFrom("locations",)
+      .select("id",)
+      .where("id", "=", locationId,)
+      .executeTakeFirst();
+
+    return Boolean(location,);
+  };
 
   return new Elysia({ name: "character-traits-location", },)
     .get(`${prefix}/actors/:actorId/traits/location/:locationId`, async (ctx,) => {
@@ -41,8 +49,18 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, locationId, } = ctx.params as { actorId: string; locationId: string };
+      if (!(await locationExists(locationId,))) {
+        return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+      }
+
+      // character_location_traits has no trait_category column; the POST handler
+      // defaults category to "custom", so GET reports the same default.
       const traits = await traitsService.getLocationTraits(actorId, locationId,);
-      return jsonResponse(traits,);
+      return jsonResponse(traits.map((row,) => ({
+        ...row,
+        trait_category: "custom",
+        value: row.trait_value,
+      })),);
     }, {
       params: ActorIdLocationParams,
       response: { 200: t.Array(TraitResponse,), 401: ErrorResponse, 404: ErrorResponse, },
@@ -57,12 +75,14 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, locationId, } = ctx.params as { actorId: string; locationId: string };
-      const body = (ctx.body ?? {}) as Record<string, unknown>;
-
-      const { trait_category, trait_name, value, bonus, penalty, effects, } = body;
-      if (!trait_name) {
-        return jsonError({ message: "trait_name is required", status: HttpStatus.BadRequest, },);
+      if (!(await locationExists(locationId,))) {
+        return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
       }
+
+      const { trait_category, trait_name, value, bonus, penalty, effects, } = (ctx.body ?? {}) as Record<
+        string,
+        unknown
+      >;
 
       const id = await traitsService.createLocationTrait({
         actorId,
@@ -79,7 +99,7 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdLocationParams,
       body: LocationTraitCreateBody,
-      response: { 201: t.Object({ id: t.String(), },), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Create location trait",
         description: "Create a location-scoped trait for an actor.",
@@ -96,11 +116,15 @@ export function locationTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
         traitName: string;
       };
 
+      if (!(await locationExists(locationId,))) {
+        return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+      }
+
       await traitsService.deleteLocationTrait(actorId, locationId, traitName,);
       return jsonNoContent();
     }, {
       params: ActorIdLocationTraitParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete location trait",
         description: "Delete a location-scoped trait from an actor.",

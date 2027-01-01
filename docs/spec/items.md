@@ -11,7 +11,7 @@
 - Service: `src/story/items/` — definitions, instances (full/partial transfer, destroy), NPC inventory batch reads.
 - Loot: `src/rpg/loot/` — rarity × level weighted generation persisted to `world_items`; loot `Rarity` unified with the canonical `ItemRarity` enum; drop weights in `src/rpg/loot/weights.ts` (`RARITY_WEIGHTS`).
 - Battle equipment: `/api/battle/equipment/*` including durability degradation persisted to `actor_items` (`src/routes/battle/equipment-durability.ts`).
-- `actor_items` category CHECK (`src/db/migrations/001_init.ts` ~L857): weapon, armor, consumable, key_item, quest_item, material, tool, container, treasure, book, artifact, misc, other.
+- `actor_items` category CHECK (`src/db/migrations/001_core.ts` ~L857): weapon, armor, consumable, key_item, quest_item, material, tool, container, treasure, book, artifact, misc, other.
 
 ## Not implemented / aspirational
 

@@ -3,7 +3,7 @@
 
 # BUG: Webhook adapter endpoint 500s Body already used under composed v1 barrel
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -18,6 +18,14 @@ POST /api/v1/integrations/webhooks/:adapter returns 500 "Body already used" when
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated
+
+## Resolution (2026-12-30 re-verification)
+
+Already fixed on dev. Verified against current source:
+
+- `src/routes/v1/integrations-surface.ts:288-293` — `POST /api/v1/integrations/webhooks/:adapter` declares `parse: "none"`, so the raw `request.text()` HMAC read is not pre-consumed by the composed barrel.
+- Regression test `src/routes/v1/integrations-surface.test.ts:305-352` mounts the surface through `createApp` and asserts no 500 (`Body already used`); the 404 result comes from the unwired bridge/secrets.
+- Targeted lane verification: `bun test src/routes/v1/integrations-surface.test.ts` passed (part of 55 pass / 0 fail across 4 files).

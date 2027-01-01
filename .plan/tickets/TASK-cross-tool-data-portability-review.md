@@ -38,6 +38,9 @@ interoperable with SillyTavern, RisuAI, and Chub. The real portability gaps are:
    formats (Markdown / JSON / HTML / plain text). It neither exports a peer-consumable
    chat format (SillyTavern `.jsonl`, Agnai/Tavern JSONL) nor imports chat histories
    from any tool. Every peer imports chat histories; loop-lore imports none.
+   *Correction (2026-12-17, dev 9efd1964e): JSONL export and chat import
+   (loop-lore JSON + SillyTavern JSONL) have since shipped; see Current
+   loop-lore state below. Agnai/Tavern JSONL and other peer formats remain gaps.*
 2. **Minor character-card gaps:** Agnai-native, ooba/Pygmalion/Charas, and NovelAI
    Card-V2 import normalizers missing; CHARX JPEG-hybrid + RCC-encrypted unhandled;
    World-Info/lorebook engine parity (inclusion groups, probability, outlets,
@@ -53,8 +56,8 @@ From `epic-import-export-io.md` (code-audit, fully implemented):
 
 - **Import:** CCv2, CCv3, Character.AI, JSON-flat, TOML, YAML, CHARX, PNG (auto-detect).
 - **Export:** CCv2, CCv3, PNG (dual chunks), YAML, TOML, CHARX.
-- **Chat export:** Markdown, JSON, HTML, plain text (loop-lore-specific).
-- **No chat import.** No world/location/npc/item export.
+- **Chat export:** Markdown, JSON, HTML, plain text (loop-lore-specific), plus JSONL and ZIP (added 2026-12-17, dev 9efd1964e).
+- **Chat import (added 2026-12-17):** loop-lore JSON export and SillyTavern JSONL import via POST /api/v1/chats/import (src/routes/chats/import.ts). The pre-existing claims in Summary item 1 and the Chat history matrix below (no chat import, ST JSONL gap) are superseded for loop-lore JSON + ST JSONL; other peer formats remain gaps. No world/location/npc/item export.
 
 ## Findings — peer capabilities (2025-2026)
 

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import type { Transport, } from "../../logger/types";
+import type { LogEntry, Transport, } from "../../logger/types";
 import { createLogger, getLogger, log, setGlobalLogger, } from "./logger";
 
 type Spy = { mockRestore: () => void };
@@ -144,5 +144,31 @@ describe("frontend modules route diagnostics through the logger", () => {
 
     expect(consoleCalls,).toEqual({},);
     expect(withoutLogger,).toEqual([],);
+  });
+});
+
+describe("child logger transport sharing", () => {
+  test("a child writes into the root's transports", async () => {
+    const seen: LogEntry[] = [];
+    const consoleInfoSpy = spyOn(console, "info",).mockImplementation(() => {},) as unknown as Spy;
+
+    try {
+      const l = createLogger({ level: "info", },);
+      l.addTransport({
+        name: "probe",
+        async write(entry,) {
+          seen.push(entry,);
+        },
+        async flush() {},
+      },);
+
+      l.child({ module: "x", },).info("child-record",);
+      await l.flush();
+
+      expect(seen.map((e,) => e.message),).toEqual(["child-record",],);
+      expect(seen[0]?.module,).toBe("x",);
+    } finally {
+      consoleInfoSpy.mockRestore();
+    }
   });
 });

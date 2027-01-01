@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { TranslatorFn, } from "../../i18n/types";
-import type { ErrorCode, HttpStatusCode, } from "./status";
+import type { ErrorCode, ErrorCodeLike, HttpStatusCode, } from "./status";
 
 // ── Response type shorthands ──────────────────────────────────
 
@@ -43,7 +43,7 @@ export interface PaginatedResponse<T,> {
 export interface JsonErrorOptions {
   message: string;
   status?: HttpStatusCode;
-  code?: ErrorCode;
+  code?: ErrorCodeLike;
   /** Translation function — if provided, message is treated as i18n key */
   t?: TranslatorFn;
   /**

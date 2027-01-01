@@ -15,7 +15,14 @@
  * touching the network.
  */
 
+import type { GenerateRequest, } from "../generation/generate-route/types";
+
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
+
+import { resolveApiBase, } from "../utils/api-base";
+
+/** Body for POST /api/v1/generation/generate (CLI-relevant subset). */
+export type HeadlessGenerateBody = Omit<GenerateRequest, "repetitionDetection" | "policyDetection" | "responseLimit">;
 
 export const HEADLESS_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
@@ -50,7 +57,7 @@ function absorbCsrf(response: Response,): void {
 async function ensureCsrf(sessionToken: string | undefined,): Promise<void> {
   if (_csrfToken) { return; }
   try {
-    const response = await _fetch(`${HEADLESS_API_BASE}/api/v1/auth/me`, {
+    const response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/auth/me`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
     },);
@@ -73,6 +80,12 @@ export function setHeadlessFetch(fn: FetchFn,): void {
 
 function authHeaders(sessionToken: string | undefined,): Record<string, string> {
   return sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {};
+}
+
+/** Bare network failures get an actionable next step; HTTP errors keep their body. */
+export function transportError(error: unknown,): string {
+  const message = error instanceof Error ? error.message : String(error,);
+  return `${message} — run bun run doctor`;
 }
 
 async function readErrorText(response: Response,): Promise<string> {
@@ -122,7 +135,7 @@ async function postJson<T,>(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -135,7 +148,7 @@ async function postJson<T,>(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson<T>(response,);
@@ -144,12 +157,12 @@ async function postJson<T,>(
 async function getJson<T,>(path: string, sessionToken: string | undefined,): Promise<HeadlessResult<T>> {
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson<T>(response,);
@@ -200,22 +213,24 @@ export function headlessChatHistory(
   page = 1,
   pageSize = 20,
 ): Promise<HeadlessResult<{ data: unknown[]; total: number }>> {
-  const query = new URLSearchParams({ page: String(page,), pageSize: String(pageSize,), },);
-  return getJson(`/api/v1/chats/${encodeURIComponent(chatId,)}/messages?${query}`, sessionToken,);
+  return getJson(
+    `/api/v1/chats/${encodeURIComponent(chatId,)}/messages?page=${page}&pageSize=${pageSize}`,
+    sessionToken,
+  );
 }
 
-/** Body for POST /api/v1/generation/generate (CLI-relevant subset). */
-export interface HeadlessGenerateBody {
-  chatId: string;
-  parentMessageId: string;
-  actorId: string;
-  idempotencyKey: string;
-  stream?: boolean;
-  prompt?: { role: "user" | "system"; content: string }[];
-  provider?: string;
-  modelId?: string;
-  temperature?: number;
-  maxTokens?: number;
+/**
+ * List the caller's chats via GET /api/v1/chats.
+ * @param sessionToken - bearer token; omit for solo anonymous
+ * @param page - 1-based page
+ * @param pageSize - rows per page
+ */
+export function headlessChatList(
+  sessionToken: string | undefined,
+  page = 1,
+  pageSize = 20,
+): Promise<HeadlessResult<{ data: unknown[]; total: number }>> {
+  return getJson(`/api/v1/chats?page=${page}&pageSize=${pageSize}`, sessionToken,);
 }
 
 /**
@@ -242,14 +257,14 @@ export async function headlessGenerateStream(
   let response: Response;
   try {
     response = await _fetch(
-      `${HEADLESS_API_BASE}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
+      `${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
       {
         headers: { Accept: "text/event-stream", ...authHeaders(sessionToken,), },
         signal: AbortSignal.timeout(300_000,),
       },
     );
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   if (!response.ok || !response.body) {
@@ -318,7 +333,7 @@ export async function headlessAssetUpload(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}/api/v1/assets`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/assets`, {
       method: "POST",
       headers: {
         ...authHeaders(sessionToken,),
@@ -330,7 +345,7 @@ export async function headlessAssetUpload(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson(response,);
@@ -407,7 +422,7 @@ export async function headlessCharacterImport(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}/api/v1/actors/import`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/actors/import`, {
       method: "POST",
       headers: {
         ...authHeaders(sessionToken,),
@@ -419,7 +434,7 @@ export async function headlessCharacterImport(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson(response,);

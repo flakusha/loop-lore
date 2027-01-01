@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { awaitChatStateAction, callChatStateAction, chatStateData, } from "./chat-state-global";
 import type { ChatSideChannelsState, SideChannel, } from "./chat-types/side-channels-state";
 import { apiFetch, } from "./htmx";
@@ -29,11 +30,15 @@ export const chatSideChannels: Partial<ChatSideChannelsState> & ThisType<ChatSta
    * @returns {Promise<void>}
    */
   async loadSideChannels() {
-    if (!this.activeChat || !this.isGroupChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !this.isGroupChat) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/side`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/side`,);
       if (!res.ok) { return; }
-      const body = (await res.json()) as { sideChannels: SideChannel[] };
+      const body = (await safeResponseJson(res,)) as { sideChannels: SideChannel[] };
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       if (typeof Alpine !== "undefined") {
         try {
           Alpine.store("ui",).sideChannels = body.sideChannels || [];
@@ -51,16 +56,21 @@ export const chatSideChannels: Partial<ChatSideChannelsState> & ThisType<ChatSta
    * @returns {Promise<void>}
    */
   async createSideChannel(name: string,) {
-    if (!this.activeChat || !name.trim()) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !name.trim()) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/side`, {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/side`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ name: name.trim(), },),
       },);
 
+      if (this.activeChat !== chatId) { return; }
+
       if (res.ok) {
-        const created = (await res.json()) as { id: string };
+        const created = (await safeResponseJson(res,)) as { id: string };
+        if (created === null) { throw new Error("Malformed JSON response",); }
+        if (this.activeChat !== chatId) { return; }
         if (typeof Alpine !== "undefined") {
           try {
             Alpine.store("ui",).newSideChannelName = "";
@@ -70,12 +80,14 @@ export const chatSideChannels: Partial<ChatSideChannelsState> & ThisType<ChatSta
         }
 
         await this.loadSideChannels();
+        if (this.activeChat !== chatId) { return; }
         await this.switchSideChannel(created.id,);
         this.$dispatch?.("show-toast", { type: "success", message: t("sideChannels.created",), },);
       } else {
         this.$dispatch?.("show-toast", { type: "error", message: t("sideChannels.failedCreate",), },);
       }
     } catch {
+      if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("sideChannels.failedCreate",), },);
     }
   },

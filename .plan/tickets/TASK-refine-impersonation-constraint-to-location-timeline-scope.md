@@ -3,7 +3,8 @@
 
 # TASK: Refine impersonation constraint to location/timeline scope
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** resolved 2026-12-10 (`wave-next-1210`) — `applyImpersonation` (src/chat/service/participants.ts) scopes the one-holder check to world+location+timeline, and `fetchImpersonatedActorIds` (src/group-chat/turn-selector.ts) now mirrors that scope with an unconditional `timeline_id` filter, so impersonating a character in one timeline no longer suppresses their AI turns in another timeline of the same world+location. Regression: "timeline scope: impersonation in another timeline does not suppress this chat" in src/group-chat/group-chat-coverage.test.ts.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-impersonation
@@ -18,6 +19,6 @@ Current updateImpersonation() in src/chat/service/participants.ts checks only wo
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated

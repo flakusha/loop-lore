@@ -14,6 +14,7 @@ import {
   insertVnChoices,
 } from "../../test-utils/insert-helpers";
 import { dismissVnChoice, listVnChoices, selectVnChoice, } from "./vn-choices";
+import { createCustomVnChoice, } from "./vn-choices-custom";
 
 describe("VN choice card service (C7 Phase 4)", () => {
   let db: Kysely<DB>;
@@ -162,14 +163,43 @@ describe("VN choice card service (C7 Phase 4)", () => {
     });
 
     test("returns locationId when choice has location consequence", async () => {
-      const result = await selectVnChoice(db, { chatId, choiceId: "choice-forest", actingUserId: ownerId, },);
+      // Own chat: the cave pick above dismissed `choice-forest` as a sibling,
+      // so the location-consequence leg needs a fresh pending row.
+      const forestChatId = crypto.randomUUID();
+      await db.insertInto("chats",).values({
+        id: forestChatId,
+        name: "Forest Chat",
+        type: "direct" as const,
+        mode: "group" as const,
+        created_by: ownerId,
+      },).execute();
+
+      await db.insertInto("vn_choices",).values({
+        id: "choice-forest-loc",
+        chat_id: forestChatId,
+        scene_index: 0,
+        label: "Enter the Forest",
+        description: null,
+        consequences: JSON.stringify({ location: "forest-path", },),
+        relationship_impact: JSON.stringify({},),
+        mood_impact: JSON.stringify({},),
+        unlock_conditions: JSON.stringify({},),
+        status: "available",
+        created_at: new Date().toISOString(),
+      },).execute();
+
+      const result = await selectVnChoice(db, {
+        chatId: forestChatId,
+        choiceId: "choice-forest-loc",
+        actingUserId: ownerId,
+      },);
 
       if ("code" in result) {
         throw new Error(`Unexpected error: ${result.code}`,);
       }
 
       expect(result.ok,).toBe(true,);
-      expect(result.choice.id,).toBe("choice-forest",);
+      expect(result.choice.id,).toBe("choice-forest-loc",);
       expect(result.locationId,).toBe("forest-path",);
     });
 
@@ -278,8 +308,8 @@ describe("VN choice card service (C7 Phase 4)", () => {
     });
 
     test("a choice from another chat reads as not_found and leaves the row alone", async () => {
-      // `choice-tower-avail` is still available in `chatId`; dismissing it
-      // through the wrong chat must not resolve it there.
+      // `choice-tower-avail` was dismissed as a sibling of the cave pick;
+      // dismissing it through the wrong chat must not change it there.
       const result = await dismissVnChoice(db, {
         chatId: missingChatId,
         choiceId: "choice-tower-avail",
@@ -290,7 +320,86 @@ describe("VN choice card service (C7 Phase 4)", () => {
         message: "Choice not found or already resolved",
       },);
 
-      expect(await statusOf("choice-tower-avail", chatId,),).toBe("available",);
+      expect(await statusOf("choice-tower-avail", chatId,),).toBe("dismissed",);
+    });
+  });
+
+  describe("pick resolves the pending set (FIX5)", () => {
+    async function seedPendingChat(prefix: string,): Promise<string> {
+      const chat = crypto.randomUUID();
+      await db.insertInto("chats",).values({
+        id: chat,
+        name: prefix,
+        type: "direct" as const,
+        mode: "group" as const,
+        created_by: ownerId,
+      },).execute();
+
+      const stamp = new Date().toISOString();
+      for (const [id, scene,] of [[`${prefix}-a`, 0,], [`${prefix}-b`, 0,], [`${prefix}-c`, 2,],] as const) {
+        await db.insertInto("vn_choices",).values({
+          id,
+          chat_id: chat,
+          scene_index: scene,
+          label: id,
+          description: null,
+          consequences: JSON.stringify({},),
+          relationship_impact: JSON.stringify({},),
+          mood_impact: JSON.stringify({},),
+          unlock_conditions: JSON.stringify({},),
+          status: "available",
+          created_at: stamp,
+        },).execute();
+      }
+
+      return chat;
+    }
+
+    async function statusIn(chat: string, id: string,): Promise<string | undefined> {
+      const row = await db.selectFrom("vn_choices",).select("status",).where("id", "=", id,).where(
+        "chat_id",
+        "=",
+        chat,
+      ).executeTakeFirst();
+
+      return row?.status;
+    }
+
+    test("selecting a generated choice dismisses all available siblings", async () => {
+      const chat = await seedPendingChat("pickgen",);
+      const result = await selectVnChoice(db, { chatId: chat, choiceId: "pickgen-a", actingUserId: ownerId, },);
+      if ("code" in result) { throw new Error(`Unexpected error: ${result.code}`,); }
+      expect(result.dismissedSiblings,).toBe(2,);
+      expect(await statusIn(chat, "pickgen-a",),).toBe("selected",);
+      expect(await statusIn(chat, "pickgen-b",),).toBe("dismissed",);
+      expect(await statusIn(chat, "pickgen-c",),).toBe("dismissed",);
+      const pending = await db.selectFrom("vn_choices",).select("id",).where("chat_id", "=", chat,).where(
+        "status",
+        "=",
+        "available",
+      ).execute();
+
+      expect(pending,).toHaveLength(0,);
+    });
+
+    test("selecting a custom choice dismisses all available siblings", async () => {
+      const chat = await seedPendingChat("pickcust",);
+      const created = await createCustomVnChoice(db, { chatId: chat, sceneIndex: 0, freeText: "I sneak away", },);
+      if ("code" in created) { throw new Error(`Unexpected error: ${created.code}`,); }
+      const result = await selectVnChoice(db, { chatId: chat, choiceId: created.choice.id, actingUserId: ownerId, },);
+      if ("code" in result) { throw new Error(`Unexpected error: ${result.code}`,); }
+      expect(result.dismissedSiblings,).toBe(3,);
+      expect(await statusIn(chat, "pickcust-a",),).toBe("dismissed",);
+      expect(await statusIn(chat, "pickcust-b",),).toBe("dismissed",);
+      expect(await statusIn(chat, "pickcust-c",),).toBe("dismissed",);
+    });
+
+    test("dismissing one choice leaves siblings available (dismiss path unchanged)", async () => {
+      const chat = await seedPendingChat("pickskip",);
+      const result = await dismissVnChoice(db, { chatId: chat, choiceId: "pickskip-a", },);
+      expect(result,).toEqual({ ok: true, choiceId: "pickskip-a", },);
+      expect(await statusIn(chat, "pickskip-b",),).toBe("available",);
+      expect(await statusIn(chat, "pickskip-c",),).toBe("available",);
     });
   });
 });

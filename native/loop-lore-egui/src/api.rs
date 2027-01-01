@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! JSON client for the loop-lore v1 API — the only integration surface.
 //!
 //! Same-origin requests: the browser attaches the session cookie, and the
@@ -48,6 +51,8 @@ pub struct ChatMessage {
   pub content: String,
   /// Raw `created_at` column.
   pub created_at: String,
+  /// Raw `metadata` JSON column; the battle pointer rides here.
+  pub metadata: Option<String>,
 }
 
 /// Result of a successful send: the stored user message plus the auto-reply.
@@ -79,6 +84,15 @@ pub fn messages_url(chat_id: &str, page: u32) -> String {
 /// URL for the send endpoint.
 pub fn send_message_url(chat_id: &str) -> String {
   format!("/api/v1/chats/{}/messages", encode_url_component(chat_id))
+}
+
+/// URL for one battle's persisted read payload.
+///
+/// The id is opaque to this client and is treated as one path segment: it is
+/// percent-encoded, and the read route re-authorizes against the battle's
+/// chat, so a pointer never grants access by itself.
+pub fn battle_read_url(battle_id: &str) -> String {
+  format!("/api/v1/battle/{}", encode_url_component(battle_id))
 }
 
 /// URL for the emoji shortcode registry.
@@ -353,6 +367,10 @@ pub fn parse_messages_page(raw: &str) -> Result<MessagesPage, String> {
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string(),
+      metadata: row
+        .get("metadata")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string),
     });
   }
   // The metadata lives under `pagination`; an empty chat reports
@@ -375,7 +393,7 @@ pub fn parse_messages_page(raw: &str) -> Result<MessagesPage, String> {
 ///
 /// - `{id, context, meta}` — a non-replied send echoes the user row;
 /// - `{assistantMessage, context, meta}` — the assistant row, nothing else;
-/// - `{context, meta}` — no rows at all (a replied send whose generation
+/// - `{id, context, meta}` — no rows at all (a replied send whose generation
 ///   body carried none).
 ///
 /// Roles are inferred from position rather than required: the top-level row
@@ -425,6 +443,10 @@ fn parse_message_row(row: &serde_json::Value, fallback_role: &str) -> Result<Cha
       .and_then(serde_json::Value::as_str)
       .unwrap_or_default()
       .to_string(),
+    metadata: row
+      .get("metadata")
+      .and_then(serde_json::Value::as_str)
+      .map(str::to_string),
   })
 }
 
@@ -451,14 +473,12 @@ pub struct GalleryAsset {
   pub asset_type: String,
   /// Size in bytes.
   pub size_bytes: u64,
-  /// Pre-computed size label.
-  pub size_label: String,
   /// Thumbnail URL for images; `None` for other types.
   pub thumb_url: Option<String>,
   /// Visible tag names in query order.
   pub tags: Vec<String>,
-  /// `public` | `private`.
-  pub visibility: String,
+  /// v1 rating signal: linked to an NSFW-rated actor (coverable by user blur).
+  pub nsfw: bool,
   /// Raw `created_at` column.
   pub created_at: String,
 }
@@ -574,9 +594,9 @@ pub fn gallery_attach_url(asset_id: &str) -> String {
 /// Parse a gallery page view-model into rows plus the paging the server reported.
 ///
 /// The server returns `{assets: [{id, filename, assetType, sizeBytes,
-/// sizeLabel, thumbUrl, tags, visibility, createdAt}], page, pageSize}` for
-/// both `/dynamic/gallery/grid` and `/dynamic/gallery/search`. `thumbUrl` is
-/// null for non-images.
+/// createdAt, thumbUrl, tags, nsfw}], page, pageSize}` for both
+/// `/dynamic/gallery/grid` and `/dynamic/gallery/search`. `thumbUrl` is
+/// null for non-images; `nsfw` is the web gallery's blur signal.
 ///
 /// `page` echoes the request, so a response that omits it falls back to
 /// `requested_page` — the page the client asked for — rather than rewinding
@@ -622,7 +642,6 @@ fn parse_gallery_row(row: &serde_json::Value) -> Result<GalleryAsset, String> {
       .unwrap_or("image")
       .to_string(),
     size_bytes: row.get("sizeBytes").and_then(serde_json::Value::as_u64).unwrap_or(0),
-    size_label: row.get("sizeLabel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
     thumb_url: if thumb.is_none_or(str::is_empty) {
       None
     } else {
@@ -631,13 +650,8 @@ fn parse_gallery_row(row: &serde_json::Value) -> Result<GalleryAsset, String> {
     tags: row
       .get("tags")
       .and_then(|v| v.as_array())
-      .map(|arr| arr.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-      .unwrap_or_default(),
-    visibility: row
-      .get("visibility")
-      .and_then(|v| v.as_str())
-      .unwrap_or("public")
-      .to_string(),
+      .map_or_default(|arr| arr.iter().filter_map(|t| t.as_str().map(String::from)).collect()),
+    nsfw: row.get("nsfw").and_then(serde_json::Value::as_bool).unwrap_or(false),
     created_at: row.get("createdAt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
   })
 }
@@ -645,6 +659,91 @@ fn parse_gallery_row(row: &serde_json::Value) -> Result<GalleryAsset, String> {
 /// Body for attaching an asset to a chat; `serde_json` performs the escaping.
 pub fn gallery_attach_body(chat_id: &str) -> String {
   serde_json::json!({ "entityType": "chat", "entityId": chat_id }).to_string()
+}
+
+/// A chat's resolved background row (`GET /api/v1/chats/:id/background`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatBackground {
+  pub id: String,
+  pub name: String,
+  pub r#type: String,
+  pub bg_type: String,
+  pub location_id: Option<String>,
+  pub asset_id: Option<String>,
+  pub config: Option<String>,
+  pub priority: i64,
+  pub created_at: String,
+}
+
+impl ChatBackground {
+  pub fn asset_url(&self) -> Option<String> {
+    self
+      .asset_id
+      .as_ref()
+      .map(|id| format!("/api/v1/assets/{}/raw", encode_url_component(id)))
+  }
+}
+
+/// URL for an asset's raw bytes — the backdrop image source.
+pub fn asset_raw_url(asset_id: &str) -> String {
+  format!("/api/v1/assets/{}/raw", encode_url_component(asset_id))
+}
+
+pub fn chat_background_url(chat_id: &str) -> String {
+  format!("/api/v1/chats/{}/background", encode_url_component(chat_id))
+}
+
+pub fn parse_chat_background(raw: &str) -> Result<Option<ChatBackground>, String> {
+  let value: serde_json::Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+  let data = value.get("data").cloned().unwrap_or(serde_json::Value::Null);
+  if data.is_null() {
+    return Ok(None);
+  }
+  let row = data.as_object().ok_or("background data is not an object")?;
+  let id = row
+    .get("id")
+    .and_then(serde_json::Value::as_str)
+    .ok_or("id missing")?
+    .to_string();
+  let name = row
+    .get("name")
+    .and_then(serde_json::Value::as_str)
+    .unwrap_or("")
+    .to_string();
+  let ty = row
+    .get("type")
+    .and_then(serde_json::Value::as_str)
+    .unwrap_or("static")
+    .to_string();
+  let location_id = row
+    .get("location_id")
+    .and_then(serde_json::Value::as_str)
+    .map(str::to_string);
+  let asset_id = row
+    .get("asset_id")
+    .and_then(serde_json::Value::as_str)
+    .map(str::to_string);
+  let config = row
+    .get("config")
+    .and_then(serde_json::Value::as_str)
+    .map(str::to_string);
+  let priority = row.get("priority").and_then(serde_json::Value::as_i64).unwrap_or(0);
+  let created_at = row
+    .get("created_at")
+    .and_then(serde_json::Value::as_str)
+    .unwrap_or("")
+    .to_string();
+  Ok(Some(ChatBackground {
+    id,
+    name,
+    r#type: ty.clone(),
+    bg_type: ty,
+    location_id,
+    asset_id,
+    config,
+    priority,
+    created_at,
+  }))
 }
 
 #[cfg(test)]
@@ -733,6 +832,22 @@ mod tests {
     assert_eq!(empty.messages.len(), 0);
   }
 
+  #[test]
+  fn messages_page_carries_metadata_only_when_it_is_a_string() {
+    let raw = r#"{"data":[{"id":"m1","role":"system","content":"x","metadata":"note"},{"id":"m2","role":"user","content":"y","metadata":null},{"id":"m3","role":"user","content":"z","metadata":42}],"pagination":{"total":3,"page":1,"pageSize":50,"totalPages":1}}"#;
+    let page = parse_messages_page(raw).unwrap();
+    assert_eq!(page.messages[0].metadata.as_deref(), Some("note"));
+    assert_eq!(page.messages[1].metadata, None);
+    assert_eq!(page.messages[2].metadata, None, "non-string metadata is dropped");
+  }
+
+  #[test]
+  fn battle_read_url_encodes_the_id_as_one_path_segment() {
+    assert_eq!(battle_read_url("../../x"), "/api/v1/battle/..%2F..%2Fx");
+    assert_eq!(battle_read_url("a b#c"), "/api/v1/battle/a%20b%23c");
+    assert_eq!(battle_read_url("plain-id"), "/api/v1/battle/plain-id");
+  }
+
   /// The shared conformance vectors: `message-vectors.json` holds the real
   /// 201 bodies `src/routes/messages/create-response.test.ts` asserts, so a
   /// server-side envelope change fails this suite until the parser follows.
@@ -769,6 +884,7 @@ mod tests {
         role: self.role.clone(),
         content: self.content.clone(),
         created_at: self.created_at.clone(),
+        metadata: None,
       }
     }
   }
@@ -944,18 +1060,18 @@ mod tests {
   #[test]
   fn gallery_grid_parses_view_model_in_order() {
     let raw = r#"{"assets":[
-      {"id":"a1","filename":"cat.png","assetType":"image","sizeBytes":2048,"sizeLabel":"2.0 KB","thumbUrl":"/api/v1/assets/a1/thumb","tags":["pet"],"visibility":"public","createdAt":"2026-10-01"},
-      {"id":"a2","filename":"voice.mp3","assetType":"audio","sizeBytes":1048576,"sizeLabel":"1.0 MB","thumbUrl":null,"tags":[],"visibility":"private","createdAt":"2026-10-02"}
+      {"id":"a1","filename":"cat.png","assetType":"image","sizeBytes":2048,"thumbUrl":"/api/v1/assets/a1/thumb","tags":["pet"],"nsfw":true,"createdAt":"2026-10-01"},
+      {"id":"a2","filename":"voice.mp3","assetType":"audio","sizeBytes":1048576,"thumbUrl":null,"tags":[],"nsfw":false,"createdAt":"2026-10-02"}
     ]}"#;
     let page = parse_gallery_page(raw, 1).unwrap();
     assert_eq!(page.assets.len(), 2);
     assert_eq!(page.assets[0].id, "a1");
     assert_eq!(page.assets[0].thumb_url.as_deref(), Some("/api/v1/assets/a1/thumb"));
     assert_eq!(page.assets[0].tags, vec!["pet"]);
-    assert_eq!(page.assets[0].size_label, "2.0 KB");
+    assert!(page.assets[0].nsfw);
     assert_eq!(page.assets[1].id, "a2");
     assert_eq!(page.assets[1].thumb_url, None);
-    assert_eq!(page.assets[1].visibility, "private");
+    assert!(!page.assets[1].nsfw);
   }
 
   #[test]
@@ -966,7 +1082,7 @@ mod tests {
     assert_eq!(page.assets[0].asset_type, "image");
     assert_eq!(page.assets[0].size_bytes, 0);
     assert_eq!(page.assets[0].tags.len(), 0);
-    assert_eq!(page.assets[0].visibility, "public");
+    assert!(!page.assets[0].nsfw);
     assert!(parse_gallery_page("nope", 1).is_err());
     assert!(parse_gallery_page("{\"assets\":\"x\"}", 1).is_err());
     assert!(parse_gallery_page("{\"assets\":[{\"noId\":1}]}", 1).is_err());
@@ -1035,5 +1151,44 @@ mod tests {
     assert_eq!(parse_created_chat("{\"id\":\"c1\",\"meta\":{}}").unwrap(), "c1");
     assert!(parse_created_chat("{\"meta\":{}}").is_err());
     assert!(parse_created_chat("nope").is_err());
+  }
+
+  #[test]
+  fn chat_background_urls_encode_ids_as_path_segments() {
+    assert_eq!(chat_background_url("c1"), "/api/v1/chats/c1/background");
+    assert_eq!(
+      chat_background_url("../../admin"),
+      "/api/v1/chats/..%2F..%2Fadmin/background"
+    );
+    assert_eq!(asset_raw_url("a1"), "/api/v1/assets/a1/raw");
+    assert_eq!(asset_raw_url("../a b"), "/api/v1/assets/..%2Fa%20b/raw");
+  }
+
+  #[test]
+  fn chat_background_parses_a_hit() {
+    let raw = r#"{"data":{"id":"b1","name":"Forest","type":"static","location_id":"loc1","asset_id":"a1","config":null,"priority":1,"created_at":"t"}}"#;
+    let background = parse_chat_background(raw).unwrap().expect("a background row");
+    assert_eq!(background.id, "b1");
+    assert_eq!(background.bg_type, "static");
+    assert_eq!(background.asset_id.as_deref(), Some("a1"));
+    // A background without an asset still parses, but paints nothing.
+    let no_asset = parse_chat_background(r#"{"data":{"id":"b2","type":"particle","asset_id":null}}"#)
+      .unwrap()
+      .expect("a background row");
+    assert_eq!(no_asset.asset_id, None);
+    assert_eq!(no_asset.bg_type, "particle");
+  }
+
+  #[test]
+  fn chat_background_treats_null_or_missing_data_as_unassigned() {
+    assert_eq!(parse_chat_background(r#"{"data":null}"#).unwrap(), None);
+    assert_eq!(parse_chat_background("{}").unwrap(), None);
+  }
+
+  #[test]
+  fn chat_background_rejects_malformed_payloads() {
+    assert!(parse_chat_background("nope").is_err());
+    assert!(parse_chat_background(r#"{"data":"x"}"#).is_err());
+    assert!(parse_chat_background(r#"{"data":{"name":"missing id"}}"#).is_err());
   }
 }

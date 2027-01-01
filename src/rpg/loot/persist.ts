@@ -13,6 +13,8 @@
 import type { Kysely, } from "kysely";
 import { ItemCategory, ItemRarity, StackableState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
+import { insertUnique, } from "../../db/upsert-helpers";
 import { DuplicateItemDefinitionError, ItemsService, } from "../../story/items";
 import { safeJsonParse, safeJsonStringify, uid, } from "../../utils";
 import type { LootDrop, LootResult, } from "./types";
@@ -78,10 +80,8 @@ function toCategory(type: string, fallback: ItemCategory,): ItemCategory {
  * persisted key resolves to the recorded instance ids and nothing is
  * written. Otherwise all drops are persisted inside a single transaction —
  * a failure rolls back every partial `world_items` row.
- * @param db
- * @param result
- * @param dest
- * @returns {Promise<LootResult>}
+ * @throws {Error} when a drop fails to persist (the transaction rolls back),
+ * or the destination lacks actorId/locationId
  */
 export async function persistLoot(
   db: Kysely<DB>,
@@ -90,47 +90,55 @@ export async function persistLoot(
 ): Promise<LootResult> {
   const category = dest.defaultCategory ?? ItemCategory.Other;
 
-  // Reward-ledger dedupe: a persisted key short-circuits to the recorded
-  // instance ids (TASK-049 idempotency contract).
-  if (dest.ledgerKey) {
-    const existing = await db
-      .selectFrom("quest_reward_ledger",)
-      .select("world_item_ids",)
-      .where("world_id", "=", dest.worldId,)
-      .where("ledger_key", "=", dest.ledgerKey,)
-      .executeTakeFirst();
+  // Claim the ledger key inside the transaction using the existing
+  // UNIQUE(world_id, ledger_key) index: the loser of a concurrent same-key
+  // race reads the winner's committed ids and mints nothing.
+  return withTransaction(db, async (trx,) => {
+    let claimId: string | undefined;
+    if (dest.ledgerKey) {
+      claimId = uid();
+      const claimed = await insertUnique(
+        trx,
+        "quest_reward_ledger",
+        {
+          id: claimId,
+          world_id: dest.worldId,
+          ledger_key: dest.ledgerKey,
+          world_item_ids: "[]",
+        },
+        ["world_id", "ledger_key",],
+      );
 
-    if (existing) {
-      const parsed = safeJsonParse<string[]>(existing.world_item_ids,);
-      return { ...result, worldItemIds: parsed.ok ? parsed.value : [], };
+      if (claimed === "skipped") {
+        const existing = await trx
+          .selectFrom("quest_reward_ledger",)
+          .select("world_item_ids",)
+          .where("world_id", "=", dest.worldId,)
+          .where("ledger_key", "=", dest.ledgerKey,)
+          .executeTakeFirst();
+
+        const parsed = safeJsonParse<string[]>(existing?.world_item_ids ?? "[]",);
+        return { ...result, worldItemIds: parsed.ok ? parsed.value : [], };
+      }
     }
-  }
 
-  const worldItemIds = await db.transaction().execute(async (trx,) => {
     const items = new ItemsService(trx,);
     const ids: string[] = [];
     for (const drop of result.drops) {
       ids.push(...(await persistDrop(items, drop, dest, category,)),);
     }
 
-    if (dest.ledgerKey) {
+    if (dest.ledgerKey && claimId) {
       const serialized = safeJsonStringify(ids,);
       await trx
-        .insertInto("quest_reward_ledger",)
-        .values({
-          id: uid(),
-          world_id: dest.worldId,
-          ledger_key: dest.ledgerKey,
-          world_item_ids: serialized.ok ? serialized.value : "[]",
-        },)
+        .updateTable("quest_reward_ledger",)
+        .set({ world_item_ids: serialized.ok ? serialized.value : "[]", },)
+        .where("id", "=", claimId,)
         .execute();
     }
 
-    return ids;
+    return { ...result, worldItemIds: ids, };
   },);
-
-  // Return a fresh object — do not mutate the caller's `result`.
-  return { ...result, worldItemIds, };
 }
 
 /**

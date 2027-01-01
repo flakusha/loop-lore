@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "kind": "synthetic",
+  "pairs": 32,
+  "hitAt1": 0.96875,
+  "hitAt3": 1,
+  "mrr": 0.984375,
+  "recallAt5": 1,
+  "recordedAt": "2026-12-20T02:34:36.879Z"
+}

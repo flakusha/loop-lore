@@ -18,6 +18,7 @@ import {
   DRAIN_POLL_MS,
   DRAIN_TIMEOUT_MS,
   isLoopbackHost,
+  mergeModelStates,
   readRunningModels,
   REQUEST_TIMEOUT_MS,
   resolveLlamaSwapBase,
@@ -207,6 +208,36 @@ describe("computeEvictionSet", () => {
 
     expect(readout.ok,).toBe(false,);
     expect(readout.ids,).toEqual([],);
+  });
+});
+
+describe("mergeModelStates", () => {
+  test("configured only", () => {
+    expect(mergeModelStates(["a", "b",], [],),).toEqual([
+      { id: "a", configured: true, running: false, },
+      { id: "b", configured: true, running: false, },
+    ],);
+  });
+
+  test("running only is sorted after the configured list", () => {
+    expect(mergeModelStates([], ["z", "m",],),).toEqual([
+      { id: "m", configured: false, running: true, },
+      { id: "z", configured: false, running: true, },
+    ],);
+  });
+
+  test("both keeps config order and marks warm entries", () => {
+    expect(mergeModelStates(["b", "a",], ["a", "x",],),).toEqual([
+      { id: "b", configured: true, running: false, },
+      { id: "a", configured: true, running: true, },
+      { id: "x", configured: false, running: true, },
+    ],);
+  });
+
+  test("drops blanks and duplicates", () => {
+    expect(mergeModelStates(["a", "", "a",], ["a",],),).toEqual([
+      { id: "a", configured: true, running: true, },
+    ],);
   });
 });
 

@@ -9,38 +9,13 @@
  *   GET /api/chats/:id/story-turns/:id   — get single turn
  */
 
-import { Elysia, } from "elysia";
-import { isChatOwner, } from "../chat/service";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
-import { can, } from "../users/permissions";
+import { Elysia, t, } from "elysia";
+import { type TurnStatus, turnStatusMachine, } from "../db/enums-story/turns";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, jsonResponse, parsePaginationParams, } from "./http-utils";
-
-/**
- * Chat ownership (owners set) or admin check; returns true when allowed.
- * Routes stay thin: existence + admin shape here, ownership in the service.
- * @param database
- * @param chatId
- * @param userId
- * @param userRole
- */
-async function checkChatOwnership(
-  database: Db,
-  chatId: string,
-  userId: string | null,
-  userRole: string | null,
-): Promise<boolean> {
-  if (userId === null) { return can(userRole, "admin.chat",); }
-  const chat = await database
-    .selectFrom("chats",)
-    .select(["id",],)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  return !!chat && ((await isChatOwner(database, chatId, userId,)) || can(userRole, "admin.chat",));
-}
+import { checkChatOwnership, } from "./http-utils/chat-ownership";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -49,10 +24,13 @@ async function checkChatOwnership(
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return new Elysia({ name: "story-turns", },)
-    .get(`${prefix}/chats/:id/story-turns`, async (ctx: any,) => {
-      const { params, userId, userRole, request, } = ctx;
+    .get(`${prefix}/chats/:id/story-turns`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const { params, request, } = ctx;
+      const userId = auth.userId;
+      const userRole = auth.userRole;
       const chatId = params.id as string;
 
       const hasAccess = await checkChatOwnership(
@@ -63,7 +41,7 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
       );
 
       if (!hasAccess) {
-        return jsonError(ctx.t?.("chats.chatNotFound",) ?? "Chat not found", HttpStatus.NotFound,);
+        return jsonError(auth.t?.("chats.chatNotFound",) ?? "Chat not found", HttpStatus.NotFound,);
       }
 
       const searchParams = new URL(request.url,).searchParams;
@@ -77,10 +55,18 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
 
       const { page, pageSize, offset, } = pagination;
 
+      const statusParam = searchParams.get("status",);
+      if (statusParam && !turnStatusMachine.isValid(statusParam as TurnStatus,)) {
+        return jsonError({ message: "Invalid story turn status", status: HttpStatus.BadRequest, },);
+      }
+
+      const statusFilter = statusParam as TurnStatus | null;
+
       const countResult = await opts.database
         .selectFrom("story_turns",)
         .select(opts.database.fn.countAll().as("total",),)
         .where("chat_id", "=", chatId,)
+        .$if(Boolean(statusFilter,), (qb,) => qb.where("status", "=", statusFilter as TurnStatus,),)
         .executeTakeFirst();
 
       const total = countResult?.total ?? 0;
@@ -89,6 +75,7 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
         .selectFrom("story_turns",)
         .selectAll()
         .where("chat_id", "=", chatId,)
+        .$if(Boolean(statusFilter,), (qb,) => qb.where("status", "=", statusFilter as TurnStatus,),)
         .orderBy("turn_number", "asc",)
         .limit(pageSize,)
         .offset(offset,)
@@ -109,8 +96,11 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
         tags: ["Story Turns",],
       },
     },)
-    .get(`${prefix}/chats/:id/story-turns/:turnId`, async (ctx: any,) => {
-      const { params, userId, userRole, } = ctx;
+    .get(`${prefix}/chats/:id/story-turns/:turnId`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const { params, } = ctx;
+      const userId = auth.userId;
+      const userRole = auth.userRole;
       const chatId = params.id as string;
       const turnId = params.turnId as string;
 
@@ -122,7 +112,7 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
       );
 
       if (!hasAccess) {
-        return jsonError(ctx.t?.("story.storyTurnNotFound",) ?? "Story turn not found", HttpStatus.NotFound,);
+        return jsonError(auth.t?.("story.storyTurnNotFound",) ?? "Story turn not found", HttpStatus.NotFound,);
       }
 
       const turn = await opts.database
@@ -139,7 +129,7 @@ export function storyTurnsRoutes(opts: { database: Db; config: Config }, prefix 
       return jsonResponse(turn,);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
       },

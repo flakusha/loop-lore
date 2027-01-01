@@ -3,6 +3,9 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
+import { withTransaction, } from "../../../db/transaction";
+import { insertUnique, } from "../../../db/upsert-helpers";
+import { safeJsonStringify, } from "../../../utils";
 import { getAchievement, listAchievements, } from "./crud";
 import { getLog, rowToPlayerAchievement, } from "./helpers";
 import { applySingleAchievementReward, } from "./reward-apply";
@@ -57,7 +60,7 @@ export async function getPlayerAchievements(db: Kysely<DB>, playerId: string,): 
  * @param playerId
  * @param achievementId
  * @param progressIncrement
- * @throws {Error} When the achievement does not exist.
+ * @throws {Error} When the achievement does not exist or the CAS claim stays contended.
  * @returns the new progress total and whether this call unlocked the achievement
  */
 export async function updateProgress(
@@ -69,74 +72,100 @@ export async function updateProgress(
   const achievement = await getAchievement(db, achievementId,);
   if (!achievement) { throw new Error("Achievement not found",); }
 
-  let playerAchievement = await getPlayerAchievement(db, playerId, achievementId,);
+  // Encode the pair into the existing `id` primary key: no migration can add
+  // UNIQUE(player_id, achievement_id), but the PK still serializes claim of
+  // the row for new writes across connections.
+  const encodedId = safeJsonStringify([playerId, achievementId,],);
+  if (!encodedId.ok) { throw new Error("Failed to encode achievement key",); }
+  const id = encodedId.value;
+  const maxProgress = achievement.unlockCondition.count ?? 1;
   const now = new Date().toISOString();
 
-  if (!playerAchievement) {
-    // Create new progress entry
-    const id = crypto.randomUUID();
-    const maxProgress = achievement.unlockCondition.count ?? 1;
+  return withTransaction(db, async (trx,) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let row = await getPlayerAchievement(trx, playerId, achievementId,);
+      if (!row) {
+        const claimed = await insertUnique(trx, "player_achievements", {
+          id,
+          player_id: playerId,
+          achievement_id: achievementId,
+          progress: 0,
+          max_progress: maxProgress,
+          status: "locked",
+          unlocked_at: null,
+          claimed_at: null,
+          metadata: "{}",
+          created_at: now,
+          updated_at: now,
+        }, ["id",],);
 
-    await (db as any).insertInto("player_achievements",).values({
-      id,
-      player_id: playerId,
-      achievement_id: achievementId,
-      progress: 0,
-      max_progress: maxProgress,
-      status: "locked",
-      unlocked_at: null,
-      claimed_at: null,
-      metadata: "{}",
-      created_at: now,
-      updated_at: now,
-    },).execute();
+        if (claimed === "skipped") { continue; }
+        row = {
+          id,
+          playerId,
+          achievementId,
+          progress: 0,
+          maxProgress,
+          status: "locked",
+          isUnlocked: false,
+          unlockedAt: null,
+          claimedAt: null,
+          metadata: {},
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
 
-    playerAchievement = (await getPlayerAchievement(db, playerId, achievementId,))!;
-  }
+      if (row.isUnlocked) {
+        return {
+          achievementId,
+          playerId,
+          oldProgress: row.progress,
+          newProgress: row.progress,
+          unlocked: false,
+          rewards: [],
+        };
+      }
 
-  if (playerAchievement.isUnlocked) {
-    return {
-      achievementId,
-      playerId,
-      oldProgress: playerAchievement.progress,
-      newProgress: playerAchievement.progress,
-      unlocked: false,
-      rewards: [],
-    };
-  }
+      const oldProgress = row.progress;
+      const newProgress = Math.max(0, Math.min(oldProgress + progressIncrement, row.maxProgress,),);
+      const unlocked = newProgress >= row.maxProgress;
 
-  const oldProgress = playerAchievement.progress;
-  const newProgress = Math.min(oldProgress + progressIncrement, playerAchievement.maxProgress,);
-  const unlocked = newProgress >= playerAchievement.maxProgress;
+      const updated = await trx
+        .updateTable("player_achievements",)
+        .set({
+          progress: newProgress,
+          status: unlocked ? "unlocked" : "locked",
+          unlocked_at: unlocked ? now : null,
+          updated_at: now,
+        },)
+        .where("id", "=", row.id,)
+        .where("progress", "=", row.progress,)
+        .where("status", "=", "locked",)
+        .executeTakeFirst();
 
-  await (db as any)
-    .updateTable("player_achievements",)
-    .set({
-      progress: newProgress,
-      status: unlocked ? "unlocked" : "locked",
-      unlocked_at: unlocked ? now : null,
-      updated_at: now,
-    },)
-    .where("player_id", "=", playerId,)
-    .where("achievement_id", "=", achievementId,)
-    .execute();
+      if (Number(updated?.numUpdatedRows ?? 0n,) !== 1) { continue; }
 
-  if (unlocked) {
-    getLog().info("Achievement unlocked", {
-      playerId,
-      achievementId,
-      name: achievement.name,
-    },);
-  }
+      if (unlocked) {
+        getLog().info("Achievement unlocked", {
+          playerId,
+          achievementId,
+          name: achievement.name,
+        },);
+      }
 
-  return {
-    achievementId,
-    playerId,
-    oldProgress,
-    newProgress,
-    unlocked,
-    rewards: unlocked ? achievement.rewards : [],
-  };
+      return {
+        achievementId,
+        playerId,
+        oldProgress,
+        newProgress,
+        unlocked,
+        rewards: unlocked ? achievement.rewards : [],
+      };
+    }
+
+    throw new Error("Achievement progress conflict",);
+  },);
 }
 
 /**
@@ -168,35 +197,41 @@ export async function claimRewards(
   // `claimed_at IS NULL` so a concurrent second claim touches 0 rows and
   // throws instead of double-crediting; the payout runs inside the same
   // transaction so a crash cannot strand a claimed-but-unpaid row.
-  await db
-    .transaction()
-    .execute(async (trx,) => {
-      const claimUpdate = await trx
-        .updateTable("player_achievements",)
-        .set({
-          status: "claimed",
-          claimed_at: now,
-          updated_at: now,
-        },)
-        .where("player_id", "=", playerId,)
-        .where("achievement_id", "=", achievementId,)
-        .where("claimed_at", "is", null,)
-        .execute();
+  await withTransaction(db, async (trx,) => {
+    const claimUpdate = await trx
+      .updateTable("player_achievements",)
+      .set({
+        status: "claimed",
+        claimed_at: now,
+        updated_at: now,
+      },)
+      .where("id", "=", playerAchievement.id,)
+      .where("player_id", "=", playerId,)
+      .where("achievement_id", "=", achievementId,)
+      .where("claimed_at", "is", null,)
+      .execute();
 
-      // Bun's sqlite dialect reports `numUpdatedRows` on UpdateResult.
-      const affected = Number(
-        (claimUpdate[0] as unknown as Record<string, unknown> | undefined)?.numUpdatedRows ?? 0n,
+    // Bun's sqlite dialect reports `numUpdatedRows` on UpdateResult.
+    const affected = Number(
+      (claimUpdate[0] as unknown as Record<string, unknown> | undefined)?.numUpdatedRows ?? 0n,
+    );
+
+    if (affected !== 1) {
+      throw new Error("Rewards already claimed",);
+    }
+
+    // Apply rewards — see `./reward-apply` for the per-type applicator.
+    for (const reward of achievement.rewards) {
+      const applied = await applySingleAchievementReward(
+        reward,
+        { db: trx, playerId, achievementId, },
       );
 
-      if (affected === 0) {
-        throw new Error("Rewards already claimed",);
+      if (reward.type === "story_points" && !applied) {
+        throw new Error(`Failed to apply achievement reward: ${reward.type}`,);
       }
-
-      // Apply rewards — see `./reward-apply` for the per-type applicator.
-      for (const reward of achievement.rewards) {
-        await applySingleAchievementReward(reward, { db: trx, playerId, achievementId, },);
-      }
-    },);
+    }
+  },);
 
   getLog().info("Achievement rewards claimed", {
     playerId,

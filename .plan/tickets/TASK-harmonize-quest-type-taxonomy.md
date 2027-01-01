@@ -8,7 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** Verified 2027-01-01 — two-axis model shipped: `QuestCategory` enum (`src/db/enums-story/quests.ts:31-38`), `quests.category` column (migration `006_crafting_rpg.ts:62`, `schema-story.ts:322`, generated `schema-manifest.ts:3265`), `QuestCategorySchema` (`src/validation/db-schemas.ts:588`, re-exported `primitives.ts:59`), `QuestCreateBody.category`/`QuestResponse.category` (`validation/schemas/story.ts:22`, `validation/schemas/quests.ts:32`), route default (`routes/quests/handlers.ts:140`), dual selects + defaults (`views/quests.html:95-112`, `frontend/pages/quests.ts:47-48,150`), real-form e2e (`tests/e2e/flows/browser/quests-flow.browser.ts:95-117`). `docs/spec/quests-encounters.md:18,25,29` still asserts no category column — spec reconciliation open.
 **Priority:** High
 **Effort:** Medium
 **Epic:** epic-quests-encounters
@@ -48,13 +49,13 @@ Treat the two axes as SEPARATE fields:
 
 ## Acceptance Criteria
 
-- [ ] `QuestCategory` enum added (`src/db/enums-story/quests.ts`) + migration adds `quests.category`
-- [ ] `QuestTypeSchema` unchanged (mechanic); new `QuestCategorySchema` added
-- [ ] `QuestCreateBody` / `QuestResponse` (`src/validation/schemas/story.ts`, `quests.ts`) accept `category`
-- [ ] `quests-flow` e2e submits the REAL create form (both selects) and asserts persistence (no API workaround)
-- [ ] `src/views/quests.html` + `src/frontend/pages/quests.ts`: replace single `type` select with `type` (mechanic) + `category` (narrative) selects; fix `createType` default
-- [ ] DB schema regenerated (`bun run db:sync-types && bun run db:sync-manifest`) and `db:schemas:check` green
-- [ ] `docs/spec/quests-encounters.md` reconciled with the two-axis model (if it asserts a single taxonomy)
+- [x] `QuestCategory` enum added (`src/db/enums-story/quests.ts`) + migration adds `quests.category`
+- [x] `QuestTypeSchema` unchanged (mechanic); new `QuestCategorySchema` added
+- [x] `QuestCreateBody` / `QuestResponse` (`src/validation/schemas/story.ts`, `quests.ts`) accept `category`
+- [x] `quests-flow` e2e submits the REAL create form (both selects) and asserts persistence (no API workaround)
+- [x] `src/views/quests.html` + `src/frontend/pages/quests.ts`: replace single `type` select with `type` (mechanic) + `category` (narrative) selects; fix `createType` default
+- [x] DB schema regenerated (`bun run db:sync-types && bun run db:sync-manifest`) and `db:schemas:check` green
+- [ ] `docs/spec/quests-encounters.md` reconciled with the two-axis model (if it asserts a single taxonomy) — still stale 2027-01-01
 
 ## Linked Epics
 

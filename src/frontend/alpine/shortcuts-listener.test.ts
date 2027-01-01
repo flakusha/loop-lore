@@ -28,6 +28,7 @@ const toggleSidebarCalls: number[] = [];
 const assignedUrls: string[] = [];
 const clickedLinks: string[] = [];
 const focused: string[] = [];
+const selected: string[] = [];
 const querySelectorResults: Record<string, unknown> = {};
 let prevented = false;
 let keynavEnabled = true;
@@ -101,6 +102,7 @@ beforeEach(() => {
   assignedUrls.length = 0;
   clickedLinks.length = 0;
   focused.length = 0;
+  selected.length = 0;
   prevented = false;
   keynavEnabled = true;
   listenerStore.clear();
@@ -146,6 +148,9 @@ beforeEach(() => {
       return {
         focus: () => {
           focused.push("search",);
+        },
+        select: () => {
+          selected.push("search",);
         },
       };
     }
@@ -195,15 +200,41 @@ describe("ctrl shortcuts", () => {
     expect(focused.length,).toBe(0,);
   });
 
-  it("Ctrl+K focuses the search box", () => {
+  it("Ctrl+K focuses and selects the search box without navigating", () => {
     fire({ key: "k", ctrlKey: true, },);
     expect(focused,).toEqual(["search",],);
+    expect(selected,).toEqual(["search",],);
+    expect(assignedUrls.length,).toBe(0,);
   });
 
-  it("Ctrl+K without a search box does not throw", () => {
+  it("Ctrl+K without a search box navigates to the search page", () => {
     querySelectorResults['.list-search, [type="search"]'] = null;
     fire({ key: "k", ctrlKey: true, },);
     expect(focused.length,).toBe(0,);
+    expect(assignedUrls,).toEqual(["/views/search",],);
+  });
+
+  it("Ctrl+K clicks the search link when one is on the page", () => {
+    querySelectorResults['.list-search, [type="search"]'] = null;
+    querySelectorResults[`[href="/views/search"]`] = {
+      click: () => {
+        clickedLinks.push("search",);
+      },
+    };
+
+    fire({ key: "k", ctrlKey: true, },);
+    expect(clickedLinks,).toEqual(["search",],);
+    expect(assignedUrls.length,).toBe(0,);
+  });
+
+  it("Ctrl+K works while typing in an input", () => {
+    fire({ key: "k", ctrlKey: true, target: { tagName: "TEXTAREA", }, },);
+    expect(focused,).toEqual(["search",],);
+  });
+
+  it("Cmd+K behaves like Ctrl+K", () => {
+    fire({ key: "k", metaKey: true, },);
+    expect(focused,).toEqual(["search",],);
   });
 });
 
@@ -238,7 +269,7 @@ describe("input guard", () => {
     }
   });
 
-  it("Ctrl+L is blocked in a textarea (only Ctrl+B bypasses the input guard)", () => {
+  it("Ctrl+L is blocked in a textarea (Ctrl+B/Ctrl+K bypass the input guard)", () => {
     fire({ key: "l", ctrlKey: true, target: { tagName: "TEXTAREA", }, },);
     expect(focused.length,).toBe(0,);
   });

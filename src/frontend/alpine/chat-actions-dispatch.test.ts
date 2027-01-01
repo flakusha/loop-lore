@@ -5,7 +5,7 @@ import { chatActions, } from "./chat-actions";
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -22,6 +22,11 @@ if (ISOLATED) {
  * @param body
  */
 function mockFetch(status: number, body: unknown = {},) {
+  if (status >= 400) {
+    fetchHandler = () => Promise.reject(Object.assign(new Error(`HTTP ${status}`,), { status, body, },),);
+    return;
+  }
+
   fetchHandler = (_url, _opts,) => Response.json(body, { status, },);
 }
 
@@ -182,6 +187,33 @@ describeOrSkip("dispatchCommandAction", () => {
     });
   },);
 
+  describeOrSkip("imgedit", () => {
+    test("posts the resolved template and params to the image-edit route", async () => {
+      mockFetch(200,);
+      const ctx = buildCtx();
+      await chatActions.dispatchCommandAction!.call(
+        ctx as any,
+        "imgedit",
+        {
+          template_id: "img2img",
+          backend: "comfyui",
+          params: { prompt: "dramatic sky", input_image: "asset-1", },
+          messageId: "msg-1",
+        },
+        "chat-1",
+      );
+
+      expect(fetchCalls.length,).toBe(1,);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/image-edit/run",);
+      const body = JSON.parse(fetchCalls[0]?.opts.body as string,);
+      expect(body.template_id,).toBe("img2img",);
+      expect(body.backend,).toBe("comfyui",);
+      expect(body.params,).toEqual({ prompt: "dramatic sky", input_image: "asset-1", },);
+      expect(body.chatId,).toBe("chat-1",);
+      expect(body.messageId,).toBe("msg-1",);
+    });
+  },);
+
   describeOrSkip("generate-caption", () => {
     test("fires POST to /api/v1/generation/caption with assetIds + chatId", async () => {
       mockFetch(200,);
@@ -272,6 +304,39 @@ describeOrSkip("dispatchCommandAction", () => {
       expect(fetchCalls[0]?.url,).toBe("/api/v1/generation/audio",);
       const body = JSON.parse(fetchCalls[0]?.opts.body as string,);
       expect(body,).toEqual({ prompt: "jazz", seconds: 30, chatId: "chat-1", },);
+    });
+
+    test("generate-voice omits voice when no voice is selected", async () => {
+      mockFetch(200,);
+      const ctx = buildCtx();
+      await chatActions.dispatchCommandAction!.call(
+        ctx as any,
+        "generate-voice",
+        { text: "Once upon a time", },
+        "chat-1",
+      );
+
+      const body = JSON.parse(fetchCalls[0]?.opts.body as string,);
+      expect(body,).toEqual({ prompt: "Once upon a time", subtype: "tts", chatId: "chat-1", },);
+    });
+
+    test("generate-voice sends the selected voice speaker", async () => {
+      mockFetch(200,);
+      const ctx = Object.assign(buildCtx(), { _mediaGenOptions: { voiceSpeaker: "alice", }, },);
+      await chatActions.dispatchCommandAction!.call(
+        ctx as any,
+        "generate-voice",
+        { text: "Once upon a time", },
+        "chat-1",
+      );
+
+      const body = JSON.parse(fetchCalls[0]?.opts.body as string,);
+      expect(body,).toEqual({
+        prompt: "Once upon a time",
+        subtype: "tts",
+        chatId: "chat-1",
+        voice: { speaker: "alice", },
+      },);
     });
 
     test("generate-sfx surfaces the provider error on a failed generation", async () => {
@@ -415,7 +480,9 @@ describeOrSkip("dispatchCommandAction", () => {
           return Response.json({ id: "chat-1", world_id: "w1", }, { status: 200, },);
         }
 
-        return Response.json({ error: "db error", }, { status: 500, },);
+        return Promise.reject(
+          Object.assign(new Error("HTTP 500",), { status: 500, body: { error: "db error", }, },),
+        );
       };
 
       const ctx = buildCtx();

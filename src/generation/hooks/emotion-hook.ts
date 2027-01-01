@@ -15,6 +15,7 @@
 
 import { EmotionType, } from "../../db/enums";
 import { getLogger, } from "../../logger";
+import { tokenizeContent, } from "./_tokenize";
 import type { HookContext, HookEventType, HookHandler, HookResult, } from "./types";
 
 /** */
@@ -76,7 +77,7 @@ export class EmotionHook implements HookHandler {
    */
   private detectEmotions(content: string,): string[] {
     const indicators: string[] = [];
-    const lower = content.toLowerCase();
+    const tokens = new Set(tokenizeContent(content,),);
 
     // Emit canonical EmotionType values (lowercase, e.g. "happy", "sad",
     // "fearful") so the detected dominant emotion maps 1:1 onto the avatar/
@@ -111,7 +112,7 @@ export class EmotionHook implements HookHandler {
 
     for (const emotion of emotions) {
       for (const keyword of emotion.keywords) {
-        if (lower.includes(keyword,)) {
+        if (tokens.has(keyword,)) {
           indicators.push(`${emotion.name}:${keyword}`,);
           break;
         }

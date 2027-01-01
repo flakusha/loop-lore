@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, Message, } from "./types";
@@ -89,7 +90,8 @@ export const chatReactionMethods: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/messages/${msgId}/reactions`,);
       if (res.ok) {
-        const reactions = await res.json();
+        const reactions = await safeResponseJson(res,) as any;
+        if (reactions === null) { throw new Error("Malformed JSON response",); }
         const msg = this.messages.find((m,) => m.id === msgId);
         if (msg) { (msg as Message & { reactions?: unknown }).reactions = reactions; }
       }
@@ -117,7 +119,8 @@ export const chatReactionMethods: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/messages/quick-emojis`,);
       if (!res.ok) { return; }
-      const list = (await res.json()) as unknown;
+      const list = (await safeResponseJson(res,)) as unknown;
+      if (list === null) { throw new Error("Malformed JSON response",); }
       if (Array.isArray(list,) && list.every((e,) => typeof e === "string")) {
         this._quickEmojis = list as string[];
       }

@@ -57,11 +57,37 @@ export interface AddLootEntryParams {
  * @param deps
  * @param params
  * @returns {Promise<string>}
+ * @throws {Error} when weight is negative, a quantity bound is not a
+ *   non-negative integer, or minQuantity exceeds maxQuantity
  */
 export async function addLootEntry(
   deps: RpgServiceDeps,
   params: AddLootEntryParams,
 ): Promise<string> {
+  const minQuantity = params.minQuantity ?? 1;
+  const maxQuantity = params.maxQuantity ?? 1;
+  if (params.weight < 0) {
+    throw new Error(`addLootEntry: weight must be >= 0, got ${params.weight}`,);
+  }
+
+  if (!Number.isInteger(minQuantity,) || minQuantity < 0) {
+    throw new Error(
+      `addLootEntry: minQuantity must be a non-negative integer, got ${minQuantity}`,
+    );
+  }
+
+  if (!Number.isInteger(maxQuantity,) || maxQuantity < 0) {
+    throw new Error(
+      `addLootEntry: maxQuantity must be a non-negative integer, got ${maxQuantity}`,
+    );
+  }
+
+  if (minQuantity > maxQuantity) {
+    throw new Error(
+      `addLootEntry: minQuantity (${minQuantity}) must be <= maxQuantity (${maxQuantity})`,
+    );
+  }
+
   const { database, } = deps;
   const id = crypto.randomUUID();
 
@@ -75,8 +101,8 @@ export async function addLootEntry(
       item_type: params.itemType,
       rarity: params.rarity,
       weight: params.weight,
-      min_quantity: params.minQuantity ?? 1,
-      max_quantity: params.maxQuantity ?? 1,
+      min_quantity: minQuantity,
+      max_quantity: maxQuantity,
       min_level: params.minLevel ?? 0,
       metadata: jsonStringifyOr(params.metadata ?? {},),
     },)
@@ -97,13 +123,48 @@ export async function addLootEntry(
 }
 
 /**
+ * Clamp a stored quantity range to an ordered, non-negative integer window.
+ * Legacy rows may be inverted (max < min) or fractional; the roll must never
+ * produce a quantity below the configured minimum.
+ * @param minQuantity - configured minimum quantity
+ * @param maxQuantity - configured maximum quantity
+ * @returns the ordered integer bounds to roll within
+ */
+function clampQuantityRange(
+  minQuantity: number,
+  maxQuantity: number,
+): { min: number; max: number } {
+  const min = Math.max(0, Math.ceil(minQuantity,),);
+  const max = Math.max(min, Math.floor(maxQuantity,),);
+  return { min, max, };
+}
+
+/**
+ * Effective level gate for a stored entry (`min_level`). Legacy rows may
+ * store negative or fractional values; such rows gate nothing (treated as 0).
+ * @param entry - raw stored row shape
+ * @returns the gate level, never below 0
+ */
+function effectiveMinLevel(entry: { min_level: number },): number {
+  return Number.isInteger(entry.min_level,) && entry.min_level > 0
+    ? entry.min_level
+    : 0;
+}
+
+/**
  * @param deps
  * @param lootTableId
- * @returns {Promise<{ itemName: string; description: string | null; itemType: string; rarity: string; quantity: number; } | null>}
+ * @param characterLevel - level of the character rolling the table. Entries
+ *   whose stored `min_level` exceeds it are excluded from the roll and the
+ *   weighted pick renormalises over the remaining entries (total probability
+ *   stays 1). When omitted, no level gate applies.
+ * @returns the rolled entry, or null when the table is empty, unknown, or
+ *   every entry is gated above the character's level
  */
 export async function rollLootTable(
   deps: RpgServiceDeps,
   lootTableId: string,
+  characterLevel?: number,
 ): Promise<
   {
     itemName: string;
@@ -116,11 +177,15 @@ export async function rollLootTable(
   const { database, } = deps;
 
   // Get all entries
-  const entries = await database
+  const stored = await database
     .selectFrom("loot_entries",)
     .where("loot_table_id", "=", lootTableId,)
     .selectAll()
     .execute();
+
+  const entries = stored.filter(
+    (entry,) => characterLevel === undefined || effectiveMinLevel(entry,) <= characterLevel,
+  );
 
   if (entries.length === 0) {
     return null;
@@ -135,7 +200,8 @@ export async function rollLootTable(
     .where("id", "=", lootTableId,)
     .execute();
 
-  // Weighted random selection
+  // Weighted random selection: weights sum over the level-gated entries, so
+  // the pick is uniform over them without a separate renormalisation step.
   let totalWeight = 0;
   for (const e of entries) { totalWeight += e.weight; }
   let random = Math.random() * totalWeight;
@@ -143,9 +209,15 @@ export async function rollLootTable(
   for (const entry of entries) {
     random -= entry.weight;
     if (random <= 0) {
-      const quantity = entry.min_quantity + Math.floor(
-        Math.random() * (entry.max_quantity - entry.min_quantity + 1),
+      // Legacy inverted rows (max < min) would roll below the configured
+      // minimum; clamp the range so min <= max. New inverted rows are
+      // rejected by addLootEntry.
+      const { min, max, } = clampQuantityRange(
+        entry.min_quantity,
+        entry.max_quantity,
       );
+
+      const quantity = min + Math.floor(Math.random() * (max - min + 1),);
 
       return {
         itemName: entry.item_name,
@@ -164,6 +236,9 @@ export async function rollLootTable(
     description: fallback.description,
     itemType: fallback.item_type,
     rarity: fallback.rarity,
-    quantity: fallback.min_quantity,
+    quantity: clampQuantityRange(
+      fallback.min_quantity,
+      fallback.max_quantity,
+    ).min,
   };
 }

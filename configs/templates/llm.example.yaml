@@ -14,6 +14,9 @@
 merge: extend
 
 systemPrompts:
+  # File-only configuration: there is no admin/frontend editor for these
+  # purpose-keyed prompts (the template library covers prompt_templates rows).
+  # Edit this file (or configs/templates/llm.yaml) and reload the server.
   # Main chat system prompt (generic baseline; actors usually define their own)
   chat: "You are {{charName}}. {{charDescription}}"
   # Summarization prompt

@@ -11,9 +11,11 @@
  */
 import { workflowFormState, } from "./form";
 import { workflowListState, } from "./list";
+import { workflowSetupState, } from "./setup";
 import type { AdminWorkflows, } from "./types";
 
 export const adminWorkflows = {
   ...workflowListState,
   ...workflowFormState,
+  ...workflowSetupState,
 } as unknown as AdminWorkflows;

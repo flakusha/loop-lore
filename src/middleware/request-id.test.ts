@@ -3,6 +3,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import {
+  applyRequestId,
   IDEMPOTENCY_KEY_HEADER,
   isValidRequestId,
   MAX_REQUEST_ID_LENGTH,
@@ -83,5 +84,48 @@ describe("resolveRequestId", () => {
   test("returns distinct ids for two calls without headers", () => {
     const headers = new Headers();
     expect(resolveRequestId(headers,),).not.toBe(resolveRequestId(headers,),);
+  });
+});
+
+describe("applyRequestId", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  test("sets x-request-id on the same Headers instance for a valid id", () => {
+    const headers = new Headers();
+    expect(applyRequestId(headers, "client-supplied-1",),).toBe(headers,);
+    expect(headers.get(REQUEST_ID_HEADER,),).toBe("client-supplied-1",);
+    expect([...headers.keys(),],).toEqual([REQUEST_ID_HEADER,],);
+  });
+
+  test("stores the trimmed form of a valid padded id", () => {
+    const headers = new Headers();
+    applyRequestId(headers, "  abc-123_def.4:5  ",);
+    expect(headers.get(REQUEST_ID_HEADER,),).toBe("abc-123_def.4:5",);
+    expect([...headers.keys(),],).toEqual([REQUEST_ID_HEADER,],);
+  });
+
+  test("replaces invalid ids with a valid UUID without echoing bad input", () => {
+    const badIds = [
+      "",
+      "   ",
+      "a".repeat(MAX_REQUEST_ID_LENGTH + 1,),
+      "has space",
+      "has/slash",
+      "has;DROP",
+      "bad\nnewline",
+      "bad\rreturn",
+      "bad\u0000null",
+    ];
+
+    for (const bad of badIds) {
+      const headers = new Headers();
+      expect(applyRequestId(headers, bad,),).toBe(headers,);
+      const applied = headers.get(REQUEST_ID_HEADER,);
+      expect(applied,).toMatch(UUID,);
+      expect(isValidRequestId(applied,),).toBe(applied,);
+      expect(applied,).not.toBe(bad,);
+      if (bad.trim() !== "") { expect(applied?.includes(bad.trim(),),).toBe(false,); }
+      expect([...headers.keys(),],).toEqual([REQUEST_ID_HEADER,],);
+    }
   });
 });

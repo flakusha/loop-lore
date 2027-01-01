@@ -42,6 +42,7 @@ export function normalizeEntity(
     appearance: str(raw.appearance,),
     defaultOutfit: str(raw.defaultOutfit,) ?? str(raw.default_outfit,),
     scenario: str(raw.scenario,),
+    systemPrompt: str(raw.systemPrompt,) ?? str(raw.system_prompt,),
     lore: Array.isArray(raw.lore,)
       ? normalizeLoreEntries(raw.lore,)
       : str(raw.lore,),

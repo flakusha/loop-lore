@@ -8,6 +8,8 @@
 
 import { checkWorldOwnership, } from "../../routes/story-items/handlers";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { toNumberOr, } from "../../utils/parse-number";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /**
@@ -46,7 +48,7 @@ export type ParseItemUpdatesResult =
  * @returns ok with the allowed-field patch, or an error describing the first bad pair
  */
 export function parseItemUpdates(input: string,): ParseItemUpdatesResult {
-  const pairRe = /([a-zA-Z]+)\s*=\s*("([^"]*)"|'([^']*)'|(\S+))/g;
+  const pairRe = /([a-zA-Z]+)\s*=\s*([\u0022]([^\u0022]*)[\u0022]|[\u0027]([^\u0027]*)[\u0027]|(\S+))/g;
   const updates: ItemUpdatePatch = {};
   let matched = false;
 
@@ -65,7 +67,7 @@ export function parseItemUpdates(input: string,): ParseItemUpdatesResult {
     }
 
     if ((ITEM_UPDATE_NUMBER_FIELDS as readonly string[]).includes(key,)) {
-      const num = Number(value,);
+      const num = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(num,)) {
         return { ok: false, error: `Field "${key}" expects a number, got "${value}".`, };
       }
@@ -106,25 +108,20 @@ export function parseItemUpdates(input: string,): ParseItemUpdatesResult {
 registerCommand("item-update", async (args, ctx,): Promise<CommandResult> => {
   const itemId = args[0];
   if (!itemId) {
-    return {
-      systemMessage: 'Usage: /item-update <item-id> name="Iron Sword" value=50 description="…"',
-      handled: true,
-    };
+    return sys("assistant.itemUpdate.usage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Items unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.items.noDatabase",); }
 
   // Same resolve-then-guard ordering `/item-get` uses: the world must be known
   // before `checkWorldOwnership` runs, and in a world-scoped chat a foreign
-  // world's item is never even identified. The guard is the exact one
+  // world is never even identified. The guard is the exact one
   // `handleDefinition` applies to its own `PUT` handler, so the preview never
   // confirms a write the route would refuse. "Missing" and "not owned"
   // produce byte-identical messages so the id cannot be used as an existence
   // oracle.
-  const DENIED = `Item ${itemId} not found or access denied.`;
+  const DENIED = msg("assistant.items.itemDenied", { id: itemId, },);
   const chatWorldId = ctx.activeChat?.worldId;
   const byId = db.selectFrom("items",).select(["id", "name", "world_id",],).where("id", "=", itemId,);
   const row = chatWorldId
@@ -132,17 +129,17 @@ registerCommand("item-update", async (args, ctx,): Promise<CommandResult> => {
     : await byId.executeTakeFirst();
 
   if (!row) {
-    return { systemMessage: DENIED, handled: true, };
+    return sys(DENIED,);
   }
 
   const owned = await checkWorldOwnership(db, row.world_id, ctx.userId ?? null, ctx.userRole ?? null,);
   if (!owned) {
-    return { systemMessage: DENIED, handled: true, };
+    return sys(DENIED,);
   }
 
   const parsed = parseItemUpdates(args.slice(1,).join(" ",),);
   if (!parsed.ok) {
-    return { systemMessage: `**Item update rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.itemUpdate.rejected", { error: parsed.error, },);
   }
 
   const changes = Object.entries(parsed.updates,)
@@ -152,18 +149,21 @@ registerCommand("item-update", async (args, ctx,): Promise<CommandResult> => {
     },)
     .join("\n",);
 
-  return {
-    systemMessage: [
-      `**Update preview** — **${row.name}** [${itemId}] will change:\n\n${changes}`,
-      "Confirm in the dialog to apply.",
-    ].join("\n\n",),
-    action: "item-update",
-    actionPayload: {
-      itemId,
-      worldId: row.world_id,
-      updates: parsed.updates,
+  return sys(
+    msg("assistant.itemUpdate.preview", {
       name: row.name,
+      id: itemId,
+      changes,
+      confirm: msg("assistant.itemUpdate.confirm",),
+    },),
+    {
+      action: "item-update",
+      actionPayload: {
+        itemId,
+        worldId: row.world_id,
+        updates: parsed.updates,
+        name: row.name,
+      },
     },
-    handled: true,
-  };
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);

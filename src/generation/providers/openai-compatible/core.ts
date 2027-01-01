@@ -6,6 +6,7 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Each dispatcher is
 // Threaded with an explicit `state` handle (the class's private fields).
 
+import type { TokenUsage, } from "../../gen-types-results";
 import type {
   GenerateRequest,
   GenerateResponse,
@@ -16,6 +17,20 @@ import { ProviderError, } from "../types";
 import { buildBody, fetchRaw, fetchWithRetry, handleErrorResponse, mapFinishReason, } from "./http";
 import { parseSSELine, } from "./sse";
 import type { OpenAiCompatibleState, OpenAIResponse, OpenAIStreamChunk, } from "./types";
+
+/** Cap on one unterminated SSE line; a provider that never sends a newline must not grow the buffer without limit. Mirrors MAX_JSONRPC_LINE_BYTES (1 MiB). */
+const MAX_SSE_BUFFER_CHARS = 1 << 20;
+
+/** Normalize OpenAI-compatible usage, including cached prompt tokens. */
+function toTokenUsage(usage: OpenAIResponse["usage"],): TokenUsage {
+  const cachedInputTokens = usage?.prompt_tokens_details?.cached_tokens;
+  return {
+    promptTokens: usage?.prompt_tokens ?? 0,
+    completionTokens: usage?.completion_tokens ?? 0,
+    totalTokens: usage?.total_tokens ?? 0,
+    ...(cachedInputTokens !== undefined && { cachedInputTokens, }),
+  };
+}
 
 /**
  * @param state
@@ -49,11 +64,7 @@ export async function completeDispatch(
     thinking: choice.message?.reasoning_content,
     toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
     finishReason: mapFinishReason(choice.finish_reason,),
-    usage: {
-      promptTokens: data.usage?.prompt_tokens ?? 0,
-      completionTokens: data.usage?.completion_tokens ?? 0,
-      totalTokens: data.usage?.total_tokens ?? 0,
-    },
+    usage: toTokenUsage(data.usage,),
   };
 }
 
@@ -102,6 +113,14 @@ export async function streamDispatch(
       buffer += decoder.decode(value, { stream: true, },);
       const lines = buffer.split("\n",);
       buffer = lines.pop() ?? "";
+      if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+        throw new ProviderError(
+          `provider SSE line exceeds ${MAX_SSE_BUFFER_CHARS} chars without a newline`,
+          undefined,
+          500,
+          true,
+        );
+      }
 
       for (const line of lines) {
         if (applyStreamLine(line, signal, handler, acc,)) { break; }
@@ -190,7 +209,7 @@ interface StreamAccum {
     { id?: string; type?: "function"; function: { name?: string; arguments: string } }
   >;
   finishReason: "stop" | "length" | "error" | "cancelled";
-  usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  usage: TokenUsage;
 }
 
 /**
@@ -220,6 +239,7 @@ function applyStreamLine(
   }
 
   const data = parsed as unknown as OpenAIStreamChunk;
+  if (data.usage) { acc.usage = toTokenUsage(data.usage,); }
   const delta = data.choices?.[0]?.delta;
   if (!delta) { return false; }
 
@@ -242,14 +262,6 @@ function applyStreamLine(
   const finish = data.choices?.[0]?.finish_reason;
   if (finish && finish !== "null") {
     acc.finishReason = mapFinishReason(finish,);
-    if (data.usage) {
-      acc.usage = {
-        promptTokens: data.usage.prompt_tokens ?? 0,
-        completionTokens: data.usage.completion_tokens ?? 0,
-        totalTokens: data.usage.total_tokens ?? 0,
-      };
-    }
-
     handler({ type: "done", finishReason: acc.finishReason, },);
   }
 

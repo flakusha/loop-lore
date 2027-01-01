@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-# Production compose: Caddy (automatic HTTPS) + app + Postgres.
+# Production compose: Caddy (automatic HTTPS) + app. The app always runs
+# SQLite (bun:sqlite); its data lives on the app_data volume below. There is
+# no Postgres service: db.type=postgres is accepted by config but ignored at
+# runtime, so provisioning one would only pretend to store data there.
 #
 # Usage:
 #   DOMAIN=lore.example.com ACME_EMAIL=admin@example.com docker compose -f deploy/docker-compose.yml up -d
@@ -33,8 +36,6 @@ services:
     expose:
       - "3000"
     environment:
-      DB_TYPE: postgres
-      DATABASE_URL: postgres://user:pass@db:5432/looplore
       AUTH_REQUIRED: "true"
       DOCS_ENABLED: "false"
       SERVER_TRUST_PROXY: "1"
@@ -44,9 +45,6 @@ services:
       # src/routes/auth/shared.ts). Narrow override — deliberately NOT
       # NODE_ENV=production, which gates other behavior.
       LL_COOKIE_SECURE: "true"
-    depends_on:
-      db:
-        condition: service_healthy
     volumes:
       - app_data:/app/loop-lore-data
     healthcheck:
@@ -61,23 +59,7 @@ services:
       retries: 3
       start_period: 20s
 
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: looplore
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d looplore"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
 volumes:
   caddy_data:
   caddy_config:
-  pgdata:
   app_data:

@@ -17,7 +17,13 @@ import { createConfigSchema, } from "../../config/schema-class";
 import { MessageRole, } from "../../db/enums";
 import { createLogger, } from "../../logger";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { chatBranchRoutes, } from "./branches";
 
 const OWNER_ID = randomUUID();
@@ -31,10 +37,11 @@ function call(
   path: string,
   init?: RequestInit,
   userId: string | null = OWNER_ID,
+  userRole: string | null = null,
 ): Promise<Response> {
   const config = createConfigSchema().defaults as Config;
   return new Elysia()
-    .derive(() => ({ userId, }))
+    .derive(() => ({ userId, userRole, }))
     .use(chatBranchRoutes({ database: tdb.db, config, },),)
     .handle(new Request(`http://localhost${path}`, init,),);
 }
@@ -224,5 +231,74 @@ describe("branch-merge routes", () => {
 
     const res = await call(`/api/chats/${CHAT_ID}/branch-merges/${mergeId}/continue`, json("POST", {},),);
     expect(res.status,).toBe(400,);
+  });
+
+  test("404 for a non-member stranger initiating on a public chat (no merge row)", async () => {
+    const { tipA, tipB, } = await seedForkPair();
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+
+    const res = await call(
+      `/api/chats/${CHAT_ID}/branch-merges`,
+      json("POST", { mode: "combined", sourceTips: [{ tipMessageId: tipA, }, { tipMessageId: tipB, },], },),
+      STRANGER_ID,
+    );
+
+    expect(res.status,).toBe(404,);
+    const rows = await tdb.db.selectFrom("branch_merges",).select("id",).where("chat_id", "=", CHAT_ID,).execute();
+    expect(rows,).toHaveLength(0,);
+  });
+
+  test("404 for a non-member stranger confirming on a public chat (draft + active branch unchanged)", async () => {
+    const { tipA, tipB, } = await seedForkPair();
+    const init = await call(
+      `/api/chats/${CHAT_ID}/branch-merges`,
+      json("POST", { mode: "combined", sourceTips: [{ tipMessageId: tipA, }, { tipMessageId: tipB, },], },),
+    );
+
+    const { data: { mergeId, }, } = await init.json() as { data: { mergeId: string } };
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+    const messagesBefore = await tdb.db.selectFrom("messages",).select("id",).where("chat_id", "=", CHAT_ID,).execute();
+
+    const res = await call(
+      `/api/chats/${CHAT_ID}/branch-merges/${mergeId}/confirm`,
+      json("POST", { content: [{ role: "assistant", content: "hijacked", },], },),
+      STRANGER_ID,
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(await mergeStatus(mergeId,),).toBe("draft",);
+    const chat = await tdb.db.selectFrom("chats",).select("active_branch_id",).where("id", "=", CHAT_ID,)
+      .executeTakeFirst();
+
+    expect(chat?.active_branch_id,).toBeNull();
+    const messagesAfter = await tdb.db.selectFrom("messages",).select("id",).where("chat_id", "=", CHAT_ID,).execute();
+    expect(messagesAfter,).toHaveLength(messagesBefore.length,);
+  });
+
+  test("201 for a participant member initiating on a public chat", async () => {
+    const { tipA, tipB, } = await seedForkPair();
+    await insertChatParticipants(tdb.db, CHAT_ID, STRANGER_ID,);
+    await tdb.db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", CHAT_ID,).execute();
+
+    const res = await call(
+      `/api/chats/${CHAT_ID}/branch-merges`,
+      json("POST", { mode: "combined", sourceTips: [{ tipMessageId: tipA, }, { tipMessageId: tipB, },], },),
+      STRANGER_ID,
+    );
+
+    expect(res.status,).toBe(201,);
+  });
+
+  test("201 for an admin.chat holder (real role plumbed) initiating as a non-member", async () => {
+    const { tipA, tipB, } = await seedForkPair();
+
+    const res = await call(
+      `/api/chats/${CHAT_ID}/branch-merges`,
+      json("POST", { mode: "combined", sourceTips: [{ tipMessageId: tipA, }, { tipMessageId: tipB, },], },),
+      STRANGER_ID,
+      "admin",
+    );
+
+    expect(res.status,).toBe(201,);
   });
 });

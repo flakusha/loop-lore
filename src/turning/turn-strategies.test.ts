@@ -1,6 +1,8 @@
 import { describe, expect, test, } from "bun:test";
 import { TurnStrategy, } from "../db/enums";
+import { TURN_SELECTION_STOP, } from "./classifier-selection";
 import {
+  aiSelectorSelect,
   hybridSelect,
   initiativeSelect,
   questDrivenSelect,
@@ -95,6 +97,41 @@ describe("Turn Strategies", () => {
     });
   });
 
+  describe("aiSelectorSelect", () => {
+    test("honors a valid classifier pick instead of round-robin", () => {
+      const ctx = {
+        chatMode: "group" as const,
+        isPaused: false,
+        classifierPick: { actorId: "a2", beatType: "dialogue" as const, },
+      };
+
+      expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe("a2",);
+      expect(roundRobinSelect(participants, null, 1, turnOrder,),).toBe("a1",);
+    });
+
+    test("returns the STOP sentinel when the classifier votes STOP", () => {
+      const ctx = {
+        chatMode: "group" as const,
+        isPaused: false,
+        classifierPick: { actorId: TURN_SELECTION_STOP, beatType: "narration" as const, },
+      };
+
+      expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe(TURN_SELECTION_STOP,);
+    });
+
+    test("falls back to stable round-robin on an invalid pick", () => {
+      const ctx = {
+        chatMode: "group" as const,
+        isPaused: false,
+        classifierPick: { actorId: "unknown", beatType: "action" as const, },
+      };
+
+      const fallback = roundRobinSelect(participants, null, 1, turnOrder,);
+      expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe(fallback,);
+      expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe(fallback,);
+    });
+  });
+
   describe("hybridSelect", () => {
     test("group mode: uses mentioned actor if provided", () => {
       const ctx = { chatMode: "group" as const, isPaused: false, mentionedActorId: "a2", };
@@ -128,6 +165,7 @@ describe("Turn Strategies", () => {
       expect(STRATEGY_MAP[TurnStrategy.Initiative],).toBe(initiativeSelect,);
       expect(STRATEGY_MAP[TurnStrategy.QuestDriven],).toBe(questDrivenSelect,);
       expect(STRATEGY_MAP[TurnStrategy.Hybrid],).toBe(hybridSelect,);
+      expect(STRATEGY_MAP[TurnStrategy.AiSelector],).toBe(aiSelectorSelect,);
     });
 
     test("every strategy is a function", () => {

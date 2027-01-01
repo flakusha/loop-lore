@@ -30,7 +30,7 @@ export function entitySuggestionRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return new Elysia({ name: "chats-entity-suggestions", },).get(
     `${prefix}/chats/:id/entity-suggestions`,
-    async (ctx: any,) => {
+    async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: chatId, } = ctx.params;

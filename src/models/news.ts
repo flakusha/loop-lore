@@ -78,6 +78,29 @@ function unescapeXml(text: string,): string {
 }
 
 /**
+ * Only http(s) links may reach the UI as a link target — a feed is
+ * untrusted input, so `javascript:` (and friends) are rejected here.
+ * @param value - the candidate URL
+ */
+function isHttpUrl(value: string,): boolean {
+  try {
+    const parsed = new URL(value,);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Keep only http(s) URLs on a news item (stored payloads included).
+ * @param item
+ */
+function sanitizeNewsItem(item: NewsItem,): NewsItem {
+  if (item.url === null || isHttpUrl(item.url,)) { return item; }
+  return { ...item, url: null, };
+}
+
+/**
  * Minimal Atom/RSS extractor: title, link, updated, author per
  * entry/item. Skips the HTML body — the admin tab shows headlines.
  * @param xml - raw feed body
@@ -89,11 +112,13 @@ export function parseFeed(xml: string,): NewsItem[] {
     const title = tag(block, "title",);
     if (!title) { continue; }
     const url = attr(block, "link", "href",) ?? tag(block, "link",) ?? tag(block, "guid",);
+    const link = url ? unescapeXml(url,) : null;
     const authorRaw = block.match(/<author[\s>][\s\S]*?<\/author>/i,)?.[0];
     items.push({
-      id: tag(block, "id",) ?? url ?? title,
+      id: tag(block, "id",) ?? (link !== null && isHttpUrl(link,) ? link : null) ?? title,
       title: unescapeXml(title,),
-      url: url ? unescapeXml(url,) : null,
+      // Untrusted feed input: only http(s) links may reach the UI.
+      url: link !== null && isHttpUrl(link,) ? link : null,
       publishedAt: tag(block, "updated",) ?? tag(block, "pubDate",) ?? null,
       author: authorRaw ? tag(authorRaw, "name",) : null,
     },);
@@ -233,7 +258,7 @@ export async function latestNews(db: Kysely<DB>,): Promise<NewsFamily[]> {
         dismissedIds,
         family: feed.family,
         refreshedAt: row?.version.replace(/^poll-/, "",) ?? null,
-        items: row ? jsonParseOr<NewsItem[]>(row.payload, [],) : [],
+        items: row ? jsonParseOr<NewsItem[]>(row.payload, [],).map(sanitizeNewsItem,) : [],
       },);
 
       continue;
@@ -243,7 +268,7 @@ export async function latestNews(db: Kysely<DB>,): Promise<NewsFamily[]> {
       dismissedIds,
       family: feed.family,
       refreshedAt: toDate().toISOString(),
-      items: jsonParseOr<NewsItem[]>(payload, [],),
+      items: jsonParseOr<NewsItem[]>(payload, [],).map(sanitizeNewsItem,),
     },);
   }
 

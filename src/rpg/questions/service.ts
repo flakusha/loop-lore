@@ -11,13 +11,13 @@
  */
 
 import type { InsertObject, Kysely, Selectable, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import {
   RpgQuestionInputKind,
   RpgQuestionStatus,
   RpgQuestionType,
 } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { safeJsonStringify, uid, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { getRpgLog, parseJsonField, } from "../shared/rpg-service-utils";
@@ -64,6 +64,25 @@ function rowToQuestion(row: Selectable<DB["rpg_questions"]>,): RpgQuestion {
     createdAt: row.created_at,
     answeredAt: row.answered_at,
   };
+}
+
+/**
+ * Expiry rule shared by listing and answering: a row with a `time_limit`
+ * expires once `created_at + time_limit` seconds is at or before `now`.
+ * @param row
+ * @param row.created_at
+ * @param row.time_limit
+ * @param now
+ * @returns {boolean}
+ */
+function isQuestionExpired(
+  row: Pick<Selectable<DB["rpg_questions"]>, "created_at" | "time_limit">,
+  now: Date,
+): boolean {
+  if (row.time_limit === null) { return false; }
+  // eslint-disable-next-line no-restricted-syntax -- epoch-ms arithmetic is allowed; toDate() cannot add durations
+  const expiresAt = new Date(toDate(row.created_at,).getTime() + row.time_limit * 1000,);
+  return expiresAt <= now;
 }
 
 /**
@@ -161,11 +180,13 @@ export async function createQuestion(
  * List a chat's open questions, oldest first.
  * @param db - Database handle.
  * @param chatId - Chat to list questions for.
- * @returns Open questions for the chat.
+ * @param now - Clock used for expiry (defaults to the current time).
+ * @returns Open, unexpired questions for the chat.
  */
 export async function getOpenQuestions(
   db: Kysely<DB>,
   chatId: string,
+  now: Date = new Date(),
 ): Promise<RpgQuestion[]> {
   const rows = await db.selectFrom("rpg_questions",).selectAll()
     .where("chat_id", "=", chatId,)
@@ -173,7 +194,7 @@ export async function getOpenQuestions(
     .orderBy("created_at", "asc",)
     .execute();
 
-  return rows.map(rowToQuestion,);
+  return rows.filter((row,) => !isQuestionExpired(row, now,)).map(rowToQuestion,);
 }
 
 /**
@@ -214,12 +235,8 @@ export async function answerQuestion(
     throw new QuestionError(`Question ${questionId} is not open`, "not_open",);
   }
 
-  if (row.time_limit !== null) {
-    // eslint-disable-next-line no-restricted-syntax -- epoch-ms arithmetic is allowed; toDate() cannot add durations
-    const expiresAt = new Date(toDate(row.created_at,).getTime() + row.time_limit * 1000,);
-    if (expiresAt <= new Date()) {
-      throw new QuestionError(`Question ${questionId} has expired`, "not_open",);
-    }
+  if (isQuestionExpired(row, new Date(),)) {
+    throw new QuestionError(`Question ${questionId} has expired`, "not_open",);
   }
 
   const options = parseJsonField<RpgQuestionOption[]>(row.options, [],);

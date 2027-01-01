@@ -10,7 +10,7 @@
  * Pins the contract:
  *   - loadSkills resolves the chat's actor, then GETs the actor-scoped route
  *   - 404 (not visible: missing or not-owned) renders the empty state, no error
- *   - addSkillXp POSTs /api/rpg/skills/:id/xp with { xpAmount: 100 }, sets
+ *   - addSkillXp POSTs /api/v1/rpg/skills/:id/xp with { xpAmount: 100 }, sets
  *     level-up feedback, and reloads
  *   - specializeSkill requires a name and POSTs { specialization }
  *   - skillsByCategory groups and sorts category → level desc
@@ -22,14 +22,24 @@ import { skillTree, } from "./skill-tree";
 import type { ChatState, } from "./types";
 
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
       if (!fetchHandler) { return new Response("{}", { status: 200, },); }
-      return fetchHandler(url, opts ?? {},);
+      const res = await fetchHandler(url, opts ?? {},);
+      if (res.ok) { return res; }
+      const text = await res.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text,);
+      } catch {
+        // plain-text error body
+      }
+
+      throw Object.assign(new Error(`HTTP ${res.status}`,), { status: res.status, body, },);
     },
   }),);
 }
@@ -99,7 +109,7 @@ describeOrSkip("skillTree.loadSkills", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/skills/actors/actor-1") {
+      if (url === "/api/v1/rpg/skills/actors/actor-1") {
         return Response.json({ skills: [SKILL_A, SKILL_B,], },);
       }
 
@@ -111,7 +121,7 @@ describeOrSkip("skillTree.loadSkills", () => {
     expect(ctx.skillsError,).toBeNull();
     expect(ctx.skillsLoading,).toBe(false,);
     expect(ctx.skills.length,).toBe(2,);
-    const listCall = fetchCalls.find((c,) => c.url === "/api/rpg/skills/actors/actor-1");
+    const listCall = fetchCalls.find((c,) => c.url === "/api/v1/rpg/skills/actors/actor-1");
     expect(listCall,).toBeDefined();
   });
 
@@ -119,7 +129,7 @@ describeOrSkip("skillTree.loadSkills", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/skills/actors/",)) { return new Response("{}", { status: 404, },); }
+      if (url.startsWith("/api/v1/rpg/skills/actors/",)) { return new Response("{}", { status: 404, },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -136,23 +146,51 @@ describeOrSkip("skillTree.loadSkills", () => {
     await ctx.loadSkills();
 
     expect(ctx.skills,).toEqual([],);
-    expect(fetchCalls.some((c,) => c.url.startsWith("/api/rpg/",)),).toBe(false,);
+    expect(fetchCalls.some((c,) => c.url.startsWith("/api/v1/rpg/",)),).toBe(false,);
   });
 
-  test("ignores a reload while one is already in flight", async () => {
-    const ctx = buildCtx({ skillsLoading: true, skills: [SKILL_A,], },);
-    mockChats("actor-1",);
-    await ctx.loadSkills();
+  test("a newer load supersedes an in-flight one (stale response discarded)", async () => {
+    let releaseFirst: () => void = () => {};
+    const gate = new Promise<void>((resolve,) => {
+      releaseFirst = resolve;
+    },);
 
-    expect(fetchCalls.length,).toBe(0,);
-    expect(ctx.skills,).toEqual([SKILL_A,],);
+    let listCalls = 0;
+    let firstListStarted: () => void = () => {};
+    const firstList = new Promise<void>((resolve,) => {
+      firstListStarted = resolve;
+    },);
+
+    fetchHandler = (url,) => {
+      if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
+      listCalls++;
+      if (listCalls === 1) {
+        firstListStarted();
+        return gate.then(() => Response.json({ skills: [SKILL_A,], },));
+      }
+
+      return Response.json({ skills: [SKILL_B,], },);
+    };
+
+    const ctx = buildCtx();
+    const first = ctx.loadSkills();
+    // The superseding load starts only once the stale one is parked on its list fetch.
+    await firstList;
+    const second = ctx.loadSkills();
+    releaseFirst();
+    await Promise.all([first, second,],);
+
+    // The stale (first) response must not overwrite the newer payload.
+    expect(ctx.skills,).toEqual([SKILL_B,],);
+    expect(ctx.skillsError,).toBeNull();
+    expect(ctx.skillsLoading,).toBe(false,);
   });
 
   test("renders the forbidden error on 403 and clears the list", async () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/skills/actors/",)) { return new Response("{}", { status: 403, },); }
+      if (url.startsWith("/api/v1/rpg/skills/actors/",)) { return new Response("{}", { status: 403, },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -168,7 +206,7 @@ describeOrSkip("skillTree.loadSkills", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/skills/actors/",)) {
+      if (url.startsWith("/api/v1/rpg/skills/actors/",)) {
         return Response.json({ error: "boom", }, { status: 500, },);
       }
 
@@ -186,7 +224,7 @@ describeOrSkip("skillTree.loadSkills", () => {
     const ctx = buildCtx();
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url.startsWith("/api/rpg/skills/actors/",)) { return Response.json({},); }
+      if (url.startsWith("/api/v1/rpg/skills/actors/",)) { return Response.json({},); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -218,8 +256,8 @@ describeOrSkip("skillTree.addSkillXp", () => {
     let xpPosts = 0;
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/skills/actors/actor-1") { return Response.json({ skills: [SKILL_A,], },); }
-      if (url === "/api/rpg/skills/skill-a/xp") {
+      if (url === "/api/v1/rpg/skills/actors/actor-1") { return Response.json({ skills: [SKILL_A,], },); }
+      if (url === "/api/v1/rpg/skills/skill-a/xp") {
         xpPosts++;
         return Response.json({ leveledUp: true, xpGained: 100, newProficiency: "journeyman", },);
       }
@@ -230,21 +268,21 @@ describeOrSkip("skillTree.addSkillXp", () => {
     await ctx.addSkillXp("skill-a",);
 
     expect(xpPosts,).toBe(1,);
-    const call = fetchCalls.find((c,) => c.url === "/api/rpg/skills/skill-a/xp");
+    const call = fetchCalls.find((c,) => c.url === "/api/v1/rpg/skills/skill-a/xp");
     expect(JSON.parse(call?.opts.body as string,),).toEqual({ xpAmount: 100, },);
     expect(ctx.skillsBusyId,).toBeNull();
     expect(ctx.skillFeedback?.skillId,).toBe("skill-a",);
     expect(ctx.skillFeedback?.newProficiency,).toBe("journeyman",);
     // Reload happened (2 GETs to the actor route: 1 in add, 1 in loadSkills).
-    expect(fetchCalls.filter((c,) => c.url === "/api/rpg/skills/actors/actor-1").length,).toBeGreaterThan(0,);
+    expect(fetchCalls.filter((c,) => c.url === "/api/v1/rpg/skills/actors/actor-1").length,).toBeGreaterThan(0,);
   });
 
   test("refreshes instead of erroring on 404 (stale/hidden row)", async () => {
     const ctx = buildCtx({ skills: [SKILL_A,], },);
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/skills/skill-a/xp") { return new Response("{}", { status: 404, },); }
-      if (url === "/api/rpg/skills/actors/actor-1") { return Response.json({ skills: [], },); }
+      if (url === "/api/v1/rpg/skills/skill-a/xp") { return new Response("{}", { status: 404, },); }
+      if (url === "/api/v1/rpg/skills/actors/actor-1") { return Response.json({ skills: [], },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -272,8 +310,8 @@ describeOrSkip("skillTree.addSkillXp", () => {
 
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/skills/skill-a/xp") { return Response.json({ leveledUp: false, },); }
-      if (url === "/api/rpg/skills/actors/actor-1") { return Response.json({ skills: [SKILL_A,], },); }
+      if (url === "/api/v1/rpg/skills/skill-a/xp") { return Response.json({ leveledUp: false, },); }
+      if (url === "/api/v1/rpg/skills/actors/actor-1") { return Response.json({ skills: [SKILL_A,], },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -287,7 +325,7 @@ describeOrSkip("skillTree.addSkillXp", () => {
   test("surfaces the server error message when the XP grant fails", async () => {
     const ctx = buildCtx({ skills: [SKILL_A,], },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/skills/skill-a/xp") {
+      if (url === "/api/v1/rpg/skills/skill-a/xp") {
         return Response.json({ error: "XP is capped for today", }, { status: 400, },);
       }
 
@@ -326,13 +364,13 @@ describeOrSkip("skillTree.specializeSkill", () => {
     const ctx = buildCtx({ skillSpecName: "Ember Shackles", },);
     let body: unknown = null;
     fetchHandler = (url, opts,) => {
-      if (url === "/api/rpg/skills/skill-a/specialize") {
+      if (url === "/api/v1/rpg/skills/skill-a/specialize") {
         body = JSON.parse(opts.body as string,);
         return Response.json({ ok: true, },);
       }
 
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/skills/actors/actor-1") { return Response.json({ skills: [SKILL_A,], },); }
+      if (url === "/api/v1/rpg/skills/actors/actor-1") { return Response.json({ skills: [SKILL_A,], },); }
       return new Response("{}", { status: 500, },);
     };
 
@@ -356,8 +394,8 @@ describeOrSkip("skillTree.specializeSkill", () => {
     const ctx = buildCtx({ skillSpecName: "Ember Shackles", skills: [SKILL_A,], },);
     fetchHandler = (url,) => {
       if (url === "/api/v1/chats/chat-1") { return Response.json({ character_id: "actor-1", },); }
-      if (url === "/api/rpg/skills/skill-a/specialize") { return new Response("{}", { status: 404, },); }
-      if (url === "/api/rpg/skills/actors/actor-1") { return Response.json({ skills: [], },); }
+      if (url === "/api/v1/rpg/skills/skill-a/specialize") { return new Response("{}", { status: 404, },); }
+      if (url === "/api/v1/rpg/skills/actors/actor-1") { return Response.json({ skills: [], },); }
 
       return new Response("{}", { status: 500, },);
     };
@@ -372,7 +410,7 @@ describeOrSkip("skillTree.specializeSkill", () => {
   test("surfaces the server error message when specializing fails", async () => {
     const ctx = buildCtx({ skillSpecName: "Ember Shackles", },);
     fetchHandler = (url,) => {
-      if (url === "/api/rpg/skills/skill-a/specialize") {
+      if (url === "/api/v1/rpg/skills/skill-a/specialize") {
         return Response.json({ error: "Already specialized", }, { status: 400, },);
       }
 

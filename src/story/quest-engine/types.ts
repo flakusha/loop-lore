@@ -42,6 +42,8 @@ export interface QuestState {
 export interface QuestRow {
   id: string;
   world_id: string;
+  giver_actor_id: string | null;
+  assignee_actor_id: string | null;
   type: string;
   config: string;
   progress: number;
@@ -56,6 +58,8 @@ export interface ProgressQuestRow {
   id: string;
   world_id: string;
   creator_id: string;
+  giver_actor_id: string | null;
+  assignee_actor_id: string | null;
   type: string;
   config: string;
   progress: number;

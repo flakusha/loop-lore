@@ -16,6 +16,7 @@ import { handoffToEntityCreationChat, } from "../../assistant/entity-spec/handof
 import { checkChatAccess, } from "../../chat/service";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import type { HandlerOpts, } from "./types";
 
@@ -29,12 +30,13 @@ export function generateEntityRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return new Elysia({ name: "chats-generate-entity", },).post(
     `${prefix}/chats/:id/generate-entity`,
-    async (ctx: any,) => {
+    async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: sourceChatId, } = ctx.params;
 
-      const access = await checkChatAccess(database, sourceChatId, userId, null,);
+      const { userRole, } = requestAuth(ctx,);
+      const access = await checkChatAccess(database, sourceChatId, userId, userRole,);
       if (!access.ok) { return serviceErrorToResponse(access.error,); }
 
       const body = ctx.body as {
@@ -89,6 +91,7 @@ export function generateEntityRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
         500: ErrorResponse,
       },
     },

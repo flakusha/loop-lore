@@ -30,7 +30,7 @@ export const ImageEditRunBody = t.Object({
   backend: t.String({
     minLength: 1,
     maxLength: 32,
-    description: "Backend that executes the template — `comfyui` or `sd-server`.",
+    description: "Backend that executes the template — `comfyui`, `sd-server`, or `honkbox`.",
   },),
   params: t.Optional(
     t.Record(
@@ -107,7 +107,10 @@ export function missingRequiredParams(
 ): string[] {
   const missing: string[] = [];
   for (const parameter of template.parameters) {
-    if (parameter.required && params[parameter.name] === undefined) { missing.push(parameter.name,); }
+    // Falsy is not absent: 0 and false are valid widget inputs; only an
+    // unset (undefined/null) required parameter is missing.
+    const value = params[parameter.name];
+    if (parameter.required && (value === undefined || value === null)) { missing.push(parameter.name,); }
   }
 
   return missing;

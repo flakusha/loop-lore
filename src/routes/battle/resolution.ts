@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   calculateDamage,
   type DifficultyClass,
@@ -9,8 +9,8 @@ import {
   makeSavingThrow,
   type RollModifier,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -23,7 +23,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-resolution", },)
     .post(
       `${prefix}/battle/resolution/damage`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             baseDamage: string;
@@ -35,12 +35,11 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const result = calculateDamage(body.baseDamage, body.modifiers, body.isCritical, body.damageType,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate damage", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate damage", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Calculate damage",
           description: "Calculate final damage with modifiers.",
@@ -50,7 +49,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/attack`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackBonus: number;
@@ -65,12 +64,11 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const result = makeAttackRoll(body.attackBonus, body.targetAC, mods,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate attack roll", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate attack roll", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Attack roll",
           description: "Roll attack against target AC.",
@@ -80,7 +78,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/defense`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             defenseBonus: number;
@@ -96,12 +94,11 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const result = makeSavingThrow(body.defenseBonus, dc, mods,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to calculate defense roll", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate defense roll", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Defense roll",
           description: "Roll defense against incoming attack.",
@@ -111,7 +108,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/round`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             combatants: {
@@ -142,12 +139,11 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ round: 1, actions, summary: `Processed ${actions.length} actions`, },);
         } catch (error) {
-          log().error("Failed to process combat round", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to process combat round", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Process combat round",
           description: "Process a full combat round with all combatants.",

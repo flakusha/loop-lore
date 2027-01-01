@@ -26,7 +26,9 @@ import {
   insertActors,
   insertItems,
   insertLocations,
+  insertLocationStorageItems,
   insertUsers,
+  insertWorldItems,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { createStorage, } from "../../worlds/storage";
@@ -45,10 +47,10 @@ let itemId = "";
 let storageId = "";
 
 /** Mount the real routes behind a session identity, as the app wires them. */
-function appFor(userId: string,): Elysia {
+function appFor(userId: string,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-    .use(storageRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(storageRoutes({ database: db, config: {} as Config, },),);
 }
 
 /** A JSON POST to a storage path, authenticated as `userId`. */
@@ -207,6 +209,42 @@ describe("the contents route is access-checked", () => {
     // Control: w1's own usage still reads.
     const own = await get(OWNER_USER, `/api/worlds/${WORLD}/storage/${storageId}`,);
     expect(own.status,).toBe(200,);
+  });
+});
+
+describe("the list route carries the additive locationItems view", () => {
+  test("with ?locationId= the response adds locationItems and keeps the data list", async () => {
+    await insertWorldItems(db, WORLD, itemId, { id: "wi-loose", location_id: LOCATION, quantity: 4, },);
+    await insertLocationStorageItems(db, storageId, itemId, { quantity: 2, },);
+
+    const res = await get(OWNER_USER, `/api/worlds/${WORLD}/storage?locationId=${LOCATION}`,);
+
+    expect(res.status,).toBe(200,);
+    const json = await res.json() as {
+      data: { id: string }[];
+      locationItems?: { world_item_id: string; item_id: string; name: string; quantity: number }[];
+    };
+
+    expect(json.data,).toHaveLength(1,);
+    expect(json.data[0]?.id,).toBe(storageId,);
+    expect(json.locationItems,).toHaveLength(1,);
+    expect(json.locationItems?.[0],).toMatchObject({
+      world_item_id: "wi-loose",
+      item_id: itemId,
+      name: "Arrows",
+      quantity: 4,
+    },);
+  });
+
+  test("without ?locationId= the response has no locationItems key", async () => {
+    await insertWorldItems(db, WORLD, itemId, { id: "wi-loose", location_id: LOCATION, quantity: 1, },);
+
+    const res = await get(OWNER_USER, `/api/worlds/${WORLD}/storage`,);
+
+    expect(res.status,).toBe(200,);
+    const json = await res.json() as { data: unknown[]; locationItems?: unknown };
+    expect(json.data,).toHaveLength(1,);
+    expect("locationItems" in json,).toBe(false,);
   });
 });
 

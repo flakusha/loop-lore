@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, it, } from "bun:test";
-import { getThresholdState, } from "./context-window";
+import { getThresholdState, toPercent, } from "./context-window";
 
 describe("getThresholdState", () => {
   it("classifies usage with default thresholds", () => {
@@ -24,5 +24,14 @@ describe("getThresholdState", () => {
     expect(getThresholdState(10, thresholds,),).toBe("warning",);
     expect(getThresholdState(25, thresholds,),).toBe("critical",);
     expect(getThresholdState(30, thresholds,),).toBe("imminent",);
+  });
+});
+
+describe("toPercent", () => {
+  it("converts a 0-1 fraction to the 0-100 threshold vocabulary", () => {
+    expect(toPercent(0,),).toBe(0,);
+    expect(toPercent(0.5,),).toBe(50,);
+    expect(toPercent(1,),).toBe(100,);
+    expect(getThresholdState(toPercent(0.85,),),).toBe("critical",);
   });
 });

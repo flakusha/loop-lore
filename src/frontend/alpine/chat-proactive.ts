@@ -11,6 +11,7 @@
  * through the existing generation SSE, so the message appears in-chat
  * automatically.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import type { ChatState, } from "./types";
 
@@ -62,34 +63,49 @@ export const chatProactive: Partial<ChatState> & ThisType<ChatState> = {
     if (Date.now() - this._proactiveLastSendAt < MIN_BETWEEN_SENDS_MS) { return; }
 
     try {
-      const configsRes = await apiFetch(`/api/v1/proactive-messaging/configs?chatId=${chatId}`,);
+      let configsRes: Response;
+      try {
+        configsRes = await apiFetch(`/api/v1/proactive-messaging/configs?chatId=${chatId}`,);
+      } catch {
+        return;
+      }
+
       // The user may have switched chats while the fetch was in flight — a
       // tick must never fire against an abandoned chat.
       if (this.activeChat !== chatId) { return; }
-      if (!configsRes.ok) { return; }
-      const configs = (await configsRes.json()) as ProactiveConfigRow[];
+      const parsed2 = await safeResponseJson(configsRes,);
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      const configs = parsed2 as ProactiveConfigRow[];
 
       for (const cfg of configs) {
         if (!cfg.enabled) { continue; }
-        const checkRes = await apiFetch(
-          `/api/v1/proactive-messaging/check?chatId=${chatId}&actorId=${cfg.actorId}`,
-        );
+        let checkRes: Response;
+        try {
+          checkRes = await apiFetch(
+            `/api/v1/proactive-messaging/check?chatId=${chatId}&actorId=${cfg.actorId}`,
+          );
+        } catch {
+          continue;
+        }
 
         if (this.activeChat !== chatId) { return; }
-        if (!checkRes.ok) { continue; }
-        const result = (await checkRes.json()) as { shouldMessage: boolean };
+        const parsed = await safeResponseJson(checkRes,);
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        const result = parsed as { shouldMessage: boolean };
         if (!result.shouldMessage) { continue; }
 
         this._proactiveInFlight = true;
         try {
-          const sendRes = await apiFetch(
+          await apiFetch(
             `/api/v1/proactive-messaging/send?chatId=${chatId}&actorId=${cfg.actorId}`,
             { method: "POST", },
           );
 
-          if (sendRes.ok || sendRes.status === 409) {
-            // Sent, or already-not-due (another tick won the race) — either
-            // way the backoff/last_proactive_at advanced server-side.
+          // Sent, or already-not-due (another tick won the race) — either
+          // way the backoff/last_proactive_at advanced server-side.
+          this._proactiveLastSendAt = Date.now();
+        } catch (error) {
+          if ((error as { status?: number } | null)?.status === 409) {
             this._proactiveLastSendAt = Date.now();
           }
         } finally {

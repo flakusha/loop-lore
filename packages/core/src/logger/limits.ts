@@ -7,7 +7,7 @@
  * Applied at Logger.log() before queue dispatch.
  */
 
-import { safeJsonStringify, } from "@/utils";
+import { safeJsonStringify, } from "../utils";
 import type { LogEntry, SizeLimits, } from "./types";
 
 const DEFAULTS: Required<SizeLimits> = {
@@ -70,9 +70,11 @@ function truncateMeta(
       ? truncateMeta(val as Record<string, unknown>, maxBytes, maxDepth, maxEntries, depth + 1,)
       : val;
   }
+
   if (Object.keys(obj,).length > maxEntries) {
     result["[truncated]"] = `${Object.keys(obj,).length - maxEntries} excess keys`;
   }
+
   // Check total serialized size — drop entries if still too big
   const serializedResult = safeJsonStringify(result,);
   const serialized = serializedResult.ok ? serializedResult.value : "{}";
@@ -89,9 +91,11 @@ function truncateMeta(
       out["[truncated]"] = `meta exceeds ${maxBytes} bytes`;
       break;
     }
+
     out[key] = val;
     size += bytes(pair,) + 1; // +1 for comma
   }
+
   return out;
 }
 

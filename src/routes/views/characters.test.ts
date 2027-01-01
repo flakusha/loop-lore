@@ -22,6 +22,12 @@ import {
   serveCharacterEditForm,
   serveCharactersGrid,
 } from "./characters";
+import { escapeHtml, escapeHtmlAndJsString, } from "./escape-html";
+import {
+  serveCharacterChat,
+  serveCharacterChatList,
+  serveCharacterEdit,
+} from "./view-serving";
 
 /**
  * These tests exercise rendering, not access. `admin.character` sees every
@@ -128,6 +134,20 @@ describe("views/characters", () => {
       expect(html,).toContain("&lt;b&gt;Evil&lt;/b&gt;",);
       expect(html,).toContain("&lt;script&gt;x&lt;/script&gt;",);
     });
+
+    test("escapes a hostile character id in attributes and JS handlers", async () => {
+      const hostile = `x" onmouseover="alert(1) ';alert(2)//`;
+      await insertActors(db, "Hostile Grid", {
+        id: hostile as never,
+        actor_type: "character" as never,
+        review_state: "approved",
+      },);
+
+      const html = await (await serveCharactersGrid(db, ADMIN,)).text();
+      expect(html.includes(`onmouseover="alert(1)`,),).toBe(false,);
+      expect(html,).toContain(`data-testid="character-card-${escapeHtml(hostile,)}"`,);
+      expect(html,).toContain(`window.selectCharacterCard('${escapeHtmlAndJsString(hostile,)}')`,);
+    });
   });
 
   describe("serveCharacterEditForm", () => {
@@ -150,11 +170,31 @@ describe("views/characters", () => {
         post_history_instructions: "p",
       },);
 
+      await db
+        .updateTable("actors",)
+        .set({ alternate_greetings: JSON.stringify(["Saved <greeting>", "Second greeting",],), },)
+        .where("id", "=", id,)
+        .execute();
+
       const html = await (await serveCharacterEditForm(id, db, ADMIN,)).text();
       expect(html,).toContain("Hero",);
+      expect(html,).toContain("Saved &lt;greeting&gt;",);
+      expect(html,).toContain("Second greeting",);
       expect(html,).toContain("desc &lt;&amp;&gt;",);
       expect(html,).toContain("calm",);
       expect(html,).toContain("hi",);
+    });
+
+    test("resolves journal {{{t(...)}}} directives when a translator is passed (FE-027)", async () => {
+      const id = uid();
+      await insertActors(db, "Journalled", {
+        id: id as never,
+        actor_type: "character" as never,
+      },);
+
+      const html = await (await serveCharacterEditForm(id, db, ADMIN, undefined, (key,) => `T:${key}`,)).text();
+      expect(html,).toContain("T:journalKeyphrases.title",);
+      expect(html,).not.toContain("{{{",);
     });
 
     test("includes avatar image and remove button when avatar set", async () => {
@@ -172,6 +212,24 @@ describe("views/characters", () => {
       const html = await (await serveCharacterEditForm(id, db, ADMIN,)).text();
       expect(html,).toContain("/api/v1/assets/asset-9/thumb",);
       expect(html,).toContain("Remove",);
+    });
+
+    test("escapes a hostile avatar asset id in the edit form", async () => {
+      const id = uid();
+      const hostileAsset = `a" onerror="alert(1)`;
+      await insertAssets(db, "u-owner", "pic.png", "image/png", "image", 10, "p", {
+        id: hostileAsset as never,
+      },);
+
+      await insertActors(db, "Hostile Avatar", {
+        id: id as never,
+        actor_type: "character" as never,
+        avatar_asset_id: hostileAsset,
+      },);
+
+      const html = await (await serveCharacterEditForm(id, db, ADMIN,)).text();
+      expect(html.includes(`onerror="alert(1)`,),).toBe(false,);
+      expect(html,).toContain(`/api/v1/assets/${escapeHtml(hostileAsset,)}/thumb`,);
     });
 
     test("seeds growth section from actors row + character_arc", async () => {
@@ -223,6 +281,19 @@ describe("views/characters", () => {
       expect(html,).toContain("chat-item-c1",);
       expect(html,).not.toContain("chat-item-c2",);
       expect(html,).toContain("/views/chat?chatid=c1",);
+    });
+
+    test("escapes a hostile chat id in item attributes and handlers", async () => {
+      const hostile = `c" onmouseover="alert(1) ';alert(2)//`;
+      await insertUsers(db, "u-hostile", "U Hostile", { id: "u-hostile" as never, },);
+      await insertChats(db, "Hostile Chat Item", "u-hostile", { id: hostile as never, },);
+
+      const html = await (await serveCharacterChatListDb("Hostile", db, ADMIN,)).text();
+      expect(html.includes(`onmouseover="alert(1)`,),).toBe(false,);
+      expect(html,).toContain(`data-testid="chat-item-${escapeHtml(hostile,)}"`,);
+      expect(html,).toContain(
+        `window.location.assign('/views/chat?chatid=${escapeHtmlAndJsString(encodeURIComponent(hostile,),)}')`,
+      );
     });
   });
 
@@ -277,6 +348,38 @@ describe("views/characters", () => {
       const denied = await (await serveCharacterChatListDb("Scope Adventure", db, STRANGER,)).text();
       expect(denied,).not.toContain("chat-item-chat-scope",);
       expect(denied,).toContain("No chats yet",);
+    });
+  });
+
+  describe("character slug escaping", () => {
+    const payload = `x" onmouseover="alert(1)`;
+    const encoded = encodeURIComponent(payload,);
+
+    test("the edit skeleton escapes the id in its attributes", async () => {
+      await insertActors(db, "Hostile", { id: payload as never, },);
+      const response = await serveCharacterEdit(payload, db,);
+      const html = await response!.text();
+
+      expect(html,).toContain(`data-character-id="${encoded}"`,);
+      expect(html.includes(`onmouseover="alert(1)`,),).toBe(false,);
+    });
+
+    test("slug cannot break out of the chat-list attributes; URL stays one segment", async () => {
+      const html = await (await serveCharacterChatList(payload, false,))!.text();
+
+      expect(html,).toContain(`hx-get="/dynamic/characters/${encoded}/chat-list"`,);
+      expect(html,).toContain(`data-character-id="${encoded}"`,);
+      expect(html.includes(`onmouseover="alert(1)`,),).toBe(false,);
+    });
+
+    test("slug payload is escaped in the document title", async () => {
+      const listHtml = await (await serveCharacterChatList(payload, false,))!.text();
+      const chatHtml = await (await serveCharacterChat(payload, "chat-1", false,))!.text();
+
+      expect(listHtml,).toContain("<title>x&quot; onmouseover=&quot;alert(1) — Chats — Loop Lore</title>",);
+      expect(chatHtml,).toContain("<title>x&quot; onmouseover=&quot;alert(1) — Chat — Loop Lore</title>",);
+      expect(listHtml.includes(`onmouseover="alert(1)`,),).toBe(false,);
+      expect(chatHtml.includes(`onmouseover="alert(1)`,),).toBe(false,);
     });
   });
 });

@@ -11,6 +11,7 @@
  * Bonus numbers come from the progression mirror
  * (`./professions-progression`), never reimplemented here.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
 import { professionBonuses, } from "./professions-progression";
@@ -60,16 +61,18 @@ export async function loadStationProfession(
     // Literal `?` in the template (not hidden in `${query}`): the fe-be
     // harmony gate cuts the query at the first `?` before segment matching.
     const res = await apiFetch(
-      `/api/rpg/professions/actors/${encodeURIComponent(actorId,)}${
+      `/api/v1/rpg/professions/actors/${encodeURIComponent(actorId,)}${
         worldId ? `?worldId=${encodeURIComponent(worldId,)}` : ""
       }`,
     );
 
-    if (!res.ok) { return null; }
-    const data = await res.json() as { professions?: ProfessionView[] };
+    const data = await safeResponseJson(res,) as { professions?: ProfessionView[] };
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const rows = Array.isArray(data.professions,) ? data.professions : [];
     return rows.find((p,) => p.discipline === discipline) ?? null;
   } catch (error) {
+    // feFetch throws for non-2xx; 404/403 (not visible) resolve quietly.
+    if ([403, 404,].includes((error as { status?: number } | null)?.status ?? 0,)) { return null; }
     log.error("Failed to load station profession", error instanceof Error ? error : undefined,);
     return null;
   }

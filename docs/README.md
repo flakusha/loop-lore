@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
 # loop-lore Documentation
 
 
@@ -9,10 +12,11 @@ files under `docs/spec/` carry a banner stating this.
 
 The authoritative precedence is:
 
-**AGENTS.md > `.plan/` > `src/` > `docs/spec`**
+**AGENTS.md > `.agents/references/` (and skills) > `src/` and runnable
+config/scripts > `docs/spec/` > `docs/meta/`**
 
-Task tracking and feature specs live in `.plan/` (source of truth). `docs/`
-contains supporting documentation and research.
+Task tracking and feature specs live in `.plan/` (source of truth for planned
+work). `docs/` contains supporting documentation and research.
 
 If a hand-written doc contradicts `src/`, treat `src/` as correct and reconcile
 the doc — correct it, mark it aspirational, or trim it. Never present a
@@ -23,58 +27,43 @@ hand-written spec as an authoritative current-state contract.
 LLM RPG chat platform (SillyTavern-inspired, architecturally distinct) with enhanced features:
 
 - TUI mode + Web UI (htmx + Alpine.js)
-- Database support (`bun:sqlite` → Kysely, PG via dialect swap)
+- Database support (SQLite only — `bun:sqlite` via Kysely; Postgres is only a `DbType` enum value with no dialect wiring)
 - Asset system (images/audio/video, polymorphic linking)
 - Character system with JSON card import/export
-- RPG mechanics: **🟡 Mostly implemented** (dice, stats, combat, XP, loot with persistence, skills service, trade routes, crafting service + routes — see [RPG Status](#rpg-mechanics-status))
-- Item systems: **🟡 In Progress** (definitions, instances, loot persistence wired; item frontend/UX tickets remain)
+- RPG mechanics: see `src/rpg/` and `.plan/epics/` for current systems
+- Item systems: see `src/story/items/`, `src/rpg/`, and `.plan/epics/`
 - Enhanced assistant chat (user assistance focused)
 - User management & multi-session support
 - Message persistence & reliability
 
-### RPG Mechanics Status
+### RPG Mechanics
 
-| System             | Status                              | Code Location                             | Plan Epic                        |
-| ------------------ | ----------------------------------- | ----------------------------------------- | -------------------------------- |
-| Dice engine        | ✅ Implemented                      | `src/rpg/dice.ts`                         | `epic-rpg-mechanics`             |
-| Character stats    | ✅ Implemented                      | `src/rpg/stats.ts`, `db: character_stats` | `epic-rpg-mechanics`             |
-| Combat             | ✅ Implemented                      | `src/rpg/combat.ts`                       | `epic-rpg-mechanics`             |
-| XP & leveling      | ✅ Implemented                      | `src/rpg/xp.ts`                           | `epic-rpg-mechanics`             |
-| Loot tables        | ✅ Implemented (persisted)          | `src/rpg/loot/` (`persist.ts` → `world_items`) | `epic-item-systems-unification` |
-| Skills             | ✅ Implemented (service + tests)    | `src/rpg/skills/`, `db: character_skills` | `epic-skills-professions-config` |
-| Professions        | 🟡 Tables only (no service/routes)  | `db: professions`                         | `epic-skills-professions-config` |
-| Item definitions   | ✅ Implemented                      | `src/story/items/`, `db: items`           | `epic-item-systems-unification`  |
-| Item instances     | ✅ Implemented                      | `src/story/items/`, `db: world_items`     | `epic-item-systems-unification`  |
-| Item unification   | 🟡 In Progress (backend wiring merged; item frontend/UX tickets remain) | `src/story/items/`, `src/rpg/loot/` | `epic-item-systems-unification` |
-| Trade/Economy      | ✅ Implemented (offers, counter, NPC trade routes) | `src/services/trade/`, `src/routes/trade/` | `epic-item-systems-unification` |
-| Crafting execution | 🟡 Service + routes (discovery, orders, stations); UX pending | `src/rpg/crafting/`, `src/routes/crafting/` | `epic-crafting-professions` |
+RPG code lives under `src/rpg/` and domain modules (skills, crafting/trade,
+items) are tracked by their epics in `.plan/epics/`. Feature status is
+generated into `.plan/epics-index.md` (`bun run plan:artifacts`) instead of
+being copied here, so it cannot drift with `src/`.
 
 ## Document Structure
 
-```
-docs/
-├── spec/                    Core technical specs (115 files)
-│   └── integrations/        External tool integration specs
-├── .plan/                   Planning system (source of truth for tasks)
-│   ├── epics/               Epic definitions (324 epics)
-│   ├── tickets/             Task tickets (3300+ tasks)
-│   ├── epics-index.md       Auto-generated epic status index
-│   ├── features/            Feature specs (28 files)
-│   ├── roadmaps/            Implementation roadmaps (3 files)
-│   └── ideas/               Creative/UX ideas (9 files)
-├── frontend/                Frontend UX specifications
-│   └── chat/                Chat system UX specs
-├── guide/                   User-facing how-to guides
-├── reference/               API reference
-├── meta/                    Project planning, reviews, analysis, research
-│   ├── reviews/             Architecture & integration reviews
-│   ├── analysis/            Migration & refactoring analysis
-│   ├── assessments/         Feature evaluation & recommendations
-│   ├── research/            Research docs (use cases, RPG mechanics)
-│   ├── tooling/             Check-run failure inventory, profiling, tooling audit
-│   └── code-practices-improvements/  Coding standards improvement plans
-└── public/                  Static assets (SVGs, images)
-```
+repo root
+├── docs/
+│   ├── spec/                    Core technical specs
+│   │   └── integrations/        External tool integration specs
+│   ├── frontend/                Frontend UX specifications
+│   │   └── chat/                Chat system UX specs
+│   ├── guide/                   User-facing how-to guides
+│   ├── reference/               API reference
+│   ├── meta/                    Project planning, reviews, analysis, research
+│   │   ├── reviews/             Architecture & integration reviews
+│   │   ├── analysis/            Migration & refactoring analysis
+│   │   ├── assessments/         Feature evaluation & recommendations
+│   │   ├── research/            Research docs (use cases, RPG mechanics)
+│   │   ├── tooling/             Check-run failure inventory, profiling, tooling audit
+│   │   └── code-practices-improvements/  Coding standards improvement plans
+│   └── public/                  Static assets (SVGs, images)
+└── .plan/                       Planning system (source of truth for tasks) — at repo root, not under docs/
+    ├── epics/               Epic definitions
+    └── tickets/             Task tickets
 
 ---
 
@@ -86,14 +75,14 @@ Technical specs for systems. Cross-referenced with `.plan/` epics for implementa
 
 ### Spec ↔ Plan Reconciliation
 
-| Spec                           | Implements                    | Related Epic                                                  | Spec Status                      |
-| ------------------------------ | ----------------------------- | ------------------------------------------------------------- | -------------------------------- |
-| `spec/rpg-mechanics.md`        | Dice, stats, combat, XP, loot | `epic-rpg-mechanics`                                          | 🟡 Mostly current (see RPG Status)   |
-| `spec/actors.md`               | Actor data model, inventory   | `epic-item-systems-unification`                               | 🟡 Inventory gaps                |
-| `spec/character-spec.md`       | Character import/export       | `epic-character-core-system`                                  | ✅ Largely current               |
-| `spec/crafting-professions.md` | Crafting disciplines          | `epic-crafting-professions`, `epic-skills-professions-config` | 🟡 Service + routes landed, UX pending |
-| `spec/items.md`                | Item types, properties        | `epic-item-systems-unification`                               | 🟡 Backend wired, UX pending      |
-| `spec/inventory.md`            | Inventory management          | `epic-item-systems-unification`                               | 🟡 Backend wired, UX pending      |
+| Spec                           | Implements                    | Related Epic                                                  |
+| ------------------------------ | ----------------------------- | ------------------------------------------------------------- |
+| `spec/rpg-mechanics.md`        | Dice, stats, combat, XP, loot | `epic-rpg-mechanics`                                          |
+| `spec/actors.md`               | Actor data model, inventory   | `epic-item-systems-unification`                               |
+| `spec/character-spec.md`       | Character import/export       | `epic-character-core-system`                                  |
+| `spec/crafting-professions.md` | Crafting disciplines          | `epic-crafting-professions`, `epic-skills-professions-config` |
+| `spec/items.md`                | Item types, properties        | `epic-item-systems-unification`                               |
+| `spec/inventory.md`            | Inventory management          | `epic-item-systems-unification`                               |
 
 ### Architecture & Core
 
@@ -140,8 +129,12 @@ Technical specs for systems. Cross-referenced with `.plan/` epics for implementa
 
 | Document                                                     | Topics                                           |
 | ------------------------------------------------------------ | ------------------------------------------------ |
-| [`spec/terminal-ui.md`](./spec/terminal-ui.md)               | Blessed TUI: components, keyboard map, data flow |
+| [`spec/terminal-ui.md`](./spec/terminal-ui.md)               | pi-tui terminal: components, keyboard map, data flow |
 | [`spec/plugin-system.md`](./spec/plugin-system.md)           | Plugin architecture: types, lifecycle, security  |
+| [`spec/harness.md`](./spec/harness.md) | Harness index: tool registry, exec log, ACP flavors, queue (shipped, source-pointed) |
+| [`spec/image-edit.md`](./spec/image-edit.md) | Image-edit index: workflow-template providers/routes (shipped, source-pointed) |
+| [`spec/blender.md`](./spec/blender.md) | Blender index: local probe bridge vs honkbox submission (shipped, source-pointed) |
+| [`spec/agent-autonomy-aux.md`](./spec/agent-autonomy-aux.md) | Agent API / autonomy pacing / aux pipeline index (shipped, source-pointed) |
 | [`spec/api-routes.md`](./spec/api-routes.md)                 | REST API contract: all endpoints, conventions    |
 | [`spec/assistant-commands.md`](./spec/assistant-commands.md) | Assistant command parser and command spec        |
 
@@ -156,23 +149,23 @@ Technical specs for systems. Cross-referenced with `.plan/` epics for implementa
 
 ## Planning System (`.plan/`)
 
-**Source of truth** for task tracking and feature specs. Auto-generated index at `.plan/epics-index.md` (324 epics).
+**Source of truth** for task tracking and feature specs. Generated indexes
+live at `.plan/epics-index.md` and `.plan/priority-matrix.md` (`bun run plan:artifacts`; untracked, so they may be absent on a fresh clone).
 
 ### Epic System
 
-| Directory              | Purpose                                                   | Count       |
-| ---------------------- | --------------------------------------------------------- | ----------- |
-| `.plan/epics/`         | Epic definitions (feature breakdown, acceptance criteria) | 324 epics   |
-| `.plan/tickets/`       | Task tickets (implementation work items)                  | 3300+ tasks |
-| `.plan/epics-index.md` | Auto-generated consolidated epic status                   | —           |
+| Directory              | Purpose                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| `.plan/epics/`         | Epic definitions (feature breakdown, acceptance criteria) |
+| `.plan/tickets/`       | Task tickets (implementation work items)                  |
+| `.plan/epics-index.md` | Generated consolidated epic status (`plan:artifacts`)     |
 
 
 ### Active Epics
 
-| Epic                                                                                  | Status      | Scope                                                                                   |
-| ------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------- |
-| [`epic-item-systems-unification.md`](/.plan/epics/epic-item-systems-unification.md)   | 🟡 In Progress (backend wiring merged; item frontend/UX tickets remain) | Unify item types, link NPC inventory, wire crafting, implement trade, item seeding |
-| [`epic-skills-professions-config.md`](/.plan/epics/epic-skills-professions-config.md) | ⬜ Not Started | Skills routes, professions service, character config skills/prof, item config templates |
+Active epics and status are not duplicated here; read the generated
+`.plan/epics-index.md` (`bun run plan:artifacts`) or the epic files under
+`.plan/epics/`.
 
 ### Epic Status Legend
 
@@ -187,7 +180,7 @@ Technical specs for systems. Cross-referenced with `.plan/` epics for implementa
 
 Exploration docs and creative research merged into `.plan/epics/`.
 
-> **Precedence:** `AGENTS.md > .plan/epics+tickets > src/ > docs/spec`
+> **Precedence:** `AGENTS.md > .agents/references > src/ and runnable config/scripts > docs/spec > docs/meta`
 
 ### Ideas
 
@@ -249,13 +242,20 @@ Detailed UX specifications for the htmx + Alpine.js web UI.
 | Document                                                 | Topics                                   |
 | -------------------------------------------------------- | ---------------------------------------- |
 | [`guide/getting-started.md`](./guide/getting-started.md) | Quick start                              |
+| [`guide/first-chat.md`](./guide/first-chat.md)           | First chat walkthrough                   |
 | [`guide/installation.md`](./guide/installation.md)       | Prerequisites, setup                     |
 | [`guide/characters.md`](./guide/characters.md)           | Creating, importing, managing characters |
 | [`guide/personas.md`](./guide/personas.md)               | Personas and impersonation               |
 | [`guide/worlds.md`](./guide/worlds.md)                   | Worlds and locations                     |
 | [`guide/gallery.md`](./guide/gallery.md)                 | Gallery assets and linking               |
 | [`guide/settings.md`](./guide/settings.md)               | Settings tabs                            |
-| [`guide/local-models.md`](./guide/local-models.md)       | Browser models, download policy, GGUF splits |
+| [`guide/mfa.md`](./guide/mfa.md)                         | MFA enrollment, challenges and step-up   |
+| [`guide/state-and-instances.md`](./guide/state-and-instances.md) | Runtime state, backup and restore  |
+| [`guide/local-models.md`](./guide/local-models.md)           | Browser models, download policy, GGUF splits |
+| [`guide/editor-lsp.md`](./guide/editor-lsp.md)             | Harness completions in helix, mitos, nvim via `loop-lore-lsp` |
+| [`guide/pwa-offline.md`](./guide/pwa-offline.md)           | PWA install and offline shell            |
+| [`guide/two-instance-federation.md`](./guide/two-instance-federation.md) | Two-instance federation setup |
+| [`guide/honkbox-openscad.md`](./guide/honkbox-openscad.md) | Typed Honkbox OpenSCAD prop jobs and verified STL ingest |
 
 ---
 
@@ -269,6 +269,9 @@ Operator runbooks for on-prem / dedicated-server deployment. Pair with `spec/bui
 | [`ops/bare-metal/network.md`](./ops/bare-metal/network.md)             | Firewall, TLS, port allocation, ACME, federation                        |
 | [`ops/bare-metal/requirements.txt`](./ops/bare-metal/requirements.txt) | Pinned Ubuntu 22.04 LTS system/runtime packages                         |
 | [`ops/bare-metal/systemd/`](./ops/bare-metal/systemd/)                 | Service unit files for app, worker, llama-swap, exporters, backup timers |
+| [`ops/secure-startup.md`](./ops/secure-startup.md)                       | Secure-startup pre-flight checklist: TLS, secrets, cookies, HSTS, firewall |
+| [`ops/agent-api.md`](./ops/agent-api.md)                             | Shipped RSI agent API: scoped `llra_` tokens, whoami/worktree/check SSE, admin mint/revoke |
+| [`ops/ci-cd-loop.md`](./ops/ci-cd-loop.md)                           | Gate matrix, workflow triggers, check report, scoped runs, failure handling               |
 
 ---
 
@@ -276,8 +279,8 @@ Operator runbooks for on-prem / dedicated-server deployment. Pair with `spec/bui
 
 | Document                                 | Topics             |
 | ---------------------------------------- | ------------------ |
-| [`reference/api.md`](./reference/api.md) | REST API reference (hand-written overview) |
-| `reference/openapi.json` (gitignored, regenerate via `bun run openapi`) | Generated OpenAPI contract (600 paths / 807 operations) |
+| [`reference/api.md`](./reference/api.md) | REST API reference (generated from the spec; hand-written prose in a delimited region) |
+| `reference/openapi.json` (gitignored, regenerate via `bun run openapi`) | Generated OpenAPI contract |
 
 ---
 

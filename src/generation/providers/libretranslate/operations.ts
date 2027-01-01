@@ -7,6 +7,8 @@
 // provider's dispatcher structure. The "model catalog" is the instance's
 // language catalog (`GET /languages`).
 
+import { safeResponseJson, } from "../../../utils";
+import { makeHealthCheckDispatch, } from "../health-check";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { LibreTranslateLanguage, LibreTranslateState, } from "./types";
@@ -23,7 +25,9 @@ export async function listModelsDispatch(state: LibreTranslateState,): Promise<M
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as LibreTranslateLanguage[];
+  const parsed = await safeResponseJson(response,) as any;
+  if (parsed === null) { throw new Error("Malformed JSON response",); }
+  const data = parsed as LibreTranslateLanguage[];
   return Array.isArray(data,)
     ? Array.from(data, (l,) => ({ id: l.code, raw: l, }),)
     : [];
@@ -33,26 +37,4 @@ export async function listModelsDispatch(state: LibreTranslateState,): Promise<M
  * @param state
  * @returns {Promise<{ status: "ok" | "degraded" | "down"; model?: string | undefined; latencyMs?: number | undefined; error?: string | undefined; }>}
  */
-export async function healthCheckDispatch(state: LibreTranslateState,): Promise<{
-  status: "ok" | "degraded" | "down";
-  model?: string;
-  latencyMs?: number;
-  error?: string;
-}> {
-  const start = Date.now();
-  try {
-    const models = await listModelsDispatch(state,);
-    const latencyMs = Date.now() - start;
-    return {
-      status: models.length > 0 ? "ok" : "degraded",
-      model: models[0]?.id,
-      latencyMs,
-    };
-  } catch (error) {
-    return {
-      status: "down",
-      error: (error as Error).message,
-      latencyMs: Date.now() - start,
-    };
-  }
-}
+export const healthCheckDispatch = makeHealthCheckDispatch(listModelsDispatch,);

@@ -71,7 +71,12 @@ export function factionErrorResponse(error: unknown,): Response {
  */
 export async function runDiplomacy(
   database: Kysely<DB>,
-  ctx: any,
+  ctx: {
+    params: { worldId: string };
+    body: { factionA: string; factionB: string; reason?: string };
+    userId?: string | null;
+    userRole?: string | null;
+  },
   verb: DiplomacyRoute["verb"],
 ): Promise<Response> {
   const { userId, userRole, } = extractAuth(ctx,);

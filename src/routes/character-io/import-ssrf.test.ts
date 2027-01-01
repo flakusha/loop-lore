@@ -139,4 +139,21 @@ describe("character-io import/url SSRF guard", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("does not leak raw upstream fetch error on safeFetch failure", async () => {
+    globalThis.fetch = (() => Promise.reject(new Error("secret-upstream-detail",),)) as unknown as typeof fetch;
+    try {
+      const res = await importFrom(
+        "https://cards.example.com/card.json",
+        () => Promise.resolve(["93.184.216.34",],),
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = await res.text();
+      expect(body,).toContain("Failed to fetch character systems data from URL",);
+      expect(body,).not.toContain("secret-upstream-detail",);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

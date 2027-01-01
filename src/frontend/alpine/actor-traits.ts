@@ -10,6 +10,8 @@
 //   PUT    /api/v1/actors/:actorId/traits/:traitName
 //   DELETE /api/v1/actors/:actorId/traits/:traitName
 // Pairs with `src/components/character/traits-panel.html`.
+import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { TRAIT_CATEGORIES, } from "./actor-traits-types";
 import type {
   ActorTraitsState,
@@ -78,18 +80,20 @@ export const actorTraits: ActorTraitsState = {
     this.traitsError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/traits`, {},);
-      if (!res.ok) {
-        this.traitsError = t("status.traitsLoadFailed",);
-        return;
+      if (this._trActorId !== actorId) { return; }
+      const body = (await safeResponseJson(res,)) as PermanentTrait[];
+      if (this._trActorId !== actorId) { return; }
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
       }
 
-      const body = (await res.json()) as PermanentTrait[];
       this.traits = Array.isArray(body,) ? body : [];
     } catch (error) {
+      if (this._trActorId !== actorId) { return; }
       log.error("Failed to load traits", error instanceof Error ? error : undefined, {},);
-      this.traitsError = t("status.traitsLoadFailed",);
+      this.traitsError = getThrownErrorMessage(error, t("status.traitsLoadFailed",),);
     } finally {
-      this.traitsLoading = false;
+      if (this._trActorId === actorId) { this.traitsLoading = false; }
     }
   },
 
@@ -143,29 +147,23 @@ export const actorTraits: ActorTraitsState = {
         : `/api/v1/actors/${actorId}/traits`;
 
       const method = isEdit ? "PUT" : "POST";
-      const res = await apiFetch(url, {
+      await apiFetch(url, {
         method,
         headers: { "Content-Type": "application/json", },
         body: jsonBody(this.buildPayload(),),
       },);
 
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
-          message?: string;
-        };
-
-        this.error = body.message ?? t("status.traitsSaveFailed",);
-        return;
-      }
+      if (this._trActorId !== actorId) { return; }
 
       this.message = t(isEdit ? "status.traitsUpdated" : "status.traitsCreated",);
       this.cancelEdit();
       await this.loadTraits();
     } catch (error) {
+      if (this._trActorId !== actorId) { return; }
       log.error("Failed to save trait", error instanceof Error ? error : undefined, {},);
-      this.error = t("status.traitsSaveFailed",);
+      this.error = getThrownErrorMessage(error, t("status.traitsSaveFailed",),);
     } finally {
-      this.busy = false;
+      if (this._trActorId === actorId) { this.busy = false; }
     }
   },
 
@@ -175,24 +173,29 @@ export const actorTraits: ActorTraitsState = {
     this.busy = true;
     this.error = "";
     try {
-      const res = await apiFetch(
+      await apiFetch(
         `/api/v1/actors/${actorId}/traits/${encodeURIComponent(traitName,)}`,
         { method: "DELETE", },
       );
 
-      if (!res.ok && res.status !== 404) {
-        this.error = t("status.traitsDeleteFailed",);
-        return;
-      }
+      if (this._trActorId !== actorId) { return; }
 
       this.message = t("status.traitsDeleted",);
       if (this.draft.editingName === traitName) { this.cancelEdit(); }
       await this.loadTraits();
     } catch (error) {
+      if (this._trActorId !== actorId) { return; }
       log.error("Failed to delete trait", error instanceof Error ? error : undefined, {},);
-      this.error = t("status.traitsDeleteFailed",);
+      // 404 means the trait is already gone (idempotent delete).
+      if ((error as { status?: number } | null)?.status === 404) {
+        this.message = t("status.traitsDeleted",);
+        if (this.draft.editingName === traitName) { this.cancelEdit(); }
+        await this.loadTraits();
+      } else {
+        this.error = getThrownErrorMessage(error, t("status.traitsDeleteFailed",),);
+      }
     } finally {
-      this.busy = false;
+      if (this._trActorId === actorId) { this.busy = false; }
     }
   },
 
@@ -219,7 +222,6 @@ export function actorTraitsFactory(actorId: string,): ActorTraitsState {
   state.message = "";
   state.error = "";
   state.setActorId(actorId,);
-  void state.loadTraits();
   return state;
 }
 

@@ -157,14 +157,6 @@ function tryParseYaml(text: string,): ParseResult | null {
 }
 
 /**
- * @param content
- * @returns the parsed character card
- */
-export async function parseCharacterFile(content: Buffer,): Promise<ParseResult> {
-  return parseCharacterCard(content,);
-}
-
-/**
  * @param character
  * @returns validation error messages, empty when valid
  */

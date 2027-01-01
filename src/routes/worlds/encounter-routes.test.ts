@@ -6,7 +6,7 @@
  * random-encounter endpoints (059), including the B1 combat-outcome →
  * battle conversion on the outcome POST.
  *
- * Edge classes: unauthenticated (401), unknown roll (400 via EncounterError),
+ * Edge classes: unauthenticated (401), unknown roll (404 via EncounterError),
  * unknown context template (404), triggered roll → outcome, and the opt-in
  * chatId conversion (started battle, clean refusal for non-combat templates).
  */
@@ -92,6 +92,34 @@ async function body(res: Response,): Promise<{ data?: Record<string, unknown> }>
   return await res.json() as { data?: Record<string, unknown> };
 }
 
+/** Create a combat template on the world and roll it. */
+async function rollCombat(
+  app: ReturnType<typeof makeApp>,
+  worldId: string,
+  name: string,
+  rngSeed: number,
+): Promise<string> {
+  await app.handle(
+    new Request(`http://localhost/api/worlds/${worldId}/encounter-templates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", },
+      body: JSON.stringify({ name, type: "combat", triggerType: "random", triggerChance: 1, },),
+    },),
+  );
+
+  const roll = await body(
+    await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/encounters/roll`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ triggerType: "random", rngSeed, },),
+      },),
+    ),
+  );
+
+  return roll.data?.rollId as string;
+}
+
 describe("world encounter routes", () => {
   test("unauthenticated → 404 (world invisibility)", async () => {
     const { worldId, } = await seedWorld("anon",);
@@ -100,6 +128,20 @@ describe("world encounter routes", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("non-owner member gets 403 on template creation", async () => {
+    const { worldId, } = await seedWorld("enc-forbidden",);
+    const other = await insertUsers(db, "enc-other", "Other",);
+    const res = await makeApp(other,).handle(
+      new Request(`http://localhost/api/worlds/${worldId}/encounter-templates`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Nope", type: "combat", },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
   });
 
   test("templates GET lists the world pool, POST adds a combat template", async () => {
@@ -112,7 +154,7 @@ describe("world encounter routes", () => {
       ),
     );
 
-    expect(empty.data as unknown as unknown[],).toEqual([],);
+    expect(empty.data as unknown,).toEqual([],);
 
     const created = await app.handle(
       new Request(`http://localhost/api/worlds/${worldId}/encounter-templates`, {
@@ -169,7 +211,7 @@ describe("world encounter routes", () => {
     expect(typeof data.data?.rollId,).toBe("string",);
   });
 
-  test("outcome records without chatId and maps unknown rolls to 400", async () => {
+  test("outcome records without chatId and maps unknown rolls to static 404", async () => {
     const { userId, worldId, } = await seedWorld("outcome",);
     const app = makeApp(userId,);
     await app.handle(
@@ -217,7 +259,10 @@ describe("world encounter routes", () => {
       },),
     );
 
-    expect(missing.status,).toBe(400,);
+    const missingText = await missing.text();
+    expect(missing.status,).toBe(404,);
+    expect(missingText,).not.toContain("no-such-roll",);
+    expect((JSON.parse(missingText,) as { error?: string }).error,).toBe("Encounter not found",);
   });
 
   test("outcome chatId converts a combat roll into a battle", async () => {
@@ -266,6 +311,91 @@ describe("world encounter routes", () => {
     const converted = data.data?.converted as { battleId: string | null; reason?: string };
     expect(typeof converted.battleId,).toBe("string",);
     expect(converted.reason,).toBeUndefined();
+  });
+
+  test("outcome rejects a foreign chatId without starting a battle", async () => {
+    const attacker = await seedWorld("foreign-attacker",);
+    const victim = await seedWorld("foreign-victim",);
+    const { chatId: foreignChatId, } = await seedChat("foreign-victim", victim.userId, victim.worldId,);
+    const app = makeApp(attacker.userId,);
+    const rollId = await rollCombat(app, attacker.worldId, "Ambush", 5505,);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${attacker.worldId}/encounters/${rollId}/outcome`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          outcome: { result: "ambush", },
+          chatId: foreignChatId,
+          createdBy: victim.userId,
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const parsed = await res.json() as { error?: string };
+    expect(parsed.error,).toBe("Chat not found",);
+    const battles = await db.selectFrom("battles",).select("id",).where("chat_id", "=", foreignChatId,).execute();
+    expect(battles,).toHaveLength(0,);
+  });
+
+  test("outcome rejects a caller-owned chat from another world", async () => {
+    const { userId, worldId, } = await seedWorld("cross-world",);
+    const otherWorldId = await insertWorlds(db, userId, "Other Encounter World", {
+      rpg_enabled: 1,
+      rpg_combat: 1,
+    },);
+
+    const { chatId: otherChatId, } = await seedChat("cross-world-other", userId, otherWorldId,);
+    const app = makeApp(userId,);
+    const rollId = await rollCombat(app, worldId, "Ambush", 6606,);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/encounters/${rollId}/outcome`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ outcome: { result: "ambush", }, chatId: otherChatId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const parsed = await res.json() as { error?: string };
+    expect(parsed.error,).toBe("Chat not found",);
+    const battles = await db.selectFrom("battles",).select("id",).where("chat_id", "=", otherChatId,).execute();
+    expect(battles,).toHaveLength(0,);
+  });
+
+  test("outcome ignores spoofed createdBy and records the session user", async () => {
+    const { userId, worldId, } = await seedWorld("spoof",);
+    const { chatId, } = await seedChat("spoof", userId, worldId,);
+    const app = makeApp(userId,);
+    const rollId = await rollCombat(app, worldId, "Ambush", 7707,);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/encounters/${rollId}/outcome`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          outcome: { result: "ambush", },
+          chatId,
+          createdBy: "spoofed-creator",
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const data = await body(res,);
+    const converted = data.data?.converted as { battleId: string | null };
+    expect(typeof converted.battleId,).toBe("string",);
+    const battle = await db
+      .selectFrom("battles",)
+      .select(["created_by", "chat_id", "world_id",],)
+      .where("id", "=", converted.battleId as string,)
+      .executeTakeFirst();
+
+    expect(battle?.created_by,).toBe(userId,);
+    expect(battle?.chat_id,).toBe(chatId,);
+    expect(battle?.world_id,).toBe(worldId,);
   });
 
   test("outcome chatId on a non-combat roll refuses cleanly", async () => {

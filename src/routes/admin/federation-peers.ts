@@ -37,10 +37,12 @@ import {
   AdminFederationWorkloadBody,
 } from "../../validation/schemas/admin-federation";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, withPermissionAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { savePeer, } from "./federation-peer-save";
 import {
   auditFederationChange,
   badOriginResponse,
+  decodeOriginParam,
   federationOffResponse,
   isWorkloadClass,
   notInEnumResponse,
@@ -57,28 +59,35 @@ import type { AdminFederationRouteOpts, } from "./federation-types";
 export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "/api",) {
   const db = opts.database;
   return new Elysia({ name: "admin-federation-peers", },)
-    .get(`${prefix}/admin/federation/peers`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async () => {
+    .get(`${prefix}/admin/federation/peers`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return jsonResponse({ peers: await listWorkloadPeers(db,), },);
       },);
-    }, { response: { 200: t.Any(), 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .post(`${prefix}/admin/federation/peers`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    }, { response: { 200: t.Any(), 401: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
+    .post(`${prefix}/admin/federation/peers`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return await savePeer(opts, actorId, ctx.body,);
       },);
     }, {
       body: AdminFederationPeerBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        422: ErrorResponse,
+        503: ErrorResponse,
+      },
     },)
-    .patch(`${prefix}/admin/federation/peers/:origin/workload`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    .patch(`${prefix}/admin/federation/peers/:origin/workload`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
-        const origin = canonicalOrigin(ctx.params.origin,);
+        const origin = canonicalOrigin(decodeOriginParam(ctx.params.origin,),);
         if (origin === null) { return badOriginResponse(); }
 
         if ((await listWorkloadPeers(db,)).every((peer,) => peer.origin !== origin)) {
@@ -96,24 +105,26 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
         }
 
         try {
-          if (ctx.body.workloadTrust !== undefined) {
-            await setWorkloadTrust(db, { origin, workloadTrust: ctx.body.workloadTrust, },);
-          }
+          await db.transaction().execute(async (trx,) => {
+            if (ctx.body.workloadTrust !== undefined) {
+              await setWorkloadTrust(trx, { origin, workloadTrust: ctx.body.workloadTrust, },);
+            }
 
-          if (ctx.body.allowedWorkloadClasses !== undefined) {
-            await setAllowedWorkloadClasses(db, {
-              origin,
-              classes: ctx.body.allowedWorkloadClasses.filter(isWorkloadClass,),
-            },);
-          }
+            if (ctx.body.allowedWorkloadClasses !== undefined) {
+              await setAllowedWorkloadClasses(trx, {
+                origin,
+                classes: ctx.body.allowedWorkloadClasses.filter(isWorkloadClass,),
+              },);
+            }
 
-          if (ctx.body.stickyEnabled !== undefined) {
-            await db.updateTable("mesh_peers",).set({ sticky_enabled: ctx.body.stickyEnabled, },).where(
-              "origin",
-              "=",
-              origin,
-            ).execute();
-          }
+            if (ctx.body.stickyEnabled !== undefined) {
+              await trx.updateTable("mesh_peers",).set({ sticky_enabled: ctx.body.stickyEnabled ? 1 : 0, },).where(
+                "origin",
+                "=",
+                origin,
+              ).execute();
+            }
+          },);
         } catch (error) {
           if (error instanceof PeerWorkloadValidationError) {
             return jsonError({
@@ -146,16 +157,18 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
       response: {
         200: SuccessResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
         503: ErrorResponse,
       },
     },)
-    .delete(`${prefix}/admin/federation/peers/:origin`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    .delete(`${prefix}/admin/federation/peers/:origin`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
-        const origin = canonicalOrigin(ctx.params.origin,);
+        const origin = canonicalOrigin(decodeOriginParam(ctx.params.origin,),);
         if (origin === null) { return badOriginResponse(); }
 
         if ((await listWorkloadPeers(db,)).every((peer,) => peer.origin !== origin)) {
@@ -189,6 +202,7 @@ export function federationPeersRoutes(opts: AdminFederationRouteOpts, prefix = "
       response: {
         200: SuccessResponse,
         400: ErrorResponse,
+        401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
         503: ErrorResponse,

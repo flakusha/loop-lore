@@ -184,15 +184,15 @@ describe("healthPanelMethods NSFW config", () => {
     const panel = healthPanelMethods();
     handler = async (url,) =>
       url === "/api/v1/admin/nsfw"
-        ? Response.json({ allowNsfw: false, nsfwMinAge: 21, },)
+        ? Response.json({ allowNsfw: false, },)
         : new Response("", { status: 404, },);
 
     await panel.loadNsfwConfig();
-    expect(panel.nsfwConfig,).toEqual({ allowNsfw: false, nsfwMinAge: 21, },);
+    expect(panel.nsfwConfig,).toEqual({ allowNsfw: false, },);
     handler = async () => new Response("", { status: 500, },);
     const stale = healthPanelMethods();
     await stale.loadNsfwConfig();
-    expect(stale.nsfwConfig,).toEqual({ allowNsfw: true, nsfwMinAge: 18, },);
+    expect(stale.nsfwConfig,).toEqual({ allowNsfw: true, },);
     handler = async () => {
       throw new Error("offline",);
     };
@@ -207,7 +207,7 @@ describe("healthPanelMethods NSFW config", () => {
     await panel.saveNsfwConfig();
     const put = calls.find((c,) => c.opts.method === "PUT")!;
     expect(put.url,).toBe("/api/v1/admin/nsfw",);
-    expect(JSON.parse(String(put.opts.body,),),).toEqual({ allowNsfw: true, nsfwMinAge: 18, },);
+    expect(JSON.parse(String(put.opts.body,),),).toEqual({ allowNsfw: true, },);
     expect(toasts[0]!.type,).toBe("success",);
 
     handler = async () => Response.json({ message: "invalid age", }, { status: 400, },);

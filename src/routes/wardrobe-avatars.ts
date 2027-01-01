@@ -10,9 +10,10 @@
  */
 import { Elysia, t, } from "elysia";
 import { AvatarService, } from "../characters/services/avatar-service";
-import { EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
+import { EmotionAvatarInputError, EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
 import { resolveOutfit, } from "../characters/services/wardrobe/resolve";
 import { EmotionType, } from "../db/enums";
+import { getLogger, } from "../logger";
 import {
   ErrorResponse,
   OutfitGenerateBody,
@@ -23,16 +24,21 @@ import {
 } from "../validation/schemas";
 import type { HandlerOpts, } from "./actor-auth";
 import { requireOwnedActor, } from "./actor-auth";
-import { HttpStatus, jsonCreated, jsonError, jsonResponse, } from "./http-utils";
+import { HttpStatus, internalError, jsonCreated, jsonError, jsonResponse, } from "./http-utils";
 import type { OwnedWardrobeItem, } from "./wardrobe-item-auth";
 import { requireOwnedWardrobeItem, } from "./wardrobe-item-auth";
+
+/** Module-scoped child logger for unexpected route failures. */
+const log = () => getLogger().child({ module: "wardrobe-avatars", },);
 
 /** 4xx contract shared by the batch and single outfit-generation routes. */
 const OutfitGenerateResponses = {
   201: t.Object({ jobId: t.String(), },),
+  400: ErrorResponse,
   401: ErrorResponse,
   404: ErrorResponse,
   422: ErrorResponse,
+  500: ErrorResponse,
 };
 
 /**
@@ -48,7 +54,7 @@ export function wardrobeAvatarRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "wardrobe-avatars", },)
     // ── Outfit-scoped batch generation ────────────────────────────
 
-    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { base_avatar_id, emotions, prompt_prefix, negative_prompt, replace, seed, } = ctx.body;
@@ -78,7 +84,7 @@ export function wardrobeAvatarRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Single-slot (emotion, outfit) generation ──────────────────
 
-    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars/single`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars/single`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { base_avatar_id, emotion, prompt_prefix, negative_prompt, replace, seed, } = ctx.body;
@@ -108,7 +114,7 @@ export function wardrobeAvatarRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Context resolution (outfit + avatar) ──────────────────────
 
-    .post(`${prefix}/actors/:actorId/outfit-resolve`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/outfit-resolve`, async (ctx,) => {
       const owned = await requireOwnedActor(ctx, database,);
       if (owned instanceof Response) { return owned; }
       const { actorId, } = owned;
@@ -185,7 +191,7 @@ interface OutfitGenerationRequest {
  * @param emotionAvatars
  * @param owned - resolved actor/item ids from `requireOwnedWardrobeItem`
  * @param req
- * @returns 201 with the job id, or 400 when the job cannot start
+ * @returns 201 with the job id, 400 on a typed input rejection, or a logged 500 otherwise
  */
 async function startGenerationJob(
   emotionAvatars: EmotionAvatarService,
@@ -206,7 +212,10 @@ async function startGenerationJob(
 
     return jsonCreated({ jobId, },);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to start generation";
-    return jsonError({ message, status: HttpStatus.BadRequest, },);
+    if (error instanceof EmotionAvatarInputError) {
+      return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+    }
+
+    return internalError(log(), "Failed to start outfit emotion avatar generation", error,);
   }
 }

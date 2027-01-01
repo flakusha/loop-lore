@@ -17,12 +17,9 @@ import type { DB, } from "../../db/schema";
 import { notFound, } from "../../validation/middleware";
 import type { HttpStatusCode, } from "../http-utils";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 
 /** Auth fields the global derive populates; tests inject the same shape. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /** The resolved caller handed to a handler by `withChat` / `requireUser`. */

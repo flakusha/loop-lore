@@ -11,7 +11,7 @@
  * runner is injectable so contract tests can stub the provider.
  */
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
@@ -26,9 +26,8 @@ import {
   ChainRunBody,
   type ChainRunBodyT,
   ErrorResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
-import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireAuth, requireUserId, } from "../http-utils";
 
 const JobParams = Type.Object({ jobId: Type.String(), },);
 
@@ -52,8 +51,9 @@ export function builderRunRoutes(
 ) {
   return new Elysia({ name: "comfyui-builder-run", },)
     .post(`${prefix}/comfyui-builder/runs`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       const body = ctx.body as ChainRunBodyT;
       const chain = await getChain(database, body.chainId, userId,);
       if (!chain) { return notFound("Chain not found",); }
@@ -61,12 +61,11 @@ export function builderRunRoutes(
         return jsonError({ message: "Chain has no steps", status: HttpStatus.BadRequest, },);
       }
 
-      const auth = ctx as unknown as { userRole?: string | null };
       const job = startChainRun({
         ownerId: userId,
         chainId: chain.id,
         steps: chain.steps,
-        auth: { database, userId, userRole: auth.userRole ?? null, },
+        auth: { database, userId, userRole, },
         linkage: { chatId: body.chatId, messageId: body.messageId, },
         executeStep,
       },);
@@ -74,7 +73,13 @@ export function builderRunRoutes(
       return jsonCreated({ jobId: job.id, },);
     }, {
       body: ChainRunBody,
-      response: { 201: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        201: t.Object({ jobId: t.String(), },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: { summary: "Start a builder chain run", tags: ["ComfyUI Builder",], },
     },)
     .get(`${prefix}/comfyui-builder/runs/:jobId`, async (ctx,) => {
@@ -85,7 +90,25 @@ export function builderRunRoutes(
       return jsonResponse({ job, },);
     }, {
       params: JobParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Object({
+          job: t.Object({
+            id: t.String(),
+            ownerId: t.String(),
+            chainId: t.String(),
+            status: t.String(),
+            totalSteps: t.Number(),
+            completedSteps: t.Number(),
+            results: t.Array(t.Any(),),
+            error: t.Union([t.String(), t.Null(),],),
+            startedAt: t.String(),
+            completedAt: t.Union([t.String(), t.Null(),],),
+          },),
+        },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: { summary: "Poll a builder chain run", tags: ["ComfyUI Builder",], },
     },);
 }

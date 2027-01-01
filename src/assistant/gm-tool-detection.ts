@@ -22,8 +22,67 @@ import { resolveClassifierPrompt, } from "../aux-pipeline/class-template-resolve
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
-import { recordRegexCall, } from "../regex/telemetry";
 import { clampUnit, jsonParseOr, } from "../utils";
+import { emitAssistantTrace, isAssistantTraceEnabled, } from "./workflow-routing";
+
+/** Param keys whose values must never appear in a trace, even summarized. */
+const SENSITIVE_PARAM_KEY = /token|secret|password|passwd|api[-_]?key|auth|credential|prompt|content|message/i;
+
+/**
+ * Redacted args summary for traces (S2): raw values are never emitted —
+ * strings/arrays become `<type>(len=N)`, scalars their type, and
+ * sensitive-keyed values `[REDACTED]`. Keys sorted for determinism.
+ * @param params - Detected tool params (may contain secrets/free text)
+ * @returns Summary safe to log
+ */
+export function summarizeGmToolArgs(params: Record<string, unknown>,): Record<string, string> {
+  const summary: Record<string, string> = {};
+  for (const key of Object.keys(params,).sort()) {
+    if (SENSITIVE_PARAM_KEY.test(key,)) {
+      summary[key] = "[REDACTED]";
+      continue;
+    }
+
+    const value = params[key];
+    summary[key] = Array.isArray(value,)
+      ? `array(len=${value.length})`
+      : typeof value === "string"
+      ? `string(len=${value.length})`
+      : value === null
+      ? "null"
+      : typeof value;
+  }
+
+  return summary;
+}
+
+/** Confirmation state recorded on a GM tool trace fact (S2). */
+export type GmToolConfirmation = "not-reached" | "guard-approved" | "guard-denied";
+
+/** Secret-free trace fact for one GM tool attempt (S2). */
+export interface GmToolTraceFact {
+  tool: GmToolName;
+  command: string | undefined;
+  confidence: number;
+  confirmation: GmToolConfirmation;
+  outcome: string;
+  argsSummary: Record<string, string>;
+}
+
+/** Build a GM tool trace fact from a detection (pure; args redacted). */
+export function buildGmToolTrace(
+  detection: GmToolDetection,
+  opts: { command?: string; confirmation: GmToolConfirmation; outcome: string },
+): GmToolTraceFact {
+  return {
+    tool: detection.name,
+    command: opts.command,
+    confidence: detection.confidence,
+    confirmation: opts.confirmation,
+    outcome: opts.outcome,
+    argsSummary: summarizeGmToolArgs(detection.params,),
+  };
+}
 
 /** Verdict returned by the GM-tool keyword pre-gate. */
 export type GmToolGateVerdict = "candidate" | "skip";
@@ -151,16 +210,6 @@ export async function detectGmTool(
   userId?: string,
   chatId?: string,
 ): Promise<GmToolDetection | null> {
-  // Keyword pre-gate (fail-open).
-  try {
-    if (isGmToolKeywordGateEnabled(config,)) {
-      const verdict = gmToolKeywordGate(content,);
-      recordRegexCall("gm-tool:keyword-gate", verdict === "candidate",);
-      if (verdict === "skip") { return null; }
-    }
-  } catch {
-    // fail-open: proceed to AUX
-  }
   // Pack template > systemPrompts.gmTool override > code default.
 
   const { prompt, params, } = await resolveClassifierPrompt({
@@ -191,6 +240,15 @@ export async function detectGmTool(
       .debug("AUX LLM returned an unparseable GM tool detection, treating as none",);
 
     return null;
+  }
+
+  if (isAssistantTraceEnabled()) {
+    emitAssistantTrace("gm-tool-detection", {
+      ...buildGmToolTrace(detection, {
+        confirmation: "not-reached",
+        outcome: detection.requested ? "detected" : "none",
+      },),
+    },);
   }
 
   return detection;

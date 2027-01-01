@@ -15,6 +15,12 @@ export interface ReminderRow {
 export interface ReminderState {
   /** Message id whose reminder ladder is open; null when closed. */
   _reminderFor: string | null;
+  /**
+   * Reminder horizons offered in the context menu, in minutes. Single source
+   * for the picker template (`_reminder-picker.html` iterates this state — the
+   * template cannot import TS, so the constant rides on chat state instead).
+   */
+  _reminderOffsets: readonly number[];
   /** The caller's pending reminders. */
   _reminders: ReminderRow[];
 

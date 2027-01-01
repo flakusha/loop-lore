@@ -3,9 +3,29 @@
 
 // src/config/schema/providers.ts — LLM / image generation provider config types
 //
-// Enum types sourced from @/db/enums.
+// Enum types sourced from the canonical app DB enums (src/db/enums).
 
-import type { AudioApiFamily, ImageApiFamily, VideoApiFamily, } from "@/db/enums";
+import type { AudioApiFamily, ImageApiFamily, VideoApiFamily, } from "../../../../../src/db/enums";
+
+/**
+ * Per-model pricing in USD per 1M tokens, per component. Every component
+ * is optional — only what a source actually provides is recorded, nothing
+ * is fabricated. Absent entirely = price unknown; the router ranks
+ * unknown last and never excludes on price (missing info is not a
+ * blocker). Component shape lives here (config seam); derivation to the
+ * router's legacy per-1k scalar lives in
+ * `src/generation/routing/provider-pricing.ts`.
+ */
+export interface PricingPer1M {
+  /** USD per 1M uncached input tokens */
+  input?: number;
+  /** USD per 1M output tokens */
+  output?: number;
+  /** USD per 1M cache-write tokens */
+  cacheWrite?: number;
+  /** USD per 1M cache-read tokens */
+  cacheRead?: number;
+}
 
 /** */
 export interface ModelLimits {
@@ -13,7 +33,18 @@ export interface ModelLimits {
   contextLimit: number;
   /** Max output tokens */
   maxOutput: number;
+  /** Admin-filled $/1M components (see PricingPer1M); absent = unknown */
+  pricingPer1M?: PricingPer1M;
 }
+
+/** Proven auth modes for a generation provider instance. `subscription` /
+ * `subscription-signin` mark a plan-subscription credential (coding-plan
+ * restricted for non-programming surfaces); `api-key` proves an unrestricted
+ * API entitlement. Absent = unproven (API endpoint by construction). */
+export const PROVIDER_AUTH_MODES = ["api-key", "subscription", "subscription-signin",] as const;
+
+/** One proven auth mode for a generation provider instance. */
+export type ProviderAuthMode = (typeof PROVIDER_AUTH_MODES)[number];
 
 /** */
 export interface ProviderInstanceConfig {
@@ -25,6 +56,12 @@ export interface ProviderInstanceConfig {
   baseUrl: string;
   /** Server-level API key (overridden by user BYO key) */
   apiKey?: string;
+  /** Env var supplying `apiKey` (read at provider construction; the value never lives in config). When set it wins over `apiKey` and must be present + non-empty in the process env. */
+  apiKeyEnv?: string;
+  /** Proven auth mode for this instance (see `PROVIDER_AUTH_MODES`). Subscription modes classify the instance `coding-plan-restricted` in the routing pool and keep BYO subscription turns on the per-user ledger pool. Absent = unproven API endpoint. */
+  authMode?: ProviderAuthMode;
+  /** Env var supplying the subscription credential (read at provider construction; the value never lives in config or shared chat/actor/harness state). Name only — same convention as `apiKeyEnv`; implies subscription auth when `authMode` is absent. */
+  subscriptionCredentialEnv?: string;
   /** Default model ID */
   model: string;
   /** Connection timeout in ms */
@@ -46,6 +83,13 @@ export interface ProviderInstanceConfig {
   allowedHosts?: string[];
   /** Known models (name → limits) */
   models: Record<string, ModelLimits>;
+  /**
+   * Rolling 24h token cap for auto-routed calls against this instance
+   * (shared token ledger, instance pool). Absent = no cap (quota-only).
+   * Applied uniformly per instance; BYO-key turns debit the per-user
+   * ledger pool and do not count toward this instance cap.
+   */
+  tokensPerDay?: number;
 }
 
 /** */
@@ -82,6 +126,10 @@ export interface ImageProviderConfig {
   apiFamily: ImageApiFamily;
   /** Optional API key */
   apiKey?: string;
+  /** Env var holding the API key (wins over inline apiKey when set in env) */
+  apiKeyEnv?: string;
+  /** Model for openai-family legs (e.g. an sd-cpp model pulled on Lemonade) */
+  model?: string;
   /** Allow user API key override for this provider (default true) */
   allowUserApiKey?: boolean;
   /** Provider purpose — determines which use-case picks this provider */
@@ -97,6 +145,8 @@ export interface ImageProviderConfig {
   workflow?: string;
   /** Default generation parameters */
   defaults: ImageProviderDefaults;
+  /** Optional model folder pins; discovery fills any role left unset */
+  models?: ComfyUIModelSelection;
   /** Connection timeout in ms */
   timeout: number;
   /** Image generation timeout in ms */
@@ -125,6 +175,44 @@ export interface AudioProviderConfig {
  * running a video workflow (WAN/Hunyuan-style t2v/i2v graphs live in the
  * operator's `configs/workflows/` directory; none ship with the repo).
  */
+export interface ComfyUIModelSelection {
+  /** Text encoder file name in a ComfyUI model folder */
+  clip?: string;
+  /** Diffusion / UNET file name in a ComfyUI model folder */
+  diffusion?: string;
+  /** VAE file name in a ComfyUI model folder */
+  vae?: string;
+  /** Checkpoint file name (checkpoint loaders; distinct from a bare diffusion model) */
+  checkpoint?: string;
+  /** CLIP-vision file name (image-conditioned models) */
+  clip_vision?: string;
+  /** LoRA file name */
+  loras?: string;
+  /** Set for no-VAE models: skip VAE discovery and selection entirely */
+  noVae?: boolean;
+}
+
+/** File extensions ComfyUI accepts per model slot (`supported_pt_extensions`). */
+export const COMFYUI_MODEL_EXTENSIONS = {
+  clip: [".safetensors", ".gguf", ".sft",],
+  diffusion: [".safetensors", ".gguf", ".sft", ".ckpt", ".pt", ".bin", ".pth",],
+  vae: [".safetensors", ".gguf", ".sft", ".ckpt", ".pt", ".bin", ".pth",],
+  checkpoint: [".safetensors", ".gguf", ".sft", ".ckpt", ".pt", ".bin", ".pth",],
+  clip_vision: [".safetensors", ".gguf", ".sft", ".ckpt", ".pt", ".bin", ".pth",],
+  loras: [".safetensors", ".gguf", ".sft", ".ckpt", ".pt", ".bin", ".pth",],
+} as const;
+
+/** @param role - model slot
+ * @param name - configured file name
+ * @returns whether the file extension fits the role */
+export function isComfyUIModelName(
+  role: keyof typeof COMFYUI_MODEL_EXTENSIONS,
+  name: string,
+): boolean {
+  const dot = name.lastIndexOf(".",);
+  return dot > 0 && (COMFYUI_MODEL_EXTENSIONS[role] as readonly string[]).includes(name.slice(dot,).toLowerCase(),);
+}
+
 export interface VideoProviderConfig {
   /** Unique provider instance name */
   name: string;
@@ -150,6 +238,8 @@ export interface VideoProviderConfig {
   timeout: number;
   /** Video generation timeout in ms */
   generationTimeout: number;
+  /** Optional model folder pins; discovery fills any role left unset */
+  models?: ComfyUIModelSelection;
 }
 
 /** */

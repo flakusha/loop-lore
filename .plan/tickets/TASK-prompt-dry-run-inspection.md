@@ -27,7 +27,14 @@ SillyTavern lets power users inspect the **assembled prompt before sending** —
 
 - Dry-run output matches the actual prompt sent on the following turn (block-for-block, fixture test).
 - Token totals equal context-stats accounting; no generation cost incurred.
+- [ ] Per-section token-budget explorer: budget vs used tokens for every prompt section, reusing the shipped cap/prune order and `src/chat/context-stats.ts`.
+- [ ] Explorer reuses the existing chat/TUI surface; no separate viewer shell.
 
 ## Non-goals
 
 - Editing/reordering prompt blocks from the viewer (prompt-manager scope: TASK-prompt-library).
+
+## Related
+
+- `EPIC-prompt-inspector` (Not Started, `38d2838`) — inspector epic; this ticket owns the itemized prompt viewer slice.
+- `epic-chat-context-optimization`, `epic-context-injection-correctness` (context assembly surfaces)

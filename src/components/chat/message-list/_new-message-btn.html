@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- "New message below" floating button -->
+<button
+  class="new-message-btn"
+  x-show="_isScrolledUp"
+  x-cloak
+  @click="scrollToBottomSmooth()"
+  data-testid="new-message-btn"
+>
+  {{{t("chats.newMessages")}}}
+</button>

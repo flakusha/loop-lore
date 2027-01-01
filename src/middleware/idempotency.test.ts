@@ -5,6 +5,7 @@ import { describe, expect, test, } from "bun:test";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import type { LogEntry, Transport, } from "../logger/types";
 import { type IdempotencyCtx, idempotent, } from "./idempotency";
+import { IDEMPOTENCY_MAX_CACHED_BODY_BYTES, } from "./idempotency-memory";
 
 /**
  * @param method
@@ -92,6 +93,112 @@ describe("idempotent (memory backend)", () => {
     expect(replay?.headers.get("x-trace",),).toBe("t",);
   });
 
+  test("oversized response bodies keep replay protection (body omitted)", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-big",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+    const big = "x".repeat(IDEMPOTENCY_MAX_CACHED_BODY_BYTES + 1,);
+    idem.recordResponse({
+      method: "POST",
+      route: "/api/x",
+      requestId: "r-big",
+      response: new Response(big, { status: 201, headers: { "x-trace": "t", }, },),
+    },);
+
+    await flushMicrotasks();
+    // The stored outcome (status/headers, body omitted) replays — a retry
+    // with the same key does NOT re-execute the operation.
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-big",),);
+    expect(replay,).toBeDefined();
+    expect(replay?.status,).toBe(201,);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+    expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
+  test("a declared oversized content-length is not read into memory", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-declared",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+    const stream = new ReadableStream({
+      pull() {
+        throw new Error("body must not be read",);
+      },
+    },);
+
+    idem.recordResponse({
+      method: "POST",
+      route: "/api/x",
+      requestId: "r-declared",
+      response: new Response(stream, {
+        status: 201,
+        headers: {
+          "content-length": String(IDEMPOTENCY_MAX_CACHED_BODY_BYTES + 1,),
+          "x-trace": "t",
+        },
+      },),
+    },);
+
+    await flushMicrotasks();
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-declared",),);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+    expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
+  test("the oversize limit is measured in bytes, not UTF-16 code units", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-multibyte",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+    // >1M CHARACTERS of multibyte content, but >1M BYTES too (3 bytes each)
+    // — cached in full. A single-code-unit body just over the cap in bytes
+    // is what the old .length check misjudged in the other direction; here
+    // we pin that a genuinely over-cap BYTE body is body-omitted, not cached.
+    const multibyte = "\u20ac".repeat(Math.floor(IDEMPOTENCY_MAX_CACHED_BODY_BYTES / 3,) + 1,);
+    idem.recordResponse({
+      method: "POST",
+      route: "/api/x",
+      requestId: "r-multibyte",
+      response: new Response(multibyte, { status: 200, },),
+    },);
+
+    await flushMicrotasks();
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-multibyte",),);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+  });
+
+  test("an oversized Content-Length is captured without reading the body", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-big-cl",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+
+    // The body stream errors the moment it is read: reading it would
+    // reject the clone and take the release path (no replay at all) instead
+    // of the metadata-only capture.
+    const errorStream = new ReadableStream({
+      start(controller,) {
+        controller.error(new Error("body must not be read",),);
+      },
+    },);
+
+    const response = new Response(errorStream, {
+      status: 201,
+      headers: {
+        "content-length": String(IDEMPOTENCY_MAX_CACHED_BODY_BYTES + 1,),
+        "x-trace": "t",
+      },
+    },);
+
+    idem.recordResponse({ method: "POST", route: "/api/x", requestId: "r-big-cl", response, },);
+    await flushMicrotasks();
+    await nextTick();
+
+    // The stored outcome (status/headers, body omitted) replays — a retry
+    // with the same key does NOT re-execute the operation.
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-big-cl",),);
+    expect(replay?.status,).toBe(201,);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+    expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
   test("distinct routes on the same request id are independent", async () => {
     const idem = idempotent({ backend: "memory", },);
     expect(await idem.beforeHandle(makeCtx("POST", "/api/x", "r-4",),),).toBeUndefined();
@@ -128,10 +235,9 @@ describe("idempotent (memory backend)", () => {
     idem.recordResponse({ method: "POST", route: "/api/x", requestId: "r-5", response, },);
     await flushMicrotasks();
     // TTL expiry requires real wall-clock to advance past `completedAt`.
-    // The 5 ms gap exceeds the 1 ms ttlMs deterministically.
-    await nextTick();
-    await nextTick();
-    await nextTick();
+    // The 5 ms gap exceeds the 1 ms ttlMs deterministically. (nextTick
+    // is not a clock: three ticks can elapse in well under 1 ms.)
+    await new Promise((resolve,) => setTimeout(resolve, 5,));
     expect(await idem.beforeHandle(makeCtx("POST", "/api/x", "r-5",),),).toBeUndefined();
   });
 

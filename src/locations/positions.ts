@@ -19,6 +19,29 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db";
+import { TaggedError, } from "../errors/tagged";
+
+/** Machine-readable reason for an actor-position rejection. */
+export type ActorPositionErrorTag =
+  | "actor-location-not-found"
+  | "actor-world-mismatch"
+  | "invalid-transport";
+
+/**
+ * Raised by {@link ActorPositionService} for expected business denials:
+ * `actor-location-not-found` maps to HTTP 404, `actor-world-mismatch` and
+ * `invalid-transport` to 400.
+ */
+export class ActorPositionError extends TaggedError<ActorPositionErrorTag> {
+  /** @param tag - why the operation was rejected */
+  constructor(
+    public override readonly tag: ActorPositionErrorTag,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options,);
+  }
+}
 
 export interface ActorPosition {
   actorId: string;
@@ -36,7 +59,7 @@ export class ActorPositionService {
    * @param {string} actorId
    * @param {string} physicalLocationId
    * @param {string} spatialLocationId
-   * @throws {Error} If a location is missing or physical/spatial worlds differ.
+   * @throws {ActorPositionError} If a location is missing or physical/spatial worlds differ.
    * @returns {Promise<void>}
    */
   async setPosition(
@@ -56,10 +79,13 @@ export class ActorPositionService {
       .select(["id", "world_id",],)
       .execute();
 
-    if (rows.length !== ids.length) { throw new Error("location(s) not found",); }
+    if (rows.length !== ids.length) {
+      throw new ActorPositionError("actor-location-not-found", "location(s) not found",);
+    }
+
     const worlds = new Set(rows.map((r,) => r.world_id),);
     if (worlds.size > 1) {
-      throw new Error("physical and spatial locations must share a world",);
+      throw new ActorPositionError("actor-world-mismatch", "physical and spatial locations must share a world",);
     }
 
     const now = new Date().toISOString();
@@ -120,13 +146,34 @@ export class ActorPositionService {
   }
 
   /**
+   * Snap every rider aboard a transport to the stop it just reached.
+   * Only `spatial_location_id` moves — `physical_location_id` stays the
+   * transport, so the actor is still recorded as aboard it.
+   * @param transportLocationId the transport's location id
+   * @param spatialLocationId the destination stop location id
+   * @returns how many rider rows were updated
+   */
+  async propagateTransportArrival(
+    transportLocationId: string,
+    spatialLocationId: string,
+  ): Promise<number> {
+    const result = await this.db
+      .updateTable("actor_locations",)
+      .set({ spatial_location_id: spatialLocationId, },)
+      .where("physical_location_id", "=", transportLocationId,)
+      .executeTakeFirst();
+
+    return Number(result?.numUpdatedRows ?? 0n,);
+  }
+
+  /**
    * Derive a position from context for actors on a moving transport.
    * physical = transport, spatial = current stop on transport's route.
    * Caller passes the routeId; if absent, falls back to locations.current_route_id.
    * @param actorId
    * @param transportLocationId
    * @param routeId
-   * @throws {Error} If the transport is missing, not moving, or has no route/stops.
+   * @throws {ActorPositionError} If the transport is missing, not moving, or has no route/stops.
    */
   async deriveForTransport(
     actorId: string,
@@ -139,13 +186,13 @@ export class ActorPositionService {
       .select(["kind", "mobility_mode", "travel_progress", "current_route_id",],)
       .executeTakeFirst();
 
-    if (!transport) { throw new Error("transport not found",); }
+    if (!transport) { throw new ActorPositionError("actor-location-not-found", "transport not found",); }
     if (transport.kind !== "transport" || transport.mobility_mode === "static") {
-      throw new Error("location is not a moving transport",);
+      throw new ActorPositionError("invalid-transport", "location is not a moving transport",);
     }
 
     const effectiveRouteId = routeId ?? transport.current_route_id;
-    if (!effectiveRouteId) { throw new Error("transport has no current route",); }
+    if (!effectiveRouteId) { throw new ActorPositionError("invalid-transport", "transport has no current route",); }
     const stops = await this.db
       .selectFrom("travel_route_stops",)
       .where("route_id", "=", effectiveRouteId,)
@@ -153,7 +200,7 @@ export class ActorPositionService {
       .orderBy("stop_order",)
       .execute();
 
-    if (stops.length === 0) { throw new Error("route has no stops",); }
+    if (stops.length === 0) { throw new ActorPositionError("invalid-transport", "route has no stops",); }
     const idx = Math.min(Math.floor(transport.travel_progress ?? 0,), stops.length - 1,);
     await this.setPosition(actorId, transportLocationId, stops[idx]!.location_id,);
   }

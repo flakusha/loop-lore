@@ -13,6 +13,10 @@ import type { WorldEvent, } from "./story-events-types";
 /** */
 export interface BaseQuestConfig {
   type: QT;
+  /** Quest ids that must be `completed` in the same world before acceptance. */
+  prerequisites?: string[];
+  /** Declarative story-end marker (metadata only). */
+  storyEnd?: boolean;
 }
 
 /** */

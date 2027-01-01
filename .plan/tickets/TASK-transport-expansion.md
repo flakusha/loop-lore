@@ -8,8 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
-**Status Note:** Built
+**Status:** Wontfix
+**Status Note:** Wontfix — operator-approved D2 2026-12-13: duplicate of `TASK-transport-layer-expansion`; superseded by Bun.serve + SSE/poll, handler tree deleted.
 **Priority:** Medium
 **Effort:** Medium (remaining gaps only)
 **Epic:** epic-transport-expansion

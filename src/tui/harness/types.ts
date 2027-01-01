@@ -7,6 +7,10 @@
 // what let the endpoint return `runMs` while the TUI read `durationMs`. The
 // server type is now the only declaration, so the two cannot drift apart.
 export type {
+  HarnessPendingPermission,
+  HarnessSettingsView,
+} from "../../frontend/alpine/admin-harness-schema";
+export type {
   HarnessByModel,
   HarnessByPattern,
   HarnessByTaskType,
@@ -20,3 +24,4 @@ export type {
   HarnessResult,
   HarnessTaskType,
 } from "../../harness/types";
+export type { HarnessProfileUsage, } from "../../integrations/harness/usage-view";

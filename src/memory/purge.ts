@@ -24,6 +24,9 @@ function getLog() {
 /** Default: mark stale after 10 chats without reference. */
 const DEFAULT_STALE_AFTER_CHATS = 10;
 
+// Same 500-id bind-variable policy bound as history-search.ts MAX_CHAIN_IDS.
+const MAX_PURGE_IDS = 500;
+
 /**
  * Apply decay to memory confidence.
  * Reduces confidence by decayRate for memories that were accessed.
@@ -127,22 +130,27 @@ export async function purgeStaleMemories(
       .where("pinned", "!=", "pinned",)
       .execute();
 
-    let deleted = 0;
+    const deleted = toDelete.length;
     const auditEntries: Array<
       { memoryId: string; actorId: string; userId: null; action: "purge"; details: Record<string, unknown> }
     > = [];
 
-    for (const mem of toDelete) {
-      await db.deleteFrom("actor_memories",).where("id", "=", mem.id,).execute();
-      auditEntries.push({
-        memoryId: mem.id,
-        actorId: mem.actor_id,
-        userId: null,
-        action: "purge",
-        details: { reason: "hard_delete", staleAfterChats, minConfidence, minStrength, },
-      },);
+    for (let i = 0; i < toDelete.length; i += MAX_PURGE_IDS) {
+      const chunk = toDelete.slice(i, i + MAX_PURGE_IDS,);
+      await db
+        .deleteFrom("actor_memories",)
+        .where("id", "in", chunk.map((mem,) => mem.id),)
+        .execute();
 
-      deleted++;
+      for (const mem of chunk) {
+        auditEntries.push({
+          memoryId: mem.id,
+          actorId: mem.actor_id,
+          userId: null,
+          action: "purge",
+          details: { reason: "hard_delete", staleAfterChats, minConfidence, minStrength, },
+        },);
+      }
     }
 
     if (deleted > 0) {
@@ -168,27 +176,28 @@ export async function purgeStaleMemories(
     .where("pinned", "!=", "pinned",)
     .execute();
 
-  let stale = 0;
+  const stale = toMark.length;
   const decayAudit: Array<
     { memoryId: string; actorId: string; userId: null; action: "decay"; details: Record<string, unknown> }
   > = [];
 
-  for (const mem of toMark) {
+  for (let i = 0; i < toMark.length; i += MAX_PURGE_IDS) {
+    const chunk = toMark.slice(i, i + MAX_PURGE_IDS,);
     await db
       .updateTable("actor_memories",)
       .set({ confidence: 0.01, },)
-      .where("id", "=", mem.id,)
+      .where("id", "in", chunk.map((mem,) => mem.id),)
       .execute();
 
-    decayAudit.push({
-      memoryId: mem.id,
-      actorId: mem.actor_id,
-      userId: null,
-      action: "decay",
-      details: { reason: "soft_stale", staleAfterChats, minConfidence, minStrength, },
-    },);
-
-    stale++;
+    for (const mem of chunk) {
+      decayAudit.push({
+        memoryId: mem.id,
+        actorId: mem.actor_id,
+        userId: null,
+        action: "decay",
+        details: { reason: "soft_stale", staleAfterChats, minConfidence, minStrength, },
+      },);
+    }
   }
 
   if (stale > 0) {

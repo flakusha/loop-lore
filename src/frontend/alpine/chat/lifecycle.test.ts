@@ -11,7 +11,13 @@ import { chatLifecycle, } from "./lifecycle";
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
 let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
 
+const destroyCanvasRootsMock = mock(() => {},);
+
 if (ISOLATED) {
+  mock.module("../game-canvas", () => ({
+    destroyGameCanvasRoots: destroyCanvasRootsMock,
+  }),);
+
   mock.module("../htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
@@ -66,6 +72,7 @@ beforeEach(() => {
   locationMock.assign = mock(() => {},);
   addedListeners.length = 0;
   removedListeners.length = 0;
+  destroyCanvasRootsMock.mockClear();
 
   // reset stores
   for (const k of Object.keys(uiStore,)) { delete uiStore[k]; }
@@ -139,6 +146,7 @@ function makeCtx(overrides: Record<string, unknown> = {},): Record<string, unkno
     chats: [{ id: "c1", name: "Chat", }, { id: "c2", name: "Other", },],
     userDisplayName: "",
     userRole: "solo",
+    userId: "",
     $dispatch: mock(() => {},),
     ...overrides,
   };
@@ -260,6 +268,41 @@ describeOrSkip("chatLifecycle._loadChatFromUrl", () => {
     expect(ctx.selectChat,).toHaveBeenCalledWith("c1",);
     expect(ctx.openChatSettings,).toHaveBeenCalled();
   });
+
+  test("focuses the anchored message after selecting the chat", async () => {
+    locationMock.search = "?chatid=c1&focusMessage=m1";
+    const order: string[] = [];
+    const ctx = makeCtx({
+      activeChat: "c1",
+      selectChat: mock(async () => {
+        order.push("select",);
+      },),
+      _msgSearchToken: 0,
+      _msgSearchMatches: [],
+      _msgSearchTotal: 0,
+      _msgSearchIndex: 0,
+      _msgSearchNeedsOlder: false,
+      applyMessageSearchHighlights: mock(() => {},),
+      $nextTick: mock(async () => {
+        order.push("tick",);
+      },),
+      scrollToSearchMatch: mock(async () => {
+        order.push("focus",);
+      },),
+    },);
+
+    await chatLifecycle._loadChatFromUrl!.call(ctx,);
+    expect(order,).toEqual(["select", "tick", "focus",],);
+    expect(ctx.scrollToSearchMatch,).toHaveBeenCalledWith(0,);
+  });
+
+  test("ignores focusMessage when the chat was not selected", async () => {
+    locationMock.search = "?chatid=c1&focusMessage=m1";
+    const scroll = mock(async () => {},);
+    const ctx = makeCtx({ activeChat: "other", scrollToSearchMatch: scroll, },);
+    await chatLifecycle._loadChatFromUrl!.call(ctx,);
+    expect(scroll,).not.toHaveBeenCalled();
+  });
 },);
 
 describeOrSkip("chatLifecycle.destroy", () => {
@@ -284,6 +327,13 @@ describeOrSkip("chatLifecycle.destroy", () => {
     expect(removedListeners.some((l,) => l.handler === handler),).toBe(true,);
   });
 
+  test("tears down canvas roots in the chat scope", () => {
+    const root = { querySelectorAll: () => [], } as unknown as HTMLElement;
+    const ctx = makeCtx({ $el: root, },);
+    chatLifecycle.destroy!.call(ctx,);
+    expect(destroyCanvasRootsMock,).toHaveBeenCalledWith(root,);
+  });
+
   test("resets ui store flags", () => {
     uiStore.showChatList = true;
     uiStore.showGallery = true;
@@ -301,28 +351,32 @@ describeOrSkip("chatLifecycle.destroy", () => {
 },);
 
 describeOrSkip("chatLifecycle.loadUserInfo", () => {
-  test("sets display name and role on success", async () => {
-    fetchHandler = () => Response.json({ display_name: "Alice", username: "alice", role: "gm", },);
+  test("sets user id, display name and role on success", async () => {
+    fetchHandler = () => Response.json({ id: "user-1", display_name: "Alice", username: "alice", role: "gm", },);
+
     const ctx = makeCtx();
     await chatLifecycle.loadUserInfo!.call(ctx,);
+    expect(ctx.userId,).toBe("user-1",);
     expect(ctx.userDisplayName,).toBe("Alice",);
     expect(ctx.userRole,).toBe("gm",);
     expect(uiStore.userRole,).toBe("gm",);
   });
 
-  test("falls back to username then t", async () => {
+  test("falls back to username then t and leaves userId empty without an id", async () => {
     fetchHandler = () => Response.json({ username: "bob", },);
     const ctx = makeCtx();
     await chatLifecycle.loadUserInfo!.call(ctx,);
     expect(ctx.userDisplayName,).toBe("bob",);
     expect(ctx.userRole,).toBe("solo",);
+    expect(ctx.userId,).toBe("",);
   });
 
   test("swallows non-ok responses silently", async () => {
     fetchHandler = () => new Response("{}", { status: 500, },);
-    const ctx = makeCtx({ userDisplayName: "keep", },);
+    const ctx = makeCtx({ userDisplayName: "keep", userId: "keep-id", },);
     await chatLifecycle.loadUserInfo!.call(ctx,);
     expect(ctx.userDisplayName,).toBe("keep",);
+    expect(ctx.userId,).toBe("keep-id",);
   });
 
   test("swallows network errors", async () => {

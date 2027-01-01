@@ -10,11 +10,36 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { importLorebook, } from "../../routes/import/lorebook";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import type { LorebookData, } from "../spec";
+import type { CanonicalCharacter, LorebookData, } from "../spec";
 import { exportToCcV3Json, } from "./ccv3";
 import { exportActorLorebook, exportActorLorebooks, } from "./lorebook";
+import { exportBaseFields, exportLorebook, } from "./shared";
 
 const ACTOR_ID = "lore-export-actor";
+
+const PROVENANCE = { author: "Tester", source: "self-reported", note: "original", };
+
+describe("contentProvenance on exported cards and lorebooks", () => {
+  test("cards carry the self-reported declaration", () => {
+    const data = exportBaseFields({
+      name: "c",
+      description: "d",
+      personality: "p",
+      appearance: "a",
+      default_outfit: "o",
+      outfits: [],
+      contentProvenance: PROVENANCE,
+    } as CanonicalCharacter,);
+
+    expect(data.contentProvenance,).toEqual(PROVENANCE,);
+  });
+
+  test("character_book carries the same declaration", () => {
+    const book = exportLorebook({ entries: [], contentProvenance: PROVENANCE, },);
+
+    expect(book.contentProvenance,).toEqual(PROVENANCE,);
+  });
+});
 
 const LOREBOOK: LorebookData = {
   entries: [

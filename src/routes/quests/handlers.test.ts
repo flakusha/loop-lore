@@ -2,9 +2,10 @@
  * Tests for quest route handlers (access checks + CRUD + progress).
  */
 import type { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { QuestEngine, } from "../../story/quest-engine";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
@@ -15,10 +16,12 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
+import { jsonStringifyOr, uid, } from "../../utils";
 import {
   checkQuestAccess,
   checkWorldAccess,
   handleAbandonQuest,
+  handleAcceptQuest,
   handleCreateQuest,
   handleListQuests,
   handleProgress,
@@ -61,7 +64,12 @@ describe("quest handlers", () => {
       await insertActors(db, name, { id: id as never, actor_type: "user" as never, },);
     }
 
-    await insertWorlds(db, "owner", "Quest World", { id: "world-1" as never, },);
+    await insertWorlds(db, "owner", "Quest World", {
+      id: "world-1" as never,
+      rpg_enabled: 1,
+      rpg_quests: 1,
+    },);
+
     await insertChats(db, "Quest Chat", "owner", {
       id: "chat-q" as never,
       world_id: "world-1",
@@ -208,6 +216,34 @@ describe("quest handlers", () => {
       expect(row!.name,).toBe("Created Quest",);
       expect(row!.target,).toBe(7,);
     });
+
+    test("persists giver/assignee, deadline, rewards, objectives and priority", async () => {
+      const res = await handleCreateQuest(db, "world-1", "owner", "user", {
+        name: "Offered Quest",
+        type: "rescue",
+        category: "side",
+        description: "Find them",
+        priority: 9,
+        target: 4,
+        deadline: "2027-02-01",
+        rewards: { xp: 50, items: [{ itemId: "gem", quantity: 2, },], },
+        narrativeHooks: [{ progress: 2, narrative: "Reach the ridge", },],
+        giverActorId: "owner",
+        assigneeActorId: "other",
+      },);
+
+      expect(res.status,).toBe(201,);
+      const body = await jsonOf(res,);
+      const row = await db.selectFrom("quests",).selectAll().where("id", "=", body.id as string,).executeTakeFirst();
+      expect(row!.status,).toBe("offered",);
+      expect(row!.giver_actor_id,).toBe("owner",);
+      expect(row!.assignee_actor_id,).toBe("other",);
+      expect(row!.deadline,).toBe("2027-02-01",);
+      expect(row!.priority,).toBe(9,);
+      expect(row!.target,).toBe(4,);
+      expect(JSON.parse(row!.rewards,),).toEqual({ xp: 50, items: [{ itemId: "gem", quantity: 2, },], },);
+      expect(JSON.parse(row!.narrative_hooks,),).toEqual([{ progress: 2, narrative: "Reach the ridge", },],);
+    });
   });
 
   describe("handleQuest", () => {
@@ -236,6 +272,40 @@ describe("quest handlers", () => {
       expect(row!.rewards,).toContain("100",);
     });
 
+    test("PATCH persists giver/assignee/target/objectives and clears nullable fields", async () => {
+      await handleQuest(db, "PATCH", "quest-2", "owner", "user", {
+        giverActorId: "owner",
+        assigneeActorId: "other",
+        deadline: "2027-03-01",
+        target: 12,
+        rewards: { xp: 75, items: [{ itemId: "coin", quantity: 3, },], },
+        narrativeHooks: [{ progress: 6, narrative: "Find the key", },],
+      },);
+
+      let row = await db.selectFrom("quests",).selectAll().where("id", "=", "quest-2",).executeTakeFirst();
+      expect(row!.giver_actor_id,).toBe("owner",);
+      expect(row!.assignee_actor_id,).toBe("other",);
+      expect(row!.deadline,).toBe("2027-03-01",);
+      expect(row!.target,).toBe(12,);
+      expect(JSON.parse(row!.rewards,),).toEqual({ xp: 75, items: [{ itemId: "coin", quantity: 3, },], },);
+      expect(JSON.parse(row!.narrative_hooks,),).toEqual([{ progress: 6, narrative: "Find the key", },],);
+
+      await handleQuest(db, "PATCH", "quest-2", "owner", "user", {
+        giverActorId: null,
+        assigneeActorId: null,
+        deadline: null,
+        rewards: null,
+        narrativeHooks: null,
+      },);
+
+      row = await db.selectFrom("quests",).selectAll().where("id", "=", "quest-2",).executeTakeFirst();
+      expect(row!.giver_actor_id,).toBeNull();
+      expect(row!.assignee_actor_id,).toBeNull();
+      expect(row!.deadline,).toBeNull();
+      expect(row!.rewards,).toBe("{}",);
+      expect(row!.narrative_hooks,).toBe("[]",);
+    });
+
     test("PATCH with no body fields leaves row unchanged", async () => {
       const res = await handleQuest(db, "PATCH", "quest-3", "owner", "user", {},);
       const body = await jsonOf(res,);
@@ -252,12 +322,18 @@ describe("quest handlers", () => {
     test("abandons quest for owner", async () => {
       const res = await handleAbandonQuest(db, "quest-3", "owner", "user",);
       expect(res.status,).toBe(204,);
+      expect(await res.text(),).toBe("",);
       const row = await db.selectFrom("quests",).select("status",).where("id", "=", "quest-3",).executeTakeFirst();
       expect(row!.status,).toBe("abandoned",);
     });
 
     test("404 for missing quest", async () => {
       const res = await handleAbandonQuest(db, "nope", "owner", "user",);
+      expect(res.status,).toBe(404,);
+    });
+
+    test("404 for stranger", async () => {
+      const res = await handleAbandonQuest(db, "quest-3", "other", "user",);
       expect(res.status,).toBe(404,);
     });
   });
@@ -296,5 +372,131 @@ describe("quest handlers", () => {
       const res = await handleProgress(db, "nope", undefined, "owner", "user", {},);
       expect(res.status,).toBe(404,);
     });
+  });
+});
+
+/**
+ * `handleAcceptQuest` end-to-end over a real in-memory DB (fresh per test):
+ * offered -> active transition, assignee binding, and the exact error
+ * Result for not-found / no-access / already-accepted / non-acceptable
+ * status (409 Conflict carrying the engine's message).
+ */
+describe("handleAcceptQuest", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+  let questId: string;
+  let assigneeId: string;
+
+  beforeEach(async () => {
+    ({ db, sqlite, } = await createTestDb());
+    await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
+    await insertUsers(db, "other", "Other", { id: "other" as never, },);
+    await insertActors(db, "Owner Actor", { id: "owner" as never, actor_type: "user" as never, },);
+    await insertActors(db, "Hero", { id: "hero" as never, actor_type: "user" as never, },);
+
+    await insertWorlds(db, "owner", "Accept World", {
+      id: "world-acc" as never,
+      rpg_enabled: 1,
+      rpg_quests: 1,
+    },);
+
+    assigneeId = "hero";
+    questId = await insertQuests(db, "world-acc", "owner", "Offered Quest", "collection" as never, 5, {
+      id: "quest-acc" as never,
+      status: "offered" as never,
+    },);
+  },);
+
+  afterEach(async () => {
+    await db.destroy();
+    sqlite.close();
+  },);
+
+  /**
+   * @param id
+   */
+  async function rowOf(id: string,): Promise<{ status: string; assignee_actor_id: string | null }> {
+    return db.selectFrom("quests",).select(["status", "assignee_actor_id",],).where("id", "=", id,)
+      .executeTakeFirstOrThrow() as unknown as Promise<{ status: string; assignee_actor_id: string | null }>;
+  }
+
+  test("accepts an offered quest: returns the quest at active + accepted=true and persists the transition", async () => {
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { quest: { status: string }; accepted: boolean };
+    expect(body.accepted,).toBe(true,);
+    expect(body.quest.status,).toBe("active",);
+    expect((await rowOf(questId,)).status,).toBe("active",);
+  });
+
+  test("binds assigneeActorId from the body onto the quest row", async () => {
+    const res = await handleAcceptQuest(db, questId, "owner", "user", { assigneeActorId: assigneeId, },);
+    expect(res.status,).toBe(200,);
+    expect((await rowOf(questId,)).assignee_actor_id,).toBe(assigneeId,);
+  });
+
+  test("returns 404 Quest not found for an unknown quest id", async () => {
+    const res = await handleAcceptQuest(db, uid(), "owner", "user",);
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Quest not found",);
+  });
+
+  test("returns 404 (not 403) for a non-owner stranger without admin capability", async () => {
+    const res = await handleAcceptQuest(db, questId, "other", "user",);
+    expect(res.status,).toBe(404,);
+    expect((await rowOf(questId,)).status,).toBe("offered",);
+  });
+
+  test("an admin can accept another user's quest", async () => {
+    const res = await handleAcceptQuest(db, questId, "admin-id", "admin",);
+    expect(res.status,).toBe(200,);
+    expect((await rowOf(questId,)).status,).toBe("active",);
+  });
+
+  test("an already-active quest is a no-op accept: accepted=false, status stays active", async () => {
+    await db.updateTable("quests",).set({ status: "active", },).where("id", "=", questId,).execute();
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { accepted: boolean };
+    expect(body.accepted,).toBe(false,);
+    expect((await rowOf(questId,)).status,).toBe("active",);
+  });
+
+  test("a completed quest is rejected with 409 Conflict naming the status", async () => {
+    await db.updateTable("quests",).set({ status: "completed", },).where("id", "=", questId,).execute();
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(409,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("completed",);
+    expect(body.error,).toContain("cannot accept",);
+    expect((await rowOf(questId,)).status,).toBe("completed",);
+  });
+
+  test("unmet prerequisites are rejected with 409 and leave the quest offered", async () => {
+    await db.updateTable("quests",).set({
+      config: jsonStringifyOr({ type: "collection", prerequisites: ["missing-prereq",], },),
+    },).where("id", "=", questId,).execute();
+
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(409,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("prerequisites",);
+    expect((await rowOf(questId,)).status,).toBe("offered",);
+  });
+
+  test("unexpected engine failures return a static 500 without leaking internals", async () => {
+    const spy = spyOn(QuestEngine.prototype, "acceptQuest",)
+      .mockRejectedValue(new Error("SQLITE_ERROR: no such table: quests",),);
+
+    try {
+      const res = await handleAcceptQuest(db, questId, "owner", "user",);
+      expect(res.status,).toBe(500,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain("SQLITE",);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

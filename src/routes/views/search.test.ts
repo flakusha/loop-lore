@@ -16,6 +16,7 @@ import {
   insertLocations,
   insertLocationStates,
   insertUsers,
+  insertWorldLicenses,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { type ViewsViewer, } from "./access";
@@ -388,5 +389,24 @@ describe("views/search — worlds", () => {
     expect(html,).toContain("night",);
     expect(html,).toContain("storm",);
     expect(html,).not.toContain("0 chats",);
+  });
+
+  test("localizes license summaries through the passed translator", async () => {
+    await insertWorldLicenses(db, "world-ash", {
+      spdx_or_custom: "spdx",
+      spdx_id: "MIT",
+      allowed_use: JSON.stringify(["view",],),
+    },);
+
+    const translate = (
+      key: string,
+    ) => ({ "worlds.license.kindSpdx": "SPDX-Kennung", "worlds.license.useFlags.view": "Lesen", }[
+      key
+    ] ?? key);
+
+    const res = await serveWorldsSearch(db, new URLSearchParams({ q: "ash", },), "alice", "user", translate,);
+    const html = await res.text();
+    expect(html,).toContain("⚖ SPDX-Kennung MIT",);
+    expect(html,).toContain("✓ Lesen",);
   });
 });

@@ -109,13 +109,24 @@ export async function renderCurrentScene(
   // real delays) runs BEFORE the mount, so the previous scene stays mounted
   // during the waits; the run token cancels this run's mount when a newer
   // render supersedes it mid-wait.
+  const overrideScene: VnScene = scene;
+
   let settings: VnSettings;
-  const compositeSteps = compositeStepsOf(resolveTemplateForScene(scene, state.currentWorldId,),);
+  const compositeSteps = compositeStepsOf(resolveTemplateForScene(overrideScene, state.currentWorldId,),);
   if (compositeSteps) {
-    settings = await applyCompositeSettings(compositeSteps, scene, state.currentWorldId, baseSettings,);
+    settings = await applyCompositeSettings(compositeSteps, overrideScene, state.currentWorldId, baseSettings,);
     if (runToken !== renderRunToken) { return; }
   } else {
-    settings = applyTemplateOverrides(baseSettings, scene, state.currentWorldId,);
+    settings = applyTemplateOverrides(baseSettings, overrideScene, state.currentWorldId,);
+  }
+
+  // Location triggers queue one template id. Consume and clear it before the
+  // mount so replaying the event cannot stack a stale override on later renders.
+  const pending = state.pendingTrigger;
+  state.pendingTrigger = null;
+  if (pending && pending.chatId === state.currentChatId) {
+    const triggered = resolveAnyTemplate(pending.templateId, state.currentWorldId,);
+    if (triggered) { settings = applyResolvedTemplate(settings, triggered, scene.templateVars ?? {},); }
   }
 
   const prevIndex = animate ? state.currentIndex - 1 : -1;

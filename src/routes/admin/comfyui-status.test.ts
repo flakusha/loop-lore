@@ -138,6 +138,97 @@ describe("admin sd-status comfyui discovery sweep", () => {
     expect(body.providers[0]!.reachable,).toBe(true,);
     expect(body.providers[0]!.version,).toBe("0.3.45",);
     expect(body.providers[0]!.pythonVersion,).toBe("3.12.7",);
+  });
+
+  test("lists the enabled auto-start standalone instance with its lifecycle state", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("connection refused",);
+    };
+
+    const { db, } = await createTestDb();
+    const config = {
+      generation: {
+        autoStart: {
+          comfyui: { enabled: true, binary: "python", args: ["main.py",], baseUrl: "http://127.0.0.1:9777", },
+        },
+      },
+    } as unknown as Config;
+
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: {
+        name: string;
+        source: string;
+        dispatching: boolean;
+        reachable: boolean;
+        autoStartState: string;
+        baseUrl: string;
+      }[];
+    };
+
+    const entry = body.providers.find((p,) => p.name === "auto-start");
+    expect(entry,).toBeDefined();
+    expect(entry?.source,).toBe("auto-start",);
+    // Auto-start-only deployment: the candidate is on the dispatch chain.
+    expect(entry?.dispatching,).toBe(true,);
+    expect(entry?.baseUrl,).toBe("http://127.0.0.1:9777",);
+    // Nothing was spawned in this test: the lifecycle reports its default
+    // stopped state alongside the probe outcome.
+    expect(entry?.autoStartState,).toBe("stopped",);
+    expect(body.providers,).toHaveLength(1,);
+  });
+
+  test("omits the auto-start instance when the config key is absent or disabled", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("connection refused",);
+    };
+
+    const { db, } = await createTestDb();
+    const disabled = {
+      generation: { autoStart: { comfyui: { enabled: false, binary: "python", args: [], }, }, },
+    } as unknown as Config;
+
+    const appDisabled = makeApp(db, "admin", disabled,);
+    const resDisabled = await appDisabled.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+    const bodyDisabled = await resDisabled.json() as { providers: { name: string }[] };
+    expect(bodyDisabled.providers.some((p,) => p.name === "auto-start"),).toBe(false,);
+
+    const appAbsent = makeApp(db, "admin", {} as Config,);
+    const resAbsent = await appAbsent.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+    const bodyAbsent = await resAbsent.json() as { providers: { name: string }[] };
+    expect(bodyAbsent.providers.some((p,) => p.name === "auto-start"),).toBe(false,);
+  });
+
+  test("probes a reachable instance with version and devices — full assertions", async () => {
+    globalThis.fetch = (async (url: string | URL | Request,) => {
+      expect(String(url,),).toBe("http://127.0.0.1:8188/system_stats",);
+      return Response.json({
+        system: { comfyui_version: "0.3.45", python_version: "3.12.7", },
+        devices: [{ name: "cuda:0", type: "RTX 4090", },],
+      },);
+    }) as typeof fetch;
+
+    const { db, } = await createTestDb();
+    const app = makeApp(db, "admin", COMFY_PROVIDER_CONFIG,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: {
+        reachable: boolean;
+        version?: string;
+        pythonVersion?: string;
+        devices?: { name?: string; type?: string }[];
+        latencyMs?: number;
+      }[];
+    };
+
+    expect(body.providers[0]!.reachable,).toBe(true,);
+    expect(body.providers[0]!.version,).toBe("0.3.45",);
+    expect(body.providers[0]!.pythonVersion,).toBe("3.12.7",);
     expect(body.providers[0]!.devices,).toEqual([{ name: "cuda:0", type: "RTX 4090", },],);
     expect(body.providers[0]!.latencyMs,).toBeGreaterThanOrEqual(0,);
   });
@@ -220,5 +311,76 @@ describe("admin sd-status comfyui discovery sweep", () => {
     const body = await res.json() as { providers: unknown[] };
     expect(body.providers,).toEqual([],);
     expect(probed,).toBe(0,);
+  });
+
+  test("marks an auto-start row non-dispatching when an explicit provider shares its URL", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const { db, } = await createTestDb();
+    const config = {
+      generation: {
+        providers: COMFY_PROVIDER_CONFIG.generation.providers,
+        autoStart: {
+          comfyui: { enabled: true, binary: "python", args: ["main.py",], baseUrl: "http://127.0.0.1:8188/", },
+        },
+      },
+    } as unknown as Config;
+
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { name: string; source: string; dispatching: boolean }[];
+    };
+
+    const configEntry = body.providers.find((p,) => p.name === "local-comfy");
+    expect(configEntry?.source,).toBe("config",);
+    expect(configEntry?.dispatching,).toBe(true,);
+    // Name-based row dedupe keeps the auto-start row visible, but the explicit
+    // provider at the same URL shadows it on the dispatch path.
+    const autoEntry = body.providers.find((p,) => p.name === "auto-start");
+    expect(autoEntry?.source,).toBe("auto-start",);
+    expect(autoEntry?.dispatching,).toBe(false,);
+  });
+
+  test("marks an auto-start row non-dispatching when an explicit provider uses its dispatch name", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const { db, } = await createTestDb();
+    const config = {
+      generation: {
+        providers: {
+          sd: [{
+            name: "auto-start-comfyui",
+            label: "Explicit",
+            baseUrl: "http://127.0.0.1:9999",
+            apiFamily: "comfyui",
+            defaults: {},
+            timeout: 250,
+            generationTimeout: 250,
+          },],
+        },
+        autoStart: {
+          comfyui: { enabled: true, binary: "python", args: ["main.py",], baseUrl: "http://127.0.0.1:8188", },
+        },
+      },
+    } as unknown as Config;
+
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/comfyui",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { name: string; source: string; dispatching: boolean }[];
+    };
+
+    const autoEntry = body.providers.find((p,) => p.source === "auto-start");
+    expect(autoEntry?.name,).toBe("auto-start",);
+    expect(autoEntry?.dispatching,).toBe(false,);
   });
 });

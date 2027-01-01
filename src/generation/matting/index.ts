@@ -13,7 +13,7 @@ export {
   hasMattingNodes,
   MATTING_REQUIRED_NODES,
 } from "./comfy-provider";
-export { resolveMattingProvider, } from "./factory";
+export { resolveMattingProvider, resolveMattingProviderWithProbe, } from "./factory";
 export { cancelJob, getJob, listJobs, } from "./job-store";
 export {
   createHttpMattingProvider,

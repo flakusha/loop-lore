@@ -3,7 +3,7 @@
 
 # TASK: Bootstrap mesh_peers from config.federation.peers at boot
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** (none — proposed epic never materialized)
@@ -51,3 +51,7 @@ Config and DB already disagree: the gossip cron builds its trust list from `conf
 - Gossip-driven discovery that writes `mesh_peers` from remote advertisements
 - Admin UI for viewing or changing peer state (see `epic-frontend-admin.md`)
 - Peer removal / defederation semantics and the `revokeDekExportsForPeer` call site
+
+## Resolution
+
+`start()` calls idempotent `bootstrapPeersFromConfig` after migrations; config peers become trusted `mesh_peers` rows without downgrading existing trust or logging token material. BYOK encryption-key requirement retained; focused tests cover idempotence, no-downgrade and secret handling.

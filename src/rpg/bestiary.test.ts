@@ -133,10 +133,59 @@ describe("spawnMonster / despawnExpired", () => {
     await spawnMonster({ ...options, now: now(), despawnAt: "2099-01-01T00:00:00.000Z", },);
 
     clockMs += 2 * 86_400_000;
-    expect(await despawnExpired({ db, now: now(), },),).toBe(1,);
+    expect(await despawnExpired({ db, now: now(), worldId: "w1", },),).toBe(1,);
 
     const remaining = await listMonstersAtLocation({ db, worldId: "w1", locationId: "loc-1", },);
     expect(remaining.length,).toBe(2,);
+  });
+
+  test("rejects a spawn whose location belongs to another world", async () => {
+    const template = await register();
+    await insertLocations(db, "w2", "Swamp", { id: "loc-2", },);
+
+    await expect(spawnMonster({
+      db,
+      worldId: "w1",
+      locationId: "loc-2",
+      templateId: template.id,
+      territory: { centerX: 0, centerY: 0, radius: 1, },
+      now: now(),
+    },),).rejects.toThrow(/does not belong to world/,);
+
+    const spawns = await db.selectFrom("monster_spawns",).selectAll().execute();
+    expect(spawns,).toHaveLength(0,);
+  });
+
+  test("despawn only removes expired spawns in the requested world", async () => {
+    const w1Template = await register({ name: "Cave Rat", },);
+    const w2Template = await register({ name: "Bog Lurker", worldId: "w2", },);
+    await insertLocations(db, "w2", "Swamp", { id: "loc-2", },);
+
+    await spawnMonster({
+      db,
+      worldId: "w1",
+      locationId: "loc-1",
+      templateId: w1Template.id,
+      territory: { centerX: 0, centerY: 0, radius: 1, },
+      now: now(),
+      despawnAt: "2026-01-02T00:00:00.000Z",
+    },);
+
+    await spawnMonster({
+      db,
+      worldId: "w2",
+      locationId: "loc-2",
+      templateId: w2Template.id,
+      territory: { centerX: 0, centerY: 0, radius: 1, },
+      now: now(),
+      despawnAt: "2026-01-02T00:00:00.000Z",
+    },);
+
+    clockMs += 2 * 86_400_000;
+    expect(await despawnExpired({ db, now: now(), worldId: "w1", },),).toBe(1,);
+
+    expect(await listMonstersAtLocation({ db, worldId: "w1", locationId: "loc-1", },),).toHaveLength(0,);
+    expect(await listMonstersAtLocation({ db, worldId: "w2", locationId: "loc-2", },),).toHaveLength(1,);
   });
 });
 

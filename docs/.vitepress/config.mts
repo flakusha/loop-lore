@@ -68,6 +68,8 @@ export default withMermaid(defineConfig({
             { text: 'Worlds', link: '/guide/worlds' },
             { text: 'Gallery', link: '/guide/gallery' },
             { text: 'Settings', link: '/guide/settings' },
+            { text: 'Multi-factor Authentication', link: '/guide/mfa' },
+            { text: 'State and Instances', link: '/guide/state-and-instances' },
             { text: 'Browser Models', link: '/guide/local-models' },
           ],
         },
@@ -89,6 +91,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Database Schema', link: '/spec/schema' },
             { text: 'Messages', link: '/spec/messages' },
+            { text: 'Group Chat', link: '/spec/group-chat' },
             { text: 'Users & Sessions', link: '/spec/users-sessions' },
             { text: 'Assets', link: '/spec/assets' },
             { text: 'Asset Attribution', link: '/spec/assets-attribution' },
@@ -131,6 +134,7 @@ export default withMermaid(defineConfig({
             { text: 'Plugin System', link: '/spec/plugin-system' },
             { text: 'Artifacts System', link: '/spec/artifacts-system' },
             { text: 'Logging', link: '/spec/logging' },
+            { text: 'Analytics & Observability', link: '/spec/analytics-observability' },
             { text: 'Testing', link: '/spec/testing' },
           ],
         },
@@ -140,6 +144,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Image Generation', link: '/spec/integrations/image-generation' },
             { text: 'LLM Serving', link: '/spec/integrations/llm-serving' },
+            { text: 'Model Sources', link: '/spec/integrations/model-sources' },
             { text: 'Integrations Architecture', link: '/spec/integrations-architecture' },
             { text: 'Federation Email Channel', link: '/spec/federation-email-channel' },
             { text: 'Federation Messenger Channels', link: '/spec/federation-messenger-channels' },
@@ -200,6 +205,8 @@ export default withMermaid(defineConfig({
           collapsed: false,
           items: [
             { text: 'API Overview', link: '/reference/api' },
+            { text: 'Config Schema', link: '/reference/config-schema.json' },
+            { text: 'Rust API (rustdoc)', link: '/rustdoc/loop_lore_native/index.html' },
           ],
         },
       ],
@@ -306,8 +313,8 @@ export default withMermaid(defineConfig({
     },
 
     footer: {
-      message: 'Released under the AGPL-3.0 License.',
-      copyright: 'Copyright © 2024-present Loop Lore Contributors',
+      message: 'Released under the LGPL-3.0-or-later License.',
+      copyright: `Copyright © 2024-${new Date().getFullYear()} Loop Lore Contributors`,
     },
   },
 

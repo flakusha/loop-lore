@@ -15,6 +15,11 @@ import { toDate, } from "../../utils/date";
 import type { ScheduledMessage, ScheduleMessageParams, ScheduleMessageResult, } from "./types";
 import { ScheduledStatus, } from "./types";
 
+/** Cap on rows per due-dispatch pass; the dispatcher picks up the rest next tick. */
+export const DUE_SCHEDULED_BATCH_LIMIT = 200;
+/** Cap on a chat's parked/sent message history read. */
+export const SCHEDULED_LIST_LIMIT = 500;
+
 /** Raw `scheduled_messages` row. */
 export interface ScheduledRow {
   id: string;
@@ -103,6 +108,7 @@ export async function listScheduledMessages(
     .selectAll()
     .where("chat_id", "=", chatId,)
     .orderBy("send_at", "asc",)
+    .limit(SCHEDULED_LIST_LIMIT,)
     .execute() as ScheduledRow[];
 
   return rows.map(toRecord,);
@@ -170,6 +176,7 @@ export async function selectDueScheduledMessages(
     .where("status", "=", ScheduledStatus.Pending,)
     .where("send_at", "<=", now.toISOString(),)
     .orderBy("send_at", "asc",)
+    .limit(DUE_SCHEDULED_BATCH_LIMIT,)
     .execute();
 
   return rows as ScheduledRow[];

@@ -95,6 +95,8 @@ export interface SpawnMonsterOptions {
 /** Options for {@link despawnExpired}. */
 export interface DespawnExpiredOptions {
   db: Kysely<DB>;
+  /** Only spawns in this world are swept. */
+  worldId: string;
   now: Date;
 }
 

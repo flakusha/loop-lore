@@ -12,18 +12,24 @@ import {
   bindWardrobeItemInstance,
   listWardrobeBindings,
   unbindWardrobeItemInstance,
+  WardrobeBindingError,
 } from "../characters/services/wardrobe/bindings";
+import { getLogger, type Logger, } from "../logger";
 import {
   ErrorResponse,
-  SuccessResponse,
   WardrobeBindBody,
   WardrobeBindingParams,
   WardrobeItemParams,
 } from "../validation/schemas";
 import type { HandlerOpts, } from "./actor-auth";
 import { requireOwnedActor, } from "./actor-auth";
-import { HttpStatus, jsonCreated, jsonError, jsonResponse, } from "./http-utils";
+import { HttpStatus, internalError, jsonCreated, jsonError, jsonResponse, } from "./http-utils";
 import { requireOwnedWardrobeItem, } from "./wardrobe-item-auth";
+
+/** */
+function log(): Logger {
+  return getLogger().child({ module: "wardrobe-bindings", },);
+}
 
 /**
  * @param opts
@@ -34,7 +40,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
 
   return new Elysia({ name: "wardrobe-bindings", },)
-    .get(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { actorId, itemId, } = owned;
@@ -46,6 +52,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         200: t.Array(t.Any(),),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List outfit bindings",
@@ -53,7 +60,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Wardrobe",],
       },
     },)
-    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { actorId, itemId, } = owned;
@@ -67,8 +74,11 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         return jsonCreated({ id, },);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Binding failed";
-        return jsonError({ message, status: HttpStatus.NotFound, },);
+        if (error instanceof WardrobeBindingError) {
+          return jsonError({ message: error.message, status: HttpStatus.NotFound, },);
+        }
+
+        return internalError(log(), "Failed to bind wardrobe item instance", error,);
       }
     }, {
       params: WardrobeItemParams,
@@ -78,6 +88,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         401: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
+        500: ErrorResponse,
       },
       detail: {
         summary: "Bind inventory instance to outfit",
@@ -85,7 +96,7 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Wardrobe",],
       },
     },)
-    .delete(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings/:bindingId`, async (ctx: any,) => {
+    .delete(`${prefix}/actors/:actorId/wardrobe/:itemId/bindings/:bindingId`, async (ctx,) => {
       const owned = await requireOwnedActor(ctx, database,);
       if (owned instanceof Response) { return owned; }
       const { actorId, } = owned;
@@ -99,9 +110,10 @@ export function wardrobeBindingRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: WardrobeBindingParams,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), },),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Unbind inventory instance",

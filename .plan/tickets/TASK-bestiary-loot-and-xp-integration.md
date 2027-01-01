@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary Loot And XP Integration
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): seeded loot roll exists (`rollMonsterLoot` in `src/rpg/bestiary.ts`; spawns route carries seeded loot), but death-event to loot-table roll + XP award path unverified. Stays Not Started; do not close on the scoping landing.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

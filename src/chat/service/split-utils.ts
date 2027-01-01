@@ -14,6 +14,8 @@ interface BranchChatFields {
   mode: string;
   gm_config: string | null;
   world_id: string | null;
+  /** Inherited: a branch of an encrypted chat is never silently downgraded to plaintext. */
+  encryption_level: string;
 }
 
 /**
@@ -48,6 +50,7 @@ export async function createBranchChat(
       mode: source.mode as never,
       created_by: actorId,
       world_id: source.world_id,
+      encryption_level: source.encryption_level,
       current_location_id: locationId || null,
       gm_config: source.gm_config,
       parent_chat_id: sourceChatId,
@@ -63,7 +66,10 @@ export async function createBranchChat(
     .values({ chat_id: chatId, user_id: actorId, },)
     .execute();
 
-  for (const aId of actorIds) {
+  // Dedupe: a branch spec listing the same actor twice would abort the
+  // whole split on the participants PK.
+  const uniqueActorIds = [...new Set(actorIds,),];
+  for (const aId of uniqueActorIds) {
     await database
       .insertInto("chat_participants",)
       .values({ chat_id: chatId, actor_id: aId, },)
@@ -76,7 +82,7 @@ export async function createBranchChat(
     `The party splits — **${branchName}** heads off on their own path...`,
   );
 
-  return { chatId, locationId, participantCount: actorIds.length, };
+  return { chatId, locationId, participantCount: uniqueActorIds.length, };
 }
 
 /**
@@ -152,7 +158,13 @@ export async function copyMessagesToPrimary(
     .orderBy("created_at", "asc",)
     .execute();
 
+  let copied = 0;
   for (const msg of secondaryMessages) {
+    // key_id is nulled below (it belongs to the secondary chat), so a row
+    // with ciphertext and no plaintext mirror could never be decrypted in
+    // the primary chat. Match carryHistory: drop it instead of copying it.
+    if (msg.key_id && !msg.content_plaintext) { continue; }
+
     await database
       .insertInto("messages",)
       .values({
@@ -181,7 +193,9 @@ export async function copyMessagesToPrimary(
         section_id: null,
       },)
       .execute();
+
+    copied += 1;
   }
 
-  return secondaryMessages.length;
+  return copied;
 }

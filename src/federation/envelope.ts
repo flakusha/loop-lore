@@ -73,6 +73,14 @@ export async function openEnvelope(
   envelope: ContentEnvelope,
   cipher: ContentCipher,
 ): Promise<Uint8Array> {
+  if (!Number.isSafeInteger(envelope.clock,) || envelope.clock <= 0) {
+    throw new Error(`invalid clock for ${envelope.id}`,);
+  }
+
+  if (!Number.isFinite(envelope.size,) || envelope.size < 0) {
+    throw new Error(`invalid size for ${envelope.id}`,);
+  }
+
   const bytes = await cipher.open(envelope.ciphertext,);
   const hash = createHash("sha256",).update(bytes,).digest("hex",);
   if (hash !== envelope.hash) {

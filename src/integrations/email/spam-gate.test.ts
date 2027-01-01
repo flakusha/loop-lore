@@ -12,6 +12,7 @@ import {
   createEmailSpamGate,
   DEFAULT_SPAM_THRESHOLD,
   NOT_ON_ALLOW_LIST_SCORE,
+  senderAddress,
   type SpamVerdict,
 } from "./spam-gate";
 
@@ -120,5 +121,26 @@ describe("EmailSpamGate rate limiting", () => {
     gate.reset();
     expect(gate.quarantined(),).toEqual([],);
     expect(gate.check(mail("m4", "friend@example.com",),).action,).toBe("deliver",);
+  });
+});
+
+describe("senderAddress", () => {
+  test("extracts and lowercases the bare address from display-name envelopes", () => {
+    expect(senderAddress("Display Name <User@Host.Example>",),).toBe("user@host.example",);
+    expect(senderAddress("  <A@B.TEST>  ",),).toBe("a@b.test",);
+    expect(senderAddress("Foo <a@b> <c@d>",),).toBe("a@b",);
+    expect(senderAddress("Name <>",),).toBe("",);
+  });
+
+  test("strips plus-tag subaddressing from the local part only", () => {
+    expect(senderAddress("User+newsletter@Example.COM",),).toBe("user@example.com",);
+    expect(senderAddress("u+tag@host+domain",),).toBe("u@host+domain",);
+    expect(senderAddress("+onlytag@host",),).toBe("@host",);
+  });
+
+  test("handles raw addresses, missing @, and whitespace", () => {
+    expect(senderAddress("  USER@Example.COM  ",),).toBe("user@example.com",);
+    expect(senderAddress("NoAtSign",),).toBe("noatsign",);
+    expect(senderAddress("",),).toBe("",);
   });
 });

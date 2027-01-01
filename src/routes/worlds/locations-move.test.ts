@@ -28,10 +28,10 @@ type TestDb = Awaited<ReturnType<typeof createTestDb>>;
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-locations-move", },)
     .derive(() => ({ userId, userRole, }))
-    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("POST /worlds/:worldId/locations/:locId/move", () => {
@@ -81,7 +81,7 @@ describe("POST /worlds/:worldId/locations/:locId/move", () => {
    * @param newParentId
    */
   async function move(
-    app: Elysia,
+    app: { handle: (request: Request,) => Response | Promise<Response> },
     locId: string,
     newParentId: string | null,
   ): Promise<{ status: number; body: Record<string, unknown> }> {

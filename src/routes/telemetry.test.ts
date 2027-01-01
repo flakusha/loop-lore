@@ -15,6 +15,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db/schema";
 import { createRateLimiter, } from "../middleware/rate-limit";
 import { hashId, record, } from "../telemetry/service";
@@ -77,6 +78,8 @@ interface EventBody {
   error?: string;
   purged?: boolean | number;
   total?: number;
+  distinct_sessions?: number;
+  distinct_users?: number;
 }
 
 describeReal("telemetry routes — enabled", () => {
@@ -204,6 +207,7 @@ describeReal("telemetry routes — enabled", () => {
   });
 
   test("GET analytics/summary returns counts for admin (server-only)", async () => {
+    await db.deleteFrom("telemetry_events",).execute();
     await db
       .insertInto("telemetry_events",)
       .values([
@@ -253,7 +257,9 @@ describeReal("telemetry routes — enabled", () => {
 
     expect(res.status,).toBe(200,);
     const body = await res.json() as EventBody;
-    expect(body.total,).toBeGreaterThanOrEqual(3,);
+    expect(body.total,).toBe(3,);
+    expect(body.distinct_sessions,).toBe(2,);
+    expect(body.distinct_users,).toBe(2,);
   });
 
   test("GET analytics/models requires admin", async () => {
@@ -345,6 +351,8 @@ describeReal("telemetry routes — enabled", () => {
       expect(row["user_id"],).toBeUndefined();
       expect(row["chat_id"],).toBeUndefined();
       expect(row["session_id"],).toBeUndefined();
+      expect(Object.keys(row,).sort(),).toEqual(["created_at", "event_type", "occurrences", "source",],);
+      expect(row["occurrences"],).toBe(1,);
       expect(row["source"],).toBe("server",);
       expect(String(row["event_type"] ?? "",),).toContain("failed",);
     }
@@ -355,25 +363,54 @@ describeReal("telemetry routes — enabled", () => {
     expect(bodyText.includes("chat-secret",),).toBe(false,);
   });
 
-  test("GET analytics/daily groups by date with limit", async () => {
+  test("GET analytics/daily groups events and distinct active users by date", async () => {
     await db.deleteFrom("telemetry_events",).execute();
-    await db.insertInto("telemetry_events",).values({
-      id: "d1",
-      event_type: "generation.started",
-      source: "server",
-      event_data: "{}",
-      created_at: new Date().toISOString(),
-    },).execute();
+    const createdAt = new Date().toISOString();
+    await db.insertInto("telemetry_events",).values([
+      {
+        id: "d1",
+        event_type: "generation.started",
+        source: "server",
+        user_id: "user1",
+        event_data: "{}",
+        created_at: createdAt,
+      },
+      {
+        id: "d2",
+        event_type: "generation.completed",
+        source: "server",
+        user_id: "user1",
+        event_data: "{}",
+        created_at: createdAt,
+      },
+      {
+        id: "d3",
+        event_type: "generation.completed",
+        source: "server",
+        user_id: "user2",
+        event_data: "{}",
+        created_at: createdAt,
+      },
+      {
+        id: "d4",
+        event_type: "generation.completed",
+        source: "frontend",
+        user_id: "user3",
+        event_data: "{}",
+        created_at: createdAt,
+      },
+    ],).execute();
 
     const res = await makeApp(db, "admin", "admin",).handle(
       new Request("http://localhost/api/telemetry/analytics/daily?limit=2",),
     );
 
     expect(res.status,).toBe(200,);
-    const rows = await res.json() as { date: string; count: number }[];
-    expect(rows.length,).toBeLessThanOrEqual(2,);
+    const rows = await res.json() as { date: string; count: number; active_users: number }[];
+    expect(rows,).toHaveLength(1,);
     expect(rows[0]?.date,).toBeDefined();
-    expect(rows[0]?.count,).toBeGreaterThanOrEqual(1,);
+    expect(rows[0]?.count,).toBe(3,);
+    expect(rows[0]?.active_users,).toBe(2,);
   });
 
   test("GET analytics/daily requires admin", async () => {
@@ -551,5 +588,197 @@ describeReal("telemetry routes — enabled", () => {
     } finally {
       limiter.destroy();
     }
+  });
+},);
+
+describeReal("GET /telemetry/analytics/llm-usage", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+
+  interface RollupBody {
+    rollups?: {
+      model: string;
+      provider: string;
+      calls: number;
+      successes: number;
+      failures: number;
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      cachedInputTokens: number;
+      cacheCreationInputTokens: number;
+      tokenEvents: number;
+      avgLatencyMs: number;
+      latencyEvents: number;
+      costStatus: string;
+    }[];
+    totalGroups?: number;
+  }
+
+  /**
+   * Seed one server-source generation event with the given payload.
+   * @param eventType completed | failed
+   * @param data event_data payload
+   * @param ageMs how far back from now (defaults to inside the 24h window)
+   */
+  async function seedGenerationEvent(eventType: string, data: Record<string, unknown>, ageMs = 0,): Promise<void> {
+    const createdAt = ageMs === 0
+      ? new Date().toISOString()
+      : new Date(Date.now() - ageMs,).toISOString();
+
+    await db.insertInto("telemetry_events",).values({
+      id: randomUUID() as never,
+      event_type: eventType,
+      session_id: null,
+      user_id: null,
+      chat_id: null,
+      event_data: JSON.stringify(data,),
+      source: "server",
+      created_at: createdAt,
+    },).execute();
+  }
+
+  async function getLlmUsage(query = "",): Promise<Response> {
+    return await makeApp(db, "admin", "admin",).handle(
+      new Request(`http://localhost/api/telemetry/analytics/llm-usage${query}`,),
+    );
+  }
+
+  beforeAll(async () => {
+    ({ db, sqlite, } = await createTestDb());
+    await insertUsers(db, "admin", "Admin", { id: "admin" as never, },);
+  },);
+
+  afterAll(() => sqlite.close());
+
+  test("groups server generation events per model x provider with token and latency sums", async () => {
+    await seedGenerationEvent("generation.completed", {
+      model: "m1",
+      provider: "p1",
+      promptTokens: 10,
+      completionTokens: 5,
+      totalTokens: 15,
+      latencyMs: 100,
+    },);
+
+    await seedGenerationEvent("generation.completed", { model: "m1", provider: "p1", latencyMs: 200, },);
+    await seedGenerationEvent("generation.failed", { model: "m2", provider: "p2", error: "boom", },);
+
+    const res = await getLlmUsage();
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as RollupBody;
+    const rows = body.rollups ?? [];
+    expect(rows.length,).toBe(2,);
+
+    const m1 = rows.find((r,) => r.model === "m1")!;
+    expect(m1,).toMatchObject({
+      provider: "p1",
+      calls: 2,
+      successes: 2,
+      failures: 0,
+      promptTokens: 10,
+      completionTokens: 5,
+      totalTokens: 15,
+      tokenEvents: 1,
+    },);
+
+    expect(m1.avgLatencyMs,).toBe(150,);
+    expect(m1.latencyEvents,).toBe(2,);
+
+    const m2 = rows.find((r,) => r.model === "m2")!;
+    expect(m2,).toMatchObject({
+      provider: "p2",
+      calls: 1,
+      successes: 0,
+      failures: 1,
+      tokenEvents: 0,
+      totalTokens: 0,
+    },);
+
+    expect(m2.costStatus,).toBe("missing",);
+  });
+
+  test("missing usage is not counted as zero (tokenEvents/latencyEvents track reporting)", async () => {
+    await seedGenerationEvent("generation.completed", { model: "m3", provider: "p3", latencyMs: 40, },);
+    const res = await getLlmUsage();
+    const rows = (await res.json() as RollupBody).rollups ?? [];
+    const m3 = rows.find((r,) => r.model === "m3")!;
+    expect(m3.tokenEvents,).toBe(0,);
+    expect(m3.promptTokens,).toBe(0,);
+    expect(m3.latencyEvents,).toBe(1,);
+    expect(m3.avgLatencyMs,).toBe(40,);
+  });
+
+  test("events outside the clamped window are excluded", async () => {
+    await seedGenerationEvent(
+      "generation.completed",
+      { model: "old-model", provider: "p-old", totalTokens: 999, latencyMs: 9, },
+      8 * 24 * 60 * 60 * 1000,
+    );
+
+    const res = await getLlmUsage();
+    const rows = (await res.json() as RollupBody).rollups ?? [];
+    expect(rows.find((r,) => r.model === "old-model"),).toBeUndefined();
+  });
+
+  test("rejects an invalid since and a window beyond 7d with 400", async () => {
+    const bad = await getLlmUsage("?since=nonsense",);
+    expect(bad.status,).toBe(400,);
+
+    const tooWide = await getLlmUsage(`?since=${Date.now() - 8 * 24 * 60 * 60 * 1000}`,);
+    expect(tooWide.status,).toBe(400,);
+  });
+
+  test("non-admin callers are rejected with 403", async () => {
+    const res = await makeApp(db, "user1", "user",).handle(
+      new Request("http://localhost/api/telemetry/analytics/llm-usage",),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
+  test("response is aggregate-only: no PII fields anywhere on the wire", async () => {
+    await seedGenerationEvent("generation.completed", { model: "m4", provider: "p4", totalTokens: 3, latencyMs: 5, },);
+    const res = await getLlmUsage();
+    const raw = await res.text();
+    for (const banned of ["event_data", "user_id", "chat_id", "session_id", "userHash", "chatHash",]) {
+      expect(raw,).not.toContain(banned,);
+    }
+  });
+
+  test("a small fixture reports truncated false and scanned rows", async () => {
+    await seedGenerationEvent("generation.completed", {
+      model: "m-ok",
+      provider: "p-ok",
+      totalTokens: 2,
+      latencyMs: 3,
+    },);
+
+    const res = await getLlmUsage();
+    const body = await res.json() as RollupBody & { truncated?: boolean; scanned?: number; droppedEvents?: number };
+    expect(body.truncated,).toBe(false,);
+    expect(body.droppedEvents,).toBe(0,);
+    expect(body.scanned ?? 0,).toBeGreaterThanOrEqual(1,);
+  });
+
+  test("a fixture above the group cap reports truncated with a dropped count", async () => {
+    // MAX_GROUPS is 100: seed 101 distinct (model, provider) pairs, one
+    // event each. Every event past the cap must be counted as dropped.
+    for (let i = 0; i < 101; i++) {
+      await seedGenerationEvent("generation.completed", {
+        model: `m${i}`,
+        provider: "p",
+        totalTokens: 1,
+        latencyMs: 1,
+      },);
+    }
+
+    const res = await getLlmUsage();
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as RollupBody & { truncated?: boolean; scanned?: number; droppedEvents?: number };
+    expect(body.truncated,).toBe(true,);
+    expect(body.droppedEvents,).toBeGreaterThanOrEqual(1,);
+    expect(body.scanned,).toBeGreaterThanOrEqual(100,);
+    expect((body.rollups ?? []).length,).toBe(100,);
   });
 },);

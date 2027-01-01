@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
+import "./i18n.test-helper";
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import "./context-window";
+
+// Serial: tests share the module-level fetch log and the Alpine store — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type CtxWindowState = {
   currentTokens: number;
@@ -38,7 +42,7 @@ function fresh(): CtxWindowState {
 
 // ── Mock apiFetch (context-window imports htmx) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -209,6 +213,59 @@ describeOrSkip("contextWindow.refresh", () => {
     s.chatId = "c1";
     s.load = mock(async () => {},) as unknown as CtxWindowState["load"];
     await expect(s.refresh(),).resolves.toBeUndefined();
+  });
+},);
+
+describeOrSkip("contextWindow.load stale guard", () => {
+  test("a late response for an old chat does not overwrite the current one", async () => {
+    const s = fresh();
+    let resolveStale: ((r: Response,) => void) | null = null;
+    let call = 0;
+    fetchHandler = () => {
+      call += 1;
+      if (call === 1) {
+        return new Promise<Response>((resolve,) => {
+          resolveStale = resolve;
+        },);
+      }
+
+      return Response.json({ currentTokens: 900, sections: [{ name: "b", tokens: 1, pct: 1, },], },);
+    };
+
+    const stale = s.load("chat-a",);
+    await s.load("chat-b",);
+    expect(s.chatId,).toBe("chat-b",);
+    expect(s.currentTokens,).toBe(900,);
+
+    resolveStale!(Response.json({ currentTokens: 111, sections: [{ name: "a", tokens: 9, pct: 9, },], },),);
+    await stale;
+    expect(s.chatId,).toBe("chat-b",);
+    expect(s.currentTokens,).toBe(900,);
+    expect(s.sections,).toEqual([{ name: "b", tokens: 1, pct: 1, },],);
+    expect(s.loading,).toBe(false,);
+  });
+
+  test("a stale load finishing first does not clear the newer load indicator", async () => {
+    const s = fresh();
+    const resolvers: ((r: Response,) => void)[] = [];
+    fetchHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolvers.push(resolve,);
+      },);
+
+    const stale = s.load("chat-a",);
+    const current = s.load("chat-b",);
+    expect(resolvers,).toHaveLength(2,);
+
+    resolvers[0]!(Response.json({ currentTokens: 111, },),);
+    await stale;
+    // chat-b is still in flight: its loading flag must survive the stale finally.
+    expect(s.loading,).toBe(true,);
+
+    resolvers[1]!(Response.json({ currentTokens: 900, },),);
+    await current;
+    expect(s.loading,).toBe(false,);
+    expect(s.currentTokens,).toBe(900,);
   });
 },);
 

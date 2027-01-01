@@ -15,6 +15,7 @@
  */
 
 import { loadConfig, } from "../../config/load";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /** True when at least one audio provider is configured (shared with /music). */
@@ -35,10 +36,7 @@ function handleSfx(args: string[],): CommandResult {
   const prompt = args.join(" ",).trim();
 
   if (!prompt) {
-    return {
-      systemMessage: "Usage: /sfx <prompt> — generate a sound effect.\nExample: /sfx Thunder crashing in the distance",
-      handled: true,
-    };
+    return sys("assistant.sfx.usage",);
   }
 
   // Delegate to frontend action dispatch — the route owns the generation.

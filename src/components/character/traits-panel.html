@@ -2,71 +2,67 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!--
-  SPDX-License-Identifier: LGPL-3.0-or-later
-  SPDX-FileCopyrightText: 2026 Loop Lore Contributors
--->
-
-<!--
   Permanent traits editor for character info. Bound to the
   `actorTraitsFactory` Alpine plugin.
 -->
 <div x-data="actorTraitsFactory(actorId,)" x-init="setActorId(actorId,)" class="traits-panel">
-  <h3>Traits</h3>
+  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+  <h3 x-init="loadTraits()" x-text="t('characters.traits.title')"></h3>
 
   <label>
-    Search
-    <input type="search" x-model="search" placeholder="name / value" />
+    <span x-text="t('characters.traits.search')"></span>
+    <input type="search" x-model="search" :placeholder="t('characters.traits.searchPlaceholder')" />
   </label>
 
   <label>
-    Category
-    <select x-model="categoryFilter">
-      <option value="">All</option>
+    <span x-text="t('characters.traits.category')"></span>
+    <select class="form-select" x-model="categoryFilter">
+      <option value="" x-text="t('characters.traits.all')"></option>
       <template x-for="cat in TRAIT_CATEGORIES" :key="cat">
         <option :value="cat" x-text="describeCategory(cat)"></option>
       </template>
     </select>
   </label>
 
-  <button type="button" :disabled="traitsLoading" @click="loadTraits()">Refresh</button>
+  <button type="button" :disabled="traitsLoading" @click="loadTraits()" x-text="t('common.refresh')"></button>
 
-  <p x-show="traitsLoading">Loading…</p>
-  <p x-show="traitsError" x-text="traitsError" class="traits-error"></p>
+  <p x-show="traitsLoading" x-text="t('common.loading')"></p>
+  <p x-show="traitsError" x-text="traitsError" class="traits-error" role="alert"></p>
 
-  <h4 x-text="draft.editingName ? 'Edit trait' : 'New trait'"></h4>
+  <h4 x-text="draft.editingName ? t('characters.traits.editTrait') : t('characters.traits.newTrait')"></h4>
   <form @submit.prevent="save()">
     <label>
-      Category
-      <select x-model="draft.category">
+      <span x-text="t('characters.traits.category')"></span>
+      <select class="form-select" x-model="draft.category">
         <template x-for="cat in TRAIT_CATEGORIES" :key="cat">
           <option :value="cat" x-text="describeCategory(cat)"></option>
         </template>
       </select>
     </label>
     <label>
-      Name
-      <input type="text" x-model="draft.name" placeholder="e.g. brave" />
+      <span x-text="t('characters.traits.name')"></span>
+      <input type="text" x-model="draft.name" :placeholder="t('characters.traits.namePlaceholder')" />
     </label>
     <label>
-      Value
-      <input type="text" x-model="draft.value" placeholder="e.g. true" />
+      <span x-text="t('characters.traits.value')"></span>
+      <input type="text" x-model="draft.value" :placeholder="t('characters.traits.valuePlaceholder')" />
     </label>
     <button type="submit" :disabled="busy || !draft.name.trim()">
-      <span x-text="draft.editingName ? 'Update' : 'Create'"></span>
+      <span x-text="draft.editingName ? t('characters.traits.update') : t('characters.traits.create')"></span>
     </button>
-    <button type="button" x-show="draft.editingName" @click="cancelEdit()">Cancel</button>
+    <button type="button" x-show="draft.editingName" @click="cancelEdit()" x-text="t('common.cancel')"></button>
   </form>
 
   <p x-show="message" x-text="message" class="traits-message"></p>
-  <p x-show="error" x-text="error" class="traits-error"></p>
+  <p x-show="error" x-text="error" class="traits-error" role="alert"></p>
 
-  <table>
+  <table class="admin-table">
     <thead>
       <tr>
-        <th>Category</th>
-        <th>Name</th>
-        <th>Value</th>
-        <th>Actions</th>
+        <th x-text="t('characters.traits.category')"></th>
+        <th x-text="t('characters.traits.name')"></th>
+        <th x-text="t('characters.traits.value')"></th>
+        <th x-text="t('characters.traits.actions')"></th>
       </tr>
     </thead>
     <tbody>
@@ -76,8 +72,8 @@
           <td x-text="trait.trait_name"></td>
           <td x-text="String(trait.value ?? '')"></td>
           <td>
-            <button type="button" @click="startEdit(trait)">Edit</button>
-            <button type="button" @click="remove(trait.trait_name)">Delete</button>
+            <button type="button" @click="startEdit(trait)" x-text="t('common.edit')"></button>
+            <button type="button" @click="remove(trait.trait_name)" x-text="t('common.delete')"></button>
           </td>
         </tr>
       </template>

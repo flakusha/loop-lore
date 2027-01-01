@@ -38,10 +38,10 @@ const OUTSIDER_ID = randomUUID();
 const CHAT_ID = randomUUID();
 
 /** Build chatsRoutes with the v1 prefix (FE contract) under a test auth derive. */
-function makeApp(db: Kysely<DB>, userId: string,) {
+function makeApp(db: Kysely<DB>, userId: string, userRole = "member",) {
   const config = createConfigSchema().defaults as Config;
   return new Elysia()
-    .derive(() => ({ userId, userRole: "member", }))
+    .derive(() => ({ userId, userRole, }))
     .use(chatsRoutes({ database: db, config, }, "/api/v1",),);
 }
 
@@ -597,8 +597,10 @@ describe("POST /api/v1/chats/:id/vn-choices/custom", () => {
     );
 
     const listed = await list.json() as { choices: { id: string }[] };
-    expect(listed.choices,).toHaveLength(1,); // only the seeded generated card
-    expect(listed.choices[0]!.id,).not.toBe(body.choice.id,);
+    // Selecting any choice dismisses its available siblings in the chat
+    // (a3d0f5068: a pick resolves the pending decision set), so the seeded
+    // generated card is dismissed too and the pending list is empty.
+    expect(listed.choices,).toHaveLength(0,);
 
     await db.destroy();
   });
@@ -646,6 +648,228 @@ describe("POST /api/v1/chats/:id/vn-choices/custom", () => {
     );
 
     expect(res.status,).toBe(404,);
+
+    await db.destroy();
+  });
+});
+
+/**
+ * Seed a PUBLIC VN chat with owner, participant, unowned outsider and a
+ * character participant so denied writes can be checked for side effects.
+ */
+async function seedPublicChoices(db: Kysely<DB>,) {
+  const ownerId = randomUUID();
+  const participantId = randomUUID();
+  const outsiderId = randomUUID();
+  const chatId = randomUUID();
+
+  await insertUsers(db, `pub-owner-${ownerId}`, "Owner", { id: ownerId, } as never,);
+  await insertActors(db, "Owner", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+  await insertUsers(db, `pub-part-${participantId}`, "Participant", { id: participantId, } as never,);
+  await insertActors(
+    db,
+    "Participant",
+    { id: participantId, user_id: participantId, owner_id: participantId, } as never,
+  );
+
+  await insertUsers(db, `pub-outsider-${outsiderId}`, "Outsider", { id: outsiderId, } as never,);
+  await insertActors(db, "Outsider", { id: outsiderId, user_id: outsiderId, owner_id: outsiderId, } as never,);
+
+  await insertChats(db, "Public VN Choice Chat", ownerId, {
+    id: chatId,
+    type: "group",
+    mode: "vn",
+    visibility: "public",
+  } as never,);
+
+  await insertChatParticipants(db, chatId, participantId, {} as never,);
+
+  // Character participant so a permitted write would apply impacts and the
+  // denial tests can prove nothing reached character_mood/relationships.
+  const characterId = await insertActors(db, "Mira", { actor_type: "character", } as never,);
+  await insertChatParticipants(db, chatId, characterId, {} as never,);
+
+  const choiceId = await insertVnChoices(
+    db,
+    chatId,
+    0,
+    "Approach the glowing door",
+    new Date().toISOString(),
+    {
+      status: "available" as never,
+      relationship_impact: JSON.stringify({ standing: 10, },),
+      mood_impact: JSON.stringify({ happiness: 10, },),
+    },
+  );
+
+  return { ownerId, participantId, outsiderId, chatId, choiceId, };
+}
+
+describe("VN choice write gate on a public chat", () => {
+  test("an unowned outsider cannot select: 404, row unchanged, no impacts applied", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-choices/${s.choiceId}/select`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat not found",);
+
+    const row = await db.selectFrom("vn_choices",)
+      .select(["status", "selected_at",],)
+      .where("id", "=", s.choiceId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("available",);
+    expect(row.selected_at,).toBeNull();
+    expect(
+      await db.selectFrom("vn_choice_selections",).selectAll()
+        .where("choice_id", "=", s.choiceId,).execute(),
+    ).toHaveLength(0,);
+
+    expect(await db.selectFrom("character_mood",).selectAll().execute(),).toHaveLength(0,);
+    expect(await db.selectFrom("character_relationships",).selectAll().execute(),).toHaveLength(0,);
+
+    await db.destroy();
+  });
+
+  test("an unowned outsider cannot dismiss a choice: 404, row unchanged", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-choices/${s.choiceId}/dismiss`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat not found",);
+
+    const row = await db.selectFrom("vn_choices",)
+      .select(["status",],)
+      .where("id", "=", s.choiceId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("available",);
+
+    await db.destroy();
+  });
+
+  test("an unowned outsider cannot submit a custom choice: 404, no row created", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(`http://localhost/api/v1/chats/${s.chatId}/vn-choices/custom`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ freeText: "I bolt the door", sceneIndex: 0, },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat not found",);
+
+    const rows = await db.selectFrom("vn_choices",).selectAll()
+      .where("chat_id", "=", s.chatId,).execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]!.id,).toBe(s.choiceId,);
+    expect(
+      await db.selectFrom("vn_choice_selections",).selectAll()
+        .where("chat_id", "=", s.chatId,).execute(),
+    ).toHaveLength(0,);
+
+    await db.destroy();
+  });
+
+  test("a public-chat reader can still list choices (read stays read-level)", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.outsiderId,).handle(
+      new Request(`http://localhost/api/v1/chats/${s.chatId}/vn-choices?sceneIndex=0`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { choices: unknown[] };
+    expect(body.choices,).toHaveLength(1,);
+
+    await db.destroy();
+  });
+
+  test("a participant can still select a choice on a public chat", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.participantId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-choices/${s.choiceId}/select`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("vn_choices",)
+      .select(["status",],)
+      .where("id", "=", s.choiceId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("selected",);
+
+    await db.destroy();
+  });
+
+  test("the chat owner can still select a choice on a public chat", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.ownerId,).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-choices/${s.choiceId}/select`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("vn_choices",)
+      .select(["status",],)
+      .where("id", "=", s.choiceId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("selected",);
+
+    await db.destroy();
+  });
+
+  test("an admin.chat holder who is not a member can still select", async () => {
+    const { db, } = await createTestDb();
+    const s = await seedPublicChoices(db,);
+
+    const res = await makeApp(db, s.outsiderId, "admin",).handle(
+      new Request(
+        `http://localhost/api/v1/chats/${s.chatId}/vn-choices/${s.choiceId}/select`,
+        { method: "POST", },
+      ),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("vn_choices",)
+      .select(["status",],)
+      .where("id", "=", s.choiceId,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.status,).toBe("selected",);
 
     await db.destroy();
   });

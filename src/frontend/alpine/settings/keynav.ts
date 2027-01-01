@@ -126,7 +126,7 @@ export function keynav(): Partial<SettingsState> & ThisType<SettingsState> {
      */
     actionLabel(action: string,) {
       const i18nKey = `frontend.keynav.actions.${action}`;
-      const translated = t(i18nKey,);
+      const translated = t(i18nKey,); // i18n-dynamic-key
       return translated === i18nKey ? action : translated;
     },
   };

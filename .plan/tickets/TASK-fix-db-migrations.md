@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** High
 **Effort:** Med
 **Epic:** epic-testing-qa
@@ -46,3 +46,7 @@ Tests in `src/db/` (3 failures):
 - `src/db/migrations/024_encryption_level.ts` — needs `down()`
 - `src/db/migrations/025_character_systems.ts` — needs `down()`
 - `src/db/schema.ts` — schema sync manifest
+
+## Resolution (2026-12-31, beyond-0101b lane B) — STALE, no code change
+
+Premises superseded by renumbering: `024_encryption_level.ts` / `025_character_systems.ts` no longer exist. Current `024_account_email_verification.ts:45` and `025_harness_queue_turn_deadline.ts:22` both export `down()`; spot-check of `src/db/migrations/` shows `down()` present across the series (001–020 verified individually). Prior lane probe: DB/migration suites 187 pass / 0 fail, so the schema-sync claim also no longer reproduces. No migration files touched (lane-exclusive ownership respected regardless).

@@ -15,7 +15,7 @@
  * Alpine components (e.g. keynavHelp) subscribe to. Enabled only when
  * the `keynav` localStorage flag is set.
  */
-import { jsonParseOr, safeJsonStringify, } from "../../utils";
+import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { log as rootLog, } from "./logger";
 
 export const log = rootLog.child({ module: "shortcuts", },);
@@ -168,7 +168,7 @@ export function setKeymapOverride(action: string, combo: string,): void {
       globalThis.localStorage?.setItem(KEYMAP_STORAGE_KEY, encoded.value,);
     }
   } catch (error) {
-    log.warn("keymap override persist failed", { err: (error as Error).message, },);
+    log.warn("keymap override persist failed", { err: asError(error,).message, },);
   }
 
   mergedCache = null;
@@ -179,7 +179,7 @@ export function resetKeymapOverrides(): void {
   try {
     globalThis.localStorage?.removeItem(KEYMAP_STORAGE_KEY,);
   } catch (error) {
-    log.warn("keymap override reset failed", { err: (error as Error).message, },);
+    log.warn("keymap override reset failed", { err: asError(error,).message, },);
   }
 
   mergedCache = null;
@@ -238,7 +238,7 @@ export function setKeyboardNavEnabled(enabled: boolean,): void {
       globalThis.localStorage?.removeItem(KEYNAV_FLAG,);
     }
   } catch (error) {
-    log.warn("keynav flag write failed", { err: (error as Error).message, },);
+    log.warn("keynav flag write failed", { err: asError(error,).message, },);
   }
 }
 
@@ -336,6 +336,26 @@ if (typeof document.addEventListener === "function") {
       return;
     }
 
+    // Ctrl/⌘+K — focus search, or open the search page when none is on screen.
+    // Above the input guard so it also fires from the chat composer.
+    if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      e.preventDefault();
+      const search = document.querySelector<HTMLInputElement>('.list-search, [type="search"]',);
+      if (search) {
+        search.focus();
+        search.select();
+      } else {
+        const link = document.querySelector<HTMLAnchorElement>('[href="/views/search"]',);
+        if (link) {
+          link.click();
+        } else {
+          globalThis.location.assign("/views/search",);
+        }
+      }
+
+      return;
+    }
+
     // Skip remaining shortcuts when typing in an input
     if (isInput) { return; }
 
@@ -346,7 +366,7 @@ if (typeof document.addEventListener === "function") {
       if (link) {
         link.click();
       } else {
-        location.assign("/views/new-chat",);
+        globalThis.location.assign("/views/new-chat",);
       }
 
       return;
@@ -357,14 +377,6 @@ if (typeof document.addEventListener === "function") {
       e.preventDefault();
       const input = document.querySelector<HTMLTextAreaElement>("#message-input, .input-row textarea",);
       input?.focus();
-      return;
-    }
-
-    // Ctrl+K — focus search
-    if (e.ctrlKey && e.key === "k") {
-      e.preventDefault();
-      const search = document.querySelector<HTMLInputElement>('.list-search, [type="search"]',);
-      search?.focus();
       return;
     }
 

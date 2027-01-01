@@ -25,6 +25,7 @@ import {
   LOCATION_ADD_SPEC,
   WORLD_APPLY_SPEC,
 } from "./entity-patch-spec";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /** Character copy fields keyed the way the create-entity route accepts them. */
@@ -50,22 +51,16 @@ registerCommand("duplicate", async (args, ctx,): Promise<CommandResult> => {
 
   const [kind, sourceId,] = args;
   if (!kind || !sourceId) {
-    return {
-      systemMessage: 'Usage: /duplicate <character|world|location|item> <source-id> [--with key=value …] [--as "Name"]',
-      handled: true,
-    };
+    return sys("assistant.duplicate.usage",);
   }
 
   if (!(DUPLICATE_ENTITY_KINDS as readonly string[]).includes(kind,)) {
-    return {
-      systemMessage: `Unknown entity kind "${kind}" — /duplicate supports: ${DUPLICATE_ENTITY_KINDS.join(", ",)}.`,
-      handled: true,
-    };
+    return sys("assistant.duplicate.unknownKind", { kind, kinds: DUPLICATE_ENTITY_KINDS.join(", ",), },);
   }
 
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Duplicate unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.duplicate.noDatabase",);
   }
 
   const loaded = await ENTITY_ADAPTERS[kind as keyof typeof ENTITY_ADAPTERS].loadForCopy(
@@ -76,7 +71,7 @@ registerCommand("duplicate", async (args, ctx,): Promise<CommandResult> => {
   );
 
   if (!loaded.ok) {
-    return { systemMessage: loaded.message, handled: true, };
+    return sys(loaded.message,);
   }
 
   const { entity, } = loaded;
@@ -95,7 +90,7 @@ registerCommand("duplicate", async (args, ctx,): Promise<CommandResult> => {
     : parseEntityPatch(rawOverrides, overrideSpec(kind,), kind,);
 
   if (!parsed.ok) {
-    return { systemMessage: `**Duplicate rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.duplicate.rejected", { error: parsed.error, },);
   }
 
   const overridden = Object.keys(parsed.patch,);
@@ -108,30 +103,32 @@ registerCommand("duplicate", async (args, ctx,): Promise<CommandResult> => {
   fields.name = newName;
 
   const overrideNote = overridden.length > 0
-    ? `Overridden: ${overridden.map((f,) => `\`${f}\``).join(", ",)}.`
-    : "No overrides — an exact copy (renamed).";
+    ? msg("assistant.duplicate.overridden", { fields: overridden.map((f,) => `\`${f}\``).join(", ",), },)
+    : msg("assistant.duplicate.noOverrides",);
 
-  return {
-    systemMessage: [
-      `**Duplicate preview** — copy **${entity.name}** [${sourceId}] as **${newName}** in ${
-        entity.worldId ? `world \`${entity.worldId}\`` : "your characters"
-      }:`,
-      "",
-      formatPatch(fields,),
-      "",
-      overrideNote,
-      entity.note ? entity.note : "",
-      "Confirm in the dialog to create the copy.",
-    ].filter((l,) => l !== "").join("\n\n",),
-    action: "duplicate-entity",
-    actionPayload: {
-      kind,
-      sourceId,
-      name: newName,
-      worldId: entity.worldId ?? null,
-      fields,
-      overriddenFields: overridden,
+  return sys(
+    msg("assistant.duplicate.preview", {
+      name: entity.name,
+      id: sourceId,
+      newName,
+      scope: entity.worldId
+        ? msg("assistant.duplicate.scopeWorld", { id: entity.worldId, },)
+        : msg("assistant.duplicate.scopeCharacters",),
+      fields: formatPatch(fields,),
+      overrides: overrideNote,
+      note: entity.note ?? "",
+      confirm: msg("assistant.duplicate.confirm",),
+    },),
+    {
+      action: "duplicate-entity",
+      actionPayload: {
+        kind,
+        sourceId,
+        name: newName,
+        worldId: entity.worldId ?? null,
+        fields,
+        overriddenFields: overridden,
+      },
     },
-    handled: true,
-  };
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "write-character",], },);

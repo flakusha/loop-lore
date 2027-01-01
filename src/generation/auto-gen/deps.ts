@@ -29,6 +29,7 @@ import {
   listProviders,
   resolveProvider,
 } from "../providers/registry";
+import { runContentHooks, } from "./content-hooks";
 
 /** Injectable dependencies for generation functions. */
 export interface GenDeps {
@@ -52,6 +53,12 @@ export interface GenDeps {
   decryptAtRest: typeof decryptAtRest;
   markedParse: (src: string, opts?: Record<string, unknown>,) => string;
   createPromptAssembler: (db: Kysely<DB>,) => PromptAssembler;
+  /**
+   * Content-hook chain. Injected so a test can stub the DEPENDENCY instead
+   * of replacing the ./content-hooks module process-wide — bun's
+   * mock.module leaks into every file that loads afterwards.
+   */
+  runContentHooks: typeof runContentHooks;
 }
 
 /**
@@ -80,5 +87,6 @@ export function createDefaultDeps(): GenDeps {
     decryptAtRest,
     markedParse: (src, opts?,) => marked.parse(src, opts ?? {},) as string,
     createPromptAssembler: (db,) => new PromptAssembler(db,),
+    runContentHooks,
   };
 }

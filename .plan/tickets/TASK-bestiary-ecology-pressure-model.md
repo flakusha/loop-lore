@@ -4,6 +4,7 @@
 # TASK: Bestiary Bestiary Ecology Pressure Model
 
 **Status:** Not Started
+**Status Note:** 2026-12-26 overlap check (dev @af2cc666a): no ecology-pressure model found on dev (despawn-expired in `src/rpg/bestiary.ts` is not ecology). Stays Not Started.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-enemies-monsters

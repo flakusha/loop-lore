@@ -12,6 +12,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { EmotionType, } from "../db/enums";
 import type { DB, } from "../db/schema";
+import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -33,6 +34,8 @@ const startCalls: StartCall[] = [];
 if (ISOLATED) {
   mock.module("../characters/services/emotion-avatar-service", () => {
     /** */
+    class EmotionAvatarInputError extends Error {}
+    /** */
     class EmotionAvatarService {
       /** */
       listJobs() {
@@ -52,6 +55,14 @@ if (ISOLATED) {
        * @param opts.baseAvatarId
        */
       async startBatchGeneration(opts: StartCall,) {
+        if (opts.baseAvatarId === "unexpected-failure") {
+          throw new Error("SQLITE_ERROR: no such table: character_avatars",);
+        }
+
+        if (opts.baseAvatarId === "typed-failure") {
+          throw new EmotionAvatarInputError(`Base avatar ${opts.baseAvatarId} not found`,);
+        }
+
         startCalls.push({ ...opts, },);
         return `job-${startCalls.length}`;
       }
@@ -62,7 +73,7 @@ if (ISOLATED) {
         return `[${emotion} mood]`;
       }
     }
-    return { EmotionAvatarService, };
+    return { EmotionAvatarInputError, EmotionAvatarService, };
   },);
 }
 
@@ -88,6 +99,7 @@ describeOrSkip("emotion-avatars regenerate endpoint", () => {
   let sqlite: Database;
 
   beforeAll(async () => {
+    createLogger({ level: "error", },);
     ({ db, sqlite, } = await createTestDb());
     await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
     await insertUsers(db, "other", "Other", { id: "other" as never, },);
@@ -143,6 +155,23 @@ describeOrSkip("emotion-avatars regenerate endpoint", () => {
   test("rejects invalid emotion", async () => {
     const res = await post({ replace: "slot", baseAvatarId: "av-1", emotions: ["not_a_real_emotion",], },);
     expect(res.status,).toBe(400,);
+  });
+
+  test("maps a typed input rejection to 400 with its message", async () => {
+    const res = await post({ replace: "slot", baseAvatarId: "typed-failure", },);
+
+    expect(res.status,).toBe(400,);
+    expect((await res.json() as { error?: string }).error,).toBe("Base avatar typed-failure not found",);
+  });
+
+  test("maps an unexpected failure to a static 500 without driver text", async () => {
+    const res = await post({ replace: "slot", baseAvatarId: "unexpected-failure", },);
+
+    expect(res.status,).toBe(500,);
+    const text = await res.text();
+    expect(text,).toContain("Internal server error",);
+    expect(text,).not.toContain("SQLITE",);
+    expect(text,).not.toContain("character_avatars",);
   });
 
   test("slot mode delegates with replace=true and the emotion subset", async () => {

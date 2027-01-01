@@ -74,3 +74,11 @@ Per-file results (full suite, `E2E_SAFEGUARD=1 bun test --max-concurrency=1` per
 - [ ] A timed-out test does not cascade `Target page … closed` failures into later tests
 - [ ] No `waitForTimeout` remains in migrated suites
 - [ ] Existing 82-case baseline still passes with helpers wired
+
+## Resolution (2026-12-31, beyond-0101b lane B) — PARTIAL, residual fixed
+
+Already landed on dev: `trackPageErrors` + `closeGuardedPage` in `tests/e2e/helpers/htmx-alpine.ts` (pageerror/console/response/requestfailed, allowlist, per-URL dedupe), `closeAllPages` in `tests/e2e/helpers/browser-server.ts:217`, wide `trackPageErrors` adoption across browser suites, and dead-config resolved — `playwright.config.ts` is now documentation-only by the 2026-12-03 decision recorded in its header.
+
+Live residual fixed in this lane: `assertNoPageErrors` attached its tracker _after_ the interaction and could never observe prior errors (vacuous; zero callers). Deleted; contract is now wire `trackPageErrors` in before the interaction, then `tracker.assert()` / `closeGuardedPage`. Pinned by new unit suite `tests/e2e/helpers/htmx-alpine.test.ts` (5 pass: pageerror, console.error, allowlist, 404 dedupe, detach).
+
+Still open (honest re-scope): remaining `page.waitForTimeout` sleeps in non-migrated suites (e.g. `settings-flow.browser.ts`, `search-flow.browser.ts`, `navigation.browser.ts`) — migrate suite-by-suite onto `waitForAlpineState`/`waitForFunction`; full 82-case baseline not re-run in this lane (bounded to the touched htmx-alpine spec).

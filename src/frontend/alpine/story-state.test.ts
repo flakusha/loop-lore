@@ -1,11 +1,14 @@
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
-import "./story-state";
+import { buildStoryConfigPayload, seedStoryConfig, } from "./story-state";
 import type { StoryStateComponent, } from "./story-state";
+
+// Serial: tests share the module-level subscription state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 const realAlpine = (globalThis as { Alpine?: unknown }).Alpine;
 
 if (ISOLATED) {
@@ -13,7 +16,20 @@ if (ISOLATED) {
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
       if (!fetchHandler) { return new Response("{}", { status: 200, },); }
-      return fetchHandler(url, opts ?? {},);
+      const response = await fetchHandler(url, opts ?? {},);
+      if (!response.ok) {
+        const text = await response.text();
+        let body: unknown = text;
+        try {
+          body = JSON.parse(text,);
+        } catch {
+          // plain-text body stays as-is
+        }
+
+        throw Object.assign(new Error(`HTTP ${response.status}`,), { status: response.status, body, },);
+      }
+
+      return response;
     },
   }),);
 }
@@ -154,15 +170,17 @@ describeOrSkip("storyState", () => {
       expect(s.turnForMessage("nope",),).toBeNull();
     });
 
-    test("activeQuests/completedQuests split the log from the history", () => {
+    test("active/offered/completed splits the log, offers, and history", () => {
       const s = makeState();
       s.quests = [
         { id: "a", status: "active", } as never,
+        { id: "o", status: "offered", } as never,
         { id: "c", status: "completed", } as never,
         { id: "f", status: "failed", } as never,
       ];
 
       expect(s.activeQuests().map((q,) => q.id),).toEqual(["a",],);
+      expect(s.offeredQuests().map((q,) => q.id),).toEqual(["o",],);
       expect(s.completedQuests().map((q,) => q.id),).toEqual(["c",],);
     });
   },);
@@ -223,8 +241,9 @@ describeOrSkip("storyState", () => {
     test("keeps isStoryMode false when the chat fetch fails", async () => {
       const s = makeState();
       s.chatId = "chat-1";
+      (s as { _activeChatId(): string | null })._activeChatId = () => "chat-1";
       mockFetch(500, {},);
-      await s._loadChat();
+      await s.refresh();
       expect(s.isStoryMode,).toBe(false,);
     });
   },);
@@ -454,6 +473,48 @@ describeOrSkip("storyState", () => {
       expect(fetchCalls,).toEqual([],);
     });
 
+    test("acceptQuest POSTs accept and reloads the quests", async () => {
+      const s = makeState();
+      s.chatId = "chat-1";
+      (s as unknown as { _worldId: string | null })._worldId = "world-1";
+      let call = 0;
+      fetchHandler = (_url, _opts,) => {
+        call++;
+        if (call === 1) { return Response.json({ accepted: true, }, { status: 200, },); }
+        return Response.json({
+          data: [{ id: "o1", name: "Offer", type: "social", status: "active", progress: 0, },],
+        }, { status: 200, },);
+      };
+
+      await s.acceptQuest("o1",);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/quests/o1/accept",);
+      expect(fetchCalls[0]?.opts.method,).toBe("POST",);
+      expect(s.quests.map((q,) => q.id),).toEqual(["o1",],);
+    });
+
+    test("acceptQuest POSTs accept with optional assignee and reloads quests", async () => {
+      const s = makeState();
+      s.chatId = "chat-1";
+      (s as unknown as { _worldId: string | null })._worldId = "world-1";
+      let call = 0;
+      fetchHandler = (_url, _opts,) => {
+        call++;
+        if (call === 1) {
+          return Response.json({ quest: { id: "q1", status: "active", }, accepted: true, }, { status: 200, },);
+        }
+
+        return Response.json({
+          data: [{ id: "q1", name: "Offered quest", type: "collection", status: "active", progress: 0, },],
+        }, { status: 200, },);
+      };
+
+      await s.acceptQuest("q1", "hero-1",);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/quests/q1/accept",);
+      expect(fetchCalls[0]?.opts.method,).toBe("POST",);
+      expect(JSON.parse(fetchCalls[0]?.opts.body as string,),).toEqual({ assigneeActorId: "hero-1", },);
+      expect(s.quests[0]?.status,).toBe("active",);
+    });
+
     test("deleteQuest removes locally on success", async () => {
       const s = makeState();
       s.chatId = "chat-1";
@@ -596,6 +657,64 @@ describeOrSkip("storyState.refresh error path", () => {
   });
 },);
 
+describeOrSkip("storyState.refresh sequence guard", () => {
+  // Regression: a slow refresh for chat A used to keep writing shared state
+  // (world ids, quests, worldState, stream subscription) after the user had
+  // switched to chat B — cross-chat bleed and a wrong-world SSE subscription.
+  test("a slow stale refresh does not overwrite newer state", async () => {
+    const s = makeState();
+    (globalThis as { EventSource?: unknown }).EventSource = FakeEventSource;
+
+    let activeChat = "chat-A";
+    (s as { _activeChatId(): string | null })._activeChatId = () => activeChat;
+
+    const { promise: gate, resolve: open, } = Promise.withResolvers<void>();
+    let chatACalls = 0;
+    fetchHandler = (url,) => {
+      if (url.endsWith("/chats/chat-A",)) {
+        chatACalls += 1;
+        // First read (chat A) hangs until the newer refresh has finished.
+        if (chatACalls === 1) {
+          return gate.then(() =>
+            Response.json({
+              mode: "story",
+              world_id: "world-A",
+              current_location_id: "loc-A",
+            },)
+          );
+        }
+
+        return Promise.resolve(Response.json({
+          mode: "story",
+          world_id: "world-A",
+          current_location_id: "loc-A",
+        },),);
+      }
+
+      if (url.endsWith("/chats/chat-B",)) {
+        return Promise.resolve(Response.json({
+          mode: "story",
+          world_id: "world-B",
+          current_location_id: "loc-B",
+        },),);
+      }
+
+      return Promise.resolve(Response.json("{}", { status: 200, },),);
+    };
+
+    const stale = s.refresh();
+    activeChat = "chat-B";
+    await s.refresh();
+    open();
+    await stale;
+
+    expect(s.chatId,).toBe("chat-B",);
+    expect(s._worldId,).toBe("world-B",);
+    expect(s._locationId,).toBe("loc-B",);
+    expect(s.loading,).toBe(false,);
+  });
+},);
+
 describeOrSkip("storyState controls (step/escalate/narration)", () => {
   test("stepTurn posts the step action", async () => {
     const s = makeState();
@@ -723,6 +842,26 @@ describeOrSkip("storyState quest error paths", () => {
     expect(toasts[0],).toBe("Quest creation failed",);
   });
 
+  test("acceptQuest notifies an error on non-ok and network failure", async () => {
+    const s = makeState();
+    s.chatId = "chat-1";
+    const toasts: string[] = [];
+    s.notify = (message: string,) => {
+      toasts.push(message,);
+    };
+
+    mockFetch(409, {},);
+    await s.acceptQuest("q1",);
+    expect(toasts.at(-1,),).toBe("Quest acceptance failed",);
+
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await s.acceptQuest("q1",);
+    expect(toasts.at(-1,),).toBe("Quest acceptance failed",);
+  });
+
   test("deleteQuest notifies an error on non-ok and keeps the quest", async () => {
     const s = makeState();
     s.chatId = "chat-1";
@@ -763,5 +902,122 @@ describeOrSkip("storyState quest error paths", () => {
     mockFetch(200, { ok: true, },);
     await s.deleteQuest("q-other",);
     expect(s.quests,).toHaveLength(1,);
+  });
+},);
+
+describeOrSkip("storyState configure (D4)", () => {
+  test("seedStoryConfig reads strategy/maxTurns and merges thresholds over defaults", () => {
+    const seeded = seedStoryConfig({
+      turn_strategy: "scene_based",
+      max_turns: 12,
+      gm_config: JSON.stringify({ qualityThresholds: { accept: 85, bogus: 1, }, },),
+    },);
+
+    expect(seeded.turnStrategy,).toBe("scene_based",);
+    expect(seeded.maxTurns,).toBe(12,);
+    expect(seeded.qualityThresholds,).toEqual({
+      accept: 85,
+      regenerate: 40,
+      escalate: 40,
+      maxRegenerations: 3,
+    },);
+  });
+
+  test("seedStoryConfig falls back for unknown strategy and missing values", () => {
+    const seeded = seedStoryConfig({ turn_strategy: "nonsense", max_turns: null, gm_config: null, },);
+
+    expect(seeded.turnStrategy,).toBe("round_robin",);
+    expect(seeded.maxTurns,).toBeNull();
+    expect(seeded.qualityThresholds.accept,).toBe(70,);
+  });
+
+  test("buildStoryConfigPayload sends only the four known threshold keys", () => {
+    const payload = buildStoryConfigPayload({
+      turnStrategy: "hybrid",
+      maxTurns: 5,
+      qualityThresholds: {
+        accept: 1,
+        regenerate: 2,
+        escalate: 3,
+        maxRegenerations: 4,
+        coherence: 99,
+      } as never,
+    },);
+
+    expect(payload,).toEqual({
+      turnStrategy: "hybrid",
+      maxTurns: 5,
+      qualityThresholds: { accept: 1, regenerate: 2, escalate: 3, maxRegenerations: 4, },
+    },);
+  });
+
+  test("_loadChat seeds storyConfig from the chat detail", async () => {
+    const s = makeState();
+    s.chatId = "chat-9";
+    mockFetch(200, {
+      mode: "story",
+      world_id: null,
+      current_location_id: null,
+      turn_strategy: "initiative",
+      max_turns: 7,
+      gm_config: JSON.stringify({ qualityThresholds: { escalate: 55, }, },),
+    },);
+
+    await s._loadChat();
+
+    expect(s.storyConfig.turnStrategy,).toBe("initiative",);
+    expect(s.storyConfig.maxTurns,).toBe(7,);
+    expect(s.storyConfig.qualityThresholds.escalate,).toBe(55,);
+    expect(s.storyConfig.qualityThresholds.accept,).toBe(70,);
+  });
+
+  test("saveStoryConfig POSTs the FULL draft and sets the saved status key", async () => {
+    const s = makeState();
+    s.chatId = "chat-9";
+    s.storyConfig = {
+      turnStrategy: "quest_driven",
+      maxTurns: 20,
+      qualityThresholds: { accept: 80, regenerate: 30, escalate: 25, maxRegenerations: 2, },
+    };
+
+    mockFetch(200, { ok: true, },);
+
+    await s.saveStoryConfig();
+
+    expect(s.storyConfigStatusKey,).toBe("story.configSaved",);
+    expect(s.storyConfigSaving,).toBe(false,);
+    expect(fetchCalls,).toHaveLength(1,);
+    const call = fetchCalls[0]!;
+    expect(call.url,).toBe("/api/v1/chats/chat-9/story/configure",);
+    expect(call.opts.method,).toBe("POST",);
+    expect(JSON.parse(String(call.opts.body,),),).toEqual({
+      turnStrategy: "quest_driven",
+      maxTurns: 20,
+      qualityThresholds: { accept: 80, regenerate: 30, escalate: 25, maxRegenerations: 2, },
+    },);
+  });
+
+  test("saveStoryConfig surfaces failure via the status key and unblocks saving", async () => {
+    const s = makeState();
+    s.chatId = "chat-9";
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    await s.saveStoryConfig();
+
+    expect(s.storyConfigStatusKey,).toBe("story.configSaveFailed",);
+    expect(s.storyConfigSaving,).toBe(false,);
+  });
+
+  test("saveStoryConfig is a no-op without a chat id", async () => {
+    const s = makeState();
+    s.chatId = null;
+    mockFetch(200, { ok: true, },);
+
+    await s.saveStoryConfig();
+
+    expect(fetchCalls,).toHaveLength(0,);
+    expect(s.storyConfigStatusKey,).toBeNull();
   });
 },);

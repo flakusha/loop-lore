@@ -4,7 +4,7 @@
 // Emotion prompt tables + resolvers for the emotion avatar service.
 
 import type { EmotionEntry, } from "../../../config/sections/templates";
-import { EmotionType, } from "../../../db/enums";
+import { EMOTION_ORDINAL, EmotionType, } from "../../../db/enums";
 
 /** Emotion-to-prompt-modifier mapping */
 const EMOTION_PROMPT_MODIFIERS: Record<EmotionType, string> = {
@@ -65,4 +65,30 @@ export function resolveEmotionPromptModifier(
 ): string {
   const intent = avatarEmotions?.[(emotion as string).toLowerCase()]?.intent;
   return intent ?? getEmotionPromptModifier(emotion,);
+}
+
+/** One built-in emotion entry in the catalog. */
+export interface EmotionCatalogEntry {
+  key: EmotionType;
+  label: string;
+  intent: string;
+  defaultForBatch: boolean;
+  enabled: boolean;
+}
+
+/**
+ * Resolve the built-in emotion catalog in stable EMOTION_ORDINAL order.
+ * @param avatarEmotions - Optional config emotion map (lowercase keys) overriding intents
+ * @returns Catalog entries
+ */
+export function resolveEmotionCatalog(
+  avatarEmotions?: Record<string, EmotionEntry>,
+): EmotionCatalogEntry[] {
+  return Array.from(Object.values(EmotionType,), (emotion,) => ({
+    key: emotion,
+    label: emotion.charAt(0,).toUpperCase() + emotion.slice(1,),
+    intent: resolveEmotionPromptModifier(emotion, avatarEmotions,),
+    defaultForBatch: DEFAULT_EMOTIONS.includes(emotion,),
+    enabled: true,
+  }),).sort((a, b,) => EMOTION_ORDINAL[a.key] - EMOTION_ORDINAL[b.key]);
 }

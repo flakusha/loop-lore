@@ -133,12 +133,14 @@ function installDocument(doc: FakeDoc,): void {
 // ── pure helpers ────────────────────────────────────────────
 
 describeOrSkip("formatSize", () => {
-  test("formats bytes, KB, and MB; empty for zero", async () => {
+  test("formats bytes, KB, MB, GB, and TB", async () => {
     const { formatSize, } = await import("./shared");
-    expect(formatSize(0,),).toBe("",);
+    expect(formatSize(0,),).toBe("0 B",);
     expect(formatSize(512,),).toBe("512 B",);
     expect(formatSize(2048,),).toBe("2.0 KB",);
     expect(formatSize(3_145_728,),).toBe("3.0 MB",);
+    expect(formatSize(2_147_483_648,),).toBe("2.0 GB",);
+    expect(formatSize(1_099_511_627_776,),).toBe("1.0 TB",);
   });
 },);
 
@@ -173,6 +175,30 @@ describeOrSkip("getErrorMessage", () => {
   });
 },);
 
+describeOrSkip("fetchOkJson", () => {
+  test("returns parsed JSON on ok response", async () => {
+    const { fetchOkJson, } = await import("./shared");
+    type FetchFn = Parameters<typeof fetchOkJson>[0];
+    const fetchFn = (async () => jsonResponse({ ok: true, name: "x", },)) as unknown as FetchFn;
+    const data = await fetchOkJson<{ ok: boolean; name: string }>(fetchFn, "/api/test", "test",);
+    expect(data,).toEqual({ ok: true, name: "x", },);
+  });
+
+  test("throws with label and status on non-ok response", async () => {
+    const { fetchOkJson, } = await import("./shared");
+    type FetchFn = Parameters<typeof fetchOkJson>[0];
+    const fetchFn = (async () => new Response("{}", { status: 503, },)) as unknown as FetchFn;
+    await expect(fetchOkJson(fetchFn, "/api/test", "arc",),).rejects.toThrow("arc request failed: 503",);
+  });
+
+  test("throws on malformed JSON body", async () => {
+    const { fetchOkJson, } = await import("./shared");
+    type FetchFn = Parameters<typeof fetchOkJson>[0];
+    const fetchFn = (async () => new Response("not json", { status: 200, },)) as unknown as FetchFn;
+    await expect(fetchOkJson(fetchFn, "/api/test", "arc",),).rejects.toThrow("Malformed JSON response",);
+  });
+},);
+
 describeOrSkip("fetchPartial", () => {
   test("returns text on success and null on failure", async () => {
     const { fetchPartial, } = await import("./shared");
@@ -183,26 +209,26 @@ describeOrSkip("fetchPartial", () => {
   });
 
   test("escapeHtml encodes quotes so attribute values cannot break out", async () => {
-    const { escapeHtml, } = await import("./shared");
+    const { escapeHtml, } = await import("../html-escape");
     // No document installed on purpose: escaping must not depend on a DOM
     // round-trip, which leaves `"` and `'` unencoded in attribute context.
-    expect(escapeHtml("<b>&\"'",),).toBe("&lt;b&gt;&amp;&quot;&#39;",);
+    expect(escapeHtml("<b>&\"'",),).toBe("&lt;b&gt;&amp;&quot;&#x27;",);
     expect(escapeHtml('a" onload="alert(1)',),).toBe("a&quot; onload=&quot;alert(1)",);
   });
 },);
 
 describeOrSkip("escapeHtml / filterCards", () => {
   test("escapeHtml escapes all five HTML-special characters", async () => {
-    const { escapeHtml, } = await import("./shared");
+    const { escapeHtml, } = await import("../html-escape");
     installDocument({ createElement: () => makeEl(), },);
     // The five-character contract: `& < > " '`. Escaping only `& < >` (what a
     // div.getHTML() text-node round-trip does) lets a quote close the
     // surrounding attribute — the stored-XSS this guards against.
-    expect(escapeHtml(`& < > " '`,),).toBe("&amp; &lt; &gt; &quot; &#39;",);
+    expect(escapeHtml(`& < > " '`,),).toBe("&amp; &lt; &gt; &quot; &#x27;",);
   });
 
   test("escapeHtml neutralizes an attribute-breakout payload", async () => {
-    const { escapeHtml, } = await import("./shared");
+    const { escapeHtml, } = await import("../html-escape");
     installDocument({ createElement: () => makeEl(), },);
     const escaped = escapeHtml(`x" onerror="alert(1)`,);
     expect(escaped,).toBe("x&quot; onerror=&quot;alert(1)",);
@@ -390,8 +416,24 @@ describeOrSkip("filterBar", () => {
   test("triggerSearch falls back to gallery defaults", async () => {
     const state = await newState({},);
     state.triggerSearch();
-    expect(htmxCalls[0]!.url,).toBe("/dynamic/gallery/search?",);
+    expect(htmxCalls[0]!.url,).toBe("/dynamic/gallery/search",);
     expect(htmxCalls[0]!.opts,).toEqual({ target: "#asset-grid", swap: "innerHTML", },);
+  });
+
+  test("a second picker search keeps accept and entity scope", async () => {
+    const state = await newState({
+      searchUrl: "/dynamic/gallery/search?select=1&type=image&entityType=actor&entityId=a1",
+      targetId: "asset-picker-grid",
+    },);
+
+    state.query = "sw";
+    state.triggerSearch();
+
+    expect(htmxCalls[0]!.url,).toBe(
+      "/dynamic/gallery/search?select=1&type=image&entityType=actor&entityId=a1&q=sw",
+    );
+
+    expect(htmxCalls[0]!.opts,).toEqual({ target: "#asset-picker-grid", swap: "innerHTML", },);
   });
 
   test("removeChip resets one facet and searches", async () => {

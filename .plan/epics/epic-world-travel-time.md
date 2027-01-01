@@ -39,37 +39,37 @@ Part of the **World & Locations** mega-epic. See parent epic for full scope and 
 ## Tasks
 
 - [x] Design world data model (worlds/world_states/world_timeline tables)
-- [ ] Implement world conditions system
-- [ ] Implement world style system
-- [ ] Implement random location generation
+- [x] Implement world conditions system (verified 2027-01-01 — `src/worlds/conditions.ts` + `conditions-rules.ts` + `conditions-store.ts`; routes `src/routes/worlds/world-conditions-routes.ts` + SSE `world-stream.ts`; `world_conditions` table, migration 002)
+- [ ] Implement world style system — no world style column/service in `src/`; wizard `style` field only
+- [ ] Implement random location generation — no generator in `src/`; fractal panel is manual tree authoring (`src/frontend/alpine/fractal-locations.ts`)
 - [x] Implement distance calculation system
 - [x] Implement travel time estimation
-- [x] Implement travel mechanics (walking shipped; riding/flying/teleportation still open)
-- [ ] Implement travel hazards and encounters
-- [ ] Implement fast travel unlock system
-- [ ] Implement travel resource consumption
-- [x] Implement time tracking system (story TimeAdvancement handlers advance location_states.time_of_day)
-- [ ] Implement quest-based time progression
-- [ ] Implement message-based time progression (time attack)
-- [ ] Implement transfer-based time progression
-- [ ] Implement global objectives with time limits
-- [ ] Implement day/night cycle effects
-- [ ] Implement seasonal changes
-- [ ] Implement time-limited quests/events
-- [ ] Implement travel-based random encounters
-- [ ] Implement time-limited locations
+- [x] Implement travel mechanics (verified 2027-01-01 — `location_edges` modes `walk|ride|fly|teleport|port-gate|free-jump` enforced in `src/locations/edge-travel.ts`; party walking `src/rpg/world-travel/travel.ts`)
+- [x] Implement travel hazards and encounters (verified 2027-01-01 — arrival encounter roll `src/locations/travel-encounters.ts` called from `src/locations/travel-engine.ts:230`; `location_states.hazards` surfaced by `src/routes/worlds/travel-status.ts`; hazard effects themselves are display-only)
+- [x] Implement fast travel unlock system (verified 2027-01-01 — `src/locations/fast-travel.ts` `isFastTravelLocked` via `location_edges.requires_discovery` + `location_discovery` latch, called at `src/routes/chats/extras.ts:112`)
+- [x] Implement travel resource consumption (verified 2027-01-01 — per-world fractional action ledger `src/rpg/world-travel/budget.ts` `world_travel_budget`, charged before party walk/NPC migration in `travel.ts`/`migration.ts`; not food/water inventory resources)
+- [x] Implement time tracking system (story TimeAdvancement handlers advance location_states.time_of_day; world clock driver `src/worlds/conditions.ts` `runConditionsTick` from `src/worlds/timescale.ts`)
+- [ ] Implement quest-based time progression — no time-tracking config/mode in `src/`; quest-engine only has deadline expiry
+- [ ] Implement message-based time progression (time attack) — no message-count time tracking in `src/`
+- [ ] Implement transfer-based time progression — no transfer-driven world clock advance in `src/`
+- [ ] Implement global objectives with time limits — no global-objective model in `src/`
+- [x] Implement day/night cycle effects (verified 2027-01-01 — `TIME_OF_DAY` periods + `timeOfDayAt` in `src/worlds/conditions-rules.ts`, temperature swing by time of day, `isNight` in `src/frontend/alpine/weather-icons.ts`; combat/exploration consumers not yet wired beyond weather/season labels)
+- [x] Implement seasonal changes (verified 2027-01-01 — `seasonAt`/`SEASON_LENGTH_DAYS` rolls seasons in `src/worlds/conditions.ts`; `seasonAt` consumed by `src/rpg/bestiary-repopulation.ts`)
+- [x] Implement time-limited quests/events (verified 2027-01-01 — deadline expiry in `src/story/quest-engine/lifecycle.ts:211`)
+- [x] Implement travel-based random encounters (verified 2027-01-01 — `maybeAutoTriggerTravelEncounter` rolls with `triggerType: "travel_based"`, gated by `assistant.encounterTriggerChance`/`encounterCooldownMinutes`, `src/locations/travel-encounters.ts`)
+- [ ] Implement time-limited locations — no expiry field/check on `locations` or `location_states` in `src/`
 - [x] Create world management UI (worlds pages shipped)
 - [x] Create location explorer UI (shipped — Alpine location-explorer)
-- [ ] Create travel UI
-- [ ] Create time tracking UI
-- [ ] Write tests for world system
+- [x] Create travel UI (verified 2027-01-01 — `src/frontend/alpine/travel-interface.ts` mixin + `src/components/world-travel-panel.html`; ETA estimates + chat move + travel status)
+- [x] Create time tracking UI (verified 2027-01-01 — `src/frontend/alpine/time-weather.ts` mixin + `src/components/world-conditions-panel.html`; display-only, no GM time controls, see hard-scope header)
+- [x] Write tests for world system (verified 2027-01-01 — `src/worlds/conditions.test.ts`, `src/locations/travel-engine.test.ts`, `src/locations/fast-travel.test.ts`, `src/rpg/world-travel/{travel,budget,walk,simulation}.test.ts`, `src/frontend/alpine/{travel-interface,time-weather}.test.ts`)
 
 ## Implemented (verified 2026-10-08)
 
 - **Tables:** `travel_parties`, `world_travel_budget`, `npc_migrations` (migration 040); `travel_routes`, `travel_route_stops`, `location_discovery`, `world_event_log` (migration 041).
 - **Modules:** `src/rpg/world-travel/` (`travel`, `budget`, `migration`, `walk`); `src/locations/travel-engine.ts` + `tree.ts`; `src/routes/worlds/fractal-travel-routes.ts` + `fractal-locations-routes.ts`.
 - **Time tracking:** `location_states.time_of_day` advanced by story TimeAdvancement handlers (`src/story/events/application/handlers.ts:139-151`).
-- **Weather:** narrative column on world/location state plus battle-only `CombatWeather`; no standalone weather engine yet.
+- **Weather:** world conditions engine shipped (`src/worlds/conditions.ts`, deterministic `conditions-rules.ts`, `world_conditions` table migration 002, `src/routes/worlds/world-conditions-routes.ts`, SSE `world-stream.ts`); legacy narrative column on world/location state and battle-only `CombatWeather` remain separate.
 
 ## Design
 

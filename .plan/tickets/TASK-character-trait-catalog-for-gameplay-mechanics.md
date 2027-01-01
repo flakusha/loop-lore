@@ -20,7 +20,6 @@ Define a typed, world-bounded catalog of gameplay-impact traits in `src/rpg/trai
 
 **Acceptance Criteria:**
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
 - [ ] `src/rpg/traits/catalog.ts` exports `TRAIT_CATALOG`, `getTraitsForWorld`, `assertTraitIds`
 - [ ] Catalog frozen (`Object.freeze`); at least 8 seed traits across all effect kinds
 - [ ] `assertTraitIds` throws on unknown id; `getTraitsForWorld` honors `worldIdScope`

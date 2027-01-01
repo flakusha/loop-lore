@@ -5,6 +5,7 @@
 //
 // /context — show current context window info.
 
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("context", (_args, ctx,): CommandResult => {
@@ -12,12 +13,5 @@ registerCommand("context", (_args, ctx,): CommandResult => {
   const chatName = ctx.activeChat?.id ?? "unknown";
   const charName = ctx.currentCharacter?.display_name || ctx.currentCharacter?.name || "none";
 
-  const lines = [
-    "**Context Info:**",
-    `- Chat: \`${chatName}\``,
-    `- Character: ${charName}`,
-    `- Messages loaded: ${msgCount}`,
-  ];
-
-  return { systemMessage: lines.join("\n",), handled: true, };
+  return sys("assistant.context.info", { chat: chatName, character: charName, count: msgCount, },);
 }, { capabilities: ["read-chat", "read-character",], },);

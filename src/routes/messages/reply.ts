@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { type Kysely, } from "kysely";
+import { getConfigValue, } from "../../admin/config";
 import { generateResponse, isAssistantEnabled, } from "../../assistant/service";
 import type { AsyncStore, } from "../../async/store";
 import { triggerMessageTranslation, } from "../../chat/message-translations";
@@ -9,6 +10,7 @@ import { postInitialJobStatus, } from "../../chat/service/job-status";
 import type { Config, } from "../../config/schema";
 
 import {
+  assertChatKeyAvailable,
   encryptMessageContent,
   getSmk,
   isEncryptionEnabled,
@@ -23,7 +25,7 @@ import type { ContentEncoding, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { isLlmGenerationConfigured, triggerAutoGeneration, } from "../../generation/auto-gen";
 import { checkPaused, } from "../../group-chat/turn-selector";
-import { filter as filterProfanity, } from "../../profanity/service";
+import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import { indexMessageSearchTokens, } from "../../search";
 import { uid, } from "../../utils";
 import {
@@ -49,6 +51,7 @@ export { isSwipeIndexUniqueViolation, } from "../../utils/swipe-retry";
  * @param userMessage
  * @param request
  * @param asyncStore
+ * @param requestId - Elysia-derived request id; undefined for unkeyed callers.
  * @throws {Error}
  * @returns {Promise<{ replied: boolean; response?: Response | undefined; }>}
  */
@@ -61,6 +64,7 @@ export async function maybeAutoReply(
   userMessage: string,
   request: Request,
   asyncStore?: AsyncStore,
+  requestId?: string,
 ): Promise<{ replied: boolean; response?: Response }> {
   // ── Story pause gate (BUG-single-chat-pause-not-gating-autoreply) ────
   // A paused chat accepts user messages but generates no replies. Mirrors
@@ -77,10 +81,10 @@ export async function maybeAutoReply(
     return { replied: false, };
   }
 
-  // If the request carries a request id and an async store is wired, register
-  // it now so the frontend can poll /api/requests/:id/status while generation
-  // runs. The id is the same one auto-reply passes through to triggerAutoGeneration.
-  const requestId = request.headers.get("x-request-id",) ?? undefined;
+  // If the caller carries a derived request id and an async store is wired,
+  // register it now so the frontend can poll /api/requests/:id/status while
+  // generation runs. The id is the same one auto-reply passes through to
+  // triggerAutoGeneration.
   if (requestId !== undefined && asyncStore !== undefined) {
     asyncStore.track({
       id: requestId,
@@ -111,7 +115,7 @@ export async function maybeAutoReply(
       parentMessageId,
       userId: actorId,
       userMessage,
-      requestId: request.headers.get("x-request-id",) ?? undefined,
+      requestId,
       asyncStore,
     },).catch((error: unknown,) => {
       // Fire-and-forget: surface failures via the structured logger instead
@@ -129,12 +133,17 @@ export async function maybeAutoReply(
       // is always the persisted row — no in-place auto-translate replacement
       // (`assistantContent = outbound.text` is gone). Translation happens
       // after the store as an additive variant row, fire-and-forget.
-      const assistantContent = filterProfanity(assistantResponse.content,) ?? "";
+      const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
+      const assistantContent = applyProfanityWritePolicy(
+        profanityEnabled,
+        assistantResponse.content,
+      ).text;
 
       let replyStoredContent = assistantContent;
       const replyEncoding = "identity";
       let replyKeyId: string | null = null;
 
+      await assertChatKeyAvailable(database, chatId,);
       if (isEncryptionEnabled()) {
         const smk = getSmk()!;
         const enc = await encryptMessageContent({

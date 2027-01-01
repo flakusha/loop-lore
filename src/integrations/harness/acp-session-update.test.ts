@@ -137,6 +137,37 @@ describe("narrowSessionUpdate", () => {
     },],);
   });
 
+  it("accepts a numeric-string cost but no negative or non-numeric amount", () => {
+    const narrow = (amount: unknown,) =>
+      narrowSessionUpdate({
+        update: { sessionUpdate: "usage_update", cost: { amount, currency: "USD", }, },
+      },);
+
+    expect(narrow("0.0123",),).toEqual([{
+      type: "usage",
+      used: null,
+      size: null,
+      costUsd: 0.0123,
+      currency: "USD",
+    },],);
+
+    expect(narrow(-0.5,),).toEqual([{
+      type: "usage",
+      used: null,
+      size: null,
+      costUsd: null,
+      currency: "USD",
+    },],);
+
+    expect(narrow("not-a-number",),).toEqual([{
+      type: "usage",
+      used: null,
+      size: null,
+      costUsd: null,
+      currency: "USD",
+    },],);
+  });
+
   it("ignores malformed payloads and unknown variants", () => {
     expect(narrowSessionUpdate(null,),).toEqual([],);
     expect(narrowSessionUpdate({},),).toEqual([],);
@@ -160,6 +191,146 @@ describe("narrowSessionUpdate", () => {
       content: "",
       error: false,
     },);
+  });
+
+  it("narrows a current_mode_update to a mode event", () => {
+    const events = narrowSessionUpdate({
+      update: { sessionUpdate: "current_mode_update", currentModeId: "plan", },
+    },);
+
+    expect(events,).toEqual([{ type: "mode", modeId: "plan", },],);
+  });
+
+  it("drops a current_mode_update without a mode id", () => {
+    expect(narrowSessionUpdate({ update: { sessionUpdate: "current_mode_update", }, },),).toEqual([],);
+  });
+
+  it("narrows a v1 plan notification preserving entry order and priority", () => {
+    const events = narrowSessionUpdate({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "plan",
+        entries: [
+          { content: "Analyze the codebase", priority: "high", status: "pending", },
+          { content: "Write unit tests", priority: "medium", status: "pending", },
+        ],
+      },
+    },);
+
+    expect(events,).toEqual([{
+      type: "plan",
+      planId: null,
+      entries: [
+        { content: "Analyze the codebase", priority: "high", },
+        { content: "Write unit tests", priority: "medium", },
+      ],
+    },],);
+  });
+
+  it("narrows a v2 plan_update notification with its plan id", () => {
+    const events = narrowSessionUpdate({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "plan_update",
+        plan: {
+          type: "items",
+          planId: "plan-1",
+          entries: [
+            { content: "First step", priority: "high", status: "in_progress", },
+            { content: "Second step", priority: "low", status: "pending", },
+          ],
+        },
+      },
+    },);
+
+    expect(events,).toEqual([{
+      type: "plan",
+      planId: "plan-1",
+      entries: [
+        { content: "First step", priority: "high", },
+        { content: "Second step", priority: "low", },
+      ],
+    },],);
+  });
+
+  it("drops plan entries without readable content", () => {
+    expect(narrowSessionUpdate({
+      update: {
+        sessionUpdate: "plan",
+        entries: [
+          { priority: "high", status: "pending", },
+          { content: "Keep me", priority: "medium", },
+        ],
+      },
+    },),).toEqual([{
+      type: "plan",
+      planId: null,
+      entries: [{ content: "Keep me", priority: "medium", },],
+    },],);
+
+    expect(narrowSessionUpdate({
+      update: { sessionUpdate: "plan", entries: [{ priority: "high", },], },
+    },),).toEqual([],);
+  });
+
+  it("narrows an available_commands_update to a bounded commands event", () => {
+    const events = narrowSessionUpdate({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          {
+            name: "compact",
+            description: "Summarize the session",
+            input: { hint: "extra focus", },
+            args: ["--secret",],
+          },
+          { name: "bad", description: "", },
+          { name: "compact", description: "duplicate", },
+        ],
+      },
+    },);
+
+    expect(events,).toEqual([{
+      type: "commands",
+      commands: [{ name: "compact", description: "Summarize the session", hint: "extra focus", },],
+    },],);
+  });
+
+  it("caps command count and field lengths", () => {
+    const commands = Array.from({ length: 70, }, (_unused, i,) => ({ name: `c${i}`, description: "d", }),);
+    const events = narrowSessionUpdate({
+      update: { sessionUpdate: "available_commands_update", availableCommands: commands, },
+    },);
+
+    const event = events[0];
+    if (event?.type !== "commands") { throw new Error("expected a commands event",); }
+    expect(event.commands,).toHaveLength(64,);
+
+    const capped = narrowSessionUpdate({
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [{ name: "n".repeat(100,), description: "d".repeat(600,), },],
+      },
+    },);
+
+    const first = capped[0];
+    if (first?.type !== "commands") { throw new Error("expected a commands event",); }
+    expect(first.commands[0]?.name,).toHaveLength(64,);
+    expect(first.commands[0]?.description,).toHaveLength(512,);
+  });
+
+  it("yields no commands event for an empty catalog or an unknown variant", () => {
+    expect(narrowSessionUpdate({
+      update: { sessionUpdate: "available_commands_update", availableCommands: [], },
+    },),).toEqual([],);
+
+    expect(narrowSessionUpdate({
+      update: {
+        sessionUpdate: "other_update",
+        availableCommands: [{ name: "x", description: "y", },],
+      },
+    },),).toEqual([],);
   });
 });
 

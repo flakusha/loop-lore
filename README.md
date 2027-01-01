@@ -22,7 +22,7 @@ Inspired by:
 loop-lore rebuilds the core — characters, chats, lorebooks, multi-backend
 LLM — on a sane foundation:
 
-- **TypeScript + Bun** — no compilation step, fast runtime
+- **TypeScript + Bun** — frontend and server are transpiled by Bun (no ahead-of-time compilation); native Rust/WASM stages are optional and opt-in
 - **Database-backed** — `bun:sqlite` local via Kysely (`src/db/index.ts`
   `createSqliteDialect`); PostgreSQL exists only as a `DbType` enum value,
   no dialect wiring yet
@@ -39,16 +39,15 @@ layers, design principles, and key decisions. The authoritative source for
 project structure is `src/` and [`AGENTS.md`](AGENTS.md) — directory
 listings in this README would go stale within days.
 
-Feature status lives in [`.plan/epics-index.md`](.plan/epics-index.md); the
-active workstack is the generated [`.plan/priority-matrix.md`](.plan/priority-matrix.md) — statuses
-are not duplicated here. Both files are generated (`bun run plan:artifacts`
-regenerates them) and may be absent on a fresh clone.
+Feature status lives in `.plan/epics-index.md`; the active workstack is the
+generated `.plan/priority-matrix.md` — statuses are not duplicated here. Both
+files are generated (`bun run plan:artifacts` regenerates them) and may be
+absent on a fresh clone.
 
 ## Branches
 
 - `dev` — default integration branch; all work lands here via `giwt finalize`.
-- `stg` — stable checkpoint on top of `dev`; patch fixes only (remote ref,
-  currently at the `master` tip).
+- `stg` — stable checkpoint on top of `dev`; patch fixes only (remote ref).
 - `master` — finalized releases only; tag promotion, never direct commits.
 
 Full policy: [`docs/meta/workflow.md`](docs/meta/workflow.md) Branch tiers —
@@ -69,21 +68,29 @@ bun run dev
 # Start TUI (separate terminal)
 bun run tui
 
-# Run all checks (typecheck + lint + format)
+# Run all checks (the check gate suite)
 bun run check
 
 # Run tests
-bun test src/
+bun run test:unit
 ```
 
 Full guide: [`docs/guide/getting-started.md`](docs/guide/getting-started.md).
+
+## State & instances
+
+Runtime data lives under the XDG state dir (`~/.local/state/loop-lore`),
+one subdir per instance — never in the repo. `bun run start --instance
+demo` (or `LOOP_LORE_INSTANCE=demo`) isolates a second copy; explicit
+paths (`LOOP_LORE_DB_PATH`, …) override everything. Details:
+[`docs/guide/state-and-instances.md`](docs/guide/state-and-instances.md).
 
 ---
 
 ## Documentation
 
-- [`docs/README.md`](docs/README.md) — Documentation hub (philosophy, RPG
-  status, full index)
+- [`docs/README.md`](docs/README.md) — Documentation hub (philosophy,
+  full index)
 - [`docs/spec/`](docs/spec/) — Core specs (architecture, characters, chat,
   RPG, encryption, telemetry, …)
 - [`docs/frontend/`](docs/frontend/) — UX specs (components, chat, gallery,

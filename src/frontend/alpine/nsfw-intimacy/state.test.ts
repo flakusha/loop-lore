@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { INTIMACY_ACTION_CATALOG, type IntimacyPartnerOption, } from "../../nsfw/intimacy-types";
 import type { FakeEl, } from "../../tests/battle-fake-dom";
 import { clearFocusLog, installBattleDom, makeEl, } from "../../tests/battle-fake-dom";
 import { intimacyState, } from "./state";
+
+// Serial: tests share the module-level intimacy state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../htmx (must precede importing ./state — ISOLATED pattern;
 //    mock.module is process-global, never leaks into parallel files) ──
@@ -13,6 +16,11 @@ let actionHandler: ApiFetchMock = async () => Response.json({},);
 let locationConfig: unknown = { privacyLevel: "private", locationType: "bedroom", };
 let locationStatus = 200;
 
+/** Error shape feFetch throws on a non-2xx response. */
+function statusError(status: number, body?: unknown,): Error {
+  return Object.assign(new Error(`HTTP ${status}`,), { status, body, },);
+}
+
 /** Route chats reads to a fixed character; the action POST to the test handler. */
 const handler: ApiFetchMock = async (url, opts,) => {
   if (typeof url === "string" && url.includes("/chats/",)) {
@@ -20,7 +28,7 @@ const handler: ApiFetchMock = async (url, opts,) => {
   }
 
   if (typeof url === "string" && url.includes("/nsfw/location/",)) {
-    if (locationStatus !== 200) { return new Response("denied", { status: locationStatus, },); }
+    if (locationStatus !== 200) { throw statusError(locationStatus,); }
     return Response.json(locationConfig,);
   }
 
@@ -212,10 +220,7 @@ describeOrSkip("dispatchIntimacy", () => {
   test("a refused consent grant parks the flow in the classified error phase", async () => {
     actionHandler = async (url,) => {
       if (typeof url === "string" && url === "/api/v1/nsfw/consent") {
-        return Response.json(
-          { error: "NSFW access denied: consent_revoked", code: "FORBIDDEN", meta: { api_version: "1", }, },
-          { status: 403, },
-        );
+        throw statusError(403, { error: "NSFW access denied: consent_revoked", },);
       }
 
       return Response.json({ newScore: 1, actualDelta: 1, applied: true, thresholdsReached: [], },);
@@ -236,11 +241,9 @@ describeOrSkip("dispatchIntimacy", () => {
   });
 
   test("a consent 403 parks the flow in the consent error phase", async () => {
-    actionHandler = async () =>
-      Response.json(
-        { error: "NSFW access denied: consent_required", code: "FORBIDDEN", meta: { api_version: "1", }, },
-        { status: 403, },
-      );
+    actionHandler = async () => {
+      throw statusError(403, { error: "NSFW access denied: consent_required", },);
+    };
 
     const ctx = buildCtx();
     ctx.openIntimacy();

@@ -256,6 +256,40 @@ describeOrSkip("gmGuidance I/O", () => {
       await (s.loadGmParticipants as () => Promise<void>).call(s,);
       expect(s._gmParticipants,).toEqual([],);
     });
+
+    it("discards a stale response when a newer load finished first", async () => {
+      const gates: Array<() => void> = [];
+      const gated = (body: unknown,) =>
+        new Promise<Response>((resolve,) => {
+          gates.push(() => resolve(Response.json(body,),));
+        },);
+
+      let calls = 0;
+      fetchHandler = async () => {
+        calls++;
+        if (calls <= 2) {
+          return gated(
+            calls === 1
+              ? [{ actor_id: "old", name: "Old", },]
+              : [{ actor_id: "new", name: "New", },],
+          );
+        }
+
+        return Response.json([],);
+      };
+
+      const s = makeComponent();
+      const first = (s.loadGmParticipants as () => Promise<void>).call(s,);
+      const second = (s.loadGmParticipants as () => Promise<void>).call(s,);
+      // Release only the stale (first) response while the newer one is pending.
+      gates[0]!();
+      await first;
+      expect(s._gmParticipants,).toEqual([],);
+
+      gates[1]?.();
+      await second;
+      expect(s._gmParticipants,).toEqual([{ actor_id: "new", name: "New", },],);
+    });
   },);
 
   describeOrSkip("applyGmGuidance", () => {

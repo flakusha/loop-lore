@@ -7,7 +7,10 @@
  * self-registers on import via a globalThis load listener, so the test
  * observes the binding rather than driving a real registration.
  */
-import { describe, expect, test, } from "bun:test";
+import { describe, expect, test as bunTest, } from "bun:test";
+
+// Serial: tests swap globalThis navigator/addEventListener per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type LoadFn = (...args: never[]) => void;
 

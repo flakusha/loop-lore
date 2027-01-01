@@ -14,12 +14,16 @@
     data-search-url="/dynamic/gallery/search"
     data-target-id="asset-grid"
 -->
-<div x-data="filterBar()" data-testid="filter-bar" style="display: contents">
+<div
+  x-data="filterBar()"
+  x-bind:data-testid="$el.closest('[data-filter-testid]')?.dataset.filterTestid || 'filter-bar'"
+  style="display: contents"
+>
   <input
     class="form-input list-search"
     type="search"
-    :placeholder="$el.closest('[data-search-placeholder]')?.dataset.searchPlaceholder || 'Search…'"
-    :aria-label="$el.closest('[data-search-label]')?.dataset.searchLabel || 'Search'"
+    :placeholder="$el.closest('[data-search-placeholder]')?.dataset.searchPlaceholder || t('common.search')"
+    :aria-label="$el.closest('[data-search-label]')?.dataset.searchLabel || t('common.search')"
     x-model="query"
     @input.debounce.300ms="triggerSearch()"
   />
@@ -41,7 +45,7 @@
     x-model="tagFilter"
     @change="triggerSearch()"
     x-show="$el.closest('[data-show-tag-filter]')?.dataset.showTagFilter === 'true'"
-    data-testid="asset-tag-filter"
+    x-bind:data-testid="$el.closest('[data-tag-testid]')?.dataset.tagTestid || 'asset-tag-filter'"
   >
     <option value="all">{{{t("filter.allTags")}}}</option>
     <template x-for="tag in tagOptions" :key="tag">
@@ -53,6 +57,7 @@
     <option value="newest">{{{t("filter.sortNewest")}}}</option>
     <option value="oldest">{{{t("filter.sortOldest")}}}</option>
   </select>
+  <div class="filter-facets" data-testid="filter-facets" aria-live="polite" style="display: contents"></div>
   <template x-if="activeChips.length > 0">
     <div class="filter-chips" data-testid="filter-chips">
       <template x-for="chip in activeChips" :key="chip.key">

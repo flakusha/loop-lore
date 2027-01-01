@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Body State — Alpine state mixin ─────────────────────────
+import { safeResponseJson, } from "../../../utils";
 import { type BodyConditionView, type BodyStateView, renderBodyState, } from "../../nsfw/body-state";
 import { apiFetch, } from "../htmx";
 import { log as rootLog, } from "../logger";
@@ -30,7 +31,9 @@ async function resolveCharacterRef(chatId: string,): Promise<ChatCharacterRef | 
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}`,);
     if (!res.ok) { return null; }
-    return (await res.json()) as ChatCharacterRef;
+    const parsed2 = await safeResponseJson(res,) as any;
+    if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+    return parsed2 as ChatCharacterRef;
   } catch {
     return null;
   }

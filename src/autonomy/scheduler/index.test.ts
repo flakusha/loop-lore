@@ -32,6 +32,8 @@ import {
 import { uid, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { AutonomyScheduler, } from "./index";
+import { SimulationStore, } from "./store";
+import { type TickDeps, tickWorld, } from "./tick";
 
 let db: Kysely<DB>;
 
@@ -64,8 +66,8 @@ async function makePatrolWorld(name: string,) {
   const { worldId, chatId, } = await makeWorld(name,);
   const locA = uid();
   const locB = uid();
-  await insertLocations(db, worldId, "a", { id: locA, },);
-  await insertLocations(db, worldId, "b", { id: locB, },);
+  await insertLocations(db, worldId, "a", { id: locA, connections: JSON.stringify([locB,],), },);
+  await insertLocations(db, worldId, "b", { id: locB, connections: JSON.stringify([locA,],), },);
   await insertLocationStates(db, locA, worldId,);
   await insertLocationStates(db, locB, worldId,);
   const actorId = uid();
@@ -341,27 +343,26 @@ describe("AutonomyScheduler — telemetry", () => {
 
 describe("AutonomyScheduler — error isolation", () => {
   test("a throwing world records the error and backs off; healthy worlds keep ticking", async () => {
-    // Sabotage: a patrol route pointing at a location that does not
-    // exist makes the movement write fail its FK constraint, so the
-    // dispatch throws the way a corrupt world would in production.
+    // Sabotage: a dispatch target that throws for the broken world, the
+    // way a corrupt world would in production. The scheduler must isolate
+    // the failure per world and keep healthy worlds ticking.
     const broken = await makePatrolWorld("broken",);
     const healthy = await makePatrolWorld("healthy",);
-    await db
-      .updateTable("npc_states",)
-      .set({
-        schedule: JSON.stringify({
-          movementPattern: MovementPattern.Patrol,
-          patrolRoute: [broken.locA, uid(),],
-          patrolIndex: 0,
-        },),
-      },)
-      .where("actor_id", "=", broken.actorId,)
-      .execute();
 
     await setDue(broken.worldId, T0 - 2_000,);
     await setDue(healthy.worldId, T0 - 1_000,);
 
-    const sched = new AutonomyScheduler(db, { rng: RNG_FIRES, },);
+    const sched = new AutonomyScheduler(db, {
+      rng: RNG_FIRES,
+      dispatch: [{
+        name: "sabotage",
+        run: async (ctx,) => {
+          if (ctx.worldId === broken.worldId) { throw new Error("sabotaged world",); }
+          return { skipped: "idle", };
+        },
+      },],
+    },);
+
     const result = await sched.tickOnce(T0,);
 
     expect(result.errors,).toBe(1,);
@@ -379,5 +380,44 @@ describe("AutonomyScheduler — error isolation", () => {
     const healthyState = await sched.stateFor(healthy.worldId,);
     expect(healthyState.tick_count,).toBe(1,);
     expect(healthyState.last_error,).toBeNull();
+  });
+});
+
+describe("tickWorld — concurrent pass claim", () => {
+  test("two overlapping ticks dispatch a world once", async () => {
+    const { worldId, } = await makeWorld("claim",);
+    await setDue(worldId, T0 - 1_000,);
+    const store = new SimulationStore(db,);
+    const state = await store.load(worldId,);
+
+    let dispatches = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const deps: TickDeps = {
+      db,
+      store,
+      rngOverride: RNG_FIRES,
+      governor: undefined,
+      dispatchTargets: [{
+        name: "gate",
+        run: async () => {
+          dispatches += 1;
+          await gate;
+          return { dispatched: 1, };
+        },
+      },],
+    };
+
+    const first = tickWorld(deps, { worldId, state, }, T0,);
+    const second = await tickWorld(deps, { worldId, state, }, T0,);
+    expect(second.outcome,).toEqual({ skipped: "in_flight", },);
+
+    release();
+    const firstResult = await first;
+    expect(firstResult.outcome,).toEqual({ dispatched: 1, },);
+    expect(dispatches,).toBe(1,);
   });
 });

@@ -29,7 +29,7 @@ const testConfig = {
 } as unknown as Config;
 
 /**
- * Auth-context app via derive, mirroring message-search helpers.
+ * Auth-context app via derive, mirroring the search route helpers.
  * @param db
  * @param userId
  * @param userRole
@@ -202,6 +202,41 @@ describe("forwardRoutes", () => {
     expect(Number(count?.n ?? 0,),).toBe(1,);
   });
 
+  test("idempotency replay preserves droppedAttachments count", async () => {
+    const ownedAsset = uid();
+    const foreignAsset = uid();
+    const msgWithFiles = uid();
+    await insertMessages(db, chatA, participantId, MessageRole.User, "maps attached", { id: msgWithFiles, },);
+    await insertAssets(db, participantId, "map.png", "image/png", AssetType.Image, 10, "/tmp/map.png", {
+      id: ownedAsset,
+    },);
+    await insertAssets(db, outsiderId, "secret.png", "image/png", AssetType.Image, 10, "/tmp/secret.png", {
+      id: foreignAsset,
+    },);
+    await insertAssetLinks(db, ownedAsset, AssetLinkEntity.Message, msgWithFiles, { label: "message-attachment", },);
+    await insertAssetLinks(db, foreignAsset, AssetLinkEntity.Message, msgWithFiles, { label: "message-attachment", },);
+
+    const app = forwardApp(db, participantId, "user",);
+    const payload = { targetChatId: chatB, idempotencyKey: `fwd-${uid()}`, };
+    const first = await appHandle(app, post(`/api/chats/${chatA}/messages/${msgWithFiles}/forward`, payload,),);
+    const second = await appHandle(app, post(`/api/chats/${chatA}/messages/${msgWithFiles}/forward`, payload,),);
+
+    expect(first.status,).toBe(201,);
+    expect(second.status,).toBe(201,);
+    const a = (await first.json()) as ForwardBody;
+    const b = (await second.json()) as ForwardBody;
+    expect(a.id,).toBe(b.id,);
+    expect(a.droppedAttachments,).toBe(1,);
+    expect(b.droppedAttachments,).toBe(1,);
+
+    const count = await db.selectFrom("messages",).select(({ fn, },) => fn.count<number>("id",).as("n",)).where(
+      "chat_id",
+      "=",
+      chatB,
+    ).where("actor_id", "=", participantId,).where("content_plaintext", "like", "%maps attached%",).executeTakeFirst();
+    expect(Number(count?.n ?? 0,),).toBe(1,);
+  });
+
   test("forwards only caller-owned attachments and counts drops", async () => {
     const ownedAsset = uid();
     const foreignAsset = uid();
@@ -233,6 +268,63 @@ describe("forwardRoutes", () => {
     ).execute();
 
     expect(links.map((l,) => l.asset_id),).toEqual([ownedAsset,],);
+  });
+
+  test("a public target chat still hides it from a non-member (membership gate)", async () => {
+    // Public target chat: checkChatAccess passes for a non-member, so the
+    // denial below is provably the membership gate.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", outsiderChat,).execute();
+    try {
+      const countTarget = async (): Promise<number> =>
+        Number(
+          (await db.selectFrom("messages",).select(({ fn, },) => fn.count<number>("id",).as("n",)).where(
+            "chat_id",
+            "=",
+            outsiderChat,
+          ).executeTakeFirst())?.n ?? 0,
+        );
+
+      const before = await countTarget();
+      const app = forwardApp(db, participantId, "user",);
+      const res = await appHandle(
+        app,
+        post(`/api/chats/${chatA}/messages/${sourceMsg}/forward`, { targetChatId: outsiderChat, },),
+      );
+
+      expect(res.status,).toBe(404,);
+      expect(await countTarget(),).toBe(before,);
+    } finally {
+      await db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", outsiderChat,).execute();
+    }
+  });
+
+  test("a target-chat participant can receive the forward", async () => {
+    const member = uid();
+    await insertUsers(db, `member-${member}`, "Member", { id: member, } as never,);
+    await insertActors(db, "Member", {
+      id: member,
+      actor_type: "user",
+      user_id: member,
+      owner_id: member,
+      agent_type: "none",
+      settings: "{}",
+      row_version: 0,
+    } as never,);
+
+    await insertChatParticipants(db, outsiderChat, member, {},);
+    // The forwarder also needs source-chat access (membership gate on both
+    // legs is the send/write contract; this test pins the target leg).
+    await insertChatParticipants(db, chatA, member, {},);
+    const app = forwardApp(db, member, "user",);
+    const res = await appHandle(
+      app,
+      post(`/api/chats/${chatA}/messages/${sourceMsg}/forward`, { targetChatId: outsiderChat, },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const body = (await res.json()) as ForwardBody;
+    const row = await db.selectFrom("messages",).select("chat_id",).where("id", "=", body.id,).executeTakeFirst();
+    expect(row?.chat_id,).toBe(outsiderChat,);
   });
 
   test("denies a minor the forward (403, send-time age gate)", async () => {

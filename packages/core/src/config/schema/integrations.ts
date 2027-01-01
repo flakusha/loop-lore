@@ -23,6 +23,13 @@ export interface IntegrationInboundConfig {
   principalUserId: string;
   /** Facade tier granted to the inbound principal. Cumulative: chat-write implies read. Default "read". */
   principalScope: "read" | "chat-write";
+  /**
+   * Loopback bind for the stdio-proxy listener (Design B): the running
+   * server's local-only relay target for `--proxy` stdio shims. Default
+   * "127.0.0.1". A non-loopback value is REFUSED at boot — remote bind is
+   * the filed remote-harness epic, not this slice.
+   */
+  proxyBind: string;
 }
 
 /** Email (IMAP/SMTP) integration. Unconfigured = empty strings. */
@@ -113,6 +120,14 @@ export interface IntegrationGifsConfig {
   apiKey: string;
 }
 
+/** Blender generation backend selection and local binary override. */
+export interface IntegrationBlenderConfig {
+  /** honkbox (default) or the local headless bridge; none disables the route. */
+  backend: "honkbox" | "local" | "none";
+  /** Optional absolute Blender binary path; empty = PATH/common install dirs. */
+  binaryPath: string;
+}
+
 /** External integrations master config. Everything off by default (opt-in). */
 export interface IntegrationsConfig {
   /** Master switch — no adapter loads unless this is true. Default false. */
@@ -135,4 +150,6 @@ export interface IntegrationsConfig {
   irc: IntegrationIrcConfig;
   /** Nostr family. */
   nostr: IntegrationNostrConfig;
+  /** Blender generation backend. */
+  blender: IntegrationBlenderConfig;
 }

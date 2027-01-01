@@ -9,17 +9,21 @@
  * `PUT /api/v1/actors/:actorId/memories/:memoryId` (keywords JSON column —
  * no dedicated keyphrase table exists or is needed).
  */
-import { safeJsonParse, } from "../../utils";
+import { safeJsonParse, safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
+import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
-import { escapeHtml, } from "./shared";
 
 /** Ticket hard cap: up to 8 keyphrases per journal entry. */
 const MAX_KEYPHRASES = 8;
 
 /** Rows per request — matches the list endpoint's default page size. */
 const MEMORY_PAGE_SIZE = 50;
+
+/** Monotonic init guard: re-initializing for another character must not let
+ * a slow earlier page paint over the rows now on screen. */
+let initSeq = 0;
 
 /** Raw memory row as returned by the memories CRUD API. */
 interface JournalMemoryRow {
@@ -87,7 +91,12 @@ async function fetchMemoryPage(characterId: string, page: number,): Promise<Jour
   );
 
   if (!res.ok) { throw new Error(`status ${res.status}`,); }
-  return await res.json() as JournalMemoryPage;
+  const data = await safeResponseJson(res,);
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
+  return data as JournalMemoryPage;
 }
 
 /**
@@ -126,10 +135,14 @@ function renderRows(items: JournalMemoryRow[],): string {
 globalThis.initJournalKeyphrases = async function(characterId: string,) {
   const el = document.querySelector<HTMLElement>("#journal-keyphrase-list",);
   if (!el) { return; }
+  const seq = ++initSeq;
+  const current = () => seq === initSeq;
   try {
     const body = await fetchMemoryPage(characterId, 1,);
+    if (!current()) { return; }
     const items = body.data ?? [];
     if (items.length === 0) {
+      // eslint-disable-next-line no-restricted-syntax -- i18n string escapeHtml-d; only static p markup otherwise
       el.innerHTML = `<p style="color:var(--text-secondary)">${escapeHtml(t("journalKeyphrases.empty",),)}</p>`;
       return;
     }
@@ -144,6 +157,7 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
     // Shell is static markup; the rows go in as one whole-value assignment
     // because `renderRows` already escapes every value it interpolates —
     // re-escaping here would double-encode the keyphrase text.
+    // eslint-disable-next-line no-restricted-syntax -- static shell markup; dynamic rows go through renderRows, which escapes every interpolation
     el.innerHTML = `<div data-testid="journal-keyphrase-rows"></div>` +
       `<div data-testid="journal-keyphrase-controls"></div>`;
 
@@ -151,9 +165,11 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
     const controlsEl = el.querySelector<HTMLElement>("[data-testid='journal-keyphrase-controls']",);
     if (!rowsEl || !controlsEl) { return; }
 
+    // eslint-disable-next-line no-restricted-syntax -- renderRows escapes every interpolated value; re-escaping here would double-encode
     rowsEl.innerHTML = renderRows(items,);
 
     const renderControls = (hasMore: boolean,) => {
+      // eslint-disable-next-line no-restricted-syntax -- i18n strings escapeHtml-d; only static button markup otherwise
       controlsEl.innerHTML =
         `<p data-testid="journal-keyphrase-count" style="color:var(--text-secondary);font-size:var(--text-sm)">${
           escapeHtml(t("journalKeyphrases.showing", {
@@ -187,11 +203,15 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
       );
     };
 
+    let loadMoreOpen = false;
     const loadMore = async () => {
+      if (loadMoreOpen) { return; }
+      loadMoreOpen = true;
       try {
         const next = await fetchMemoryPage(characterId, page + 1,);
         const nextItems = next.data ?? [];
         if (nextItems.length > 0) {
+          // eslint-disable-next-line no-restricted-syntax -- renderRows escapes every interpolated value (same audit as the rowsEl.innerHTML assignment above)
           rowsEl.insertAdjacentHTML("beforeend", renderRows(nextItems,),);
           loaded += nextItems.length;
         }
@@ -201,11 +221,15 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
         renderControls(page < nextTotalPages,);
       } catch {
         showToast("error", t("journalKeyphrases.loadMoreFailed",),);
+      } finally {
+        loadMoreOpen = false;
       }
     };
 
     renderControls(page < totalPages,);
   } catch {
+    if (!current()) { return; }
+    // eslint-disable-next-line no-restricted-syntax -- i18n string escapeHtml-d; only static p markup otherwise
     el.innerHTML = `<p style="color:var(--accent-red)">${escapeHtml(t("journalKeyphrases.loadFailed",),)}</p>`;
   }
 };

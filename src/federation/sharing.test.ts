@@ -20,8 +20,11 @@ import {
   advanceReservation,
   createInboundReservation,
   outstandingBytes,
+  PeerCapacityError,
+  PeerRequestError,
   releaseReservation,
   sweepExpiredReservations,
+  UntrustedPeerError,
 } from "./sharing";
 const SECRET = "mesh-test-psk";
 const cipher = pskCipher(SECRET,);
@@ -140,6 +143,121 @@ describe("inbound reservation", () => {
   });
 });
 
+describe("typed reservation errors", () => {
+  /** Capture a rejection so it can be asserted as a concrete error instance. */
+  async function rejectionOf(promise: Promise<unknown>,): Promise<unknown> {
+    try {
+      await promise;
+    } catch (error) {
+      return error;
+    }
+
+    throw new Error("expected promise to reject",);
+  }
+
+  test("error constructors set name, message, and are Error instances", () => {
+    const untrusted = new UntrustedPeerError("https://x.example",);
+    expect(untrusted,).toBeInstanceOf(Error,);
+    expect(untrusted,).toBeInstanceOf(UntrustedPeerError,);
+    expect(untrusted.name,).toBe("UntrustedPeerError",);
+    expect(untrusted.message,).toBe("untrusted peer: https://x.example",);
+
+    const capacity = new PeerCapacityError("https://y.example",);
+    expect(capacity,).toBeInstanceOf(Error,);
+    expect(capacity,).toBeInstanceOf(PeerCapacityError,);
+    expect(capacity.name,).toBe("PeerCapacityError",);
+    expect(capacity.message,).toBe("peer capacity exhausted: https://y.example",);
+
+    const request = new PeerRequestError("invalid size: -1",);
+    expect(request,).toBeInstanceOf(Error,);
+    expect(request,).toBeInstanceOf(PeerRequestError,);
+    expect(request.name,).toBe("PeerRequestError",);
+    expect(request.message,).toBe("invalid size: -1",);
+  });
+
+  test("unknown or pending peer rejects with UntrustedPeerError", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://pending.example", },);
+
+    const unknown = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "https://unknown.example",
+        contentHash: "abc",
+        sizeBytes: 1,
+      },),
+    );
+
+    expect(unknown,).toBeInstanceOf(UntrustedPeerError,);
+    expect((unknown as UntrustedPeerError).name,).toBe("UntrustedPeerError",);
+    expect((unknown as UntrustedPeerError).message,).toBe(
+      "untrusted peer: https://unknown.example",
+    );
+
+    const pending = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "https://pending.example",
+        contentHash: "abc",
+        sizeBytes: 1,
+      },),
+    );
+
+    expect(pending,).toBeInstanceOf(UntrustedPeerError,);
+  });
+
+  test("exhausted capacity rejects with PeerCapacityError", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, {
+      origin: "https://b.example",
+      state: "trusted",
+      capacityBytes: 10,
+    },);
+
+    const error = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "https://b.example",
+        contentHash: "a",
+        sizeBytes: 11,
+      },),
+    );
+
+    expect(error,).toBeInstanceOf(PeerCapacityError,);
+    expect((error as PeerCapacityError).name,).toBe("PeerCapacityError",);
+    expect((error as PeerCapacityError).message,).toBe(
+      "peer capacity exhausted: https://b.example",
+    );
+  });
+
+  test("invalid origin or non-positive size rejects with PeerRequestError", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+
+    const origin = await rejectionOf(
+      createInboundReservation(db, {
+        senderOrigin: "not a url",
+        contentHash: "a",
+        sizeBytes: 1,
+      },),
+    );
+
+    expect(origin,).toBeInstanceOf(PeerRequestError,);
+    expect((origin as PeerRequestError).name,).toBe("PeerRequestError",);
+    expect((origin as PeerRequestError).message,).toBe("invalid sender origin: not a url",);
+
+    for (const sizeBytes of [0, -5, NaN,]) {
+      const size = await rejectionOf(
+        createInboundReservation(db, {
+          senderOrigin: "https://b.example",
+          contentHash: "a",
+          sizeBytes,
+        },),
+      );
+
+      expect(size,).toBeInstanceOf(PeerRequestError,);
+      expect((size as PeerRequestError).name,).toBe("PeerRequestError",);
+    }
+  });
+});
+
 describe("reservation lifecycle", () => {
   test("reserve → push → confirm advances state", async () => {
     const { db, } = await createTestDb();
@@ -150,8 +268,8 @@ describe("reservation lifecycle", () => {
       sizeBytes: 12,
     },);
 
-    await advanceReservation(db, id, "pushed",);
-    await advanceReservation(db, id, "confirmed",);
+    await advanceReservation(db, { id, next: "pushed", },);
+    await advanceReservation(db, { id, next: "confirmed", },);
     const row = await db
       .selectFrom("mesh_reservations",)
       .select(["state",],)
@@ -170,7 +288,7 @@ describe("reservation lifecycle", () => {
       sizeBytes: 1,
     },);
 
-    await expect(advanceReservation(db, id, "confirmed",),).rejects.toThrow(
+    await expect(advanceReservation(db, { id, next: "confirmed", },),).rejects.toThrow(
       "illegal reservation transition",
     );
   });
@@ -203,6 +321,52 @@ describe("reservation lifecycle", () => {
 
     expect(row.state,).toBe("expired",);
   });
+
+  test("concurrent reserves cannot overcommit peer capacity", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", capacityBytes: 1000, },);
+
+    const results = await Promise.allSettled([
+      createInboundReservation(db, { senderOrigin: "https://b.example", contentHash: "a", sizeBytes: 1000, },),
+      createInboundReservation(db, { senderOrigin: "https://b.example", contentHash: "b", sizeBytes: 1000, },),
+    ],);
+
+    const rows = await db
+      .selectFrom("mesh_reservations",)
+      .select("id",)
+      .where("peer_origin", "=", "https://b.example",)
+      .execute();
+
+    expect(results.filter((r,) => r.status === "fulfilled").length,).toBe(1,);
+    expect(rows.length,).toBe(1,);
+  });
+
+  test("release cannot overwrite a concurrently confirmed reservation", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+    const id = await createInboundReservation(db, {
+      senderOrigin: "https://b.example",
+      contentHash: "abc",
+      sizeBytes: 1,
+    },);
+
+    await advanceReservation(db, { id, next: "pushed", },);
+
+    const [advanced, released,] = await Promise.allSettled([
+      advanceReservation(db, { id, next: "confirmed", },),
+      releaseReservation(db, id,),
+    ],);
+
+    const row = await db
+      .selectFrom("mesh_reservations",)
+      .select("state",)
+      .where("id", "=", id,)
+      .executeTakeFirstOrThrow();
+
+    // Whatever the interleaving, a successful confirm must never be overwritten.
+    if (advanced.status === "fulfilled") { expect(row.state,).toBe("confirmed",); }
+    if (released.status === "fulfilled" && advanced.status === "rejected") { expect(row.state,).toBe("released",); }
+  });
 });
 
 describe("delivery", () => {
@@ -229,6 +393,43 @@ describe("delivery", () => {
     expect(row.state,).toBe("confirmed",);
   });
 
+  test("an envelope that differs from its reservation is rejected", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+    await upsertPeer(db, { origin: "https://c.example", state: "trusted", },);
+    const mismatches = [
+      { senderOrigin: "https://c.example", hash: null, extraBytes: 0, },
+      { senderOrigin: "https://b.example", hash: "f".repeat(64,), extraBytes: 0, },
+      { senderOrigin: "https://b.example", hash: null, extraBytes: 1, },
+    ];
+
+    for (const [index, input,] of mismatches.entries()) {
+      const envelope = await sealed({
+        id: `mismatch-${index}`,
+        origin: "https://b.example",
+        clock: 5,
+      },);
+
+      const reservationId = await createInboundReservation(db, {
+        senderOrigin: input.senderOrigin,
+        contentHash: input.hash ?? envelope.hash,
+        sizeBytes: envelope.size + input.extraBytes,
+      },);
+
+      await expect(
+        receiveDelivery(db, envelope, cipher, { reservationId, },),
+      ).rejects.toThrow("reservation mismatch",);
+
+      const row = await db
+        .selectFrom("mesh_reservations",)
+        .select(["state",],)
+        .where("id", "=", reservationId,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.state,).toBe("reserved",);
+    }
+  });
+
   test("lower clock is stale; tampered hash throws", async () => {
     const { db, } = await createTestDb();
     expect(await receiveDelivery(db, await sealed({ clock: 10, },), cipher,),).toBe("stored",);
@@ -237,6 +438,52 @@ describe("delivery", () => {
     await expect(
       receiveDelivery(db, { ...tampered, hash: "0".repeat(64,), }, cipher,),
     ).rejects.toThrow("hash mismatch",);
+  });
+
+  test("severe-moderated inbound is rejected before recording; accepted inbound passes", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+    const moderated = await sealed({
+      id: "moderated",
+      origin: "https://b.example",
+      content: "this violent harassment is hateful",
+    },);
+
+    const reservationId = await createInboundReservation(db, {
+      senderOrigin: "https://b.example",
+      contentHash: moderated.hash,
+      sizeBytes: moderated.size,
+    },);
+
+    expect(
+      await receiveDelivery(db, moderated, cipher, { reservationId, },),
+    ).toBe("rejected",);
+
+    const recorded = await db
+      .selectFrom("mesh_deliveries",)
+      .select("content_id",)
+      .where("content_id", "=", "moderated",)
+      .execute();
+
+    expect(recorded,).toEqual([],);
+
+    const reservation = await db
+      .selectFrom("mesh_reservations",)
+      .select("state",)
+      .where("id", "=", reservationId,)
+      .executeTakeFirstOrThrow();
+
+    expect(reservation.state,).toBe("reserved",);
+
+    // Clean text stores; merely-moderate text also stores (the moderation
+    // hook suppresses only `severe`, and ingest mirrors that verdict).
+    expect(
+      await receiveDelivery(db, await sealed({ id: "clean", content: "hello mesh", clock: 2, },), cipher,),
+    ).toBe("stored",);
+
+    expect(
+      await receiveDelivery(db, await sealed({ id: "rude-only", content: "that was rude", clock: 3, },), cipher,),
+    ).toBe("stored",);
   });
 });
 
@@ -383,6 +630,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-1",
       content: "fan payload",
+      kind: "blob",
       clock: 7,
     },);
 
@@ -413,6 +661,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-2",
       content: "fallback payload",
+      kind: "blob",
       clock: 8,
     },);
 
@@ -442,6 +691,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-3",
       content: "partial payload",
+      kind: "blob",
       clock: 9,
     },);
 
@@ -466,7 +716,7 @@ describe("sender fan-out", () => {
       "https://a.example",
       { mode: "none", peers: [], },
       encryption,
-      { id: "fan-4", content: "nowhere", clock: 10, },
+      { id: "fan-4", content: "nowhere", kind: "blob", clock: 10, },
     );
 
     expect(result,).toEqual({ targets: [], stored: [], stale: [], failed: [], skipped: [], },);
@@ -493,7 +743,7 @@ describe("sender fan-out", () => {
       "https://a.example",
       POLICY,
       encryption,
-      { id: "fan-5", content: "eleven bytes!", clock: 11, },
+      { id: "fan-5", content: "eleven bytes!", kind: "blob", clock: 11, },
     );
 
     expect(result.skipped,).toHaveLength(1,);
@@ -517,6 +767,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-retry",
       content: "retry me",
+      kind: "blob",
       clock: 12,
     },);
 
@@ -556,6 +807,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-noconsent",
       content: "secret",
+      kind: "chat",
       chatId: "chat-noconsent",
       clock: 13,
     },);
@@ -597,6 +849,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-toctou",
       content: "secret",
+      kind: "chat",
       chatId: "chat-toctou",
       clock: 14,
     },);

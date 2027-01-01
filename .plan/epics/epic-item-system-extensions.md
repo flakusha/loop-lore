@@ -6,8 +6,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** In Progress
+**Status Note:** 2026-12-26 reconcile (dev @af2cc666a): foundation slices shipped — item-wave-1226 `1a1b00b47` (max_stack transfer/placement caps in `src/story/items/instances.ts`, transfer ownership/conditional writes, description cap via `ITEM_DESCRIPTION_MAX_LENGTH` in `src/generation/tools/create-item.ts`), item-wave-1226b `5f067c8ae` (prompt items section `src/assistant/prompt/sections/items.ts`, crafting grant `item_id` link), item-wave-1226c `9b96a864d` (`place_item`/`give_item` tools in `src/generation/tools/`, mig075 placement queue, owner item pictures). Core epic scope — durability degradation, richer item effects, stats drift, unique-item tracking, duplicate protection, OP-item management — remains unbuilt; not Done.
 **Priority:** High
 **Effort:** High
 **Issue:** `7cbf607`

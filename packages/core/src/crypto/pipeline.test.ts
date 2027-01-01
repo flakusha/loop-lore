@@ -184,6 +184,7 @@ describe("error paths", () => {
       "encrypt",
       "decrypt",
     ],);
+
     const encrypted = await compressThenEncrypt({ plaintext: SHORT_TEXT, chatKey: cryptoKey, keyId: KEY_ID, },);
     await expect(decryptThenDecompress(encrypted, wrongKey,),).rejects.toThrow("Decryption failed",);
   });
@@ -214,6 +215,7 @@ describe("error paths", () => {
       compAlgo?: string;
       key_id: string;
     };
+
     payload.algo = "aes-128-cbc";
     await expect(decryptThenDecompress(JSON.stringify(payload,), cryptoKey,),).rejects.toThrow(
       "Unsupported encryption algorithm",
@@ -230,6 +232,7 @@ describe("error paths", () => {
       compAlgo?: string;
       key_id: string;
     };
+
     // Tamper: flip last base64 char
     const lastChar = payload.enc[payload.enc.length - 1];
     const flipped = lastChar === "A" ? "B" : "A";
@@ -247,6 +250,7 @@ describe("error paths", () => {
       compAlgo?: string;
       key_id: string;
     };
+
     payload.nonce = payload.nonce.slice(0, -2,) + "AA";
     await expect(decryptThenDecompress(JSON.stringify(payload,), cryptoKey,),).rejects.toThrow();
   });

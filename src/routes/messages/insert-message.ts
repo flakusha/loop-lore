@@ -17,6 +17,7 @@ import type { ContentEncoding, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { type HttpStatusCode, jsonResponse, } from "../http-utils";
 import { ParentMessageNotFoundError, ParentMessageNotInChatError, } from "./parent-message-errors";
+import { attachMessageAttachments, } from "./post";
 import { insertUserMessageWithRetry, SwipeInsertExhaustedError, } from "./swipe-race-insert";
 
 /** Everything the INSERT needs; `id` is pre-allocated by the caller. */
@@ -31,6 +32,10 @@ export interface InsertUserMessageParams {
   storedPlaintext: string | null;
   contentEncoding: ContentEncoding;
   idempotencyKey: string | null;
+  /** Attachments linked + persisted atomically with the message row. */
+  attachments?: { assetId: string; order?: number; caption?: string; label?: string }[];
+  /** Required owner for ownership validation when attachments are supplied. */
+  attachmentOwnerId?: string;
   /** Writes Elysia's response status before the guard error is thrown. */
   setStatus?: (status: number,) => void;
 }
@@ -65,6 +70,8 @@ export async function insertUserMessageRow(
     storedPlaintext,
     contentEncoding,
     idempotencyKey,
+    attachments,
+    attachmentOwnerId,
     setStatus,
   } = params;
 
@@ -102,7 +109,18 @@ export async function insertUserMessageRow(
         idempotencyKey,
       },);
 
-      if (result.replayedId) { replayedId = result.replayedId; }
+      if (result.replayedId) {
+        replayedId = result.replayedId;
+        return;
+      }
+
+      if (attachments && attachments.length > 0) {
+        if (attachmentOwnerId === undefined) {
+          throw new Error("attachmentOwnerId is required when attachments are supplied",);
+        }
+
+        await attachMessageAttachments(trx, id, attachments, attachmentOwnerId,);
+      }
     },);
   } catch (err) {
     if (err instanceof ParentMessageNotFoundError) {

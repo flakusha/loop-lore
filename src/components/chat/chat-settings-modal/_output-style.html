@@ -1,0 +1,118 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<div class="form-group">
+  <label class="form-label" for="settings-output-style" x-text="t('chatSettings.outputStyle')"></label>
+  <select
+    class="form-input"
+    id="settings-output-style"
+    x-model="_outputStylePreset"
+    data-testid="settings-output-style"
+  >
+    <option value="" x-text="t('chatSettings.styleNone')"></option>
+    <option value="neutral" x-text="t('chatSettings.styleNeutral')"></option>
+    <option value="high_fantasy" x-text="t('chatSettings.styleHighFantasy')"></option>
+    <option value="sci_fi" x-text="t('chatSettings.styleSciFi')"></option>
+    <option value="modern" x-text="t('chatSettings.styleModern')"></option>
+    <option value="noir" x-text="t('chatSettings.styleNoir')"></option>
+    <option value="cyberpunk" x-text="t('chatSettings.styleCyberpunk')"></option>
+    <option value="pulp" x-text="t('chatSettings.stylePulp')"></option>
+    <option value="literary" x-text="t('chatSettings.styleLiterary')"></option>
+    <option value="horror" x-text="t('chatSettings.styleHorror')"></option>
+    <option value="western" x-text="t('chatSettings.styleWestern')"></option>
+  </select>
+  <div x-show="_outputStylePreset !== ''" style="margin-top: var(--space-2)">
+    <label
+      class="form-label"
+      for="settings-output-style-intensity"
+      x-text="t('chatSettings.styleIntensity', { value: _outputStyleIntensity })"
+    >
+    </label>
+    <input
+      type="range"
+      id="settings-output-style-intensity"
+      min="0"
+      max="1"
+      step="0.05"
+      x-model.number="_outputStyleIntensity"
+      data-testid="settings-output-style-intensity"
+    />
+    <small
+      style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+      x-text="t('chatSettings.styleIntensityHint')"
+    >
+    </small>
+  </div>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-output-style-pov" x-text="t('chatSettings.pointOfView')"></label>
+  <select
+    class="form-input"
+    id="settings-output-style-pov"
+    x-model="_outputStylePov"
+    data-testid="settings-output-style-pov"
+  >
+    <option value="" x-text="t('chatSettings.povUnset')"></option>
+    <option value="first" x-text="t('chatSettings.povFirst')"></option>
+    <option value="third" x-text="t('chatSettings.povThird')"></option>
+    <option value="second" x-text="t('chatSettings.povSecond')"></option>
+    <option value="narrator" x-text="t('chatSettings.povNarrator')"></option>
+  </select>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-output-style-verbosity" x-text="t('chatSettings.verbosity')"></label>
+  <select
+    class="form-input"
+    id="settings-output-style-verbosity"
+    x-model="_outputStyleVerbosity"
+    data-testid="settings-output-style-verbosity"
+  >
+    <option value="" x-text="t('chatSettings.verbosityUnset')"></option>
+    <option value="terse" x-text="t('chatSettings.verbosityTerse')"></option>
+    <option value="balanced" x-text="t('chatSettings.verbosityBalanced')"></option>
+    <option value="lush" x-text="t('chatSettings.verbosityLush')"></option>
+  </select>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-carriage" x-text="t('chatSettings.carriage')"></label>
+  <input
+    type="checkbox"
+    id="settings-carriage"
+    x-model="_carriageEnabled"
+    data-testid="settings-carriage-toggle"
+  />
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.carriageHint')"
+  >
+  </small>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-response-length" x-text="t('chatSettings.responseLength')"></label>
+  <select
+    class="form-input"
+    id="settings-response-length"
+    x-model="_responseLengthPreset"
+    data-testid="settings-response-length"
+  >
+    <option value="short" x-text="t('chatSettings.lengthShort')"></option>
+    <option value="medium" x-text="t('chatSettings.lengthMedium')"></option>
+    <option value="long" x-text="t('chatSettings.lengthLong')"></option>
+    <option value="custom" x-text="t('chatSettings.lengthCustom')"></option>
+  </select>
+  <div
+    x-show="_responseLengthPreset === 'custom'"
+    style="margin-top: var(--space-2)"
+  >
+    <input
+      type="number"
+      class="form-input"
+      x-model.number="_responseLengthCustom"
+      min="50"
+      max="2000"
+      step="50"
+      :placeholder="t('chatSettings.lengthCustomPlaceholder')"
+      data-testid="settings-response-length-custom"
+    />
+  </div>
+</div>

@@ -16,6 +16,7 @@ import { safeFetch as realFetch, } from "../../utils";
 import type { FetchResult, } from "../../utils/safe-fetch/types";
 import type { CommandDescriptor, CommandListResult, } from "./api";
 import { loadCommands, setFetch, } from "./api";
+import { routeClientCommand, } from "./client-commands";
 import {
   CommandCompleter,
   matchCommands,
@@ -24,6 +25,12 @@ import {
   REGEN_ACTIONS,
   valveUsageLine,
 } from "./commands";
+import type { ChatHost, } from "./types";
+
+/** Bun augments fetch with `preconnect`; a plain stub needs this cast. */
+function asFetch(respond: () => Promise<Response>,): typeof fetch {
+  return respond as unknown as typeof fetch;
+}
 
 const REGISTRY: CommandDescriptor[] = [
   { name: "reset", descriptionKey: "commands.reset", },
@@ -269,7 +276,7 @@ it("shows the regen action vocabulary for /regen", async () => {
   harness.completer.update("/regen",);
   await settle();
 
-  expect(harness.completer.hint(),).toContain("<try-again|add-details|more-concise>",);
+  expect(harness.completer.hint(),).toContain("<try-again|add-details|more-concise|custom>",);
 });
 
 it("switches to the usage hint while arguments are being typed", async () => {
@@ -343,5 +350,140 @@ describe("loadCommands", () => {
   it("reports a thrown transport error instead of rejecting", async () => {
     setFetch(() => Promise.reject(new Error("ECONNREFUSED",),));
     expect(await loadCommands(undefined, null,),).toEqual({ ok: false, error: "ECONNREFUSED", },);
+  });
+});
+
+describe("routeClientCommand", () => {
+  it("passes an unrecognised slash command through to the branch dispatcher", async () => {
+    const errors: string[] = [];
+    const host = {
+      chatId: "chat-1",
+      sessionToken: "tok" as string | undefined,
+      showError(message: string,) {
+        errors.push(message,);
+      },
+      addMessage() {},
+    } as unknown as ChatHost;
+
+    expect(await routeClientCommand(host, "/unknown",),).toBe(false,);
+    expect(errors,).toEqual([],);
+  });
+
+  it("routes /chars to the character dispatcher", async () => {
+    const messages: string[] = [];
+    const host = {
+      chatId: "chat-1",
+      sessionToken: "tok" as string | undefined,
+      showError() {},
+      addMessage(message: { content: string },) {
+        messages.push(message.content,);
+      },
+    } as unknown as ChatHost;
+
+    const originalFetch = globalThis.fetch;
+    const actorBody = JSON.stringify({ data: [{ id: "actor-7", display_name: "Bob", },], },);
+    globalThis.fetch = asFetch(async () =>
+      new Response(actorBody, {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },)
+    );
+
+    try {
+      expect(await routeClientCommand(host, "/chars",),).toBe(true,);
+      expect(messages[0],).toBe(
+        "Characters:\n1. Bob (actor-7)\n/chars <n> to start a chat.",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+describe("arg completion", () => {
+  it("shows, cycles, and accepts asset-delete id candidates", async () => {
+    const hints: Array<string | null> = [];
+    const completer = new CommandCompleter({
+      loadRegistry: () =>
+        Promise.resolve({ ok: true, data: [{ name: "asset-delete", descriptionKey: "commands.asset_delete", },], },),
+      loadArgCandidates: (command: string,) => {
+        if (command === "asset-delete") {
+          return Promise.resolve([
+            { value: "asset-1", label: "asset-1 photo.png", },
+            { value: "asset-2", label: "asset-2 doc.txt", },
+          ],);
+        }
+
+        return Promise.resolve([],);
+      },
+      onChange: () => {
+        hints.push(completer.hint(),);
+      },
+    },);
+
+    completer.update("/asset-delete ",);
+    await settle();
+
+    expect(completer.hint(),).toContain("asset-1 photo.png",);
+    expect(completer.hint(),).toContain("asset-2 doc.txt",);
+    expect(completer.hint(),).toContain("Tab: cycle",);
+
+    expect(completer.cycle(),).toBe(true,);
+    expect(completer.accept(),).toBe("/asset-delete asset-1 ",);
+
+    completer.update("/asset-delete ",);
+    await settle();
+    completer.cycle();
+    completer.cycle();
+    expect(completer.accept(),).toBe("/asset-delete asset-2 ",);
+  });
+
+  it("shows and accepts react emoji candidates", async () => {
+    const completer = new CommandCompleter({
+      loadRegistry: () =>
+        Promise.resolve({ ok: true, data: [{ name: "react", descriptionKey: "commands.react", },], },),
+      loadArgCandidates: (command: string,) => {
+        if (command === "react") {
+          return Promise.resolve([{ value: "👍", }, { value: "❤️", }, { value: "😂", },],);
+        }
+
+        return Promise.resolve([],);
+      },
+      onChange: () => {},
+    },);
+
+    completer.update("/react ",);
+    await settle();
+
+    expect(completer.hint(),).toContain("👍",);
+    expect(completer.hint(),).toContain("Tab: cycle",);
+    expect(completer.cycle(),).toBe(true,);
+    expect(completer.accept(),).toBe("/react 👍 ",);
+  });
+
+  it("falls back to usage hint when no candidates or no provider", async () => {
+    const withProvider = new CommandCompleter({
+      loadRegistry: () =>
+        Promise.resolve({ ok: true, data: [{ name: "asset-delete", descriptionKey: "commands.asset_delete", },], },),
+      loadArgCandidates: () => Promise.resolve([],),
+      onChange: () => {},
+    },);
+
+    withProvider.update("/asset-delete ",);
+    await settle();
+    // No candidates => fallback to old settled behavior (no usage line => null hint).
+    expect(withProvider.hint(),).toBeNull();
+    expect(withProvider.cycle(),).toBe(false,);
+    expect(withProvider.accept(),).toBeNull();
+
+    const noProvider = new CommandCompleter({
+      loadRegistry: () => Promise.resolve({ ok: true, data: USAGE_REGISTRY, },),
+      onChange: () => {},
+    },);
+
+    noProvider.update("/rewrite --style dr",);
+    await settle();
+    expect(noProvider.hint(),).toContain("--style",);
+    expect(noProvider.hint(),).not.toContain("Tab: cycle",);
   });
 });

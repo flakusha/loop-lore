@@ -13,48 +13,54 @@
 
 import { MIN_PII_SECRET_LENGTH, } from "../../config/load/pii-safety";
 import { type SetupCheck, setupChecks, } from "../../routes/setup/checks";
-import { type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+  type SystemMessageParam,
+} from "./registry";
 
 /**
  * Operator-safe next step per stable check id. Static text on purpose: never
  * interpolated with env values, probe errors, or filesystem paths.
  */
-const NEXT_STEPS: Record<string, string> = {
-  "env.pii": `Set the PII secret env vars to at least ${MIN_PII_SECRET_LENGTH} characters (openssl rand -base64 48).`,
-  "provider.health": "Connect at least one provider in the admin provider settings, then re-run /doctor.",
-  "smk": "Set SERVER_ENCRYPTION_KEY and restart so message encryption activates.",
-  "model.roles": "Point the main model role at a configured provider and model.",
-  "native": "Native module unavailable — the pure-JS fallback is active; no action required.",
-  "tls": "Set the TLS key/certificate paths in server config to enable TLS.",
+const NEXT_STEPS: Record<string, SystemMessageDescriptor> = {
+  "env.pii": msg("assistant.doctor.nextEnvPii", { min: MIN_PII_SECRET_LENGTH, },),
+  "provider.health": msg("assistant.doctor.nextProviderHealth",),
+  "smk": msg("assistant.doctor.nextSmk",),
+  "model.roles": msg("assistant.doctor.nextModelRoles",),
+  "native": msg("assistant.doctor.nextNative",),
+  "tls": msg("assistant.doctor.nextTls",),
 };
 
 /** Guidance for a check id the map does not know yet (never the raw hint). */
-const FALLBACK_STEP = "See GET /api/v1/setup/state for details, then re-run /doctor.";
+const FALLBACK_STEP = msg("assistant.doctor.nextFallback",);
 
 /**
  * Render setup checks as guided output: ids + ok/off + next steps only.
  * @param checks - The `setupChecks` probe results, in stable order
- * @returns Markdown block listing every check with guidance for the failing ones
+ * @returns Report descriptor listing every check with guidance for the failing ones
  */
-export function renderDoctorReport(checks: SetupCheck[],): string {
+export function renderDoctorReport(checks: SetupCheck[],): SystemMessageDescriptor {
   const passed = checks.filter((check,) => check.ok).length;
-  const lines = [`**Doctor:** ${passed} of ${checks.length} setup checks passing.`, "",];
+  const lines: SystemMessageParam[] = [msg("assistant.doctor.summary", { passed, total: checks.length, },), "",];
   for (const check of checks) {
     if (check.ok) {
-      lines.push(`- ✅ \`${check.id}\` — ok`,);
+      lines.push(msg("assistant.doctor.okLine", { id: check.id, },),);
     } else {
-      lines.push(`- ❌ \`${check.id}\` — off — ${NEXT_STEPS[check.id] ?? FALLBACK_STEP}`,);
+      lines.push(msg("assistant.doctor.offLine", { id: check.id, step: NEXT_STEPS[check.id] ?? FALLBACK_STEP, },),);
     }
   }
 
-  return lines.join("\n",);
+  return msg("assistant.doctor.report", { lines, },);
 }
 
 registerCommand("doctor", async (_args, ctx,): Promise<CommandResult> => {
   if (!ctx.config) {
-    return { systemMessage: "**Doctor unavailable:** no app config in command context.", handled: true, };
+    return sys("assistant.doctor.noConfig",);
   }
 
   const checks = await setupChecks(ctx.config, ctx.db,);
-  return { systemMessage: renderDoctorReport(checks,), handled: true, };
+  return sys(renderDoctorReport(checks,),);
 }, { capabilities: ["read-chat",], },);

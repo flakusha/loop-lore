@@ -15,9 +15,12 @@
  * on `template_id` so the two child kinds never collide.
  */
 import { Elysia, t, } from "elysia";
-import { checkChatAccess, createChat, isChatOwner, } from "../../chat/service";
-import { Name, } from "../../validation/schemas/primitives";
+import { checkChatAccess, createChat, } from "../../chat/service";
+import { withTransaction, } from "../../db/transaction";
+import { ErrorResponse, Name, SuccessResponse, } from "../../validation/schemas/primitives";
 import { jsonCreated, jsonResponse, notFoundResponse as notFound, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { requireChatManager, } from "./chat-manager-guard";
 import type { HandlerOpts, } from "./types";
 
 /** Body for `POST /api/chats/:id/side` — create a side-channel. */
@@ -44,10 +47,10 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
       // NO template — migrate children are excluded).
       .get(
         `${prefix}/chats/:id/side`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -72,12 +75,19 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ sideChannels, },);
         },
-        { params: ChatIdOnlyParams, },
+        {
+          params: ChatIdOnlyParams,
+          response: {
+            200: SuccessResponse,
+            401: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       // Create a side-channel: child chat inheriting parent type/mode/world/participants.
       .post(
         `${prefix}/chats/:id/side`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const id = (ctx.params as { id: string }).id;
@@ -90,41 +100,52 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
             .executeTakeFirst();
 
           if (!parent) { return notFound("Chat not found",); }
-          if (!(await isChatOwner(database, id, userId,))) { return notFound("Chat not found",); }
+          const userRole = requestAuth(ctx,).userRole;
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
-          const newChatId = await createChat(database, {
-            name: body.name ?? `${parent.name} (side)`,
-            type: parent.type,
-            mode: parent.mode,
-            createdBy: userId,
-            worldId: parent.world_id,
-            currentLocationId: parent.current_location_id,
-            parentChatId: id,
-          },);
+          const newChatId = await withTransaction(database, async (trx,) => {
+            const createdId = await createChat(trx, {
+              name: body.name ?? `${parent.name} (side)`,
+              type: parent.type,
+              mode: parent.mode,
+              createdBy: userId,
+              worldId: parent.world_id,
+              currentLocationId: parent.current_location_id,
+              parentChatId: id,
+            },);
 
-          // Inherit parent participants (owner + members) so a side-channel
-          // shares the group's cast. Owner is added by createChat; copy others.
-          const members = await database
-            .selectFrom("chat_participants",)
-            .select("actor_id",)
-            .where("chat_id", "=", id,)
-            .where("role_in_chat", "!=", "owner",)
-            .execute();
+            // Inherit parent participants (owner + members) so a side-channel
+            // shares the group's cast. Owner is added by createChat; copy others.
+            const members = await trx
+              .selectFrom("chat_participants",)
+              .select("actor_id",)
+              .where("chat_id", "=", id,)
+              .where("role_in_chat", "!=", "owner",)
+              .execute();
 
-          for (const m of members) {
-            try {
-              await database
+            for (const m of members) {
+              await trx
                 .insertInto("chat_participants",)
-                .values({ chat_id: newChatId, actor_id: m.actor_id, role_in_chat: "member", },)
+                .values({ chat_id: createdId, actor_id: m.actor_id, role_in_chat: "member", },)
+                .onConflict((oc,) => oc.doNothing())
                 .execute();
-            } catch {
-              /* skip duplicate */
             }
-          }
+
+            return createdId;
+          },);
 
           return jsonCreated({ id: newChatId, },);
         },
-        { params: ChatIdOnlyParams, body: SideChannelCreateBody, },
+        {
+          params: ChatIdOnlyParams,
+          body: SideChannelCreateBody,
+          response: {
+            201: SuccessResponse,
+            401: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
   );
 }

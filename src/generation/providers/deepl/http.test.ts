@@ -5,8 +5,9 @@
 // guard, error mapping (401/403/456, 429 + retry-after, 5xx, other 4xx) and
 // the shared retry policy in front of fetchRaw.
 import { describe, expect, test, } from "bun:test";
+import { combineAbortSignals, } from "../http-shared";
 import { ProviderError, } from "../types";
-import { combineAbortSignals, fetchRaw, fetchWithRetry, handleErrorResponse, } from "./http";
+import { fetchRaw, fetchWithRetry, handleErrorResponse, } from "./http";
 import type { DeepLState, } from "./types";
 
 const state: DeepLState = {

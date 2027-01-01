@@ -1,0 +1,5 @@
+# Plugins configuration example
+# Domain: plugins — additional plugin scan roots (local origin)
+
+[plugins]
+roots = [] # additional scan roots after built-ins; absolute as-is, relative from repo root; empty/absent keeps built-ins

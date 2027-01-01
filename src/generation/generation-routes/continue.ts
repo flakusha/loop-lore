@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 import type { Kysely, } from "kysely";
-import { checkChatAccess, } from "../../chat/service";
 import { GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { chatPausedResponse, isChatPaused, } from "../chat-pause";
+import type { ContinueResponse, } from "../types";
+
+import { checkChatAccess, } from "../../chat/service";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { getPartialContent, } from "../continuation";
-import type { ContinueResponse, } from "../types";
+import { isGenerationHeld, } from "../global-hold";
 
 // ── Route: Continue generation ────────────────────────────
 
@@ -64,8 +66,18 @@ export async function handleContinueGeneration(
 
   // Authorization: only admin, creator, or a participant may continue a
   // generation in this chat (BUG-generation-control-plane-routes-lack-authorization).
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  // Per-chat pause hold: refused after auth so non-members keep the 403
+  // (no pause oracle) and before any continuation work.
+  if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }
 
   const lastAttempt = await db
     .selectFrom("generation_attempts",)

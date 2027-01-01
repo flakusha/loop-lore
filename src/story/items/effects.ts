@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { isRecord, } from "../../utils";
 import type { ItemInstance, } from "./types";
 
 /** Item effects stored in an item definition's properties.effects array. */
@@ -15,10 +16,6 @@ export class InvalidItemEffectsError extends Error {
     super(message,);
     this.name = "InvalidItemEffectsError";
   }
-}
-
-function isRecord(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
 }
 
 function isNonEmptyString(value: unknown,): value is string {

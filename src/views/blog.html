@@ -21,7 +21,7 @@
         <input
           class="form-input list-search"
           type="search"
-          placeholder="{{{t("blog.searchPosts")}}}"
+          placeholder='{{{t("blog.searchPosts")}}}'
           x-bind:aria-label="t('blog.searchPosts')"
           x-model="store._blogFilter"
           x-on:input="store.searchPosts(store._blogFilter)"
@@ -34,6 +34,16 @@
             data-testid="blog-tag-clear"
           >
             <span x-text="'#' + store._blogTag"></span> ✕
+          </button>
+        </template>
+        <template x-if="store._blogAuthor !== null">
+          <button
+            class="btn btn-secondary btn-sm"
+            x-on:click="setAuthor(null)"
+            data-testid="blog-author-clear"
+            x-bind:title="t('blog.clearAuthorFilter')"
+          >
+            <span x-text="t('blog.author') + ': ' + store._blogAuthor"></span> ✕
           </button>
         </template>
       </div>
@@ -87,7 +97,7 @@
             />
           </div>
           <template x-if="formError !== '' || (store._blogError !== '' && store._blogError !== null)">
-            <div class="form-error" data-testid="blog-form-error" x-text="t('errors.createFailed')"></div>
+            <div class="form-error" data-testid="blog-form-error" x-text="t('errors.createFailed')" role="alert"></div>
           </template>
           <div style="display: flex; gap: var(--space-2)">
             <button class="btn btn-primary" x-on:click="submitPost()" data-testid="blog-form-submit">
@@ -128,6 +138,12 @@
               >
               </div>
               <div style="display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-1); flex-wrap: wrap">
+                <button
+                  class="btn btn-secondary btn-sm"
+                  x-on:click.stop="setAuthor(p.author_id)"
+                  data-testid="post-author"
+                  x-text="t('blog.author') + ': ' + p.author_id"
+                ></button>
                 <span class="badge" x-text="p.visibility"></span>
                 <template x-for="tag in (p.tags ?? [])" :key="tag">
                   <button
@@ -148,7 +164,14 @@
           <button class="btn btn-secondary btn-sm" x-on:click="backToList()" data-testid="blog-back">←</button>
           <h2 x-text="selected.title"></h2>
           <div style="display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); flex-wrap: wrap">
+            <button
+              class="btn btn-secondary btn-sm"
+              x-on:click="setAuthor(selected.author_id)"
+              data-testid="post-detail-author"
+              x-text="t('blog.author') + ': ' + selected.author_id"
+            ></button>
             <span class="badge" x-text="selected.visibility"></span>
+            <span class="badge" x-text="selected.status"></span>
             <button
               class="btn btn-secondary btn-sm"
               x-on:click="toggleFollow()"
@@ -156,6 +179,15 @@
               x-text="following ? t('blog.unfollow') : t('blog.follow')"
             ></button>
           </div>
+          <template x-if="isAdmin">
+            <div style="display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); flex-wrap: wrap" data-testid="blog-mod-post">
+              <span x-text="t('blog.moderate')"></span>
+              <button class="btn btn-secondary btn-sm" x-on:click="moderatePost(selected.id, 'draft')" data-testid="blog-mod-post-draft" x-text="t('blog.statusDraft')"></button>
+              <button class="btn btn-secondary btn-sm" x-on:click="moderatePost(selected.id, 'published')" data-testid="blog-mod-post-published" x-text="t('blog.statusPublished')"></button>
+              <button class="btn btn-secondary btn-sm" x-on:click="moderatePost(selected.id, 'hidden')" data-testid="blog-mod-post-hidden" x-text="t('blog.statusHidden')"></button>
+              <button class="btn btn-secondary btn-sm" x-on:click="moderatePost(selected.id, 'disabled')" data-testid="blog-mod-post-disabled" x-text="t('blog.statusDisabled')"></button>
+            </div>
+          </template>
           <div class="post-body" x-html="renderBody(selected.body)"></div>
 
           <template x-if="store._blogSources.length > 0">
@@ -189,11 +221,20 @@
                   x-text="t('blog.reply')"
                   data-testid="blog-reply"
                 ></button>
+                <span class="badge" x-text="fc.comment.status"></span>
+                <template x-if="isAdmin">
+                  <span style="display: inline-flex; gap: var(--space-1); align-items: center" data-testid="blog-mod-comment">
+                    <span x-text="t('blog.moderate')"></span>
+                    <button class="btn btn-secondary btn-sm" x-on:click="moderateComment(fc.comment.id, 'visible')" data-testid="blog-mod-comment-visible" x-text="t('blog.statusVisible')"></button>
+                    <button class="btn btn-secondary btn-sm" x-on:click="moderateComment(fc.comment.id, 'hidden')" data-testid="blog-mod-comment-hidden" x-text="t('blog.statusHidden')"></button>
+                    <button class="btn btn-secondary btn-sm" x-on:click="moderateComment(fc.comment.id, 'deleted')" data-testid="blog-mod-comment-deleted" x-text="t('blog.statusDeleted')"></button>
+                  </span>
+                </template>
               </div>
             </template>
             <template x-if="replyTo !== null">
               <div style="margin-bottom: var(--space-2)">
-                <button class="btn btn-secondary btn-sm" x-on:click="startReply(null)">✕</button>
+                <button class="btn btn-secondary btn-sm" x-on:click="startReply(null)" :aria-label="t('common.close')">✕</button>
               </div>
             </template>
             <div style="display: flex; gap: var(--space-2)">
@@ -211,7 +252,7 @@
               </button>
             </div>
             <template x-if="store._blogError !== '' && store._blogError !== null">
-              <div class="form-error" data-testid="blog-comment-error" x-text="store._blogError"></div>
+              <div class="form-error" data-testid="blog-comment-error" x-text="store._blogError" role="alert"></div>
             </template>
           </div>
         </div>

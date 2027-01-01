@@ -21,20 +21,31 @@ function createApp(db: Kysely<DB>, userId: string | null,): Elysia {
 describe("notificationsRoutes", () => {
   let db: Kysely<DB>;
   const userId = uid();
+  const otherUserId = uid();
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
     ({ db, } = await createTestDb());
     await db
       .insertInto("users",)
-      .values({
-        id: userId,
-        username: `u-${userId}`,
-        display_name: "U",
-        role: "solo",
-        status: "active",
-        settings: "{}",
-      },)
+      .values([
+        {
+          id: userId,
+          username: `u-${userId}`,
+          display_name: "U",
+          role: "solo",
+          status: "active",
+          settings: "{}",
+        },
+        {
+          id: otherUserId,
+          username: `u-${otherUserId}`,
+          display_name: "Other",
+          role: "solo",
+          status: "active",
+          settings: "{}",
+        },
+      ],)
       .execute();
   },);
 
@@ -98,6 +109,76 @@ describe("notificationsRoutes", () => {
     const countRes = await app.handle(new Request("http://localhost/api/notifications/unread-count",),);
     const countBody = (await countRes.json()) as { count: number };
     expect(countBody.count,).toBe(0,);
+  });
+
+  test("foreign notification id is 404 on PATCH and DELETE and stays untouched", async () => {
+    const svc = new NotificationService(db,);
+    await svc.create({ userId: otherUserId, type: NotificationType.Mention, title: "theirs", },);
+    const rows = await db
+      .selectFrom("notifications",)
+      .select("id",)
+      .where("user_id", "=", otherUserId,)
+      .execute();
+
+    const foreignId = rows[0]!.id;
+
+    const app = createApp(db, userId,);
+    const patch = await app.handle(
+      new Request(`http://localhost/api/notifications/${foreignId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ read: true, },),
+      },),
+    );
+
+    expect(patch.status,).toBe(404,);
+
+    const del = await app.handle(
+      new Request(`http://localhost/api/notifications/${foreignId}`, { method: "DELETE", },),
+    );
+
+    expect(del.status,).toBe(404,);
+
+    const row = await db
+      .selectFrom("notifications",)
+      .select(["read",],)
+      .where("id", "=", foreignId,)
+      .executeTakeFirst();
+
+    expect(row?.read,).toBe("unread",);
+  });
+
+  test("PATCH a missing id is 404 and read:false is rejected", async () => {
+    const app = createApp(db, userId,);
+    const missing = await app.handle(
+      new Request(`http://localhost/api/notifications/${uid()}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ read: true, },),
+      },),
+    );
+
+    expect(missing.status,).toBe(404,);
+
+    const svc = new NotificationService(db,);
+    await svc.create({ userId, type: NotificationType.System, title: "still unread", },);
+    const row = await db
+      .selectFrom("notifications",)
+      .select("id",)
+      .where("user_id", "=", userId,)
+      .where("read", "=", "unread",)
+      .executeTakeFirst();
+
+    const unmark = await app.handle(
+      new Request(`http://localhost/api/notifications/${row!.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ read: false, },),
+      },),
+    );
+
+    expect(unmark.status,).toBeGreaterThanOrEqual(400,);
+    expect(unmark.status,).toBeLessThan(500,);
   });
 
   test("preferences get + patch", async () => {

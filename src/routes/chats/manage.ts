@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+// size-allow: 285
+
+import { Elysia, t, } from "elysia";
 import {
   checkChatAccess,
   checkChatSettingsAccess,
@@ -10,8 +12,16 @@ import {
   migrateChat,
   updateChat,
 } from "../../chat/service";
+import { getOwnedTemplate, } from "../../generation/template-service";
 import { jsonParseOr, } from "../../utils";
-import { ChatIdParams, ChatMigrateBody, ChatRenameBody, ChatUpdateBody, } from "../../validation/schemas";
+import {
+  ChatIdParams,
+  ChatMigrateBody,
+  ChatRenameBody,
+  ChatUpdateBody,
+  ErrorResponse,
+  SuccessResponse,
+} from "../../validation/schemas";
 import {
   extractAuth,
   forbiddenResponse as forbidden,
@@ -24,8 +34,11 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { archiveRoutes, } from "./archive-routes";
+import { convertToGroupRoutes, } from "./convert-to-group";
 import { gmGuidanceRoutes, } from "./gm-guidance";
+import { promptSectionsRoutes, } from "./prompt-sections";
 import { promptTemplateRoutes, } from "./prompt-template";
 import { turnSkipRoutes, } from "./turn-skip-routes";
 import type { HandlerOpts, } from "./types";
@@ -42,10 +55,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-manage", },)
       .post(
         `${prefix}/chats/:id/migrate`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatMigrateBody.static;
 
@@ -64,16 +77,26 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               ? HttpStatus.NotFound
               : (result.code === "forbidden" ? HttpStatus.Forbidden : HttpStatus.BadRequest);
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonCreated({ newChatId: result.newChatId, sourceChatId: result.sourceChatId, },);
         },
-        { body: ChatMigrateBody, params: ChatIdParams, },
+        {
+          body: ChatMigrateBody,
+          params: ChatIdParams,
+          response: {
+            201: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
       .get(
         `${prefix}/chats/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           // Guest-open read: public chats admit the synthetic guest tier
           // (userId null). Mutations below keep requireUserId.
           const { userId, userRole, } = extractAuth(ctx,);
@@ -89,14 +112,14 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             character_id: result.characterId,
           },);
         },
-        { params: ChatIdParams, },
+        { params: ChatIdParams, response: { 200: SuccessResponse, 404: ErrorResponse, }, },
       )
       .put(
         `${prefix}/chats/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatUpdateBody.static;
 
@@ -105,7 +128,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           // Only pass key-mechanic fields when the client explicitly sent them —
           // Elysia defaults optional enums (mode → "direct", turnStrategy →
-          // "round_robin"), which would otherwise trip the online immutability guard.
+          // "round_robin", and inside gmConfig assistantRole → "off", type →
+          // "llm"), which would otherwise trip the online immutability guard.
+          // gmConfig is a mixed blob: use the raw sub-key set for the guard so
+          // schema-injected defaults are not mistaken for GM-execution edits.
           let rawBody: Record<string, unknown> = {};
           const rawText = (ctx as { rawBodyText?: string }).rawBodyText;
           if (rawText) {
@@ -113,6 +139,12 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
 
           const hasExplicit = (key: string,) => key in rawBody;
+          const rawGmConfig = rawBody.gmConfig;
+
+          if (body.promptTemplateId) {
+            const ownedTemplate = await getOwnedTemplate(database, body.promptTemplateId, userId,);
+            if (!ownedTemplate) { return jsonError("Template not found", HttpStatus.BadRequest,); }
+          }
 
           const result = await updateChat(database, id, {
             name: body.name,
@@ -122,14 +154,20 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             isPinned: body.isPinned,
             isPaused: body.isPaused,
             freezePanel: body.freezePanel,
-            gmConfig: hasExplicit("gmConfig",) ? body.gmConfig : undefined,
+            gmConfig: rawGmConfig && typeof rawGmConfig === "object"
+              ? rawGmConfig as typeof body.gmConfig
+              : undefined,
             renderingOverride: hasExplicit("renderingOverride",) ? body.renderingOverride : undefined,
             thinkingVisibility: body.thinkingVisibility,
             promptOverride: hasExplicit("promptOverride",) ? body.promptOverride : undefined,
+            promptTemplateId: hasExplicit("promptTemplateId",) ? body.promptTemplateId : undefined,
+            authorNote: hasExplicit("authorNote",) ? body.authorNote : undefined,
             quickReplies: hasExplicit("quickReplies",) ? body.quickReplies : undefined,
             outputStylePreset: hasExplicit("outputStylePreset",) ? body.outputStylePreset : undefined,
             customInstructions: hasExplicit("customInstructions",) ? body.customInstructions : undefined,
             autonomyConfig: hasExplicit("autonomyConfig",) ? body.autonomyConfig : undefined,
+            streaming: hasExplicit("streaming",) ? body.streaming : undefined,
+            chatPin: hasExplicit("chatPin",) ? body.chatPin : undefined,
             userRole,
           },);
 
@@ -145,7 +183,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               return jsonError({
                 message: result.message,
                 status,
-                code: result.code as never,
+                code: result.code,
                 data: {
                   fields: result.details.fields,
                   migrateEndpoint: `/api/v1/chats/${id}/migrate`,
@@ -153,28 +191,45 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               },);
             }
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatUpdateBody, params: ChatIdParams, },
+        {
+          body: ChatUpdateBody,
+          params: ChatIdParams,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            409: ErrorResponse,
+          },
+        },
       )
       .post(
         `${prefix}/chats/:id/rename`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatRenameBody.static;
 
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);
-          if (!access.ok) { return forbidden(); }
+          if (!access.ok) {
+            const status = access.error.code === "not_found"
+              ? HttpStatus.NotFound
+              : HttpStatus.Forbidden;
+
+            return jsonError(access.error.message, status, access.error.code as never,);
+          }
 
           // Validate name length (1-60 characters)
           if (!body.name || body.name.length === 0 || body.name.length > 60) {
-            return jsonError("Chat name must be 1-60 characters", HttpStatus.BadRequest, "validation_error" as never,);
+            return jsonError("Chat name must be 1-60 characters", HttpStatus.BadRequest, "validation_error",);
           }
 
           // Check for duplicate name among user's chats
@@ -190,30 +245,45 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError(
               "A chat with this name is already in use",
               HttpStatus.BadRequest,
-              "duplicate_name" as never,
+              "duplicate_name",
             );
           }
 
           // Update name and name_source
-          await database
+          const updated = await database
             .updateTable("chats",)
             .set({
               name: body.name,
               name_source: body.name_source ?? null,
             },)
             .where("id", "=", id,)
-            .execute();
+            .executeTakeFirst();
+
+          if (Number(updated?.numUpdatedRows ?? 0,) === 0) {
+            return notFound("Chat not found",);
+          }
 
           return jsonResponse({ ok: true, },);
         },
-        { body: ChatRenameBody, params: ChatIdParams, },
+        {
+          body: ChatRenameBody,
+          params: ChatIdParams,
+          response: {
+            200: SuccessResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
       )
+      .use(convertToGroupRoutes(opts, prefix,),)
       .delete(
         `${prefix}/chats/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           // hardDeleteChat enforces the settings-access guard and cascades to
@@ -226,15 +296,19 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               ? HttpStatus.NotFound
               : HttpStatus.Forbidden;
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonNoContent();
         },
-        { params: ChatIdParams, },
+        {
+          params: ChatIdParams,
+          response: { 204: t.Void(), 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+        },
       )
       .use(gmGuidanceRoutes(opts, prefix,),)
       .use(promptTemplateRoutes(opts, prefix,),)
+      .use(promptSectionsRoutes(opts, prefix,),)
       .use(archiveRoutes(opts, prefix,),)
       .use(turnSkipRoutes(opts, prefix,),)
   );

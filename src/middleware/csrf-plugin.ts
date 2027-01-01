@@ -23,8 +23,16 @@ import {
   cookieForDecision,
   decideCsrf,
 } from "./csrf";
-import type { CsrfMiddlewareOptions, } from "./csrf";
+import type { CsrfDecision, CsrfMiddlewareOptions, } from "./csrf";
 export type { CsrfMiddlewareOptions, };
+
+/**
+ * Context field carrying the decision made in `beforeHandle` so
+ * `afterHandle` reuses it instead of recomputing it for the same request.
+ */
+interface CsrfPluginCtx {
+  csrfDecision?: CsrfDecision;
+}
 /**
  * Build the 403 JSON response used when CSRF verification rejects a
  * request. Kept as an export so production and test code share the exact
@@ -69,7 +77,7 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
      * @returns {Response | undefined}
      */
     beforeHandle(ctx: unknown,): Response | undefined {
-      const c = ctx as {
+      const c = ctx as CsrfPluginCtx & {
         request: Request;
         route: string | null;
         requestId?: string;
@@ -92,6 +100,7 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
         return csrfForbiddenResponse();
       }
 
+      c.csrfDecision = decision;
       return undefined;
     },
     /**
@@ -99,16 +108,29 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
      * @returns {void}
      */
     afterHandle(ctx: unknown,): void {
-      const c = ctx as {
+      const c = ctx as CsrfPluginCtx & {
         request: Request;
         route: string | null;
         requestId?: string;
         sessionId?: string | null;
         userId?: string | null;
+        response?: unknown;
         set: { headers: Record<string, string | string[] | undefined> };
       };
 
-      const decision = decideCsrf(opts, {
+      // A publicly cacheable response (static/docs assets) must not carry a
+      // Set-Cookie: shared caches refuse to store it, silently defeating the
+      // public caching headers, and a token pinned into a shared cache would
+      // hand the binding of one client to another. Anonymous clients are
+      // already skipped by the issuance path (no session, no solo userId).
+      const response = c.response;
+      if (response instanceof Response && response.headers.get("cache-control",)?.includes("public",)) {
+        return;
+      }
+
+      // `beforeHandle` always ran first on the same context; the fallback
+      // only serves callers that invoke this hook on its own.
+      const decision = c.csrfDecision ?? decideCsrf(opts, {
         method: c.request.method,
         routePattern: c.route ?? null,
         headers: c.request.headers,
@@ -121,11 +143,15 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
       if (cookieHeader === null) { return; }
       // Elysia mutation point — `ctx.set.headers` is a plain object (not a
       // Headers instance) in Elysia 1.4, so direct assignment is the
-      // supported API. This middleware is the sole writer of the
-      // `csrf_token` Set-Cookie today; if a future middleware also writes
-      // Set-Cookie on the same response, switch to array form
-      // (`c.set.headers["set-cookie"] = [cookieHeader, other]`).
-      c.set.headers["set-cookie"] = cookieHeader;
+      // supported API. Never clobber another Set-Cookie: an exempt session-
+      // minting POST (login/register/demo-login) sets `ll_token` in the same
+      // response, so merge into array form instead of overwriting it.
+      const existing = c.set.headers["set-cookie"];
+      c.set.headers["set-cookie"] = existing === undefined
+        ? cookieHeader
+        : Array.isArray(existing,)
+        ? [...existing, cookieHeader,]
+        : [existing, cookieHeader,];
     },
   };
 }

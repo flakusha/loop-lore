@@ -8,7 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note (2026-12-19, W6 — CM-embedding-writer):** memory embedding writer + hourly backfill landed (ruling 1a); broader RAG embedding/vector-store tasks below remain open.
 **Priority:** High
 **Effort:** High
 **Epic:** epic-rag-document-processing
@@ -16,6 +17,10 @@
 ## Summary
 
 Implement embedding models and vector store abstraction for semantic search.
+
+## Amendment (2026-12-19, W6 — CM-embedding-writer)
+
+Operator ruling 1a (wire the writer) landed in lane W2: memory extraction now calls `storeEmbedding` after the write transaction (non-fatal; `src/memory/extraction-store.ts`); `src/memory/embeddings-backfill.ts` (`selectUnindexedMemories` + `backfillMemoryEmbeddings`) is scheduled hourly as `memory.embed-backfill` (`src/cron/jobs.ts`); tests `src/memory/embeddings-backfill.test.ts`, `src/cron/jobs.test.ts`. The task checkboxes below cover the broader RAG document/embedding/vector-store scope and stay open.
 
 ## Tasks
 

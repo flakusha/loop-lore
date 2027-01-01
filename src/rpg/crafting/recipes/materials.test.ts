@@ -94,7 +94,7 @@ describe("replaceMaterials", () => {
     const { db, worldId, itemA, itemB, out, } = await seedWorld();
     try {
       const recipeId = await seedRecipe(db, worldId, out,);
-      await replaceMaterials(db, recipeId, [{ itemId: itemA, quantity: 2, },],);
+      await replaceMaterials(db, recipeId, [{ itemId: itemA, quantity: 2, },], worldId,);
       expect(await materialRows(db, recipeId,),).toEqual([
         { item_id: itemA, quantity: 2, slot_type: "required", },
       ],);
@@ -102,7 +102,7 @@ describe("replaceMaterials", () => {
       await replaceMaterials(db, recipeId, [
         { itemId: itemB, quantity: 5, slotType: "optional", sortOrder: 2, },
         { itemId: itemA, quantity: 1, sortOrder: 1, },
-      ],);
+      ], worldId,);
 
       // Old row gone; new rows present with fields mapped.
       expect(await materialRows(db, recipeId,),).toEqual([
@@ -118,8 +118,8 @@ describe("replaceMaterials", () => {
     const { db, worldId, itemA, out, } = await seedWorld();
     try {
       const recipeId = await seedRecipe(db, worldId, out,);
-      await replaceMaterials(db, recipeId, [{ itemId: itemA, quantity: 2, },],);
-      await replaceMaterials(db, recipeId, [],);
+      await replaceMaterials(db, recipeId, [{ itemId: itemA, quantity: 2, },], worldId,);
+      await replaceMaterials(db, recipeId, [], worldId,);
       expect(await materialRows(db, recipeId,),).toEqual([],);
     } finally {
       await db.destroy();
@@ -131,8 +131,8 @@ describe("replaceMaterials", () => {
     try {
       const first = await seedRecipe(db, worldId, out,);
       const second = await seedRecipe(db, worldId, out,);
-      await replaceMaterials(db, first, [{ itemId: itemA, quantity: 2, },],);
-      await replaceMaterials(db, second, [{ itemId: itemB, quantity: 3, },],);
+      await replaceMaterials(db, first, [{ itemId: itemA, quantity: 2, },], worldId,);
+      await replaceMaterials(db, second, [{ itemId: itemB, quantity: 3, },], worldId,);
       expect(await materialRows(db, first,),).toEqual([
         { item_id: itemA, quantity: 2, slot_type: "required", },
       ],);

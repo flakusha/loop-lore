@@ -22,7 +22,7 @@ Generate crisp, conventional commit messages from `git diff` output.
 
 ## Workflow
 
-1. Run `git status --short` — identify staged vs unstaged
+1. Read staged vs unstaged from the diffs below (`.agents/references/agent-rules.md` §1 forbids `git status`/working-tree audits during implementation tasks)
 2. Run `git diff --cached --stat` for staged, `git diff --stat` for unstaged
 3. Read key diffs to understand intent (not full diff — stat + spot-check)
 4. Group related files into batches (max ~15 files per batch)
@@ -102,12 +102,13 @@ refactor(routes): lint cleanup — try/catch over .catch(), remove disable comme
 
 ## Batching Rules
 
-- Each batch is one `git add` + one commit
-- Keep batches logically coherent (same concern, same module)
-- Max ~15 files per batch — smaller is better
-- Order batches: foundational changes first, dependent changes after
-- Breaking API changes (reordered params, renamed exports) must be atomic
-- Test-only batches should follow the code they test (adjacent in history)
+- Keep batches logically coherent (same concern, same module).
+- Max ~15 files per batch — smaller is better.
+- Order batches: foundational changes first, dependent changes after.
+- Breaking API changes (reordered params, renamed exports) must be atomic.
+- Test-only batches should follow the code they test (adjacent in history).
+- In worktrees, stage only the files for the batch and commit via GPG-signed `giwt commit-wt` (or the repo's normal signed giwt flow). Do not prescribe raw `git commit` / bypass signing.
+- In a normal checkout, stage only the intended files (`git add <paths>`) and use the project's normal signed commit flow; never disable/bypass GPG signing.
 
 ## Anti-patterns
 

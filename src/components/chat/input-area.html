@@ -19,7 +19,7 @@
       </span>
       <span
         class="generation-label"
-        x-text="isContinuing ? '↳ Continuing message...' : generationLabel"
+        x-text="isContinuing ? t('chat.input.continuing') : generationLabel"
       ></span>
       <template x-if="generationDetail">
         <span class="generation-detail">
@@ -37,7 +37,7 @@
       <button
         class="btn btn-ghost btn-cancel"
         @click="cancelGeneration()"
-        title="{{{ t("chat.cancelGeneration") }}}"
+        title='{{{ t("chat.cancelGeneration") }}}'
         data-testid="cancel-generation"
       >
         ⏹ {{{ t("common.cancel") }}}
@@ -45,7 +45,28 @@
     </div>
   </div>
 
-  <form x-ref="messageForm" @submit.prevent="sendMessage()" data-testid="message-form">
+  <form
+    x-ref="messageForm"
+    @submit.prevent="sendMessage()"
+    x-init="initComposerUploads($el)"
+    :class="_dropActive ? 'input-drop-active' : ''"
+    :aria-label="t('chats.attachmentDropzone')"
+    data-testid="message-form"
+  >
+    <div x-show="pendingMessage" class="pending-message-banner" data-testid="pending-message-banner">
+      <strong x-text="t('chat.pendingMessageTitle')"></strong>
+      <p class="pending-message-question" x-text="pendingMessage?.question" data-testid="pending-message-question"></p>
+      <input
+        type="text"
+        x-model="pendingMessageAnswer"
+        :placeholder="t('chat.pendingMessageAnswerPlaceholder')"
+        data-testid="pending-message-answer-input"
+        @keydown.enter.prevent="answerPendingMessage()"
+      />
+      <button type="button" @click="answerPendingMessage()" data-testid="pending-message-answer">{{{ t("chat.pendingMessageAnswer") }}}</button>
+      <button type="button" @click="editPendingMessage()" data-testid="pending-message-edit">{{{ t("common.edit") }}}</button>
+      <button type="button" @click="removePendingMessage()" data-testid="pending-message-remove">{{{ t("common.remove") }}}</button>
+    </div>
     <div x-show="impersonationActive && !isGenerating" class="impersonation-banner">
       🎭 {{{ t("chat.playingAs") }}} <strong x-text="currentCharacter?.display_name || currentCharacter?.name"></strong>
       —
@@ -75,14 +96,32 @@
       x-cloak
       data-testid="battle-panel"
     ></div>
+    <!-- Composer writability: non-members of a chat cannot write to it
+         (backend membership gate) — disable the composer and point at the
+         join flow (invite code in the chat list panel) instead. -->
+    <div
+      class="composer-write-note"
+      x-show="activeChat && !canWriteToChat"
+      data-testid="composer-write-note"
+    >
+      <span x-text="t('chats.composerReadOnly')"></span>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        @click="$store.ui.showChatList = true"
+        x-text="t('chats.composerJoinPrompt')"
+        data-testid="composer-join-button"
+      ></button>
+    </div>
     <!-- Gate escape hatch: a hard send gate points at the skip control (epic-actor-turn-skip) -->
-    <div class="turn-skip-hint" x-show="_turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
-      <span x-text="_sendBlockedHint"></span>
+    <div class="turn-skip-hint" x-show="sendBlockedReason !== null && turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
+      <span x-text="sendGateHint"></span>
       <button
         type="button"
         class="turn-skip-hint-action"
         @click.prevent="suggestTurnSkip()"
         data-testid="turn-skip-hint-action"
+      x-text="t('chat.input.skipYourTurn')"
       >Skip your turn instead →</button>
     </div>
     <div class="input-row" style="position: relative">
@@ -115,34 +154,37 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Insert emoji"
-        aria-label="Insert emoji"
+        :title="t('emojiPicker.insert')"
+        :aria-label="t('emojiPicker.insert')"
         :disabled="!activeChat"
-        @click.prevent="toggleEmojiPicker()"
+        @click.prevent.stop="toggleEmojiPicker()"
         data-testid="emoji-picker-button"
       >😀</button>
       <template x-if="_emojiPickerOpen">
         <div
           class="emoji-picker-panel"
           role="dialog"
-          aria-label="Emoji picker"
+          aria-modal="true"
+          :aria-label="t('emojiPicker.title')"
+          x-trap-return="[data-testid='emoji-picker-button']"
+          x-trap="_emojiPickerOpen"
           @click.outside="closeEmojiPicker()"
-          @keydown.escape="closeEmojiPicker()"
+          @keydown.escape="$event.stopPropagation(); closeEmojiPicker()"
           data-testid="emoji-picker-panel"
         >
           <input
             type="text"
             x-model="_emojiPickerQuery"
             @input="filterEmojiPicker()"
-            placeholder="Search emoji"
-            aria-label="Search emoji"
+            :placeholder="t('emojiPicker.search')"
+            :aria-label="t('emojiPicker.search')"
             @keydown.enter.prevent="insertEmojiAtIndex(_emojiPickerActiveIndex)"
-            @keydown.escape="closeEmojiPicker()"
+            @keydown.escape="$event.stopPropagation(); closeEmojiPicker()"
             @keydown.arrow-down.prevent="moveEmojiPickerSelection(1)"
             @keydown.arrow-up.prevent="moveEmojiPickerSelection(-1)"
             data-testid="emoji-picker-search"
           />
-          <div class="emoji-picker-grid" role="listbox" aria-label="Emoji choices">
+          <div class="emoji-picker-grid" role="listbox" :aria-label="t('emojiPicker.choices')">
             <template x-for="(emo, emoIdx) in _emojiPickerResults" :key="emo.name">
               <button
                 type="button"
@@ -159,11 +201,16 @@
           </div>
         </div>
       </template>
-      <label class="btn btn-ghost" style="cursor: pointer; font-size: 12px; padding: var(--space-2)">
+      <label
+        class="btn btn-ghost"
+        style="cursor: pointer; font-size: 12px; padding: var(--space-2)"
+        :aria-label="t('chats.attach')"
+        :title="t('chats.attach')"
+      >
         📎
         <input
           type="file"
-          accept="image/*, audio/*, video/*"
+          accept="image/*, audio/*, video/*, image/x-exr, image/openraster, model/gltf-binary, model/gltf+json, model/ply, model/splat, model/spz, model/obj, model/fbx, model/usd, model/stl, model/3mf, .glb, .gltf, .exr, .ora, .ply, .splat, .spz, .obj, .fbx, .usda, .usdc, .usdz, .usd, .stl, .3mf"
           multiple
           style="display: none"
           @change="handleAttach($event)"
@@ -233,7 +280,7 @@
         x-transition:enter-end="opacity-100 transform translate-y-0"
         class="slash-autocomplete emoji-autocomplete"
         role="listbox"
-        aria-label="Emoji suggestions"
+        :aria-label="t('emojiPicker.suggestions')"
         :aria-activedescendant="_showEmojiPopover ? 'emoji-option-' + _emojiActiveIndex : null"
         @click.outside="hideEmojiPopover()"
         data-testid="emoji-autocomplete"
@@ -267,15 +314,15 @@
       <textarea
         name="content"
         x-ref="messageInput"
-        :placeholder="impersonationActive ? 'Respond as ' + (currentCharacter?.display_name || currentCharacter?.name || 'character') + '...' : 'Type a message...'"
+        :placeholder="impersonationActive ? t('chat.input.respondAs', { name: currentCharacter?.display_name || currentCharacter?.name || '' }) : t('chat.input.composerPlaceholder')"
         rows="1"
         @keydown.enter.shift=""
         @keydown.enter.prevent="handleSlashEnter() || handleComposerEnter()"
+        @keydown.escape="if (_showMentionAutocomplete || _showSlashPopover || _showEmojiPopover || _emojiPickerOpen) $event.stopPropagation(); hideMentionAutocomplete(); hideSlashPopover(); hideEmojiPopover()"
         @keydown="handleComposerKeydown($event); handleSlashKeydown($event)"
         @input="autoResize($el); handleMentionInput($event); handleSlashInput($event); handleCommandInput($event); saveComposerDraft()"
-        @keydown.escape="hideMentionAutocomplete(); hideSlashPopover(); hideEmojiPopover()"
         required
-        :disabled="!activeChat || (isStoryMode && running)"
+        :disabled="!activeChat || (isStoryMode && running) || !canWriteToChat"
         data-testid="message-input"
       ></textarea>
       <!-- Character counter -->
@@ -297,7 +344,7 @@
             $el.focus();
           }
         "
-        title="Restore last draft (Ctrl+Z)"
+        :title="t('chat.input.restoreDraft')"
         data-testid="draft-restore-button"
       >↩</button>
       <!-- Prompt improve: unified "improve my prompt" (epic-prompt-improvement) -->
@@ -305,7 +352,7 @@
         <button
           type="button"
           class="btn btn-ghost"
-          title="Improve prompt (chat style)"
+          :title="t('chat.input.improvePrompt')"
           :disabled="!activeChat || _improving"
           @click.prevent="improvePrompt()"
           data-testid="prompt-improve-button"
@@ -313,28 +360,28 @@
         <button
           type="button"
           class="btn btn-ghost btn-sm prompt-improve-toggle"
-          title="Improve levels"
+          :title="t('chat.input.improveLevels')"
           :disabled="!activeChat || _improving"
-          @click.prevent="open = !open"
+          @click.prevent.stop="open = !open"
           data-testid="prompt-improve-menu"
         >▾</button>
         <template x-if="open">
           <div class="prompt-improve-levels" @click.outside="open = false">
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('spellcheck')" data-testid="prompt-improve-spellcheck">Correct spelling</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('wording')" data-testid="prompt-improve-wording">Improve wording</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('expand')" data-testid="prompt-improve-expand">Expand</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('strict')" data-testid="prompt-improve-strict">Strict rewrite</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('creative')" data-testid="prompt-improve-creative">Creative rewrite</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-chat')" data-testid="prompt-improve-style-chat">Chat style</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-group')" data-testid="prompt-improve-style-group">Group style</button>
-            <button type="button" class="prompt-improve-level" @click.prevent="open = false; analyzePrompt()" data-testid="prompt-improve-analyze">Analyze draft</button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('spellcheck')" data-testid="prompt-improve-spellcheck" x-text="t('chat.input.spellcheck')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('wording')" data-testid="prompt-improve-wording" x-text="t('chat.input.wording')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('expand')" data-testid="prompt-improve-expand" x-text="t('chat.input.expand')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('strict')" data-testid="prompt-improve-strict" x-text="t('chat.input.strict')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('creative')" data-testid="prompt-improve-creative" x-text="t('chat.input.creative')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-chat')" data-testid="prompt-improve-style-chat" x-text="t('chat.input.styleChat')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; improvePrompt('style-group')" data-testid="prompt-improve-style-group" x-text="t('chat.input.styleGroup')"></button>
+            <button type="button" class="prompt-improve-level" @click.prevent="open = false; analyzePrompt()" data-testid="prompt-improve-analyze" x-text="t('chat.input.analyze')"></button>
             <button
               type="button"
               class="prompt-improve-level"
               x-show="_promptImproveHistory.length"
               @click.prevent="open = false; restorePromptDraft()"
               data-testid="prompt-improve-undo"
-            ><span x-text="'Undo — restore draft (' + _promptImproveHistory.length + ' step' + (_promptImproveHistory.length === 1 ? '' : 's') + ' back)'"></span></button>
+            ><span x-text="t('chat.input.undoDraft', { steps: _promptImproveHistory.length })"></span></button>
           </div>
         </template>
       </div>
@@ -342,18 +389,33 @@
       <button
         type="button"
         class="btn btn-ghost"
-        :title="_voiceRecording ? 'Stop and send voice note' : 'Record voice note'"
+        :title="_voiceRecording ? t('chat.input.stopSendVoice') : t('chat.input.recordVoice')"
         :disabled="!activeChat"
         @click.prevent="_voiceRecording ? stopVoiceRecordingAndSend() : startVoiceRecording()"
         :class="{ 'voice-recording': _voiceRecording }"
         data-testid="voice-note-button"
       >🎙️</button>
+      <!-- Live dictation into the composer via SpeechRecognition (P0-ii);
+           hidden where unsupported, the voice-note button above is the
+           fallback mic path there. -->
       <button
         type="button"
         class="btn btn-ghost"
-        title="Insert GIF"
+        x-show="_dictationSupported"
+        :title="_dictating ? t('chats.dictateStop') : t('chats.dictateStart')"
+        :aria-label="_dictating ? t('chats.dictateStop') : t('chats.dictateStart')"
+        :aria-pressed="_dictating"
+        :disabled="!activeChat || _voiceRecording"
+        @click.prevent="toggleDictation()"
+        :class="{ 'voice-recording': _dictating }"
+        data-testid="dictate-button"
+      >🗣️</button>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        :title="t('chat.input.insertGif')"
         :disabled="!activeChat"
-        @click.prevent="toggleGifPicker()"
+        @click.prevent.stop="toggleGifPicker()"
         data-testid="gif-picker-button"
       >🎞️</button>
       <template x-if="_gifOpen">
@@ -361,9 +423,9 @@
           <input
             type="text"
             x-model="_gifQuery"
-            placeholder="Search GIFs"
+            :placeholder="t('chat.input.searchGifs')"
             @keydown.enter.prevent="searchGifs()"
-            @keydown.escape="closeGifPicker()"
+            @keydown.escape="$event.stopPropagation(); closeGifPicker()"
             @keydown.arrow-down.prevent="moveGifSelection(1)"
             @keydown.arrow-up.prevent="moveGifSelection(-1)"
             data-testid="gif-picker-search"
@@ -385,9 +447,9 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Schedule send"
+        :title="t('chat.input.scheduleSend')"
         :disabled="!activeChat || _scheduling"
-        @click.prevent="toggleSchedulePicker()"
+        @click.prevent.stop="toggleSchedulePicker()"
         data-testid="schedule-button"
       >🕒</button>
       <template x-if="_scheduleOpen">
@@ -405,6 +467,7 @@
             class="turn-skip-option"
             @click.prevent="scheduleDraft()"
             data-testid="schedule-confirm"
+          x-text="t('chat.input.sendThen')"
           >Send then</button>
         </div>
       </template>
@@ -412,7 +475,7 @@
       <button
         type="button"
         class="btn btn-ghost"
-        title="Skip turn"
+        :title="t('chat.input.skipTurn')"
         :disabled="!activeChat || _skipping"
         @click.prevent="toggleTurnSkip()"
         data-testid="turn-skip-button"
@@ -424,20 +487,22 @@
             class="turn-skip-option"
             @click.prevent="skipTurn('hold')"
             data-testid="turn-skip-hold"
+          x-text="t('chat.input.holdBeat')"
           >Hold — pass this beat</button>
           <button
             type="button"
             class="turn-skip-option"
             @click.prevent="skipTurn('advance')"
             data-testid="turn-skip-advance"
+          x-text="t('chat.input.advanceBeat')"
           >Advance — skip and cue the next beat</button>
         </div>
       </template>
       <button
         type="submit"
         class="btn btn-primary"
-        title="Send"
-        :disabled="!activeChat"
+        :title="sendGateHint || t('chat.input.send')"
+        :disabled="!activeChat || sendBlockedReason !== null || !canWriteToChat"
         data-testid="send-button"
       >
         ➤
@@ -464,7 +529,7 @@
       <button
         class="btn btn-ghost btn-sm command-button-toggle"
         @click="toggleLabels()"
-        title="Toggle labels"
+        :title="t('chat.input.toggleLabels')"
         data-testid="cmd-btn-toggle-labels"
       >
         <span x-text="showLabels ? '🏷️' : '🔤'"></span>
@@ -492,7 +557,7 @@
         class="btn btn-sm btn-ghost"
         @click.prevent="toggleComposerPreview()"
         :class="_showComposerPreview ? 'toggle-active' : ''"
-        title="Toggle markdown preview (Ctrl+Shift+P)"
+        :title="t('chat.input.toggleMarkdown')"
         data-testid="composer-preview-toggle"
       >👁</button>
       <button
@@ -500,19 +565,32 @@
         class="btn btn-sm btn-ghost"
         @click.prevent="toggleStreamResponses()"
         :class="_streamResponses ? 'toggle-active' : ''"
-        title="Toggle streaming responses"
+        :title="t('chat.input.toggleStreaming')"
         data-testid="stream-toggle"
       ><span x-text="_streamResponses ? '🌊' : '📨'"></span></button>
       <template x-if="pendingAssets.length > 0">
-        <div class="pending-assets">
+        <div
+          class="pending-assets"
+          role="list"
+          aria-live="polite"
+          :aria-label="t('chats.pendingAttachments')"
+          data-testid="pending-assets"
+        >
           <template x-for="(pa, paIdx) in pendingAssets" :key="pa.assetId">
-            <span class="tag pending-asset-tag">
+            <span class="tag pending-asset-tag" role="listitem">
+              <img
+                x-show="pa.thumbUrl"
+                :src="pa.thumbUrl"
+                :alt="pa.filename"
+                class="pending-asset-thumb"
+                data-testid="pending-asset-thumb"
+              />
               <span>📎 <span x-text="pa.filename"></span></span>
               <button
                 class="btn-icon"
                 style="padding: 0; width: 16px; height: 16px; font-size: 12px"
                 @click="removePendingAsset(pa.assetId)"
-                x-bind:aria-label="t('common.remove')"
+                x-bind:aria-label="t('chats.removeAttachment', { filename: pa.filename })"
               >
                 &times;
               </button>

@@ -7,7 +7,7 @@
   x-on:click="window.closeModalOnBackdrop($event)"
   data-testid="character-detail-modal"
 >
-  <div class="modal">
+  <div class="modal" style="max-width: 720px">
     <div class="modal-header">
       <span class="title" data-field="name"></span>
       <button class="btn-icon" x-on:click="window.closeModal($el)">&times;</button>
@@ -20,7 +20,7 @@
         >
           <span>👤</span>
         </div>
-        <div style="flex: 1">
+        <div style="flex: 1; min-width: 0; overflow-wrap: anywhere">
           <div style="font-size: var(--fs-lg); font-weight: 600" data-field="name"></div>
           <div
             style="font-size: var(--fs-base-sm); color: var(--text-secondary); margin-top: var(--space-2)"
@@ -42,7 +42,7 @@
         <label class="form-label">Mood</label>
         <div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--bg-tertiary); border-radius: var(--radius-sm)">
           <span style="font-size: 24px" data-field="mood-emoji">😐</span>
-          <div style="flex: 1">
+          <div style="flex: 1; min-width: 0; overflow-wrap: anywhere">
             <div style="font-size: var(--fs-base-sm); font-weight: 500" data-field="mood-label">Neutral</div>
             <div style="height: 4px; background: var(--border-default); border-radius: 2px; margin-top: 4px; overflow: hidden">
               <div
@@ -65,6 +65,17 @@
           <div data-field="gallery-empty" style="color: var(--text-secondary); font-size: var(--fs-base-sm)">
             No linked assets.
           </div>
+        </div>
+      </div>
+      <!-- Rig (read-only summary) -->
+      <div class="form-group" data-field="rig-section">
+        <label class="form-label">Rig</label>
+        <div
+          style="padding: var(--space-3); background: var(--bg-tertiary); border-radius: var(--radius-sm); display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap"
+          data-testid="character-rig-summary"
+        >
+          <span data-field="rig-summary" class="muted">No rig attached</span>
+          <a data-field="rig-edit-link" class="btn btn-secondary" href="#" style="margin-left: auto">Open in Edit</a>
         </div>
       </div>
       <!-- Character Journey (arc stage + recent applied growth entries) -->

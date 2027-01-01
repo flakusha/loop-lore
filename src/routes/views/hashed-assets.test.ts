@@ -85,4 +85,19 @@ describe("resolveHashedAssets", () => {
     expect(html,).toContain('src="/app-ff00ff00.js"',);
     expect(html,).not.toContain('src="/app-abc12345.js"',);
   });
+
+  test("default tree is the per-instance asset root, not the checkout dist", () => {
+    // The instance public dir is where the server serves assets from; the
+    // lookup must read that same tree or the rendered hash 404s.
+    const dir = buildTree({ "public/app-abc12345.js": "// bundle", },);
+    const prev = process.env.LOOP_LORE_ASSET_OUTPUT_DIR;
+    process.env.LOOP_LORE_ASSET_OUTPUT_DIR = dir;
+    try {
+      expect(resolveHashedAssets('<script src="/app.js"></script>',),)
+        .toContain('src="/app-abc12345.js"',);
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_ASSET_OUTPUT_DIR; }
+      else { process.env.LOOP_LORE_ASSET_OUTPUT_DIR = prev; }
+    }
+  });
 });

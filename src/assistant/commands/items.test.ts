@@ -34,6 +34,8 @@ import { parseItemUpdates, } from "./items";
 // registrations too.
 import "./items-instance";
 
+const DENIED = "not found or access denied";
+
 function mustGet(name: string,): CommandHandler {
   const handler = getCommand(name,);
   if (!handler) { throw new Error(`command not registered: ${name}`,); }
@@ -268,6 +270,27 @@ describe("item commands", () => {
 
   test("reports an empty inventory", async () => {
     expect((await inventory([charId,], ctx(),)).systemMessage,).toBe(`Nothing carried by ${charId}.`,);
+  });
+
+  test("every denial path answers with the shared DENIED wording", async () => {
+    const missingId = `item-${crypto.randomUUID()}`;
+    const foreignItem = await insertItems(db, otherWorldId, "Foreign Blade", ItemCategory.Weapon, {},);
+
+    // /item-list against a world the caller does not own.
+    const listDenied = await itemList([otherWorldId,], ctx(),);
+    expect(listDenied.systemMessage,).toBe(`World ${otherWorldId} ${DENIED}.`,);
+
+    // /item-get for an id that exists nowhere (no chat oracle).
+    const missing = await itemGet([missingId,], ctx(),);
+    expect(missing.systemMessage,).toBe(`Item ${missingId} ${DENIED}.`,);
+
+    // /item-get for a row the caller cannot reach (world owned by someone else).
+    const foreign = await itemGet([foreignItem,], ctx({ userId: otherId, },),);
+    expect(foreign.systemMessage,).toBe(`Item ${foreignItem} ${DENIED}.`,);
+
+    // /inventory against a chat attached to a world the caller does not own.
+    const invDenied = await inventory([charId,], ctx({ activeChat: { id: "chat-denied", worldId: otherWorldId, }, },),);
+    expect(invDenied.systemMessage,).toBe(`World ${otherWorldId} ${DENIED}.`,);
   });
 
   test("answers unavailable instead of throwing when ctx has no db", async () => {

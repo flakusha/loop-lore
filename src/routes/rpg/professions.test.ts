@@ -18,7 +18,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
-import { ProfessionsService, } from "../../rpg/crafting/professions/index";
+import { CraftValidationError, ProfessionsService, } from "../../rpg/crafting/professions/index";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -207,7 +207,7 @@ describe("professionsRoutes", () => {
     expect(missing.status,).toBe(404,);
   });
 
-  test("specialize stores and enforces requirement level", async () => {
+  test("specialize stores, rejects duplicate names and unbounded bonuses", async () => {
     const app = authedApp();
     const ok = await app.handle(
       new Request(`http://localhost/api/rpg/professions/${professionId}/specialize`, {
@@ -219,15 +219,27 @@ describe("professionsRoutes", () => {
 
     expect(ok.status,).toBe(201,);
 
-    const early = await app.handle(
+    // Duplicate active (profession_id, name) → 400 from the service.
+    const dup = await app.handle(
       new Request(`http://localhost/api/rpg/professions/${professionId}/specialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        body: JSON.stringify({ name: "Too Early", bonusType: "speed", bonusValue: 5, requirementLevel: 99, },),
+        body: JSON.stringify({ name: "Rune Weaving", bonusType: "speed", bonusValue: 5, },),
       },),
     );
 
-    expect(early.status,).toBe(400,);
+    expect(dup.status,).toBe(400,);
+
+    // bonusValue above the schema cap (100) → 422 at the schema layer.
+    const greedy = await app.handle(
+      new Request(`http://localhost/api/rpg/professions/${professionId}/specialize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Gilded Runs", bonusType: "speed", bonusValue: 500, },),
+      },),
+    );
+
+    expect(greedy.status,).toBe(422,);
 
     const missing = await app.handle(
       new Request(`http://localhost/api/rpg/professions/${uid()}/specialize`, {
@@ -378,7 +390,7 @@ describe("professionsRoutes", () => {
     // rejection surfaces the service message (not a generic 500).
     const app = authedApp();
     const amountSpy = spyOn(ProfessionsService.prototype, "addExperience",)
-      .mockRejectedValue(new Error("XP amount must be a finite positive number",),);
+      .mockRejectedValue(new CraftValidationError("XP amount must be a finite positive number", 400,),);
 
     try {
       const bad = await app.handle(
@@ -398,7 +410,7 @@ describe("professionsRoutes", () => {
     // A service-side unknown id (lost between the ownership lookup and the
     // mutation) maps to the same byte-identical 404 as a missing row.
     const goneSpy = spyOn(ProfessionsService.prototype, "addExperience",)
-      .mockRejectedValue(new Error("Profession not found",),);
+      .mockRejectedValue(new CraftValidationError("Profession not found", 404,),);
 
     try {
       const gone = await app.handle(
@@ -415,11 +427,34 @@ describe("professionsRoutes", () => {
     }
   });
 
+  test("unexpected service failures never classify by message text", async () => {
+    const app = authedApp();
+    const spy = spyOn(ProfessionsService.prototype, "addExperience",)
+      .mockRejectedValue(new Error("db: XP amount must be a finite positive number",),);
+
+    try {
+      const res = await app.handle(
+        new Request(`http://localhost/api/rpg/professions/${professionId}/xp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ amount: 10, },),
+        },),
+      );
+
+      expect(res.status,).toBe(500,);
+      const body = await json(res,);
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain("finite positive",);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("specialize maps a service-side unknown id to 404", async () => {
     // Same race as XP: the row vanishes after the ownership lookup.
     const app = authedApp();
     const goneSpy = spyOn(ProfessionsService.prototype, "addSpecialization",)
-      .mockRejectedValue(new Error("Profession not found",),);
+      .mockRejectedValue(new CraftValidationError("Profession not found", 404,),);
 
     try {
       const gone = await app.handle(

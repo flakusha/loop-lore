@@ -1,0 +1,79 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Editable prompt for the message image action; presets read existing chat state only. -->
+<section class="image-prompt" x-show="_imagePromptOpen" x-cloak data-testid="image-prompt-editor">
+  <div class="image-prompt-presets">
+    <button
+      type="button"
+      class="btn btn-secondary btn-xs"
+      @click="applyImagePromptPreset('message')"
+      data-testid="image-prompt-preset-message"
+    >
+      <span x-text="t('chats.imagePromptThisMessage')"></span>
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-xs"
+      @click="applyImagePromptPreset('last')"
+      data-testid="image-prompt-preset-last"
+    >
+      <span x-text="t('chats.imagePromptLastMessages')"></span>
+    </button>
+    <label class="form-label" for="image-prompt-last-n">N</label>
+    <input
+      id="image-prompt-last-n"
+      class="form-input image-prompt-n"
+      type="number"
+      min="1"
+      max="10"
+      step="1"
+      x-model.number="_imagePromptLastN"
+      data-testid="image-prompt-last-n"
+    />
+    <button
+      type="button"
+      class="btn btn-secondary btn-xs"
+      @click="applyImagePromptPreset('character')"
+      data-testid="image-prompt-preset-character"
+    >
+      <span x-text="t('chats.imagePromptCharacter')"></span>
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-xs"
+      @click="applyImagePromptPreset('custom')"
+      data-testid="image-prompt-preset-custom"
+    >
+      <span x-text="t('common.clear')"></span>
+    </button>
+  </div>
+
+  <textarea
+    class="form-input"
+    rows="3"
+    maxlength="2000"
+    :aria-label="t('chats.imagePromptLabel')"
+    x-model="_imagePromptText"
+    data-testid="image-prompt-text"
+  ></textarea>
+
+  <div class="image-prompt-actions">
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      @click="submitImagePrompt()"
+      data-testid="image-prompt-generate"
+    >
+      <span x-text="t('chats.imagePromptGenerate')"></span>
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="closeImagePrompt()"
+      data-testid="image-prompt-cancel"
+    >
+      <span x-text="t('common.cancel')"></span>
+    </button>
+  </div>
+</section>

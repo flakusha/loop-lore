@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 275
+// Cohesive multi-step world-creation wizard UI flow (steps share queued-location state).
 
 /**
  * World creation wizard (TASK-world-dashboard) — the multi-step create flow
@@ -15,6 +17,7 @@
  * labels. There is no weather or clock engine in this build, so nothing
  * simulates them — the review step labels them as author-set.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -37,11 +40,21 @@ export interface WizardLocation {
 export interface WizardPrefill {
   name?: unknown;
   description?: unknown;
+  systemPrompt?: unknown;
+  system_prompt?: unknown;
   kind?: unknown;
   style?: unknown;
   visibility?: unknown;
   rpgEnabled?: unknown;
+  rpgDice?: unknown;
+  rpgChecks?: unknown;
+  rpgCombat?: unknown;
   rpgXp?: unknown;
+  rpgLoot?: unknown;
+  rpgEconomy?: unknown;
+  rpgTrading?: unknown;
+  rpgTheft?: unknown;
+  rpgQuests?: unknown;
   rpgSkills?: unknown;
 }
 
@@ -50,11 +63,20 @@ export interface WorldCreateWizardState {
   step: number;
   name: string;
   description: string;
+  systemPrompt: string;
   kind: string;
   style: string;
   visibility: string;
   rpgEnabled: boolean;
+  rpgDice: boolean;
+  rpgChecks: boolean;
+  rpgCombat: boolean;
   rpgXp: boolean;
+  rpgLoot: boolean;
+  rpgEconomy: boolean;
+  rpgTrading: boolean;
+  rpgTheft: boolean;
+  rpgQuests: boolean;
   rpgSkills: boolean;
   timeOfDay: string;
   weather: string;
@@ -117,11 +139,20 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
     step: 0,
     name: "",
     description: "",
+    systemPrompt: "",
     kind: "rpg",
     style: "fantasy",
     visibility: "private",
     rpgEnabled: true,
+    rpgDice: true,
+    rpgChecks: true,
+    rpgCombat: true,
     rpgXp: true,
+    rpgLoot: true,
+    rpgEconomy: true,
+    rpgTrading: true,
+    rpgTheft: false,
+    rpgQuests: true,
     rpgSkills: true,
     timeOfDay: "",
     weather: "",
@@ -147,13 +178,22 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
       this.editWorldId = worldId;
       this.name = str(world.name, "",);
       this.description = str(world.description, "",);
+      this.systemPrompt = str(world.systemPrompt ?? world.system_prompt, "",);
       const kind = str(world.kind, "rpg",);
       this.kind = kind === "chat" ? "chat" : "rpg";
       this.style = str(world.style, "fantasy",);
       const visibility = str(world.visibility, "private",);
       this.visibility = visibility === "public" || visibility === "unlisted" ? visibility : "private";
       this.rpgEnabled = bool(world.rpgEnabled, true,);
+      this.rpgDice = bool(world.rpgDice, true,);
+      this.rpgChecks = bool(world.rpgChecks, true,);
+      this.rpgCombat = bool(world.rpgCombat, true,);
       this.rpgXp = bool(world.rpgXp, true,);
+      this.rpgLoot = bool(world.rpgLoot, true,);
+      this.rpgEconomy = bool(world.rpgEconomy, true,);
+      this.rpgTrading = bool(world.rpgTrading, true,);
+      this.rpgTheft = bool(world.rpgTheft, false,);
+      this.rpgQuests = bool(world.rpgQuests, true,);
       this.rpgSkills = bool(world.rpgSkills, true,);
       this.step = 0;
       this.error = "";
@@ -213,17 +253,31 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           body: jsonBody({
             name: this.name.trim(),
             description: this.description,
+            ...(this.systemPrompt.trim() ? { systemPrompt: this.systemPrompt.trim(), } : {}),
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
+            rpgDice: this.kind === "rpg" && this.rpgEnabled && this.rpgDice,
+            rpgChecks: this.kind === "rpg" && this.rpgEnabled && this.rpgChecks,
+            rpgCombat: this.kind === "rpg" && this.rpgEnabled && this.rpgCombat,
             rpgXp: this.kind === "rpg" && this.rpgEnabled && this.rpgXp,
+            rpgLoot: this.kind === "rpg" && this.rpgEnabled && this.rpgLoot,
+            rpgEconomy: this.kind === "rpg" && this.rpgEnabled && this.rpgEconomy,
+            rpgTrading: this.kind === "rpg" && this.rpgEnabled && this.rpgTrading,
+            rpgTheft: this.kind === "rpg" && this.rpgEnabled && this.rpgTheft,
+            rpgQuests: this.kind === "rpg" && this.rpgEnabled && this.rpgQuests,
             rpgSkills: this.kind === "rpg" && this.rpgEnabled && this.rpgSkills,
           },),
         },);
 
-        const worldId = res.ok ? readString(await res.json(), "id",) : null;
+        const body = res.ok ? await safeResponseJson(res,) : null;
+        if (res.ok && body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        const worldId = readString(body, "id",);
         if (worldId === null) {
-          this.error = readString(await res.json().catch(() => null), "error",) ?? t("worlds.wizardFailed",);
+          this.error = readString(await safeResponseJson(res,), "error",) ?? t("worlds.wizardFailed",);
           return;
         }
 
@@ -273,16 +327,25 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           body: jsonBody({
             name: this.name.trim(),
             description: this.description,
+            ...(this.systemPrompt.trim() ? { systemPrompt: this.systemPrompt.trim(), } : {}),
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
+            rpgDice: this.kind === "rpg" && this.rpgEnabled && this.rpgDice,
+            rpgChecks: this.kind === "rpg" && this.rpgEnabled && this.rpgChecks,
+            rpgCombat: this.kind === "rpg" && this.rpgEnabled && this.rpgCombat,
             rpgXp: this.kind === "rpg" && this.rpgEnabled && this.rpgXp,
+            rpgLoot: this.kind === "rpg" && this.rpgEnabled && this.rpgLoot,
+            rpgEconomy: this.kind === "rpg" && this.rpgEnabled && this.rpgEconomy,
+            rpgTrading: this.kind === "rpg" && this.rpgEnabled && this.rpgTrading,
+            rpgTheft: this.kind === "rpg" && this.rpgEnabled && this.rpgTheft,
+            rpgQuests: this.kind === "rpg" && this.rpgEnabled && this.rpgQuests,
             rpgSkills: this.kind === "rpg" && this.rpgEnabled && this.rpgSkills,
           },),
         },);
 
         if (!res.ok) {
-          this.error = readString(await res.json().catch(() => null), "error",) ?? t("worlds.wizardFailed",);
+          this.error = readString(await safeResponseJson(res,), "error",) ?? t("worlds.wizardFailed",);
         }
       } catch (error) {
         log.warn("wizard world save failed", { error: String(error,), },);

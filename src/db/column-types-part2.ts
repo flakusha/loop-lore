@@ -120,6 +120,11 @@ export const PART_2: Record<string, Record<string, string>> = {
   "WorldItems": {
     "visibility": "ItemVisibility",
   },
+  // 075: pending placement queue for assistant place_item / give_item
+  "ItemPlacementRequests": {
+    "kind": "ItemPlacementKind",
+    "status": "ItemPlacementStatus",
+  },
   "WorldLoreEntries": {
     "enabled": "LoreEntryStatus",
     "position": "LorePosition",
@@ -129,6 +134,7 @@ export const PART_2: Record<string, Record<string, string>> = {
   },
   "Worlds": {
     "difficulty_reroll": "DifficultyReroll",
+    "item_generation_approval": "ItemGenerationApproval",
     "difficulty_state": "DifficultyState",
     "kind": "WorldKind",
     "publication_status": "PublicationStatus",
@@ -194,7 +200,7 @@ export const PART_2: Record<string, Record<string, string>> = {
     "workload_class": "PeerWorkloadClass",
     "budget_mode": "PeerBudgetMode",
   },
-  // 100_harness_queue_turns (TASK-harness-multi-agent-turn-queue)
+  // 001_core: harness_queue_turns (TASK-harness-multi-agent-turn-queue)
   "HarnessQueueTurns": {
     "status": "HarnessQueueTurnStatus",
     "error_code": "HarnessQueueErrorCode",

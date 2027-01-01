@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
 
 /**
  * Reporting for the parallel check runner: stdout verdicts with fail-log
@@ -19,6 +20,8 @@ import {
 } from "node:fs";
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
+import { buildCheckDigest, } from "../../../src/check/digest";
+import { persistCheckDigest, } from "../../../src/check/digest-store";
 import {
   COVERAGE_LCOV,
   JSCPD_REPORT,
@@ -33,7 +36,8 @@ import {
   RUN_ID,
   RUN_TMP_DIR,
 } from "./config.mjs";
-import { noopReason, } from "./context.mjs";
+import { noopReason, PROFILE, } from "./context.mjs";
+import { PROFILE_SKIPPED_GATES, } from "./filter.mjs";
 import { GIT_CONTEXT, } from "./git-context.mjs";
 import { pruneOldReports, pruneOldRunTmpDirs, } from "./retention.mjs";
 import { GIWT_ISSUE_CLI_UNAVAILABLE, } from "./runner.mjs";
@@ -165,6 +169,13 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
   const advisoryCount = checks.filter((check,) => check.advisory === true && !check.passed && !check.skipped).length;
   const failedCount = checks.length - passedCount - skippedCount - advisoryCount;
   const durationMs = checks.reduce((sum, check,) => sum + (check.durationMs ?? 0), 0,);
+  // Structured failing SET, not just the count: sorted gate names under the
+  // same predicate as failedCount, so two runs compare as sets (stable
+  // across reruns even as output text shifts).
+  const failedGates = checks
+    .filter((check,) => !check.passed && !check.skipped && check.advisory !== true)
+    .map((check,) => check.name)
+    .sort();
 
   return {
     schemaVersion: 2,
@@ -176,6 +187,12 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
     // staleness; runId disambiguates concurrent runs.
     runId: RUN_ID,
     mode: MODE,
+    // Feature profile declared by `--profile` and the profile-induced skips
+    // actually applied (empty for all five profiles today). CI rejects a
+    // report that does not claim full coverage, so a profile flag leaking
+    // into the full-suite path is red instead of quietly smaller.
+    profile: PROFILE,
+    skippedByProfile: [...PROFILE_SKIPPED_GATES,],
     worktreeName: path.basename(PROJECT_ROOT,),
     branch: GIT_CONTEXT.branch,
     gitHead: GIT_CONTEXT.gitHead,
@@ -192,29 +209,59 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
       skipped: skippedCount,
       advisory: advisoryCount,
       failed: failedCount,
+      failedGates,
       durationMs,
     },
-    checks: checks.map((check,) => ({
-      // The gate NAME, not just its command. Every consumer that has to group
-      // per-gate numbers (the profiler in .tmp/finalize-profile.ts, `giwt
-      // report`) had to re-infer it from the command string, which is lossy:
-      // two gates can share a tool invocation and a scoped gate embeds a
-      // per-run path list. Cheap to persist, impossible to recover later.
-      name: check.name,
-      command: check.command,
-      passed: check.passed,
-      skipped: check.skipped === true,
-      advisory: check.advisory === true,
-      // True when the gate blew its budget and was killed; the failure output
-      // names the gate and the budget (see runCheck).
-      timedOut: check.timedOut === true,
-      exitCode: check.exitCode,
-      durationMs: check.durationMs ?? 0,
-      output: check.passed ? null : clipOutput(check.output ?? "", MAX_OUTPUT_CHARS,),
-      truncated: check.passed ? false : (check.output ?? "").length > MAX_OUTPUT_CHARS,
-    })),
+    // ponytail: PASS stays output-free for every gate except the coverage
+    // table — the one report field operators actually ask for. The table is
+    // small; dumping all 60 passing outputs is not.
+    checks: checks.map((check,) => {
+      const keepCoverageTable = check.passed &&
+        check.name === "coverage - per-module line %" &&
+        (check.output ?? "").includes("| module | line % | lines hit / total | floor | status |",);
+      const output = check.passed && !keepCoverageTable
+        ? null
+        : clipOutput(check.output ?? "", MAX_OUTPUT_CHARS,);
+      return {
+        // The gate NAME, not just its command. Every consumer that has to group
+        // per-gate numbers (the profiler in .tmp/finalize-profile.ts, `giwt
+        // report`) had to re-infer it from the command string, which is lossy:
+        // two gates can share a tool invocation and a scoped gate embeds a
+        // per-run path list. Cheap to persist, impossible to recover later.
+        name: check.name,
+        command: check.command,
+        passed: check.passed,
+        skipped: check.skipped === true,
+        advisory: check.advisory === true,
+        // True when the gate blew its budget and was killed; the failure output
+        // names the gate and the budget (see runCheck).
+        timedOut: check.timedOut === true,
+        exitCode: check.exitCode,
+        durationMs: check.durationMs ?? 0,
+        output,
+        truncated: output !== null && (check.output ?? "").length > MAX_OUTPUT_CHARS,
+      };
+    },),
     nonBlocking,
   };
+}
+
+/**
+ * Persist the bounded digest for a written report. Best-effort: a digest
+ * failure must never abort the report or change the runner exit code.
+ */
+export function persistReportDigest(report, worktreePath = PROJECT_ROOT,) {
+  try {
+    const built = buildCheckDigest(report,);
+    if (!built.ok) {
+      console.error(`Check digest skipped: ${built.error}`,);
+      return;
+    }
+
+    persistCheckDigest(worktreePath, built.digest,);
+  } catch (error) {
+    console.error(`Check digest unavailable (${String(error,)}).`,);
+  }
 }
 
 export function writeReport(report,) {
@@ -250,6 +297,10 @@ export function writeReport(report,) {
   //    so coverage/jscpd outputs from old runs don't accumulate.
   pruneOldReports();
   pruneOldRunTmpDirs();
+
+  // The bounded digest shares the report lifecycle: written beside it, keyed
+  // by runId in the worktree spool, best-effort so it never breaks the run.
+  persistReportDigest(report,);
 
   // 5. Stdout contract (Ticket 1):
   //    - Human-readable line with emoji for live terminals (existing behavior).

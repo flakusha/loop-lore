@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** High
 **Effort:** Small
 **Type:** Feature Task / Test Infrastructure
@@ -37,3 +37,5 @@ No browser test fails on `pageerror` or `console.error`. Unique/uncaught Alpine 
 
 - `tests/e2e/helpers/htmx-alpine.ts` — `assertNoPageErrors`
 - `tests/e2e/flows/browser/*.browser.ts` — invoke
+
+**Resolved:** 2026-12-03 registry-driven close: git issue 2108e81 (registry tip: 115e1f3fa Konstantin Fedotov Auto-closed: appended .md marker marks TASK-BROWSER-CONSOLE-ASSERT done)

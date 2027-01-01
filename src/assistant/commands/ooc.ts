@@ -5,19 +5,13 @@
 //
 // /ooc — send an out-of-character message.
 
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("ooc", (args,): CommandResult => {
   if (args.length === 0) {
-    return {
-      systemMessage: "Usage: /ooc <text> — send an out-of-character message.",
-      handled: true,
-    };
+    return sys("assistant.ooc.usage",);
   }
 
-  return {
-    systemMessage: `**(OOC)** ${args.join(" ",)}`,
-    action: "inject-ooc",
-    handled: true,
-  };
+  return sys("assistant.ooc.message", { text: args.join(" ",), }, { action: "inject-ooc", },);
 }, { capabilities: ["write-chat",], },);

@@ -39,14 +39,22 @@ export {
   type RepoAccessVerdict,
 } from "./gate";
 export {
+  type ChatBranchGrantsInput,
   DEFAULT_KIND_GRANTS,
   holdsCapability,
+  loadChatBranchGrants,
+  resolveChatBranchGrants,
+  type ResolveChatBranchGrantsInput,
   resolveRepoGrants,
   type ResolveRepoGrantsInput,
+  saveChatBranchGrants,
+  type SaveChatBranchGrantsInput,
 } from "./grants";
 export {
   assertParamsWithinPrincipalScope,
   type PrincipalScopeInput,
+} from "./principal-guard";
+export {
   type RepoAccessPrincipal,
   type RepoScopeResolution,
   resolveScopeRoot,

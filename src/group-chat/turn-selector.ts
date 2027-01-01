@@ -21,13 +21,16 @@ import { TurnStrategy, } from "../db/enums";
 import type { TurnStrategy as TurnStrategyType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getLogger, type Logger, } from "../logger";
-import { resolveTurnClassifierPick, } from "../turning/classifier-selection";
+import { resolveTurnClassifierPick, TURN_SELECTION_STOP, } from "../turning/classifier-selection";
 import type { TurnClassifierPick, } from "../turning/classifier-selection";
 import { fetchSkipCooldowns, } from "../turning/skip-cooldown";
 import { TurnManager, } from "../turning/turn-manager";
 import type { GroupTurnContext, } from "../turning/types";
 import { safeJsonParse, } from "../utils";
+import { fetchImpersonatedActorIds, } from "./impersonation-scope";
 import { extractMentionedActorIds, } from "./mention-parser";
+
+export { fetchImpersonatedActorIds, } from "./impersonation-scope";
 
 const log: Logger = new Proxy({} as Logger, {
   /**
@@ -50,53 +53,12 @@ export interface TurnSelectorOptions {
   /**
    * Application config — enables the classifier selection path
    * (FEAT-classifier-backed-actor-and-beat-selection) for strategies that
-   * consult it (quest_driven / hybrid). Omit for the pure deterministic path.
+   * consult it (quest_driven / hybrid / ai_selector). Omit for the pure
+   * deterministic path.
    */
   config?: Config;
   /** Acting user id — BYO apiKey resolution for the classifier call. */
   userId?: string;
-}
-
-/**
- * Actor IDs currently impersonated in this chat's scope.
- *
- * Excluded from AI turn selection — a user impersonating a character drives
- * that character's turns, not the LLM. Scope mirrors updateImpersonation()
- * (chat/service/participants.ts): chats sharing the same world AND
- * current_location_id; detached chats fall back to world level; world-less
- * chats to the chat itself.
- * @param db
- * @param chatId
- * @returns Impersonated actor IDs in scope.
- */
-export async function fetchImpersonatedActorIds(db: Kysely<DB>, chatId: string,): Promise<Set<string>> {
-  const chat = await db
-    .selectFrom("chats",)
-    .select(["world_id", "current_location_id",],)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  let impersonatedQuery = db
-    .selectFrom("chat_participants",)
-    .innerJoin("chats", "chats.id", "chat_participants.chat_id",)
-    .select("chat_participants.impersonate_actor_id",)
-    .where("chat_participants.impersonate_actor_id", "is not", null,);
-
-  if (chat?.world_id) {
-    impersonatedQuery = impersonatedQuery.where("chats.world_id", "=", chat.world_id,);
-    if (chat.current_location_id) {
-      impersonatedQuery = impersonatedQuery
-        .where("chats.current_location_id", "=", chat.current_location_id,);
-    }
-  } else {
-    impersonatedQuery = impersonatedQuery.where("chat_participants.chat_id", "=", chatId,);
-  }
-
-  const rows = await impersonatedQuery.execute();
-
-  return new Set(
-    rows.map((r,) => r.impersonate_actor_id).filter((id,): id is string => id !== null),
-  );
 }
 
 /**
@@ -110,7 +72,15 @@ export async function selectNextGroupActor(options: TurnSelectorOptions,): Promi
   // Fetch chat config
   const chat = await db
     .selectFrom("chats",)
-    .select(["type", "mode", "turn_strategy", "story_state",],)
+    .select([
+      "type",
+      "mode",
+      "turn_strategy",
+      "story_state",
+      "world_id",
+      "current_location_id",
+      "timeline_id",
+    ],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -143,7 +113,7 @@ export async function selectNextGroupActor(options: TurnSelectorOptions,): Promi
   const now = Date.now();
   // Impersonated actors never auto-generate — the impersonating user speaks
   // for them, not the LLM (parity with group-cascade.ts).
-  const impersonatedActorIds = await fetchImpersonatedActorIds(db, chatId,);
+  const impersonatedActorIds = await fetchImpersonatedActorIds(db, chatId, chat,);
   for (const p of participants) {
     // Outbound mute enforcement (TASK-chat-feature-moderation AC3): a
     // muted actor never generates, so they are not mention-eligible.
@@ -191,7 +161,8 @@ export async function selectNextGroupActor(options: TurnSelectorOptions,): Promi
   // the strategy falls back to its deterministic behavior.
   const strategyConsultsClassifier = strategy === undefined ||
     strategy === TurnStrategy.QuestDriven ||
-    strategy === TurnStrategy.Hybrid;
+    strategy === TurnStrategy.Hybrid ||
+    strategy === TurnStrategy.AiSelector;
 
   let classifierPick: TurnClassifierPick | null = null;
   if (config && strategyConsultsClassifier) {
@@ -206,6 +177,14 @@ export async function selectNextGroupActor(options: TurnSelectorOptions,): Promi
         (p,) => ({ actorId: p.actor_id, displayName: p.display_name, }),
       ),
     },);
+  }
+
+  // ai_selector STOP verdict ends the round with no next actor. Other
+  // strategies ignore STOP through classifierPickActorId and fall back to
+  // their deterministic behavior.
+  if (strategy === TurnStrategy.AiSelector && classifierPick?.actorId === TURN_SELECTION_STOP) {
+    log.info("AI selector ended the round (STOP)", { chatId, },);
+    return null;
   }
 
   const context: GroupTurnContext = {

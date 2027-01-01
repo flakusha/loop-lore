@@ -68,8 +68,21 @@ async function seed(
   await insertActors(db, "Discoverer", { id: actorId, user_id: userId, } as never,);
   const materialItemId = uid();
   const outputItemId = uid();
-  await insertItems(db, worldId, "Ore", "consumable", { id: materialItemId, } as never,);
-  await insertItems(db, worldId, "Ingot", "material", { id: outputItemId, } as never,);
+  await insertItems(
+    db,
+    worldId,
+    "Ore",
+    "consumable",
+    { id: materialItemId, approved_at: new Date().toISOString(), } as never,
+  );
+
+  await insertItems(
+    db,
+    worldId,
+    "Ingot",
+    "material",
+    { id: outputItemId, approved_at: new Date().toISOString(), } as never,
+  );
 
   const now = new Date().toISOString();
   const recipeId = await insertCraftingRecipes(
@@ -457,6 +470,43 @@ describe("discovery primitives", () => {
           discoveredAt: new Date().toISOString(),
         },),
       ).resolves.toBeUndefined();
+    } finally {
+      await s.db.destroy();
+    }
+  });
+
+  test("listDiscovered ignores recipes joined from another world", async () => {
+    const s = await seed();
+    try {
+      const foreignWorldId = uid();
+      await insertWorlds(s.db, s.userId, "Foreign Discovery World", { id: foreignWorldId, } as never,);
+      const now = new Date().toISOString();
+      const foreignItemId = uid();
+      await insertItems(s.db, foreignWorldId, "Foreign Ingot", "material", {
+        id: foreignItemId,
+        approved_at: now,
+      } as never,);
+
+      const foreignRecipeId = await insertCraftingRecipes(
+        s.db,
+        foreignWorldId,
+        "Foreign Recipe",
+        "smithing",
+        foreignItemId,
+        now,
+        now,
+        { discovered_by_default: 1, },
+      );
+
+      await insertDiscovery(s.db, {
+        actorId: s.actorId,
+        worldId: s.worldId,
+        recipeId: foreignRecipeId,
+        method: DiscoveryMethod.QuestReward,
+      },);
+
+      const rows = await new DiscoveryService(s.db,).listDiscovered(s.actorId, s.worldId,);
+      expect(rows,).toEqual([],);
     } finally {
       await s.db.destroy();
     }

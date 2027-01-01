@@ -15,17 +15,23 @@
 -->
 <section class="extension-editor-panel" data-testid="character-extension-editor">
   <header class="extension-editor-header">
-    <h3>Rich Extension Fields</h3>
-    <p class="extension-editor-help">
-      Edit the canonical character's rich extension fields as a JSON document. Bundle requirements are enforced on save.
-    </p>
+    <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+    <h3 x-init="load()" x-text="t('characters.extensions.title')"></h3>
+    <p class="extension-editor-help" x-text="t('characters.extensions.help')"></p>
   </header>
 
-  <p class="extension-editor-error" x-show="error" x-text="error" data-testid="extension-editor-error"></p>
-  <p class="extension-editor-message" x-show="message" x-text="message" data-testid="extension-editor-message"></p>
+  <p class="extension-editor-error" x-show="error" x-text="error" data-testid="extension-editor-error" role="alert"></p>
+  <p
+    class="extension-editor-message"
+    x-show="message"
+    x-text="message"
+    data-testid="extension-editor-message"
+    role="status"
+  >
+  </p>
 
   <div class="form-group">
-    <label class="form-label" for="ext-bundle-id">Plugin Bundle</label>
+    <label class="form-label" for="ext-bundle-id" x-text="t('characters.extensions.bundle')"></label>
     <input
       class="form-input"
       type="text"
@@ -34,13 +40,11 @@
       placeholder="fantasy-rpg"
       data-testid="extension-editor-bundle"
     />
-    <p class="form-hint">
-      Switching bundles re-runs validation against the new bundle's required fields.
-    </p>
+    <p class="form-hint" x-text="t('characters.extensions.bundleHint')"></p>
   </div>
 
   <div class="form-group">
-    <label class="form-label" for="ext-payload">Extension Payload (JSON)</label>
+    <label class="form-label" for="ext-payload" x-text="t('characters.extensions.payload')"></label>
     <textarea
       class="form-input form-textarea"
       id="ext-payload"
@@ -50,9 +54,7 @@
       @input="autoResize($el)"
       data-testid="extension-editor-payload"
     ></textarea>
-    <p class="form-hint">
-      On every edit, JSON is parsed back into the draft. Invalid JSON leaves the draft unchanged.
-    </p>
+    <p class="form-hint" x-text="t('characters.extensions.payloadHint')"></p>
   </div>
 
   <ul class="extension-editor-validation" x-show="validation.missing.length" data-testid="extension-editor-validation">
@@ -68,8 +70,8 @@
       @click="reset()"
       :disabled="saving"
       data-testid="extension-editor-reset"
+      x-text="t('common.revert')"
     >
-      Revert
     </button>
     <button
       type="button"
@@ -78,7 +80,7 @@
       :disabled="saving"
       data-testid="extension-editor-save"
     >
-      <span x-text="saving ? 'Saving…' : 'Save Extensions'"></span>
+      <span x-text="saving ? t('common.saving') : t('characters.extensions.saveExtensions')"></span>
     </button>
   </div>
 </section>

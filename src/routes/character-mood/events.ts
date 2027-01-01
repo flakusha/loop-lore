@@ -17,21 +17,8 @@ import {
   parsePaginationParams,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
-
-const OptionalString = t.Optional(t.String(),);
-
-const MoodEventsListResponse = t.Array(t.Object({
-  id: t.String(),
-  actorId: t.String(),
-  worldId: OptionalString,
-  eventType: t.String(),
-  happinessDelta: t.Number(),
-  moodOverride: OptionalString,
-  source: t.String(),
-  sourceId: OptionalString,
-  createdAt: OptionalString,
-},),);
 
 /**
  * Mood events sub-plugin — log and list actor mood events.
@@ -45,7 +32,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "character-mood-events", },)
-      .post(`${prefix}/actors/:actorId/mood/events`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/mood/events`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
@@ -59,16 +46,16 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           sourceId,
         } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
         if (typeof happinessDelta !== "number" || typeof source !== "string") {
           return jsonError({
-            message: ctx.t?.("validation.requiredFields",) ??
+            message: requestAuth(ctx,).t?.("validation.requiredFields",) ??
               "Missing required fields: happinessDelta (number), source (string)",
             status: HttpStatus.UnprocessableEntity,
           },);
@@ -92,6 +79,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Log mood event",
@@ -99,7 +87,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .get(`${prefix}/actors/:actorId/mood/events`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/mood/events`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
@@ -114,9 +102,9 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (pagination instanceof Response) { return pagination; }
         const { pageSize: limit, } = pagination;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -126,10 +114,21 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
       }, {
         params: ActorIdParams,
         response: {
-          200: MoodEventsListResponse,
+          200: t.Array(t.Object({
+            id: t.String(),
+            actor_id: t.String(),
+            world_id: t.Nullable(t.String(),),
+            event_type: t.String(),
+            happiness_delta: t.Number(),
+            mood_override: t.Nullable(t.String(),),
+            source: t.String(),
+            source_id: t.Nullable(t.String(),),
+            created_at: t.String(),
+          },),),
           400: ErrorResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "List mood events",

@@ -8,15 +8,24 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { mkdtempSync, rmSync, } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { setConfig, } from "../admin/config";
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
 import type { Db, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getProvider, listProviders, } from "../generation";
+import { getAudioProvider, listAudioProviders, unregisterAudioProvider, } from "../generation/audio/types";
 import { unregisterProvider, } from "../generation/providers/registry";
+import { clearHonkboxCapabilitiesCache, } from "../integrations/honkbox/capabilities";
+import { bootLlamaServerRouter, } from "../integrations/llama-server/boot";
+import {
+  LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY,
+  LLAMA_SWAP_AUTOSTART_ENABLED_KEY,
+  LLAMA_SWAP_AUTOSTART_LISTEN_PORT_KEY,
+} from "../llm/llama-swap-effective-config";
 import type { Logger, } from "../logger/types";
 import {
   getRegexTelemetrySnapshot,
@@ -68,15 +77,19 @@ interface ManagerCalls {
   llamaCpp: unknown[];
   llamaSwap: unknown[];
   sdCpp: unknown[];
+  honkbox: unknown[];
+  comfyui: unknown[];
 }
 
 function makeManager(behavior: {
   llamaCpp?: { port: number; pid: number } | null;
   llamaSwap?: { port: number; pid: number } | null;
   sdCpp?: { port: number; pid: number } | null;
+  honkbox?: { port: number; pid: number } | null;
+  comfyui?: { port: number; pid: number } | null;
   llamaCppError?: Error;
 },): { manager: ServerExternalManager; calls: ManagerCalls } {
-  const calls: ManagerCalls = { llamaCpp: [], llamaSwap: [], sdCpp: [], };
+  const calls: ManagerCalls = { llamaCpp: [], llamaSwap: [], sdCpp: [], honkbox: [], comfyui: [], };
   const manager = {
     startLlamaCpp: async (cfg: unknown,) => {
       calls.llamaCpp.push(cfg,);
@@ -90,6 +103,14 @@ function makeManager(behavior: {
     startSdCpp: async (cfg: unknown,) => {
       calls.sdCpp.push(cfg,);
       return behavior.sdCpp ?? null;
+    },
+    startHonkbox: async (cfg: unknown,) => {
+      calls.honkbox.push(cfg,);
+      return behavior.honkbox ?? null;
+    },
+    startComfyUI: async (cfg: unknown,) => {
+      calls.comfyui.push(cfg,);
+      return behavior.comfyui ?? null;
     },
   };
 
@@ -109,6 +130,7 @@ let uploadDir: string;
 // isLlmGenerationConfigured() for routes/messages/reply.test.ts and
 // create.coverage.test.ts in a shared-process run.
 let registryBaseline: Set<string>;
+let audioBaseline: Set<string>;
 
 function makeConfig(overrides: {
   charactersEnabled?: boolean;
@@ -143,12 +165,17 @@ beforeEach(async () => {
   ({ db, } = await createTestDb());
   uploadDir = mkdtempSync(join(tmpdir(), "ll-bg-assets-",),);
   registryBaseline = new Set(listProviders().map((p,) => p.name),);
+  audioBaseline = new Set(listAudioProviders(),);
 },);
 
 afterEach(() => {
   rmSync(uploadDir, { recursive: true, force: true, },);
   for (const { name, } of listProviders()) {
     if (!registryBaseline.has(name,)) { unregisterProvider(name,); }
+  }
+
+  for (const id of listAudioProviders()) {
+    if (!audioBaseline.has(id,)) { unregisterAudioProvider(id,); }
   }
 },);
 
@@ -215,6 +242,52 @@ describe("initBackgroundServices", () => {
     expect(failure,).toBeDefined();
     expect(failure?.args?.[1],).toEqual({ module: "server", job: "llama.cpp", },);
     expect(failure?.args?.[0],).toMatchObject({ message: expect.stringContaining("llama boom",), },);
+  });
+
+  test("auto-starts standalone ComfyUI with the resolved config when enabled", async () => {
+    const { logger, } = makeLogger();
+    const { manager, calls: managerCalls, } = makeManager({ comfyui: { port: 8188, pid: 1, }, },);
+    const comfyui = {
+      enabled: true,
+      binary: "python",
+      args: ["main.py", "--port", "8188",],
+      baseUrl: "http://127.0.0.1:8188",
+      readinessTimeoutMs: 1000,
+    };
+
+    await initBackgroundServices(
+      db,
+      makeConfig({ charactersEnabled: false, autoStart: { comfyui, }, },),
+      logger,
+      manager,
+    );
+
+    expect(managerCalls.comfyui,).toEqual([comfyui,],);
+  });
+
+  test("skips the standalone ComfyUI start when disabled or absent", async () => {
+    const { logger, } = makeLogger();
+    const { manager, calls: managerCalls, } = makeManager({},);
+    await initBackgroundServices(
+      db,
+      makeConfig({
+        charactersEnabled: false,
+        autoStart: { comfyui: { enabled: false, binary: "python", args: [], }, },
+      },),
+      logger,
+      manager,
+    );
+
+    expect(managerCalls.comfyui,).toHaveLength(0,);
+
+    await initBackgroundServices(
+      db,
+      makeConfig({ charactersEnabled: false, autoStart: undefined, },),
+      logger,
+      manager,
+    );
+
+    expect(managerCalls.comfyui,).toHaveLength(0,);
   });
 
   test("stop() clears the regex telemetry flush timer", async () => {
@@ -335,6 +408,121 @@ describe("initBackgroundServices", () => {
     expect(config.generation.defaultModels["mymodel"],).toBe("preexisting",);
   });
 
+  test("router-mode llama.cpp seeds capabilities and default model from discovery", async () => {
+    const { logger, } = makeLogger();
+    const stub = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req,) {
+        const pathname = new URL(req.url,).pathname;
+        if (pathname === "/props") {
+          return Response.json({ role: "router", build_info: "b2134-test", },);
+        }
+
+        if (pathname === "/v1/models") {
+          return Response.json({
+            data: [{
+              id: "org/router-model:Q4_K_M",
+              source: "cache",
+              status: { value: "unloaded", },
+              architecture: { input_modalities: ["text", "image",], output_modalities: ["text",], },
+              context_length: 8192,
+              owned_by: "llamacpp",
+            },],
+          },);
+        }
+
+        return new Response("not found", { status: 404, },);
+      },
+    },);
+
+    const port = stub.port;
+    if (port === undefined) { throw new Error("stub server missing port",); }
+
+    try {
+      const { manager, calls: managerCalls, } = makeManager({ llamaCpp: { port, pid: 42, }, },);
+      const config = makeConfig({
+        charactersEnabled: false,
+        autoStart: { llamaCpp: { enabled: true, port, alias: "router", }, },
+      },);
+
+      await initBackgroundServices(db, config, logger, manager,);
+
+      expect(managerCalls.llamaCpp,).toHaveLength(1,);
+      expect(getProvider("router",),).toBeDefined();
+      expect(config.generation.defaultProvider,).toBe("router",);
+      expect(config.generation.defaultModels["router"],).toBe("org/router-model:Q4_K_M",);
+
+      const rows = await db
+        .selectFrom("model_capabilities",)
+        .selectAll()
+        .where("provider_id", "=", "router",)
+        .execute();
+
+      expect(rows,).toHaveLength(1,);
+      expect(rows[0]?.model_id,).toBe("org/router-model:Q4_K_M",);
+      expect(rows[0]?.context_window,).toBe(8192,);
+      expect(rows[0]?.supports_vision,).toBe(1,);
+    } finally {
+      await stub.stop(true,);
+    }
+  });
+
+  test("bootLlamaServerRouter returns empty limits when discovery fails", async () => {
+    const { logger, } = makeLogger();
+    const stub = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("down", { status: 503, },),
+    },);
+
+    const port = stub.port;
+    if (port === undefined) { throw new Error("stub server missing port",); }
+
+    try {
+      const result = await bootLlamaServerRouter({
+        database: db,
+        logger,
+        providerName: "router-boot",
+        port,
+      },);
+
+      expect(result,).toEqual({ models: {}, firstModelId: null, },);
+    } finally {
+      await stub.stop(true,);
+    }
+  });
+
+  test("router-mode llama.cpp discovery failure warns and keeps the provider registered", async () => {
+    const { logger, calls, } = makeLogger();
+    const stub = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response("down", { status: 503, },),
+    },);
+
+    const port = stub.port;
+    if (port === undefined) { throw new Error("stub server missing port",); }
+
+    try {
+      const { manager, } = makeManager({ llamaCpp: { port, pid: 42, }, },);
+      const config = makeConfig({
+        charactersEnabled: false,
+        autoStart: { llamaCpp: { enabled: true, port, alias: "router-down", }, },
+      },);
+
+      await initBackgroundServices(db, config, logger, manager,);
+
+      expect(getProvider("router-down",),).toBeDefined();
+      expect(config.generation.defaultModels["router-down"],).toBe("router-down",);
+      expect(
+        calls.some((c,) => c.level === "warn" && String(c.message,).includes("router model discovery failed",)),
+      ).toBe(true,);
+    } finally {
+      await stub.stop(true,);
+    }
+  });
+
   test("logs llama-swap readiness and failure", async () => {
     const ok = makeLogger();
     const okManager = makeManager({ llamaSwap: { port: 9012, pid: 7, }, },);
@@ -367,6 +555,101 @@ describe("initBackgroundServices", () => {
         c.level === "warn" && String(c.message,).includes("llama-swap auto-start failed or skipped",)
       ),
     ).toBe(true,);
+  });
+
+  test("registers an openaiCompatible provider for the auto-started llama-swap proxy", async () => {
+    const { logger, } = makeLogger();
+    const swapPort = 20_000 + Math.floor(Math.random() * 20_000,);
+    const { manager, calls: managerCalls, } = makeManager({
+      llamaSwap: { port: swapPort, pid: 101, },
+    },);
+
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: {
+        llamaSwap: { enabled: true, configPath: join(uploadDir, "llama-swap.yaml",), },
+      },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+
+    expect(managerCalls.llamaSwap,).toHaveLength(1,);
+    const provider = getProvider("llama-swap",);
+    expect(provider,).toBeDefined();
+    expect(provider?.capabilities.type,).toBe("openai-compatible",);
+    const registered = provider as unknown as { state: { baseUrl: string } };
+    expect(registered.state.baseUrl,).toBe(`http://127.0.0.1:${swapPort}/v1`,);
+    expect(config.generation.defaultProvider,).toBe("llama-swap",);
+    expect(config.generation.defaultModels["llama-swap"],).toBe("llama-swap",);
+  });
+
+  test("seeds the llama-swap provider and default model from the first configured YAML model", async () => {
+    const { logger, } = makeLogger();
+    const swapPort = 20_000 + Math.floor(Math.random() * 20_000,);
+    const configPath = join(uploadDir, "llama-swap.yaml",);
+    writeFileSync(configPath, "models:\n  alpha: {}\n  beta: {}\n",);
+    const { manager, } = makeManager({ llamaSwap: { port: swapPort, pid: 102, }, },);
+
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { llamaSwap: { enabled: true, configPath, }, },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+
+    const provider = getProvider("llama-swap",) as unknown as {
+      state: { baseUrl: string; defaultModel: string };
+    };
+
+    expect(provider.state.baseUrl,).toBe(`http://127.0.0.1:${swapPort}/v1`,);
+    expect(provider.state.defaultModel,).toBe("alpha",);
+    expect(config.generation.defaultModels["llama-swap"],).toBe("alpha",);
+  });
+
+  test("follows YAML model order on a fresh boot and falls back when empty", async () => {
+    const { logger, } = makeLogger();
+    const configPath = join(uploadDir, "llama-swap.yaml",);
+    writeFileSync(configPath, "models:\n  beta: {}\n  alpha: {}\n",);
+    const { manager, } = makeManager({
+      llamaSwap: { port: 20_000 + Math.floor(Math.random() * 20_000,), pid: 103, },
+    },);
+
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { llamaSwap: { enabled: true, configPath, }, },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+    expect(config.generation.defaultModels["llama-swap"],).toBe("beta",);
+
+    writeFileSync(configPath, "models: {}\n",);
+    const emptyConfig = makeConfig({
+      charactersEnabled: false,
+      autoStart: { llamaSwap: { enabled: true, configPath, }, },
+    },);
+
+    await initBackgroundServices(db, emptyConfig, logger, manager,);
+    expect(emptyConfig.generation.defaultModels["llama-swap"],).toBe("llama-swap",);
+  });
+
+  test("applies admin system_config overrides to llama-swap auto-start", async () => {
+    await setConfig(db, LLAMA_SWAP_AUTOSTART_ENABLED_KEY, "true", "test",);
+    await setConfig(db, LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY, "/srv/llama-swap.yml", "test",);
+    await setConfig(db, LLAMA_SWAP_AUTOSTART_LISTEN_PORT_KEY, "9090", "test",);
+    const manager = makeManager({ llamaSwap: { port: 9090, pid: 9, }, },);
+    await initBackgroundServices(
+      db,
+      makeConfig({
+        charactersEnabled: false,
+        autoStart: { llamaSwap: { enabled: false, configPath: "/etc/ignored.yaml", }, },
+      },),
+      makeLogger().logger,
+      manager.manager,
+    );
+
+    expect(manager.calls.llamaSwap,).toEqual([
+      { configPath: "/srv/llama-swap.yml", listenPort: 9090, },
+    ],);
   });
 
   test("warns when sd-cpp fails to start and stays silent on success", async () => {
@@ -507,5 +790,84 @@ describe("initBackgroundServices", () => {
     expect(managerCalls.llamaCpp,).toHaveLength(1,);
     expect(managerCalls.llamaSwap,).toHaveLength(1,);
     expect(managerCalls.sdCpp,).toHaveLength(1,);
+  });
+
+  test("auto-starts honkbox and registers its /v1 provider without hijacking defaultProvider", async () => {
+    const { logger, calls, } = makeLogger();
+    const { manager, calls: managerCalls, } = makeManager({ honkbox: { port: 9051, pid: 11, }, },);
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { honkbox: { enabled: true, }, },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+
+    // Default port (9010) fills in when the config omits it.
+    expect(managerCalls.honkbox,).toHaveLength(1,);
+    expect(managerCalls.honkbox[0],).toMatchObject({ port: 9010, },);
+
+    const provider = getProvider("honkbox",);
+    expect(provider,).toBeDefined();
+    // The provider points at the auto-started server's OpenAI-compatible /v1 root.
+    const state = (provider as unknown as { state?: { baseUrl?: string } }).state;
+    expect(state?.baseUrl,).toBe("http://127.0.0.1:9051/v1",);
+
+    // Supplemental provider: generation routing stays untouched.
+    expect(config.generation.defaultProvider,).toBe("",);
+
+    // The capabilities probe runs at setup against the dead stub port and
+    // fails — a failed probe logs a warn but keeps the provider registered.
+    const warn = calls.find((c,) => c.level === "warn" && String(c.message,).includes("capabilities probe failed",));
+    expect(warn,).toBeDefined();
+    expect(getProvider("honkbox",),).toBeDefined();
+  });
+
+  test("honkbox auto-start failure registers no provider", async () => {
+    const { logger, calls, } = makeLogger();
+    const { manager, calls: managerCalls, } = makeManager({ honkbox: null, },);
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { honkbox: { enabled: true, }, },
+    },);
+
+    await initBackgroundServices(db, config, logger, manager,);
+    expect(managerCalls.honkbox,).toHaveLength(1,);
+    expect(getProvider("honkbox",),).toBeUndefined();
+    expect(calls.some((c,) => c.level === "warn" && String(c.message,).includes("honkbox auto-start failed",)),).toBe(
+      true,
+    );
+  });
+
+  test("registers audio providers after auto-start settles when cached probe enables audio.cpp", async () => {
+    const port = 29_000 + Math.floor(Math.random() * 1_000,);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL,) => {
+      const url = String(input,);
+      if (url.endsWith("/capabilities",)) {
+        return Response.json({
+          api_version: "v1",
+          features: { audio_cpp: { built: true, stt_families: [], tts_families: [], }, },
+        },);
+      }
+
+      return Response.json({ data: [], },);
+    }) as typeof fetch;
+
+    const { logger, } = makeLogger();
+    const { manager, } = makeManager({ honkbox: { port, pid: 5, }, },);
+    const config = makeConfig({
+      charactersEnabled: false,
+      autoStart: { honkbox: { enabled: true, port, }, },
+    },);
+
+    try {
+      await initBackgroundServices(db, config, logger, manager,);
+      expect(getAudioProvider("stt:honkbox",)?.id,).toBe("stt:honkbox",);
+      expect(getAudioProvider("tts:honkbox",)?.id,).toBe("tts:honkbox",);
+    } finally {
+      await flushMicrotasks();
+      globalThis.fetch = originalFetch;
+      clearHonkboxCapabilitiesCache();
+    }
   });
 });

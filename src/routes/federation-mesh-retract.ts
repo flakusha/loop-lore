@@ -5,7 +5,14 @@
 // Split out of `federation-mesh.ts` (size budget): only the originating
 // trusted peer may retract a previously delivered content envelope.
 import type { Elysia, } from "elysia";
+import {
+  retractMaterial,
+  verifyMeshBearer,
+  verifyMeshRetractProof,
+} from "../federation/mesh-proof";
+import { isRelayNode, } from "../federation/peer-capabilities";
 import { canonicalOrigin, } from "../federation/peer-fetch";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { authorizeMeshPeer, type MeshRouteOpts, } from "./federation-mesh";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 
@@ -18,13 +25,43 @@ import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 export function mountMeshRetractApi(app: Elysia, opts: MeshRouteOpts,): void {
   app.post(
     "/api/mesh-retract",
-    async ({ body, },) => {
-      const request = body as { contentId?: unknown; origin?: unknown } | null;
+    async ({ body, request: incoming, },) => {
+      // Operator decision (2026-12-06): a relay is a registry-only forwarder.
+      // It keeps peer rows and never stores (or retracts) mesh content envelopes.
+      if (isRelayNode(opts.config,)) {
+        return jsonError({
+          message: "relay nodes do not store mesh content envelopes",
+          status: HttpStatus.Forbidden,
+          code: ErrorCode.Forbidden,
+        },);
+      }
+
+      const secret = opts.config.federation.meshPsk;
+      if (!secret || !verifyMeshBearer(secret, incoming.headers.get("authorization",),)) {
+        return jsonError({
+          message: "missing or invalid mesh peer proof",
+          status: HttpStatus.Unauthorized,
+          code: ErrorCode.Unauthorized,
+        },);
+      }
+
+      const request = body as { contentId?: unknown; origin?: unknown; proof?: unknown } | null;
       if (!request || typeof request.contentId !== "string" || typeof request.origin !== "string") {
         return jsonError({
           message: "contentId and origin are required",
           status: HttpStatus.BadRequest,
           code: ErrorCode.BadRequest,
+        },);
+      }
+
+      // Proof of possession binds the retraction to these exact fields: a
+      // caller that only claims a trusted origin cannot delete its delivery.
+      const material = retractMaterial(request.contentId, request.origin,);
+      if (!await verifyMeshRetractProof(secret, material, request.proof,)) {
+        return jsonError({
+          message: "missing or invalid retract proof",
+          status: HttpStatus.Unauthorized,
+          code: ErrorCode.Unauthorized,
         },);
       }
 
@@ -77,6 +114,13 @@ export function mountMeshRetractApi(app: Elysia, opts: MeshRouteOpts,): void {
       return jsonResponse({ ok: true, },);
     },
     {
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Retract mesh content delivery",
         description:

@@ -25,12 +25,17 @@ import type { PeerProbeFetch, } from "../../federation/peer-health-probe";
 import { listWorkloadPeers, } from "../../federation/peer-registry";
 import type { PeerAssignmentMatrix, } from "../../federation/peer-router";
 import { PeerRouteReason, resolvePeerRoute, } from "../../federation/peer-router";
+import { performanceBudget, resetPerformanceQuota, } from "../../federation/performance-quota";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { federationAdminRoutes, } from "./federation";
 import { federationBudgetRoutes, } from "./federation-budgets";
 import { federationPeersRoutes, } from "./federation-peers";
 import { federationUsageRoutes, } from "./federation-usage";
+
+// No blanket timeout: the save-time DNS lookup is mocked (PUBLIC_RESOLVER
+// below), so no case waits on a real resolver. Per-case cost is the fresh
+// in-memory DB migrations in createTestDb.
 
 const SECRET = "admin-fed-encryption-key-0123456789";
 const REMOTE = "https://gpu.example";
@@ -43,6 +48,11 @@ const REACHABLE_FETCH: PeerProbeFetch = async () => ({
   status: 200,
   body: { instanceId: "peer-1", workloadClasses: [PeerWorkloadClass.Chat,], },
 });
+
+/** Mocked DNS for the save-time SSRF check: every host resolves to a public
+ * address, so saves never touch a real resolver (loopback literal IPs skip
+ * DNS entirely and never reach this seam). */
+const PUBLIC_RESOLVER = async (): Promise<string[]> => ["93.184.216.34",];
 
 /** A non-ok probe: the peer answered, but not with a success. */
 const NOT_OK_FETCH: PeerProbeFetch = async () => ({ ok: false, status: 503, body: null, });
@@ -107,7 +117,7 @@ function createApp(
     .derive(() => ({ userId: `test-user-${userRole}`, userRole, sessionId: "s1", }))
     .use(
       federationAdminRoutes(
-        { database: db, config: testConfig(federationEnabled,), probeFetch, },
+        { database: db, config: testConfig(federationEnabled,), probeFetch, validateResolve: PUBLIC_RESOLVER, },
         "/api",
       ),
     ) as unknown as Elysia;
@@ -452,6 +462,47 @@ describe("federation admin — health probe on save", () => {
   });
 });
 
+test("a budget write reloads the live admission counters", async () => {
+  const origin = "https://quota-admin-reload.example";
+  const { db, } = await createTestDb();
+  await upsertPeer(db, { origin, state: "trusted", },);
+  const app = createApp(db, "admin",);
+
+  try {
+    const put = await app.handle(
+      new Request("http://localhost/api/admin/federation/budgets", {
+        method: "PUT",
+        body: JSON.stringify({
+          origin,
+          workloadClass: "chat",
+          mode: "hard",
+          maxConcurrency: 2,
+        },),
+        headers: { "Content-Type": "application/json", },
+      },),
+    );
+
+    expect(put.status,).toBe(200,);
+    expect(
+      performanceBudget({ origin, workloadClass: PeerWorkloadClass.Chat, },)?.maxConcurrency,
+    ).toBe(2,);
+
+    const del = await app.handle(
+      new Request(`http://localhost/api/admin/federation/budgets/${encodeURIComponent(origin,)}/chat`, {
+        method: "DELETE",
+      },),
+    );
+
+    expect(del.status,).toBe(200,);
+    expect(
+      performanceBudget({ origin, workloadClass: PeerWorkloadClass.Chat, },),
+    ).toBeNull();
+  } finally {
+    resetPerformanceQuota();
+    await db.destroy();
+  }
+});
+
 describe("federation admin — budgets", () => {
   test("a budget edit round-trips and shows up in the usage read", async () => {
     const { db, } = await createTestDb();
@@ -494,6 +545,8 @@ describe("federation admin — budgets", () => {
     );
 
     expect(res.status,).toBe(404,);
+    const body = await res.json() as { code: string };
+    expect(body.code,).toBe("NOT_FOUND",);
     await db.destroy();
   });
 
@@ -695,6 +748,85 @@ describe("federation admin — assignment matrix drives the real router", () => 
 
     expect(res.status,).toBe(400,);
     await db.destroy();
+  });
+});
+
+describe("federation admin — workload policy PATCH atomicity", () => {
+  test("PATCH applies workloadTrust, allowedWorkloadClasses, and stickyEnabled together", async () => {
+    const { db, } = await createTestDb();
+    const app = createApp(db, "admin",);
+    try {
+      const saved = await app.handle(peerPost(REMOTE,),);
+      expect(saved.status,).toBe(200,);
+
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/admin/federation/peers/${encodeURIComponent(REMOTE,)}/workload`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              workloadTrust: true,
+              allowedWorkloadClasses: [PeerWorkloadClass.Chat,],
+              stickyEnabled: true,
+            },),
+            headers: { "Content-Type": "application/json", },
+          },
+        ),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        peer: { workloadTrust: boolean; allowedWorkloadClasses: string[]; stickyEnabled: boolean };
+      };
+
+      expect(body.peer.workloadTrust,).toBe(true,);
+      expect(body.peer.allowedWorkloadClasses,).toEqual([PeerWorkloadClass.Chat,],);
+      expect(body.peer.stickyEnabled,).toBe(true,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("a failure on the third workload policy update rolls back all three fields", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const app = createApp(db, "admin",);
+    try {
+      const saved = await app.handle(peerPost(REMOTE,),);
+      expect(saved.status,).toBe(200,);
+
+      const policy = () =>
+        db
+          .selectFrom("mesh_peers",)
+          .select(["workload_trust", "allowed_workload_classes", "sticky_enabled",],)
+          .where("origin", "=", REMOTE,)
+          .executeTakeFirst();
+
+      const before = await policy();
+
+      sqlite.run(
+        "CREATE TRIGGER fail_third_workload_update BEFORE UPDATE ON mesh_peers WHEN NEW.sticky_enabled != OLD.sticky_enabled BEGIN SELECT RAISE(ABORT, 'third policy update failed'); END",
+      );
+
+      const res = await app.handle(
+        new Request(
+          `http://localhost/api/admin/federation/peers/${encodeURIComponent(REMOTE,)}/workload`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              workloadTrust: true,
+              allowedWorkloadClasses: [PeerWorkloadClass.Chat,],
+              stickyEnabled: true,
+            },),
+            headers: { "Content-Type": "application/json", },
+          },
+        ),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(await policy(),).toEqual(before,);
+    } finally {
+      await db.destroy();
+    }
   });
 });
 

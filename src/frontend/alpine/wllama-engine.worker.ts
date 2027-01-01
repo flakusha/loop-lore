@@ -56,7 +56,21 @@ interface LoadRequest {
   model: string;
   device: string;
   cdn: string;
-  modelSource?: { repo: string; file: string };
+  modelSource?: {
+    repo: string;
+    file: string;
+    /** Direct GGUF URL from the resolved catalog entry. */
+    url?: string;
+    /** Configurable resolve base; defaults to HuggingFace. */
+    sourceBase?: string;
+    /** Alternate GGUF URLs keyed by source id. */
+    alternateUrls?: Record<string, string>;
+    source?: string;
+  };
+  /** Selected source id for alternateUrls lookup. */
+  source?: string;
+  /** Configurable source resolve base (default: https://huggingface.co). */
+  sourceBase?: string;
   wasmUrl?: string;
 }
 
@@ -67,12 +81,15 @@ interface GenerateRequest {
   maxTokens: number;
 }
 
+/** A request the worker accepts. */
+type WorkerRequest = LoadRequest | GenerateRequest | { kind: "unload"; id: number };
+
 /**
  * Narrow an incoming message to a known request shape.
  * @param data - Raw `onmessage` payload.
  * @returns True for load/generate/unload requests.
  */
-function isRequest(data: unknown,): data is LoadRequest | GenerateRequest | { kind: "unload"; id: number } {
+function isRequest(data: unknown,): data is WorkerRequest {
   if (!data || typeof data !== "object") { return false; }
   const kind = (data as Record<string, unknown>).kind;
   return kind === "load" || kind === "generate" || kind === "unload";
@@ -98,16 +115,35 @@ function toMessages(input: unknown,): { role: string; content: string }[] {
 }
 
 /**
+ * Resolve the direct GGUF URL from injected catalog/source inputs.
+ * Default output is byte-equivalent to `https://huggingface.co/${repo}/resolve/main/${file}`.
+ * @param request - Load request with modelSource and optional source selection/base.
+ * @returns Direct HTTPS URL passed to wllama's loadModelFromUrl.
+ * @throws {Error} when the load request has no GGUF modelSource.
+ */
+function resolveDirectUrl(request: LoadRequest,): string {
+  const source = request.modelSource;
+  if (!source) {
+    throw new Error("wllama load needs a GGUF modelSource (repo + file)",);
+  }
+
+  const sourceId = request.source ?? source.source;
+  const alternate = sourceId ? source.alternateUrls?.[sourceId] : undefined;
+  if (source.url) { return source.url; }
+  if (alternate) { return alternate; }
+  const base = (request.sourceBase ?? source.sourceBase ?? "https://huggingface.co").replace(/\/+$/, "",);
+  return `${base}/${source.repo}/resolve/main/${source.file}`;
+}
+
+/**
  * Load a GGUF model via wllama, preferring WebGPU and falling back to WASM
  * (`n_gpu_layers: 0`) when GPU init fails.
  * @param request - Load request (GGUF source, device, CDN, WASM URL).
  * @returns Engine device actually used.
+ * @throws {unknown} when every device attempt fails
  */
 async function loadModel(request: LoadRequest,): Promise<string> {
-  if (!request.modelSource) {
-    throw new Error("wllama load needs a GGUF modelSource (repo + file)",);
-  }
-
+  const directUrl = resolveDirectUrl(request,);
   if (!request.wasmUrl) {
     throw new Error("wllama load needs a wasmUrl for the runtime",);
   }
@@ -136,7 +172,6 @@ async function loadModel(request: LoadRequest,): Promise<string> {
 
       // Direct resolve URL: loadModelFromHF hits the HF API, which rejects
       // anonymous callers (401). Same bytes, no API round-trip.
-      const directUrl = `https://huggingface.co/${request.modelSource.repo}/resolve/main/${request.modelSource.file}`;
       await instance.loadModelFromUrl(directUrl, {
         // Default params offload to WebGPU when available; zero layers
         // forces the CPU/WASM path (mirrors the transformers worker loop).
@@ -153,28 +188,26 @@ async function loadModel(request: LoadRequest,): Promise<string> {
     }
   }
 
-  throw lastError ?? new Error("wllama load failed",);
+  throw lastError instanceof Error ? lastError : new Error(String(lastError ?? "wllama load failed",),);
 }
 
-scope.onmessage = (event: { data: unknown },): void => {
-  const message = event.data;
-  if (!isRequest(message,)) { return; }
+/**
+ * Handle one worker request. Load/generate failures post the `error` shape; a
+ * throw while the request is prepared rejects to the caller's guard.
+ * @throws {unknown} when request preparation throws before the try/catch
+ */
+async function handleRequest(message: WorkerRequest,): Promise<void> {
   const id = message.id;
   if (message.kind === "unload") {
     const active = wllama;
     wllama = null;
     loadedModel = null;
     if (active) {
-      active.exit().then(
-        () => {
-          scope.postMessage({ kind: "unloaded", id, },);
-        },
-        () => {
-          scope.postMessage({ kind: "unloaded", id, },);
-        },
-      );
-
-      return;
+      try {
+        await active.exit();
+      } catch {
+        // Teardown failure is intentionally ignored; `unloaded` is still answered.
+      }
     }
 
     scope.postMessage({ kind: "unloaded", id, },);
@@ -187,15 +220,13 @@ scope.onmessage = (event: { data: unknown },): void => {
       return;
     }
 
-    loadModel(message,).then(
-      (engine,) => {
-        scope.postMessage({ kind: "ready", id, engine: `wllama-${engine}`, },);
-      },
-      (error: unknown,) => {
-        const detail = error instanceof Error ? error.message : "unknown load error";
-        scope.postMessage({ kind: "error", id, message: `model load failed: ${detail}`, },);
-      },
-    );
+    try {
+      const engine = await loadModel(message,);
+      scope.postMessage({ kind: "ready", id, engine: `wllama-${engine}`, },);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown load error";
+      scope.postMessage({ kind: "error", id, message: `model load failed: ${detail}`, },);
+    }
 
     return;
   }
@@ -208,18 +239,23 @@ scope.onmessage = (event: { data: unknown },): void => {
   const active = wllama;
   const messages = toMessages(message.input,);
   const maxTokens = message.maxTokens;
-  Promise.resolve()
-    .then(() => active.createChatCompletion({ messages, max_tokens: maxTokens, },))
-    .then(
-      (output,) => {
-        const text = output?.choices?.[0]?.message?.content ?? "";
-        scope.postMessage({ kind: "generated", id, text, },);
-      },
-      (error: unknown,) => {
-        const detail = error instanceof Error ? error.message : "unknown generate error";
-        scope.postMessage({ kind: "error", id, message: `generation failed: ${detail}`, },);
-      },
-    );
+  try {
+    const output = await active.createChatCompletion({ messages, max_tokens: maxTokens, },);
+    const text = output?.choices?.[0]?.message?.content ?? "";
+    scope.postMessage({ kind: "generated", id, text, },);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "unknown generate error";
+    scope.postMessage({ kind: "error", id, message: `generation failed: ${detail}`, },);
+  }
+}
+
+scope.onmessage = (event: { data: unknown },): void => {
+  const message = event.data;
+  if (!isRequest(message,)) { return; }
+  void handleRequest(message,).catch((error: unknown,) => {
+    const detail = error instanceof Error ? error.message : String(error,);
+    scope.postMessage({ kind: "error", id: message.id, message: `worker request failed: ${detail}`, },);
+  },);
 };
 
 /** Module marker: keeps this worker's globals out of the shared global scope (sibling workers declare the same names). */

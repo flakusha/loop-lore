@@ -258,6 +258,34 @@ describe("Wardrobe binding routes", () => {
     expect(await messageOf(res,),).toBe(MSG_OUTFIT_MISSING,);
   });
 
+  test("unexpected DB failure during bind yields a static 500 without driver text", async () => {
+    const driverText = "SQLITE_ERROR: no such table: actor_items";
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "selectFrom") {
+          const original = target.selectFrom.bind(target,) as unknown as (table: string,) => unknown;
+          return (table: string,) => {
+            if (table === "actor_items") { throw new Error(driverText,); }
+            return original(table,);
+          };
+        }
+
+        const value = Reflect.get(target, prop, receiver,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as Kysely<DB>;
+
+    const res = await makeApp(failingDb, OWNER_USER,).handle(
+      req(`/api/actors/${OWNER}/wardrobe/${OUTFIT}/bindings`, "POST", { item_instance_id: instanceId, },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(JSON.stringify(body,),).not.toContain("SQLITE",);
+    expect(JSON.stringify(body,),).not.toContain("actor_items",);
+  });
+
   test("bind rejects a missing item_instance_id with a 4xx", async () => {
     const res = await makeApp(db, OWNER_USER,).handle(
       req(`/api/actors/${OWNER}/wardrobe/${OUTFIT}/bindings`, "POST", {},),

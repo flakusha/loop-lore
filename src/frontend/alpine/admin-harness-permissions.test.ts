@@ -118,7 +118,7 @@ describe("loadHarnessPermissions", () => {
   });
 
   test("a 403 renders the forbidden message instead of an empty table", async () => {
-    handler = async () => new Response("", { status: 403, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 403",), { status: 403, },),);
 
     const state = emptyHarnessPermissionsState();
     await loadHarnessPermissions(state,);
@@ -202,7 +202,10 @@ describe("decideHarnessPermission", () => {
   test("a rejected decision reports the failure without hiding the queue", async () => {
     handler = async (url,) => {
       if (url === PERMISSIONS_URL) { return Response.json(PENDING,); }
-      return new Response("nope", { status: 500, },);
+      return Promise.reject(Object.assign(new Error("HTTP 500",), {
+        status: 500,
+        body: {},
+      },),);
     };
 
     const state = emptyHarnessPermissionsState();

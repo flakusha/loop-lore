@@ -6,16 +6,48 @@
  *
  * World item instances: placement, inventory, transfer, destroy.
  */
-import type { Kysely, Transaction, } from "kysely";
+import { type Kysely, sql, type Transaction, } from "kysely";
 import { ItemVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
+import { stackHeadroom, } from "./placement";
 import type { ItemState, TransferResult, } from "./types";
 
 export { applyDrift, decrementDurability, getUniqueItem, } from "./instance-state";
+export { type InstanceUpdatePatch, updateInstance, } from "./instance-update";
 export { getAtLocation, giveToNpc, placeInLocation, } from "./placement";
 
 export { getNpcInventory, getNpcInventoryBatch, } from "./npc-inventory";
+
+function transferRowValues(
+  source: {
+    item_id: string;
+    properties: string;
+    max_durability: number | null;
+    current_durability: number | null;
+    is_active: number;
+  },
+  worldId: string,
+  locationId: string | null,
+  actorId: string | null,
+  quantity: number,
+) {
+  return {
+    id: uid(),
+    world_id: worldId,
+    item_id: source.item_id,
+    location_id: locationId,
+    owner_actor_id: actorId,
+    quantity,
+    visibility: ItemVisibility.Visible,
+    respawnable: 0,
+    spawn_condition: null,
+    properties: source.properties,
+    max_durability: source.max_durability,
+    current_durability: source.current_durability,
+    is_active: source.is_active,
+  };
+}
 
 /**
  * Transfer items between locations, NPCs, or from world to actor. Requires worldId to prevent cross-world IDOR.
@@ -51,7 +83,7 @@ export async function transfer(
 
     const definition = await db
       .selectFrom("items",)
-      .select("id",)
+      .select(["id", "stackable", "max_stack",],)
       .where("id", "=", source.item_id,)
       .where("world_id", "=", worldId,)
       .executeTakeFirst();
@@ -109,42 +141,46 @@ export async function transfer(
       if (toLocationId) { query = query.where("location_id", "=", toLocationId,); }
       if (toActorId) { query = query.where("owner_actor_id", "=", toActorId,); }
       const existing = await query.executeTakeFirst();
+      // Relative increment, not an absolute write from the read pre-image:
+      // a concurrent grant to the same destination must add to the winner
+      // quantity, never clobber it - and never fail after the source debit
+      // above, which would commit the debit without the credit when this
+      // transfer owns its transaction (returning success:false does not
+      // roll back). 0 rows means the destination row was deleted
+      // concurrently; fall through to the insert path to recreate it.
+      // The destination row only absorbs up to the definition cap
+      // (`items.max_stack`; null/<= 0 = unlimited; `unique` never merges —
+      // each unique transfer unit lands in its own row).
+      let toPlace = actualTransfer;
       if (existing) {
-        // Conditional write on the destination pre-image, mirroring the
-        // source-side guard above: a concurrent grant to the same
-        // destination touches 0 rows, so the loser fails instead of
-        // clobbering the winner's quantity. The insert path is unique per
-        // transfer (fresh `uid()` row), so no predicate is needed there.
-        const credited = await db
-          .updateTable("world_items",)
-          .set({ quantity: existing.quantity + actualTransfer, },)
-          .where("id", "=", existing.id,)
-          .where("world_id", "=", worldId,)
-          .where("quantity", "=", existing.quantity,)
-          .executeTakeFirst();
+        const headroom = stackHeadroom(existing.quantity, definition.max_stack, definition.stackable,);
 
-        if (Number(credited.numUpdatedRows ?? 0,) === 0) {
-          return { success: false, fromRemaining: 0, toQuantity: 0, transferred: 0, };
+        const merged = Math.min(toPlace, headroom,);
+        if (merged > 0) {
+          const res = await db
+            .updateTable("world_items",)
+            .set({ quantity: sql`quantity + ${merged}`, },)
+            .where("id", "=", existing.id,)
+            .where("world_id", "=", worldId,)
+            .executeTakeFirst();
+
+          if (Number(res.numUpdatedRows ?? 0,) > 0) {
+            toPlace -= merged;
+          }
         }
-      } else {
+      }
+
+      // Overflow lands in additional rows of at most `max_stack` each
+      // (unlimited when the cap is <= 0). All credits share the transfer
+      // transaction with the source debit.
+      while (toPlace > 0) {
+        const rowQty = definition.max_stack > 0 ? Math.min(toPlace, definition.max_stack,) : toPlace;
         await db
           .insertInto("world_items",)
-          .values({
-            id: uid(),
-            world_id: worldId,
-            item_id: source.item_id,
-            location_id: toLocationId ?? null,
-            owner_actor_id: toActorId ?? null,
-            quantity: actualTransfer,
-            visibility: ItemVisibility.Visible,
-            respawnable: 0,
-            spawn_condition: null,
-            properties: source.properties,
-            max_durability: source.max_durability,
-            current_durability: source.current_durability,
-            is_active: source.is_active,
-          },)
+          .values(transferRowValues(source, worldId, toLocationId ?? null, toActorId ?? null, rowQty,),)
           .execute();
+
+        toPlace -= rowQty;
       }
     }
 

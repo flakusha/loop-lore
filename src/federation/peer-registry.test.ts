@@ -24,7 +24,7 @@ import {
   setAllowedWorkloadClasses,
   setWorkloadTrust,
 } from "./peer-registry";
-import { assertWorkloadClasses, validatePeerWorkloadSave, } from "./peer-registry-validation";
+import { assertWorkloadClasses, selfOriginAliases, validatePeerWorkloadSave, } from "./peer-registry-validation";
 import { readPeerWorkloadToken, verifyPeerWorkloadToken, } from "./peer-workload-token";
 
 const SECRET = "peer-workload-secret-0123456789";
@@ -286,6 +286,29 @@ describe("validator unit surface", () => {
     const validated = validatePeerWorkloadSave({ origin: LOOPBACK, sharedToken: "never-log-me-9f2b", },);
     expect(JSON.stringify({ origin: validated.origin, },),).not.toContain("never-log-me-9f2b",);
     expect(validated.origin,).toBe(LOOPBACK,);
+  });
+
+  test("a peer origin matching this instance's own origin is rejected as self_peer", () => {
+    let reason: string | null = null;
+    try {
+      validatePeerWorkloadSave({ origin: LOOPBACK, sharedToken: "tok", }, { selfOrigins: [LOOPBACK,], },);
+    } catch (error: unknown) {
+      reason = error instanceof PeerWorkloadValidationError ? error.reason : "other";
+    }
+
+    expect(reason,).toBe("self_peer",);
+  });
+
+  test("the self-peer guard matches loopback hostname spellings", () => {
+    expect(() =>
+      validatePeerWorkloadSave(
+        { origin: LOOPBACK, sharedToken: "tok", },
+        { selfOrigins: ["http://localhost:4010",], },
+      )
+    ).toThrow(PeerWorkloadValidationError,);
+
+    expect(selfOriginAliases("http://localhost:4010",),).toContain("http://127.0.0.1:4010",);
+    expect(selfOriginAliases(REMOTE,),).toEqual([REMOTE,],);
   });
 });
 

@@ -11,8 +11,10 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import type { StepRunner, } from "../../generation/builder";
+import { restoreChainRunJob, } from "../../generation/builder/run-job-recovery";
 import { createLogger, } from "../../logger";
-import { createTestDb, } from "../../test-utils/create-test-db";
+import { createJobJournal, getJobJournal, INTERRUPTED_BY_RESTART, setJobJournal, } from "../../services/job-journal";
+import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { comfyuiBuilderRoutes, } from "./index";
@@ -211,6 +213,27 @@ describe("comfyuiBuilderRoutes", () => {
     expect(body.error,).toContain("duplicate step id s1",);
   });
 
+  test("unexpected DB failure on chain create is 500 without leaking SQL detail", async () => {
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "insertInto") {
+          return () => {
+            throw new Error("SQLITE_CONSTRAINT: secret_prompt_templates detail",);
+          };
+        }
+
+        return Reflect.get(target, prop, receiver,);
+      },
+    },) as Kysely<DB>;
+
+    const res = await makeApp(failingDb, ownerId,).handle(
+      post("http://localhost/api/comfyui-builder/chains", CHAIN_BODY,),
+    );
+
+    expect(res.status,).toBe(500,);
+    expect(await res.text(),).not.toContain("secret_prompt_templates",);
+  });
+
   test("run: 404 unknown chain, 400 empty chain", async () => {
     const app = makeApp(db, ownerId, async () => Response.json({ data: [], },),);
     const unknown = await app.handle(post("http://localhost/api/comfyui-builder/runs", {
@@ -309,6 +332,24 @@ describe("comfyuiBuilderRoutes", () => {
     expect(((await valid.json()) as { ok: boolean }).ok,).toBe(true,);
   });
 
+  test("validate endpoint applies the shared generated-graph gate", async () => {
+    const app = makeApp(db, ownerId,);
+    const res = await app.handle(post("http://localhost/api/comfyui-builder/validate", {
+      // Schema-valid and statically linked; only the shared gate catches the
+      // unreplaced placeholder before a submit path could spend a queue slot.
+      workflow: {
+        "1": { class_type: "CheckpointLoaderSimple", inputs: {}, },
+        "2": { class_type: "CLIPTextEncode", inputs: { text: "{{prompt}}", clip: ["1", 1,], }, },
+        "3": { class_type: "SaveImage", inputs: { images: ["2", 0,], }, },
+      },
+    },),);
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { ok: boolean; issues: { kind: string }[] };
+    expect(body.ok,).toBe(false,);
+    expect(body.issues.map((issue,) => issue.kind),).toContain("placeholder",);
+  });
+
   test("validate endpoint rejects a workflow over the node cap", async () => {
     const app = makeApp(db, ownerId,);
     function nodes(count: number, classType: string,): Record<string, unknown> {
@@ -360,20 +401,75 @@ describe("comfyuiBuilderRoutes", () => {
 
     const failed = await handlePalette({
       getNodeInfo: async () => {
-        throw new Error("ComfyUI object_info failed [500]",);
+        throw new Error("secret-upstream-detail [500]",);
       },
     },);
 
     expect(failed.status,).toBe(502,);
+    const failedBody = await failed.text();
+    expect(failedBody,).toContain("Palette proxy failed",);
+    expect(failedBody,).not.toContain("secret-upstream-detail",);
 
     const timeout = await handlePalette({
       getNodeInfo: async () => {
-        const error = new Error("The operation timed out",);
+        const error = new Error("secret-timeout-detail",);
         error.name = "TimeoutError";
         throw error;
       },
     },);
 
     expect(timeout.status,).toBe(504,);
+    const timeoutBody = await timeout.text();
+    expect(timeoutBody,).toContain("Palette proxy failed",);
+    expect(timeoutBody,).not.toContain("secret-timeout-detail",);
+  });
+});
+
+// ── Restart proof: runs poll back as failed ──────────────────
+
+describe("GET /api/comfyui-builder/runs/:jobId after a restart", () => {
+  test("a journaled in-flight run polls as failed after boot restore", async () => {
+    const fixture = await createTestDb();
+    const ownerId = uid();
+    const jobId = `br-route-${uid()}`;
+    setJobJournal(createJobJournal(fixture.db,),);
+    try {
+      const record = {
+        id: jobId,
+        ownerId,
+        chainId: "chain-restart",
+        status: "running" as const,
+        totalSteps: 2,
+        completedSteps: 1,
+      };
+
+      // Journal the in-flight run the way the live store does — the run is
+      // NOT in this process's store (post-restart state).
+      getJobJournal()!.put({
+        id: record.id,
+        kind: "builder_run",
+        ownerId: record.ownerId,
+        status: record.status,
+        payload: record,
+      },);
+
+      await getJobJournal()!.flush();
+      const app = makeApp(fixture.db, ownerId,);
+
+      // Old behaviour: before the restore the poll 404s.
+      const before = await app.handle(new Request(`http://localhost/api/comfyui-builder/runs/${jobId}`,),);
+      expect(before.status,).toBe(404,);
+
+      restoreChainRunJob(record,);
+
+      const res = await app.handle(new Request(`http://localhost/api/comfyui-builder/runs/${jobId}`,),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as { job?: { status?: string; error?: string | null } };
+      expect(body.job?.status,).toBe("failed",);
+      expect(body.job?.error,).toBe(INTERRUPTED_BY_RESTART,);
+    } finally {
+      setJobJournal(undefined,);
+      await destroyTestDb(fixture,);
+    }
   });
 });

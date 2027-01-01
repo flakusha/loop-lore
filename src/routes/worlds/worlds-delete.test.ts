@@ -158,4 +158,69 @@ describe("handleDeleteWorld teardown", () => {
     expect(logs,).toHaveLength(1,);
     expect(logs[0]?.location_id,).toBeNull();
   });
+
+  test("owner with world.delete_own can delete own world", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Own ${uid()}`,);
+    const res = await handleDeleteWorld(db, worldId, ownerId, "user",);
+    expect(res.status,).toBe(204,);
+    expect(await countWorld(db, "worlds", worldId,),).toBe(0,);
+  });
+
+  test("non-owner without any-cap is denied", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Other ${uid()}`,);
+    const otherId = await insertUsers(db, `wd-other-${crypto.randomUUID()}`, "WDO",);
+    const res = await handleDeleteWorld(db, worldId, otherId, "user",);
+    expect(res.status,).toBe(403,);
+    expect(await countWorld(db, "worlds", worldId,),).toBe(1,);
+  });
+
+  test("creator non-owner cannot delete another user's world (no widening)", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Creator ${uid()}`,);
+    const creatorId = await insertUsers(db, `wd-creator-${crypto.randomUUID()}`, "WDC",);
+    const res = await handleDeleteWorld(db, worldId, creatorId, "creator",);
+    expect(res.status,).toBe(403,);
+    expect(await countWorld(db, "worlds", worldId,),).toBe(1,);
+  });
+
+  test("world-scoped RAG documents are deleted with the world (Y-2/B2)", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Rag ${uid()}`,);
+    const otherWorldId = await insertWorlds(db, ownerId, `WD Rag Other ${uid()}`,);
+    const seedDoc = async (scopeWorldId: string,) => {
+      const docId = uid();
+      await db.insertInto("rag_documents",).values({
+        id: docId,
+        source_kind: "manual",
+        source_id: `doc-${docId}`,
+        content_hash: "h",
+        status: "ready",
+        scope_world_id: scopeWorldId,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      },).execute();
+
+      await db.insertInto("rag_chunks",).values({
+        id: uid(),
+        document_id: docId,
+        chunk_index: 0,
+        content: "chunk",
+        content_hash: "h",
+        token_estimate: 1,
+        created_at: Date.now(),
+      },).execute();
+
+      return docId;
+    };
+
+    const ownDoc = await seedDoc(worldId,);
+    const otherDoc = await seedDoc(otherWorldId,);
+
+    const res = await handleDeleteWorld(db, worldId, ownerId, "admin",);
+    expect(res.status,).toBe(204,);
+
+    const remaining = await db.selectFrom("rag_documents",).select("id",).execute();
+    expect(remaining.map((r,) => r.id),).not.toContain(ownDoc,);
+    expect(remaining.map((r,) => r.id),).toContain(otherDoc,);
+    const orphanChunks = await db.selectFrom("rag_chunks",).select("id",).where("document_id", "=", ownDoc,).execute();
+    expect(orphanChunks,).toHaveLength(0,);
+  });
 });

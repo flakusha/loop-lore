@@ -3,8 +3,8 @@
 
 # TASK: Delete dead src/transport/ protocol-handler tree and write-only config.transport keys
 
-**Status:** Not Started
-**Status Note:** [2026-10-26] EVIDENCE SOURCE GONE: this ticket cites `.tmp/simplification/*.md`, deleted by a .tmp cleanup on 2026-10-12 and never git-tracked (verified unrecoverable — see BUG-simplification-audit-artifacts-lost-to-a-tmp-cleanup-13-tick / dd8e139). Every count, finding number, or ranking taken from those citations is UNSOURCED; re-derive against the current tree before acting. The ticket's substance (file:line scope lists, MUST RETAIN lists, re-derive commands) stands on its own; only the audit citations dangle.
+**Status:** Done
+**Status Note:** Done — operator-approved D2 2026-12-13 (worktree `operator-gated-1213`): handler half deleted after closing `epic-transport-expansion` and its five dependents (Wontfix); `peer-table.ts` + `negotiation-parsers.ts` retained; write-only `config.transport` section and generated schemas removed. Closed BUGs `BUG-http1handler-send-is-a-silent-no-op` and `BUG-wshandler-send-queues-messages-while-disconnected` lose their subject with the delete (recorded in `.tmp/intercom/FIXED-operator-gated-1213.md`). Original note: [2026-10-26] EVIDENCE SOURCE GONE: this ticket cites `.tmp/simplification/*.md`, deleted by a .tmp cleanup on 2026-10-12 and never git-tracked (verified unrecoverable — see BUG-simplification-audit-artifacts-lost-to-a-tmp-cleanup-13-tick / dd8e139). Every count, finding number, or ranking taken from those citations is UNSOURCED; re-derive against the current tree before acting. The ticket's substance (file:line scope lists, MUST RETAIN lists, re-derive commands) stands on its own; only the audit citations dangle.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** (none — hygiene/self-contained)
@@ -96,6 +96,6 @@ returns exactly two rows — `src/middleware/dynamic-response.ts:36` and
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated

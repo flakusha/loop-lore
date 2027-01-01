@@ -18,6 +18,7 @@
 import { Elysia, t, } from "elysia";
 import type { Insertable, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { getLogger, } from "../../logger";
 import { jsonStringifyOr, } from "../../utils";
 import {
   EncounterTemplateStateSchema,
@@ -28,7 +29,16 @@ import {
 import { ErrorResponse, } from "../../validation/schemas";
 import { buildEncounterContext, } from "../../worlds/encounter-context";
 import { EncounterError, recordEncounterOutcome, rollEncounter, } from "../../worlds/random-encounters";
-import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, } from "../http-utils";
+import {
+  extractAuth,
+  HttpStatus,
+  internalError,
+  jsonCreated,
+  jsonError,
+  jsonResponse,
+  routeSpec,
+} from "../http-utils";
+import { checkChatOwnership, } from "../http-utils/chat-ownership";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -69,16 +79,18 @@ const OutcomeBody = t.Object({
 const ContextQuery = t.Object({ templateId: t.String(), locationId: t.Optional(t.String(),), },);
 
 /**
- * Map an engine error onto the shared JSON error envelope.
- * @param error thrown engine error
- * @returns a 400 response naming the failure
- * @throws never
+ * Map an engine failure onto the shared JSON error envelope: a missing world
+ * or roll is a static 404; anything else is logged server-side as a static 500.
+ * @param error caught failure
+ * @param operation - what failed (log only, never sent on the wire)
+ * @returns Response
  */
-function encounterError(error: unknown,): Response {
-  return jsonError({
-    message: error instanceof Error ? error.message : String(error,),
-    status: HttpStatus.BadRequest,
-  },);
+function encounterError(error: unknown, operation: string,): Response {
+  if (error instanceof EncounterError) {
+    return jsonError({ message: "Encounter not found", status: HttpStatus.NotFound, },);
+  }
+
+  return internalError(getLogger(), operation, error,);
 }
 
 /**
@@ -93,7 +105,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-encounters", },)
     .get(
       `${prefix}/worlds/:worldId/encounter-templates`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -107,18 +119,16 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
 
         return jsonResponse({ data: templates, },);
       },
-      {
-        response: { 200: t.Object({ data: t.Array(t.Any(),), },), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
-          summary: "List encounter templates",
-          description: "This world's templates plus the global (world-less) ones it may roll.",
-          tags: ["Worlds",],
-        },
-      },
+      routeSpec({
+        response: { 200: t.Object({ data: t.Array(t.Any(),), },), 403: ErrorResponse, 500: ErrorResponse, },
+        summary: "List encounter templates",
+        description: "This world's templates plus the global (world-less) ones it may roll.",
+        tags: ["Worlds",],
+      },),
     )
     .post(
       `${prefix}/worlds/:worldId/encounter-templates`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -151,17 +161,17 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         body: CreateTemplateBody,
-        response: { 201: t.Object({ data: t.Any(), },), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        ...routeSpec({
+          response: { 201: t.Object({ data: t.Any(), },), 403: ErrorResponse, 500: ErrorResponse, },
           summary: "Create an encounter template",
           description: "Add a world-scoped template to this world's roll pool.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/encounters/roll`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -181,37 +191,53 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
 
           return jsonResponse({ data: result, },);
         } catch (error) {
-          if (error instanceof EncounterError) { return encounterError(error,); }
-          throw error;
+          return encounterError(error, "Failed to roll encounter",);
         }
       },
       {
         body: RollBody,
-        response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
           summary: "Roll for a random encounter",
           description: "Seeded, cooldown-aware draw from this world's template pool. Same seed, same pick.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/encounters/:rollId/outcome`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
+
+        const body = ctx.body as typeof OutcomeBody.static;
+        if (body.chatId) {
+          const ownsChat = await checkChatOwnership(database, body.chatId, userId, userRole,);
+          if (!ownsChat) {
+            return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+          }
+
+          const chat = await database
+            .selectFrom("chats",)
+            .select("world_id",)
+            .where("id", "=", body.chatId,)
+            .executeTakeFirst();
+
+          if (chat?.world_id !== ctx.params.worldId) {
+            return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+          }
+        }
 
         try {
           const recorded = await recordEncounterOutcome({
             db: database,
             worldId: ctx.params.worldId,
             rollId: ctx.params.rollId,
-            outcome: (ctx.body as typeof OutcomeBody.static).outcome,
+            outcome: body.outcome,
           },);
 
           // B1: combat-outcome → battle conversion (opt-in per call).
-          const body = ctx.body as typeof OutcomeBody.static;
           let converted: { battleId: string | null; reason?: string } | undefined;
           if (body.chatId) {
             const { startBattleFromEncounter, } = await import("../../rpg/service/battles/triggers.js");
@@ -226,7 +252,7 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
                 db: database,
                 chatId: body.chatId,
                 worldId: ctx.params.worldId,
-                createdBy: body.createdBy ?? userId ?? "",
+                createdBy: userId ?? "",
                 template,
                 ambush: body.ambush ?? false,
               },);
@@ -239,23 +265,22 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
 
           return jsonResponse({ data: { ...recorded, converted, }, },);
         } catch (error) {
-          if (error instanceof EncounterError) { return encounterError(error,); }
-          throw error;
+          return encounterError(error, "Failed to record encounter outcome",);
         }
       },
       {
         body: OutcomeBody,
-        response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ data: t.Any(), },), 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
           summary: "Record an encounter outcome",
           description: "Attach the resolved result to a recorded roll.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId/encounters/context`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -280,12 +305,12 @@ export function encounterRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         query: ContextQuery,
-        response: { 200: t.Object({ data: t.Any(), },), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ data: t.Any(), },), 403: ErrorResponse, 500: ErrorResponse, },
           summary: "Build encounter context",
           description: "Story notes, rewards and recent world events for one template, ready for the GM.",
           tags: ["Worlds",],
-        },
+        },),
       },
     );
 }

@@ -74,6 +74,44 @@ export async function updateMovementState(
   updates: Partial<NpcMovementState>,
   nowMs?: number,
 ): Promise<void> {
+  await writeMovementState(db, actorId, worldId, updates, nowMs,);
+}
+
+/**
+ * Update NPC movement state only while the stored location still equals
+ * `expectedLocationId` (compare-and-swap). A concurrent tick that moved the
+ * NPC first makes the write a no-op, so a reachability check cannot be
+ * applied to a location the NPC has already left. A null expectation
+ * matches an unplaced NPC.
+ * @param db
+ * @param actorId
+ * @param worldId
+ * @param updates
+ * @param expectedLocationId Location the caller validated the move against.
+ * @param nowMs Injected clock for `updated_at`. Defaults to Date.now.
+ * @throws {Error} When the NPC movement state does not exist.
+ * @returns {Promise<boolean>} false when the location no longer matched and nothing was written.
+ */
+export async function updateMovementStateIfAt(
+  db: Kysely<DB>,
+  actorId: string,
+  worldId: string,
+  updates: Partial<NpcMovementState>,
+  expectedLocationId: string | null,
+  nowMs?: number,
+): Promise<boolean> {
+  return writeMovementState(db, actorId, worldId, updates, nowMs, expectedLocationId,);
+}
+
+/** Shared write: merge the schedule, then update (optionally conditioned on the location). */
+async function writeMovementState(
+  db: Kysely<DB>,
+  actorId: string,
+  worldId: string,
+  updates: Partial<NpcMovementState>,
+  nowMs: number | undefined,
+  expectedLocationId?: string | null,
+): Promise<boolean> {
   const current = await getMovementState(db, actorId, worldId,);
   if (!current) { throw new Error("NPC state not found",); }
 
@@ -89,7 +127,7 @@ export async function updateMovementState(
     metadata: updates.metadata ?? current.metadata,
   };
 
-  await db
+  let query = db
     .updateTable("npc_states",)
     .set({
       location_id: updates.currentLocationId ?? current.currentLocationId,
@@ -97,6 +135,14 @@ export async function updateMovementState(
       updated_at: toDate(nowMs ?? Date.now(),).toISOString(),
     },)
     .where("actor_id", "=", actorId,)
-    .where("world_id", "=", worldId,)
-    .execute();
+    .where("world_id", "=", worldId,);
+
+  if (expectedLocationId !== undefined) {
+    query = expectedLocationId === null
+      ? query.where("location_id", "is", null,)
+      : query.where("location_id", "=", expectedLocationId,);
+  }
+
+  const result = await query.executeTakeFirst();
+  return Number(result.numUpdatedRows ?? 0,) > 0;
 }

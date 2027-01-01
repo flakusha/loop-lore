@@ -19,6 +19,7 @@ import type { AcpProfileConfig, } from "../../config/schema/harness";
 import { fakeFactory, } from "../../integrations/harness/fakes";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { harnessLedgerRoutes, } from "./ledger";
+import { NOT_COMPOSED, } from "./not-composed";
 
 beforeEach(() => {
   resetHarnessRuntime();
@@ -82,9 +83,13 @@ describe("harnessLedgerRoutes", () => {
     }
   });
 
-  it("reads 503 when the runtime is not composed", async () => {
+  it("reads 503 with the shared not-composed payload", async () => {
     const res = await hit("admin", "/api/v1/harness/ledger",);
     expect(res.status,).toBe(503,);
+
+    const body = await res.json() as { error: string; code: string };
+    expect(body.error,).toBe(NOT_COMPOSED.message,);
+    expect(body.code,).toBe(NOT_COMPOSED.code,);
   });
 
   it("a disabled config composes no runtime, so the surface stays inert", async () => {
@@ -105,6 +110,8 @@ describe("harnessLedgerRoutes", () => {
         dispatchesInWindow: number;
         tokensInDay: number;
         quotaResetAt: number | null;
+        contextUsed: number | null;
+        contextSize: number | null;
       }>;
     };
 
@@ -114,6 +121,8 @@ describe("harnessLedgerRoutes", () => {
         dispatchesInWindow: 1,
         tokensInDay: 100,
         quotaResetAt: null,
+        contextUsed: null,
+        contextSize: null,
       },
     ],);
   });
@@ -136,8 +145,15 @@ describe("harnessLedgerRoutes", () => {
       { providerId: "zai", status: "exhausted", remainingFraction: 0, resetsAt: "2030-01-01T00:00:00Z", },
     ],);
 
+    getHarnessRuntime()?.ledger.recordContext("p", { used: 120, size: 1000, },);
+
     const res = await hit("admin", "/api/v1/harness/ledger",);
-    const body = await res.json() as { items: Array<{ quotaResetAt: number | null }> };
+    const body = await res.json() as {
+      items: Array<{ quotaResetAt: number | null; contextUsed: number | null; contextSize: number | null }>;
+    };
+
     expect(body.items[0]?.quotaResetAt,).toBe(Date.parse("2030-01-01T00:00:00Z",),);
+    expect(body.items[0]?.contextUsed,).toBe(120,);
+    expect(body.items[0]?.contextSize,).toBe(1000,);
   });
 });

@@ -13,7 +13,7 @@ import { Id, } from "./primitives";
 /** Body for POST /api/chats/:id/invites — create an invite. */
 export const InviteCreateBody = t.Object({
   /** ISO timestamp after which the invite is invalid (null/omitted = never expires). */
-  expiresAt: t.Optional(t.Nullable(t.String(),),),
+  expiresAt: t.Optional(t.Nullable(t.String({ minLength: 1, maxLength: 64, },),),),
   /** Max redemptions (null/omitted = unlimited). */
   maxUses: t.Optional(t.Nullable(t.Numeric({ minimum: 1, },),),),
 },);
@@ -44,7 +44,7 @@ export const InviteParams = t.Object({
 
 /** Params for POST /api/invites/:code/join. */
 export const InviteJoinParams = t.Object({
-  code: t.String({ minLength: 1, },),
+  code: t.String({ minLength: 1, maxLength: 64, },),
 },);
 
 // ── World invite routes ────────────────────────────────────

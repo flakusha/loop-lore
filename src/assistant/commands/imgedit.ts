@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * /imgedit <template> [prompt] — run an image-edit workflow from chat.
+ *
+ * The template is resolved through the image-edit service layer (registry),
+ * not the HTTP route. No job starts here: the returned action lets
+ * chat-actions post to the existing /api/v1/image-edit/run route, which owns
+ * auth, BYOK and execution. An unknown template or a missing input image
+ * therefore leaves no partial work behind.
+ */
+
+import {
+  createHonkboxEditProvider,
+  honkboxProbeForImgEdit,
+  shouldUseHonkbox,
+} from "../../image-edit/provider-selection";
+import { ensureWorkflowFileTemplates, } from "../../image-edit/providers/comfyui-workflow-template";
+import {
+  registerBuiltinTemplates,
+  templateRegistry,
+} from "../../image-edit/template-registry";
+import type { ImageEditProvider, WorkflowTemplate, } from "../../image-edit/types";
+import type { HonkboxProbeResult, } from "../../integrations/honkbox";
+import { findLastImageMessage, } from "./find-last-image";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+} from "./registry";
+
+const USAGE = msg("assistant.imgedit.usage",);
+
+/** Run one honkbox edit when the gate allows it; undefined keeps ComfyUI. */
+async function maybeRunHonkboxEdit(opts: {
+  readonly template: WorkflowTemplate;
+  readonly params: Record<string, unknown>;
+  readonly ownerId: string;
+  readonly chatId: string;
+  readonly messageId?: string;
+  readonly deps: ImgEditCommandDeps;
+},): Promise<CommandResult | undefined> {
+  const { template, params, ownerId, chatId, messageId, deps, } = opts;
+  const probe = deps.probe ? await deps.probe() : await honkboxProbeForImgEdit();
+  if (!shouldUseHonkbox(probe, template,)) { return undefined; }
+
+  const provider = deps.honkbox ? deps.honkbox(probe,) : createHonkboxEditProvider(probe,);
+  const results = await provider.execute(
+    {
+      template_id: template.id,
+      backend: "honkbox",
+      params,
+      chatId,
+      ...(messageId ? { messageId, } : {}),
+    },
+    template,
+    { ownerId, },
+  );
+
+  return sys(
+    results.length === 1 ? "assistant.imgedit.honkboxDoneOne" : "assistant.imgedit.honkboxDoneMany",
+    { name: template.name, count: results.length, },
+  );
+}
+
+/** Optional seams for command-layer provider selection tests. */
+export interface ImgEditCommandDeps {
+  /** Cached/fresh honkbox probe; omit for the env-driven production probe. */
+  readonly probe?: () => Promise<HonkboxProbeResult | undefined>;
+  /** Provider factory; omit for the real honkbox adapter. */
+  readonly honkbox?: (probe: HonkboxProbeResult | undefined,) => ImageEditProvider;
+}
+
+export async function imgeditCommandHandler(
+  args: string[],
+  ctx: CommandContext,
+  deps: ImgEditCommandDeps = {},
+): Promise<CommandResult> {
+  const templateId = (args[0] ?? "").trim();
+  const prompt = args.slice(1,).join(" ",).trim();
+  if (!templateId) { return sys(USAGE,); }
+
+  // Same built-in + operator-config sources the HTTP route hydrates. The
+  // DB-backed library is hydrated once by the route mount at startup.
+  registerBuiltinTemplates();
+  await ensureWorkflowFileTemplates();
+  const template = templateRegistry.get(templateId,);
+  if (!template) {
+    return sys("assistant.imgedit.unknownTemplate", { name: templateId, },);
+  }
+
+  const imageParam = template.parameters.find((p,) => p.type === "image");
+  let messageId: string | undefined;
+  let inputImage: string | undefined;
+  if (imageParam) {
+    const db = ctx.db;
+    if (!db) {
+      return sys("assistant.imgedit.noDatabase",);
+    }
+
+    // The most recent chat message with an attached image, mirroring /caption.
+    const hit = await findLastImageMessage(db, ctx.messages,);
+    if (hit) {
+      messageId = hit.messageId;
+      inputImage = hit.assetId;
+    }
+
+    if (!inputImage) {
+      return sys("assistant.imgedit.noInputImage",);
+    }
+  }
+
+  const params: Record<string, unknown> = { prompt, };
+  if (imageParam && inputImage) { params[imageParam.name] = inputImage; }
+  const backend = template.backends.includes("comfyui",) ? "comfyui" : template.backends[0]!;
+
+  // Capability-gated honkbox path: a disabled/absent gate leaves the action
+  // below — and the HTTP route it feeds — byte-for-byte unchanged.
+  if (ctx.userId) {
+    const honkboxResult = await maybeRunHonkboxEdit({
+      template,
+      params,
+      ownerId: ctx.userId,
+      chatId: ctx.chatId,
+      messageId,
+      deps,
+    },);
+
+    if (honkboxResult) { return honkboxResult; }
+  }
+
+  // Inserted as a chat system message by dispatchCommand, so the run is
+  // visible in both single and group chats; the action starts it in the UI.
+  return sys("assistant.imgedit.starting", { name: template.name, }, {
+    action: "imgedit",
+    actionPayload: {
+      template_id: template.id,
+      backend,
+      params,
+      chatId: ctx.chatId,
+      ...(messageId ? { messageId, } : {}),
+    },
+  },);
+}
+
+registerCommand("imgedit", imgeditCommandHandler, {
+  requiredRole: "member",
+  capabilities: ["read-chat", "write-asset", "network",],
+},);

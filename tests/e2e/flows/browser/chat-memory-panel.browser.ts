@@ -11,18 +11,21 @@
  *    uploads; the per-file browser server is torn down in afterAll.
  *  - Passes alone and in any order relative to other browser files.
  *
- * KNOWN PRODUCT BUG (see BUG-memory-panel-never-renders-memories-in-any-chat-response-env
- * and BUG-memory-panel-fully-inert-in-direct-chats-participants-never-):
- *  GET /api/v1/actors/:id/memories answers { data: [...] } while the panel's
- *  loadMemories() reads body.items, so the memory list NEVER renders; and in
- *  direct chats _chatParticipants is never loaded at all, so the character
- *  actor (and therefore the whole panel) resolves to null. The row-level CRUD
- *  tests (edit / pin / approve / reject / delete buttons live inside memory
- *  rows) are test.skip until that is fixed. Create + audit remain covered:
- *  the create form POSTs directly (the POST itself works) and the audit tab
- *  has its own response parsing.
+ * Empirical state (2026-12-21):
+ *  - The memories list response-envelope mismatch is fixed: loadMemories()
+ *    reads `data.data`, GET .../memories returns the jsonPaginated envelope,
+ *    and rows created through the panel render immediately because
+ *    createMemory() unshifts the POST response.
+ *  - The chat-header memory toggle dispatches the `toggle-memory-panel`
+ *    event that chat-panels.ts listens to for loadMemories(), so opening the
+ *    panel fetches GET /api/v1/actors/:id/memories and renders persisted
+ *    rows (including pending review rows).
+ * Implemented: create, inline edit, pin, delete, audit tab, approve/reject
+ * (real UI plus persisted-state assertions).
  */
 
+import { insertActorMemories, } from "@/test-utils/insert-helpers";
+import type { Page, } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
 import { trackPageErrors, waitForAlpineReady, } from "../../helpers/htmx-alpine";
@@ -55,6 +58,19 @@ describe("Memory panel CRUD + audit (B2)", () => {
 
     await page.locator("[data-testid='chat-header']",).waitFor({ state: "attached", timeout: 30_000, },);
     await waitForAlpineReady(page, 15_000,);
+    // The header toggle dispatches `toggle-memory-panel`, whose listener is
+    // installed at the end of chatState init(); wait for it before clicking.
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector<HTMLElement>("[x-data='chatState()']",);
+        if (!el) { return false; }
+        const d = window.Alpine.$data(el,) as { _toggleMemoryPanelHandler?: unknown };
+        return !!d._toggleMemoryPanelHandler;
+      },
+      undefined,
+      { timeout: 15_000, },
+    );
+
     await page.locator("[data-testid='toggle-memory-panel']",).click();
     await page.locator("[data-testid='memory-panel']",).waitFor({ state: "visible", timeout: 10_000, },);
     // The character actor must resolve (this is exactly what fails in direct
@@ -73,6 +89,27 @@ describe("Memory panel CRUD + audit (B2)", () => {
       undefined,
       { timeout: 15_000, },
     );
+  }
+
+  /** Create a memory through the panel form and wait for its row to render. */
+  async function createMemoryInPanel(
+    page: Page,
+    content: string,
+  ) {
+    const panel = page.locator("[data-testid='memory-panel']",);
+    await panel.locator("button",).filter({ hasText: "Add Memory", },).click();
+    await page.locator("#memory-create-input",).fill(content,);
+    await panel.locator("button",).filter({ hasText: "Save", },).first().click();
+    await panel.getByText(content, { exact: true, },).waitFor({ state: "visible", timeout: 15_000, },);
+    return panel;
+  }
+
+  /** The flex header of a rendered memory row (content + action buttons). */
+  function memoryRow(
+    page: Page,
+    content: string,
+  ) {
+    return page.locator("[data-testid='memory-panel']",).getByText(content, { exact: true, },).locator("..",);
   }
 
   beforeAll(async () => {
@@ -163,11 +200,19 @@ describe("Memory panel CRUD + audit (B2)", () => {
 
       expect(row,).not.toBeNull();
       expect(row!.review_status,).toBe("committed",);
-      // NOTE: the panel list is expected to stay empty here — the memories
-      // list response-envelope mismatch
-      // (BUG-memory-panel-never-renders-memories-in-any-chat-response-env) means new memories never
-      // render until that bug is fixed. The DB row above is the observable
-      // outcome of the create interaction.
+
+      // The create route records a `create` audit row for the new memory.
+      const auditRows = await ctx.db
+        .selectFrom("memory_audit_log",)
+        .select(["action", "actor_id", "user_id",],)
+        .where("memory_id", "=", row!.id,)
+        .execute();
+
+      expect(auditRows.map((audit,) => audit.action),).toEqual(["create",],);
+      expect(auditRows[0]!.actor_id,).toBe(actorId,);
+      expect(auditRows[0]!.user_id,).toBe(SEED.solo.id,);
+      // The created row renders in the panel immediately (createMemory()
+      // unshifts the POST response).
     } finally {
       errors.assert();
       errors.detach();
@@ -175,24 +220,306 @@ describe("Memory panel CRUD + audit (B2)", () => {
     }
   }, 60_000,);
 
-  // ── Skipped: blocked by the memories-list envelope bug
-  // (BUG-memory-panel-never-renders-memories-in-any-chat-response-env). ──
-  // Each of these drives a button that only exists inside a rendered memory
-  // row; with loadMemories() parsing {items} out of a {data} response the
-  // list is permanently empty, so there is no row to click.
+  test("saving an inline edit persists the new content", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
 
-  test.skip("saving an inline edit persists the new content", () => {});
-  test.skip("pinning a memory persists the pinned flag", () => {});
-  test.skip("approving a pending memory persists review_status committed", () => {});
-  test.skip("rejecting a pending memory persists review_status rejected", () => {});
-  test.skip("deleting a memory removes the row and the panel entry", () => {});
+    try {
+      await openMemoryPanel(page,);
+      const original = `mem-edit-before-${runTag}`;
+      const panel = await createMemoryInPanel(page, original,);
+      const updated = `mem-edit-after-${runTag}`;
 
-  // Skipped: blocked by a third defect on the same surface
-  // (BUG-memory-audit-tab-always-404s-route-shape-mismatch).
-  // The audit tab fetches GET /api/v1/actors/:id/memories/audit?limit=25,
-  // which answers 404 (the backend mounts the audit route as
-  // .../memories/:memoryId/audit), so the list is always empty/error and the
-  // action filters have nothing to narrow. Evidence in
-  // BUG-memory-audit-tab-always-404s-route-shape-mismatch.
-  test.skip("audit tab lists this session's CRUD rows and the action filter narrows them", () => {});
+      await memoryRow(page, original,).getByRole("button", { name: "Edit", exact: true, },).click();
+      const editArea = panel.locator("textarea[id^='memory-edit-']",);
+      await editArea.waitFor({ state: "visible", timeout: 10_000, },);
+      await editArea.fill(updated,);
+      await editArea.locator("..",).getByRole("button", { name: "Save", exact: true, },).click();
+
+      const start = Date.now();
+      let row = await ctx.db
+        .selectFrom("actor_memories",)
+        .selectAll()
+        .where("actor_id", "=", actorId,)
+        .where("content", "=", updated,)
+        .executeTakeFirst();
+
+      while (!row && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        row = await ctx.db
+          .selectFrom("actor_memories",)
+          .selectAll()
+          .where("actor_id", "=", actorId,)
+          .where("content", "=", updated,)
+          .executeTakeFirst();
+      }
+
+      expect(row,).not.toBeNull();
+      expect(row!.content,).toBe(updated,);
+      await panel.getByText(updated, { exact: true, },).waitFor({ state: "visible", timeout: 10_000, },);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("pinning a memory persists the pinned flag", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openMemoryPanel(page,);
+      const content = `mem-pin-${runTag}`;
+      await createMemoryInPanel(page, content,);
+
+      await memoryRow(page, content,).getByRole("button", { name: "Pin", exact: true, },).click();
+
+      const start = Date.now();
+      let row = await ctx.db
+        .selectFrom("actor_memories",)
+        .selectAll()
+        .where("actor_id", "=", actorId,)
+        .where("content", "=", content,)
+        .executeTakeFirst();
+
+      while (row?.pinned !== "pinned" && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        row = await ctx.db
+          .selectFrom("actor_memories",)
+          .selectAll()
+          .where("actor_id", "=", actorId,)
+          .where("content", "=", content,)
+          .executeTakeFirst();
+      }
+
+      expect(row,).not.toBeNull();
+      expect(row!.pinned,).toBe("pinned",);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("approving a pending memory persists review_status committed", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      const content = `mem-pending-approve-${runTag}`;
+      const memoryId = crypto.randomUUID();
+      await insertActorMemories(ctx.db, actorId, content, {
+        id: memoryId,
+        review_status: "pending",
+      },);
+
+      await openMemoryPanel(page,);
+      const panel = page.locator("[data-testid='memory-panel']",);
+      await panel.getByText(content, { exact: true, },).waitFor({ state: "visible", timeout: 15_000, },);
+      await panel.locator("button[title='Approve']:visible",).click();
+
+      const start = Date.now();
+      let row = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("review_status",)
+        .where("id", "=", memoryId,)
+        .executeTakeFirst();
+
+      while (row?.review_status !== "committed" && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        row = await ctx.db
+          .selectFrom("actor_memories",)
+          .select("review_status",)
+          .where("id", "=", memoryId,)
+          .executeTakeFirst();
+      }
+
+      expect(row,).toBeDefined();
+      expect(row!.review_status,).toBe("committed",);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("rejecting a pending memory persists review_status rejected", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      const content = `mem-pending-reject-${runTag}`;
+      const memoryId = crypto.randomUUID();
+      await insertActorMemories(ctx.db, actorId, content, {
+        id: memoryId,
+        review_status: "pending",
+      },);
+
+      await openMemoryPanel(page,);
+      const panel = page.locator("[data-testid='memory-panel']",);
+      await panel.getByText(content, { exact: true, },).waitFor({ state: "visible", timeout: 15_000, },);
+      await panel.locator("button[title='Reject']:visible",).click();
+
+      const start = Date.now();
+      let row = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("review_status",)
+        .where("id", "=", memoryId,)
+        .executeTakeFirst();
+
+      while (row?.review_status !== "rejected" && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        row = await ctx.db
+          .selectFrom("actor_memories",)
+          .select("review_status",)
+          .where("id", "=", memoryId,)
+          .executeTakeFirst();
+      }
+
+      expect(row,).toBeDefined();
+      expect(row!.review_status,).toBe("rejected",);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("deleting a memory removes the row and the panel entry", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openMemoryPanel(page,);
+      const content = `mem-delete-${runTag}`;
+      const panel = await createMemoryInPanel(page, content,);
+      const created = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("id",)
+        .where("actor_id", "=", actorId,)
+        .where("content", "=", content,)
+        .executeTakeFirst();
+
+      expect(created,).not.toBeUndefined();
+
+      await memoryRow(page, content,).getByRole("button", { name: "Delete", exact: true, },).click();
+      await panel.getByText(content, { exact: true, },).waitFor({ state: "detached", timeout: 15_000, },);
+
+      const start = Date.now();
+      let remaining = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("id",)
+        .where("id", "=", created!.id,)
+        .executeTakeFirst();
+
+      while (remaining && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        remaining = await ctx.db
+          .selectFrom("actor_memories",)
+          .select("id",)
+          .where("id", "=", created!.id,)
+          .executeTakeFirst();
+      }
+
+      expect(remaining,).toBeUndefined();
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("audit tab lists this session's CRUD rows and the action filter narrows them", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      await openMemoryPanel(page,);
+      const content = `mem-audit-${runTag}`;
+      const panel = await createMemoryInPanel(page, content,);
+      const created = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("id",)
+        .where("actor_id", "=", actorId,)
+        .where("content", "=", content,)
+        .executeTakeFirst();
+
+      expect(created,).not.toBeUndefined();
+      const memoryId = created!.id;
+
+      // Pin -> audit action pin.
+      await memoryRow(page, content,).getByRole("button", { name: "Pin", exact: true, },).click();
+      const pinStart = Date.now();
+      let pinnedRow = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("pinned",)
+        .where("id", "=", memoryId,)
+        .executeTakeFirstOrThrow();
+
+      while (pinnedRow.pinned !== "pinned" && Date.now() - pinStart < 15_000) {
+        await Bun.sleep(100,);
+        pinnedRow = await ctx.db
+          .selectFrom("actor_memories",)
+          .select("pinned",)
+          .where("id", "=", memoryId,)
+          .executeTakeFirstOrThrow();
+      }
+
+      expect(pinnedRow.pinned,).toBe("pinned",);
+
+      // Inline edit -> audit action modify.
+      const updated = `mem-audit-edited-${runTag}`;
+      await memoryRow(page, content,).getByRole("button", { name: "Edit", exact: true, },).click();
+      const editArea = panel.locator("textarea[id^='memory-edit-']",);
+      await editArea.waitFor({ state: "visible", timeout: 10_000, },);
+      await editArea.fill(updated,);
+      await editArea.locator("..",).getByRole("button", { name: "Save", exact: true, },).click();
+      await panel.getByText(updated, { exact: true, },).waitFor({ state: "visible", timeout: 15_000, },);
+
+      await page.locator("[data-testid='memory-tab-audit']",).click();
+      await page.locator("[data-testid='memory-audit-panel']",).waitFor({ state: "visible", timeout: 10_000, },);
+
+      const rowsLocator = page.locator("[data-testid='memory-audit-row']",);
+      const listStart = Date.now();
+      let rowsText = await rowsLocator.allInnerTexts();
+      while (
+        Date.now() - listStart < 15_000 &&
+        !(
+          rowsText.some((t,) => t.includes(memoryId,) && t.includes("Pinned",)) &&
+          rowsText.some((t,) => t.includes(memoryId,) && t.includes("Modified",))
+        )
+      ) {
+        await Bun.sleep(100,);
+        rowsText = await rowsLocator.allInnerTexts();
+      }
+
+      expect(rowsText.some((t,) => t.includes(memoryId,) && t.includes("Pinned",)),).toBe(true,);
+      expect(rowsText.some((t,) => t.includes(memoryId,) && t.includes("Modified",)),).toBe(true,);
+
+      await page.locator("[data-testid='memory-audit-filter-pin']",).click();
+      const filterStart = Date.now();
+      rowsText = await rowsLocator.allInnerTexts();
+      while (
+        Date.now() - filterStart < 15_000 &&
+        !(
+          rowsText.length > 0 &&
+          rowsText.every((t,) => t.includes("Pinned",)) &&
+          rowsText.some((t,) => t.includes(memoryId,))
+        )
+      ) {
+        await Bun.sleep(100,);
+        rowsText = await rowsLocator.allInnerTexts();
+      }
+
+      expect(rowsText.length,).toBeGreaterThan(0,);
+      expect(rowsText.every((t,) => t.includes("Pinned",)),).toBe(true,);
+      expect(rowsText.some((t,) => t.includes("Modified",)),).toBe(false,);
+      expect(rowsText.some((t,) => t.includes(memoryId,)),).toBe(true,);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
 });

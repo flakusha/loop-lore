@@ -43,4 +43,12 @@ describe("createMeshClock", () => {
     clock.observe(100,);
     expect(clock.tick(),).toBe(9_002,);
   });
+
+  test("observe ignores non-finite remote stamps", () => {
+    const clock = createMeshClock(() => 1_000);
+    clock.observe(Number.POSITIVE_INFINITY,);
+    clock.observe(Number.NaN,);
+    clock.observe(-5,);
+    expect(clock.tick(),).toBe(1_000,);
+  });
 });

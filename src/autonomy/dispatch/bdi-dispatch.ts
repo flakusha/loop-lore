@@ -24,6 +24,7 @@
 
 import { type Kysely, } from "kysely";
 import type { DB, } from "../../db";
+import { NpcActionKind, } from "../../db/enums-agency";
 import { runNightlyReflectionCycle, } from "../../services/agency/bdi-nightly";
 import type { PlanRecomputeFn, } from "../../services/agency/bdi-nightly";
 import { createPlanRecompute, } from "../../services/agency/bdi-plan-recompute";
@@ -32,7 +33,9 @@ import { toDate, } from "../../utils/date";
 import { AutonomyGovernor, } from "../governor";
 import type { AutonomyScope, GovernorLimitName, } from "../governor";
 import type { AutonomyDispatch, AutonomyDispatchContext, AutonomyDispatchResult, } from "../scheduler";
+import { readTickIndex, } from "../scheduler/types";
 import { ageReflectionSteps, dueActors, } from "./bdi-due";
+import { recordNpcActionEventsSafe, } from "./npc-action-events";
 
 /** Stable name — appears verbatim in the scheduler's outcome telemetry. */
 export const BDI_DISPATCH_NAME = "bdi";
@@ -161,6 +164,29 @@ async function runBdiDispatch(
   for (const event of result.decisionEvents) {
     await recordActorDecisionType(db, event.actorId, event.actionType,);
   }
+
+  await recordNpcActionEventsSafe(db, {
+    worldId,
+    chatId: ctx.chatId,
+    tickIndex: (await readTickIndex(ctx,)) ?? 0,
+    nowMs,
+    events: [
+      ...result.decisionEvents.map((event,) => ({
+        kind: NpcActionKind.BdiReflection,
+        actorRef: event.actorId,
+        subjectRef: event.actorId,
+        summary: `bdi reflection: ${event.actionType}`,
+      })),
+      ...(result.decisionEvents.length === 0 && result.processed > 0
+        ? [{
+          kind: NpcActionKind.BdiReflection,
+          actorRef: null,
+          subjectRef: null,
+          summary: `bdi reflection: ${result.processed} actors processed`,
+        },]
+        : []),
+    ],
+  },);
 
   return { dispatched: result.processed, };
 }

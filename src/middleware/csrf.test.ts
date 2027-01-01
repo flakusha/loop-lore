@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import {
   buildCsrfCookie,
+  configureCookieTls,
   cookieForDecision,
   CSRF_COOKIE,
   CSRF_HEADER,
@@ -98,6 +99,46 @@ describe("buildCsrfCookie + resolveCookieSecure", () => {
   });
 });
 
+describe("cookie Secure decision matrix (shared with ll_token)", () => {
+  const d = { ok: true, cookieToIssue: "tok", } as const;
+  const opts = { secret: SECRET, enabled: true, };
+
+  beforeEach(() => {
+    configureCookieTls(false,);
+  },);
+
+  afterEach(() => {
+    configureCookieTls(false,);
+  },);
+
+  test("TLS configured, no override → Secure on both paths", () => {
+    configureCookieTls(true,);
+    expect(resolveCookieSecure(undefined, false,),).toBe(true,);
+    expect(cookieForDecision(d, opts,),).toContain("Secure",);
+  });
+
+  test("TLS off, no override, non-production → no Secure", () => {
+    expect(resolveCookieSecure(undefined, false,),).toBe(false,);
+    expect(cookieForDecision(d, opts,),).not.toContain("Secure",);
+  });
+
+  test("explicit true wins with TLS off", () => {
+    expect(resolveCookieSecure(true, false,),).toBe(true,);
+    expect(cookieForDecision(d, { ...opts, cookieSecureOverride: true, },),).toContain("Secure",);
+  });
+
+  test("explicit false wins with TLS configured", () => {
+    configureCookieTls(true,);
+    expect(resolveCookieSecure(false, true,),).toBe(false,);
+    expect(cookieForDecision(d, { ...opts, cookieSecureOverride: false, },),).not.toContain("Secure",);
+  });
+
+  test("NODE_ENV production default unchanged with TLS off", () => {
+    expect(resolveCookieSecure(undefined, true,),).toBe(true,);
+    expect(cookieForDecision(d, { ...opts, cookieSecureInProd: true, },),).toContain("Secure",);
+  });
+});
+
 describe("readCookieSecureOverrideFromEnv", () => {
   // The mapping src/elysia-app.ts uses to wire LL_COOKIE_SECURE into
   // csrfOpts.cookieSecureOverride. Without this, the CSRF cookie's Secure
@@ -148,7 +189,7 @@ describe("decideCsrf — disabled mode", () => {
 describe("decideCsrf — safe methods (issuance path)", () => {
   const opts = { secret: SECRET, enabled: true, };
 
-  test("first GET with no cookie mints a token bound to anonymous::<requestId>", () => {
+  test("an anonymous GET issues no token: a per-request binding can never verify later", () => {
     const headers = makeHeaders({},);
     const d = decideCsrf(opts, {
       method: "GET",
@@ -159,8 +200,9 @@ describe("decideCsrf — safe methods (issuance path)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-    expect(d.cookieToIssue,).not.toBeNull();
-    expect(d.cookieToIssue?.length,).toBeGreaterThan(20,);
+    // No session and no solo user: there is no stable binding, so a minted
+    // token could never verify on a later request.
+    expect(d.cookieToIssue,).toBeNull();
   });
 
   test("first GET with authenticated session mints a token bound to sessionId", () => {
@@ -406,9 +448,10 @@ describe("decideCsrf — exempt routes (auth POSTs)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-    // Exempt routes still ISSUE a token (bound to anonymous::<requestId>)
-    // so the response carries a Set-Cookie that the next GET/POST can use.
-    expect(d.cookieToIssue,).not.toBeNull();
+    // An anonymous exempt request issues no token: the session-minting route
+    // has no session yet, so any token would be bound to a per-request id
+    // that can never verify on the next request.
+    expect(d.cookieToIssue,).toBeNull();
   });
 
   test("POST /api/auth/register skips verification", () => {
@@ -484,7 +527,8 @@ describe("decideCsrf — exempt routes (auth POSTs)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-    expect(d.cookieToIssue,).not.toBeNull();
+    // No session yet: no stable binding, so no token is issued.
+    expect(d.cookieToIssue,).toBeNull();
   });
 
   test("POST /api/v1/auth/register skips verification (v1 exempt)", () => {
@@ -680,5 +724,70 @@ describe("decideCsrf — logger integration", () => {
     },);
 
     expect(warns,).toEqual([],);
+  });
+});
+
+describe("decideCsrf — peer mesh POSTs with CSRF enabled", () => {
+  const PSK = "mesh-psk-for-csrf-tests";
+  const opts = { secret: SECRET, enabled: true, meshPsk: PSK, };
+  const args = {
+    method: "POST",
+    routePattern: "/api/mesh-deliver",
+    sessionId: null,
+    requestId: "peer-request",
+  };
+
+  test("accepts the authenticated mesh bearer without a cookie token", async () => {
+    const { meshBearerAuthorization, } = await import("../federation/mesh-proof");
+    const decision = decideCsrf(opts, {
+      ...args,
+      headers: makeHeaders({ authorization: await meshBearerAuthorization(PSK,), },),
+    },);
+
+    expect(decision.ok,).toBe(true,);
+    expect(decision.cookieToIssue,).toBeNull();
+  });
+
+  test("rejects an unauthenticated mesh POST even with a valid double-submit pair", async () => {
+    const { meshBearerAuthorization, } = await import("../federation/mesh-proof");
+    const token = mintCsrfToken(SECRET, `anonymous::${args.requestId}`, {},);
+    const decision = decideCsrf(opts, {
+      ...args,
+      headers: makeHeaders({
+        cookie: `${CSRF_COOKIE}=${token}`,
+        [CSRF_HEADER]: token,
+        authorization: await meshBearerAuthorization("wrong-psk",),
+      },),
+    },);
+
+    expect(decision.ok,).toBe(false,);
+  });
+
+  test("a non-mesh bearer keeps the existing non-ambient credential skip", () => {
+    const decision = decideCsrf(opts, {
+      ...args,
+      routePattern: "/api/foo",
+      headers: makeHeaders({ authorization: "Bearer session-token", },),
+    },);
+
+    expect(decision.ok,).toBe(true,);
+  });
+});
+
+describe("decideCsrf — instance-scoped CSRF token", () => {
+  const originalInstance = process.env.LOOP_LORE_INSTANCE;
+
+  afterEach(() => {
+    if (originalInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+    else { process.env.LOOP_LORE_INSTANCE = originalInstance; }
+  },);
+
+  test("a token minted for one instance cannot verify on another", () => {
+    process.env.LOOP_LORE_INSTANCE = "alpha";
+    const token = mintCsrfToken(SECRET, "session-1", {},);
+    expect(verifyCsrfToken(SECRET, token, "session-1",),).toBe(true,);
+
+    process.env.LOOP_LORE_INSTANCE = "beta";
+    expect(verifyCsrfToken(SECRET, token, "session-1",),).toBe(false,);
   });
 });

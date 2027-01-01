@@ -84,8 +84,11 @@ const re = {
   eval: /\b(eval|new\s+Function)\s*\(/,
   addEv: /\.addEventListener\s*\(/,
   // Receiver capture, used only to pair an add with its own remove.
-  addTarget: /([\w$]+(?:\s*\.\s*[\w$]+)*)\s*\.\s*addEventListener\s*\(/,
-  rmTarget: /([\w$]+(?:\s*\.\s*[\w$]+)*)\s*\.\s*removeEventListener\s*\(/,
+  addTarget: /([\w$]+(?:\s*\.\s*[\w$]+)*)\s*(?:\?\s*)?\.\s*addEventListener\s*\(/,
+  rmTarget: /([\w$]+(?:\s*\.\s*[\w$]+)*)\s*(?:\?\s*)?\.\s*removeEventListener\s*\(/,
+  // A listener owned by an object that is closed/terminated/aborted cannot
+  // outlive that object. Pairing is by the SAME receiver, never by directory.
+  ownerClose: /([\w$]+(?:\s*\.\s*[\w$]+)*)\s*(?:\?\s*)?\.\s*(?:close|terminate|abort)\s*\(/,
   guardOpen: /\b(?:try|catch)\s*\{/,
   // Receivers that outlive every component on the page. Only meaningful
   // together with the depth-0 scope test — a page receiver used inside a
@@ -132,9 +135,12 @@ for (const file of walk(TARGET,)) {
   // Pairing is per receiver, not per file: a removeEventListener on an
   // unrelated object does not retire an addEventListener on this one.
   const removed = new Set<string>();
+  const closed = new Set<string>();
   for (const l of lines) {
     const rm = re.rmTarget.exec(l,);
     if (rm?.[1] !== undefined) { removed.add(rm[1].replace(/\s+/g, "",),); }
+    const cl = re.ownerClose.exec(l,);
+    if (cl?.[1] !== undefined) { closed.add(cl[1].replace(/\s+/g, "",),); }
   }
 
   lines.forEach((line, i,) => {
@@ -177,8 +183,9 @@ for (const file of walk(TARGET,)) {
       //
       // `target === undefined` (optional chain, computed access) can never
       // prove a matching remove exists, so it stays a finding either way.
-      const paired = receiver !== undefined && removed.has(receiver,);
-      if (paired) {
+      const signaled = /\bsignal\s*:/.test(statementAt(lines, i,),);
+      const paired = receiver !== undefined && (removed.has(receiver,) || closed.has(receiver,));
+      if (paired || signaled) {
         // Nothing to report and nothing to suppress.
       } else if (receiver !== undefined && depth === 0 && re.pageReceiver.test(receiver,)) {
         suppressed++;

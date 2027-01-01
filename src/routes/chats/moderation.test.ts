@@ -249,4 +249,33 @@ describe("moderationRoutes — identity, authority, dispatch", () => {
     expect(await auditCount(db, "flag-tox",),).toBe(1,);
     await db.destroy();
   });
+
+  test("unexpected DB failure returns static 500 without driver details", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "transaction") {
+          return () => {
+            throw new Error("SQLITE_ERROR: no such table: moderation_actions",);
+          };
+        }
+
+        const value = Reflect.get(target, prop, receiver,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },);
+
+    const res = await post(makeApp(failingDb, OWNER_ID,), {
+      action: "ban",
+      targetActorId: TARGET_ID,
+    },);
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("SQLITE",);
+    expect(body.error,).not.toContain("moderation_actions",);
+    await db.destroy();
+  });
 });

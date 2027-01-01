@@ -4,8 +4,8 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { ErrorResponse, Id, LocationStateBody, SuccessResponse, } from "../../validation/schemas";
-import { requireUserId, } from "../http-utils";
+import { ErrorResponse, Id, LocationStateBody, } from "../../validation/schemas";
+import { requireAuth, } from "../http-utils";
 import { handleLocationState, } from "./handlers";
 
 const locationStateResponse = t.Object({
@@ -22,10 +22,10 @@ const locationStateResponse = t.Object({
  */
 export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-states-location", },)
-    .get(`${prefix}/locations/:id/state`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/locations/:id/state`, async (ctx,) => {
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleLocationState(database, "GET", ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),
@@ -33,6 +33,7 @@ export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }
         200: locationStateResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get location state",
@@ -40,10 +41,10 @@ export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }
         tags: ["Story States",],
       },
     },)
-    .put(`${prefix}/locations/:id/state`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+    .put(`${prefix}/locations/:id/state`, async (ctx,) => {
+      const auth = requireAuth(ctx,);
+      if (auth instanceof Response) { return auth; }
+      const { userId, userRole, } = auth;
       return handleLocationState(
         database,
         "PUT",
@@ -56,9 +57,10 @@ export function storyLocationStateRoutes({ database, }: { database: Kysely<DB> }
       params: t.Object({ id: Id, },),
       body: LocationStateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update location state",

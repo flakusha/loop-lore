@@ -350,4 +350,54 @@ describe("adminTemplateRoutes coverage", () => {
 
     expect(registry.status,).toBe(500,);
   });
+
+  test("get, create, update, defaults, and remove report a static 500 without driver text", async () => {
+    const secret = "database is locked secret-driver-detail";
+    const throwing = new Proxy(db, {
+      get(target, prop,) {
+        if (
+          prop === "selectFrom" || prop === "insertInto" || prop === "updateTable" ||
+          prop === "deleteFrom"
+        ) {
+          return () => {
+            throw new Error(secret,);
+          };
+        }
+
+        return Reflect.get(target, prop,);
+      },
+    },) as unknown as Kysely<DB>;
+
+    const throwingApp = new Elysia({ name: "test-admin-templates-throwing", },)
+      .derive({ as: "scoped", }, () => ({ userId: "admin-cov", userRole: "admin", }),)
+      .use(adminTemplateRoutes({ database: throwing, },),) as unknown as Elysia;
+
+    const requests = [
+      new Request("http://localhost/api/admin/templates/sdxl",),
+      new Request("http://localhost/api/admin/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ id: "throw-cov", name: "Throw", families: ["sdxl",], },),
+      },),
+      new Request("http://localhost/api/admin/templates/throw-cov", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ detail: "balanced", mode: "yourself", template: "x", },),
+      },),
+      new Request("http://localhost/api/admin/templates/throw-cov/defaults", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ cfgScale: 9, },),
+      },),
+      new Request("http://localhost/api/admin/templates/throw-cov", { method: "DELETE", },),
+    ];
+
+    for (const request of requests) {
+      const res = await throwingApp.handle(request,);
+      expect(res.status,).toBe(500,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toBe("Internal server error",);
+      expect(JSON.stringify(body,),).not.toContain(secret,);
+    }
+  });
 });

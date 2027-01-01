@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { ItemVisibility, } from "../../db/enums";
+import { ItemVisibility, StackableState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -22,6 +22,7 @@ import {
 import { uid, } from "../../utils";
 import { ItemsService, } from "./index";
 import { isItemInstanceStateConsistent, placeInLocation, } from "./placement";
+import { InvalidInstanceUpdateError, ItemWorldMismatchError, } from "./types";
 
 let db: Kysely<DB>;
 let worldId: string;
@@ -53,7 +54,14 @@ describe("ItemsService.transfer", () => {
     const wId = uid();
     const item = uid();
     const destLoc = uid();
-    await insertItems(db, worldId, "Rations", "consumable", { id: item, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Rations",
+      "consumable",
+      { id: item, stackable: StackableState.Stackable, max_stack: 0, } as never,
+    );
+
     await insertLocations(db, worldId, "Dest", { id: destLoc, } as never,);
     await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 5, } as never,);
     const svc = new ItemsService(db,);
@@ -82,7 +90,14 @@ describe("ItemsService.transfer", () => {
     const wId = uid();
     const item = uid();
     const destLoc = uid();
-    await insertItems(db, worldId, "Rations", "consumable", { id: item, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Rations",
+      "consumable",
+      { id: item, stackable: StackableState.Stackable, max_stack: 0, } as never,
+    );
+
     await insertLocations(db, worldId, "Dest2", { id: destLoc, } as never,);
     await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 5, } as never,);
     const svc = new ItemsService(db,);
@@ -163,7 +178,14 @@ describe("ItemsService.transfer", () => {
     const item = uid();
     const destA = uid();
     const destB = uid();
-    await insertItems(db, worldId, "Rations", "consumable", { id: item, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Rations",
+      "consumable",
+      { id: item, stackable: StackableState.Stackable, max_stack: 0, } as never,
+    );
+
     await insertLocations(db, worldId, "DestA", { id: destA, } as never,);
     await insertLocations(db, worldId, "DestB", { id: destB, } as never,);
     await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 4, } as never,);
@@ -193,7 +215,14 @@ describe("ItemsService.transfer", () => {
     const dest = uid();
     const srcA = uid();
     const srcB = uid();
-    await insertItems(db, worldId, "Rations", "consumable", { id: item, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Rations",
+      "consumable",
+      { id: item, stackable: StackableState.Stackable, max_stack: 0, } as never,
+    );
+
     await insertLocations(db, worldId, "Dest", { id: dest, } as never,);
     await insertWorldItems(db, worldId, item, { id: srcA, location_id: locationA, quantity: 3, } as never,);
     await insertWorldItems(db, worldId, item, { id: srcB, location_id: locationB, quantity: 3, } as never,);
@@ -222,20 +251,66 @@ describe("ItemsService.transfer", () => {
     expect(destRow?.quantity,).toBe(6,);
   });
 
-  test("a stale destination credit fails instead of clobbering the winner", async () => {
+  test("concurrent transfers into an existing destination conserve the total", async () => {
     const item = uid();
     const dest = uid();
     const srcA = uid();
     const srcB = uid();
-    await insertItems(db, worldId, "Rations", "consumable", { id: item, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Rations",
+      "consumable",
+      { id: item, stackable: StackableState.Stackable, max_stack: 0, } as never,
+    );
+
     await insertLocations(db, worldId, "Dest", { id: dest, } as never,);
     await insertWorldItems(db, worldId, item, { id: srcA, location_id: locationA, quantity: 3, } as never,);
     await insertWorldItems(db, worldId, item, { id: srcB, location_id: locationB, quantity: 3, } as never,);
     const svc = new ItemsService(db,);
 
-    // Seed the shared destination row, then simulate a loser holding its
-    // pre-image: bump the row after the loser read it, so the loser's
-    // `quantity = <observed>` predicate touches 0 rows.
+    // Seed the shared destination row, then race two credits into it: the
+    // relative increment must add both grants to the seeded quantity in
+    // one row - a loser must never debit its source without crediting.
+    await insertWorldItems(db, worldId, item, { location_id: dest, quantity: 2, } as never,);
+    const [first, second,] = await Promise.all([
+      svc.transfer(srcA, worldId, 3, dest,),
+      svc.transfer(srcB, worldId, 3, dest,),
+    ],);
+
+    expect(first.success,).toBe(true,);
+    expect(second.success,).toBe(true,);
+
+    const destRows = await db
+      .selectFrom("world_items",)
+      .select("quantity",)
+      .where("item_id", "=", item,)
+      .where("location_id", "=", dest,)
+      .execute();
+
+    expect(destRows,).toHaveLength(1,);
+    expect(destRows[0]?.quantity,).toBe(8,);
+  });
+
+  test("a destination bumped after seeding is incremented, not clobbered", async () => {
+    const item = uid();
+    const dest = uid();
+    const srcA = uid();
+    await insertItems(
+      db,
+      worldId,
+      "Rations",
+      "consumable",
+      { id: item, stackable: StackableState.Stackable, max_stack: 0, } as never,
+    );
+
+    await insertLocations(db, worldId, "Dest", { id: dest, } as never,);
+    await insertWorldItems(db, worldId, item, { id: srcA, location_id: locationA, quantity: 3, } as never,);
+    const svc = new ItemsService(db,);
+
+    // Seed the shared destination row (quantity 1), then bump it to 11 as
+    // a concurrent grant would: the next credit must add to 11, not
+    // overwrite the row from a stale pre-image.
     await svc.transfer(srcA, worldId, 1, dest,);
     const observed = await db
       .selectFrom("world_items",)
@@ -250,15 +325,8 @@ describe("ItemsService.transfer", () => {
       .where("id", "=", observed.id,)
       .execute();
 
-    const stale = await db
-      .updateTable("world_items",)
-      .set({ quantity: observed.quantity + 3, },)
-      .where("id", "=", observed.id,)
-      .where("world_id", "=", worldId,)
-      .where("quantity", "=", observed.quantity,)
-      .executeTakeFirst();
-
-    expect(Number(stale.numUpdatedRows ?? 0,),).toBe(0,);
+    const res = await svc.transfer(srcA, worldId, 2, dest,);
+    expect(res.success,).toBe(true,);
 
     const destRow = await db
       .selectFrom("world_items",)
@@ -266,7 +334,238 @@ describe("ItemsService.transfer", () => {
       .where("id", "=", observed.id,)
       .executeTakeFirst();
 
-    expect(destRow?.quantity,).toBe(observed.quantity + 10,);
+    expect(destRow?.quantity,).toBe(observed.quantity + 10 + 2,);
+  });
+
+  test("overflow splits at the cap into rows of at most max_stack", async () => {
+    const item = uid();
+    const dest = uid();
+    const src = uid();
+    await insertItems(db, worldId, "Rations", "consumable", {
+      id: item,
+      stackable: StackableState.Stackable,
+      max_stack: 4,
+    } as never,);
+
+    await insertLocations(db, worldId, "CapDest", { id: dest, } as never,);
+    await insertWorldItems(db, worldId, item, { id: src, location_id: locationA, quantity: 10, } as never,);
+    const svc = new ItemsService(db,);
+
+    const res = await svc.transfer(src, worldId, 10, dest,);
+    expect(res.success,).toBe(true,);
+    expect(res.transferred,).toBe(10,);
+
+    const rows = await db
+      .selectFrom("world_items",)
+      .select("quantity",)
+      .where("item_id", "=", item,)
+      .where("location_id", "=", dest,)
+      .orderBy("quantity", "desc",)
+      .execute();
+
+    expect(rows.map((row,) => row.quantity),).toEqual([4, 4, 2,],);
+  });
+
+  test("unlimited max_stack (<= 0) merges into one destination row", async () => {
+    const item = uid();
+    const dest = uid();
+    const src = uid();
+    await insertItems(db, worldId, "Rations", "consumable", {
+      id: item,
+      stackable: StackableState.Stackable,
+      max_stack: 0,
+    } as never,);
+
+    await insertLocations(db, worldId, "UnlDest", { id: dest, } as never,);
+    await insertWorldItems(db, worldId, item, { id: src, location_id: locationA, quantity: 6, } as never,);
+    const svc = new ItemsService(db,);
+
+    const res = await svc.transfer(src, worldId, 6, dest,);
+    expect(res.success,).toBe(true,);
+
+    const rows = await db
+      .selectFrom("world_items",)
+      .select("quantity",)
+      .where("item_id", "=", item,)
+      .where("location_id", "=", dest,)
+      .execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.quantity,).toBe(6,);
+  });
+
+  test("unique items never merge and split one unit per row", async () => {
+    const item = uid();
+    const dest = uid();
+    const src = uid();
+    await insertItems(db, worldId, "Relic Shard", "misc", {
+      id: item,
+      stackable: StackableState.Unique,
+      max_stack: 1,
+    } as never,);
+
+    await insertLocations(db, worldId, "UniqueDest", { id: dest, } as never,);
+    await insertWorldItems(db, worldId, item, { id: src, location_id: locationA, quantity: 3, } as never,);
+    const svc = new ItemsService(db,);
+
+    const res = await svc.transfer(src, worldId, 3, dest,);
+    expect(res.success,).toBe(true,);
+
+    const rows = await db
+      .selectFrom("world_items",)
+      .select("quantity",)
+      .where("item_id", "=", item,)
+      .where("location_id", "=", dest,)
+      .execute();
+
+    expect(rows,).toHaveLength(3,);
+    expect(rows.every((row,) => row.quantity === 1),).toBe(true,);
+  });
+
+  test("quantity-1 transfer of a unique item splits into a second row", async () => {
+    const item = uid();
+    const dest = uid();
+    const src = uid();
+    await insertItems(db, worldId, "Key", "misc", {
+      id: item,
+      stackable: StackableState.Unique,
+      max_stack: 1,
+    } as never,);
+
+    await insertLocations(db, worldId, "KeyDest", { id: dest, } as never,);
+    await insertWorldItems(db, worldId, item, { id: src, location_id: locationA, quantity: 1, } as never,);
+    await insertWorldItems(db, worldId, item, { location_id: dest, quantity: 1, } as never,);
+    const svc = new ItemsService(db,);
+
+    const res = await svc.transfer(src, worldId, 1, dest,);
+    expect(res.success,).toBe(true,);
+
+    const rows = await db
+      .selectFrom("world_items",)
+      .select("quantity",)
+      .where("item_id", "=", item,)
+      .where("location_id", "=", dest,)
+      .execute();
+
+    expect(rows,).toHaveLength(2,);
+    expect(rows.every((row,) => row.quantity === 1),).toBe(true,);
+  });
+});
+
+describe("updateInstance", () => {
+  const svc = () => new ItemsService(db,);
+
+  test("updates quantity within max_stack and returns the row", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Arrows", "weapon", { id: item, max_stack: 10, } as never,);
+    await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 2, } as never,);
+
+    const updated = await svc().updateInstance(wId, worldId, { quantity: 7, },);
+    expect(updated.quantity,).toBe(7,);
+
+    const row = await db.selectFrom("world_items",).select("quantity",).where("id", "=", wId,).executeTakeFirst();
+    expect(row?.quantity,).toBe(7,);
+  });
+
+  test("rejects quantity above max_stack, zero, negative, and non-integer", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Throwing Knives", "weapon", { id: item, max_stack: 3, } as never,);
+    await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 1, } as never,);
+
+    expect(() => svc().updateInstance(wId, worldId, { quantity: 4, },)).toThrow(InvalidInstanceUpdateError,);
+    expect(() => svc().updateInstance(wId, worldId, { quantity: 0, },)).toThrow(InvalidInstanceUpdateError,);
+    expect(() => svc().updateInstance(wId, worldId, { quantity: -1, },)).toThrow(InvalidInstanceUpdateError,);
+    expect(() => svc().updateInstance(wId, worldId, { quantity: 1.5, },)).toThrow(InvalidInstanceUpdateError,);
+  });
+
+  test("updates visibility", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Cloaked Blade", "weapon", { id: item, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      item,
+      { id: wId, location_id: locationA, visibility: ItemVisibility.Visible, } as never,
+    );
+
+    const updated = await svc().updateInstance(wId, worldId, { visibility: ItemVisibility.Hidden, },);
+    expect(updated.visibility,).toBe(ItemVisibility.Hidden,);
+  });
+
+  test("rejects an empty patch", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Dust", "consumable", { id: item, } as never,);
+    await insertWorldItems(db, worldId, item, { id: wId, location_id: locationA, quantity: 1, } as never,);
+
+    expect(() => svc().updateInstance(wId, worldId, {},)).toThrow(InvalidInstanceUpdateError,);
+  });
+
+  test("throws ItemWorldMismatchError for unknown and foreign-world instances", async () => {
+    const foreignUserId = uid();
+    await insertUsers(db, `user-${foreignUserId}`, "Other Owner", { id: foreignUserId, } as never,);
+    const foreignWorld = uid();
+    await insertWorlds(db, foreignUserId, "Other World", { id: foreignWorld, } as never,);
+    const item = uid();
+    await insertItems(db, foreignWorld, "Foreign Relic", "weapon", { id: item, } as never,);
+    const foreignInstance = uid();
+    await insertWorldItems(db, foreignWorld, item, { id: foreignInstance, quantity: 1, } as never,);
+
+    expect(() => svc().updateInstance(uid(), worldId, { quantity: 1, },)).toThrow(ItemWorldMismatchError,);
+    expect(() => svc().updateInstance(foreignInstance, worldId, { quantity: 1, },)).toThrow(ItemWorldMismatchError,);
+  });
+
+  test("updates durable instance durability and mirrors is_active", async () => {
+    const wId = uid();
+    const item = uid();
+    await insertItems(db, worldId, "Battle Axe", "weapon", { id: item, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      item,
+      { id: wId, location_id: locationA, max_durability: 100, current_durability: 50, is_active: 1, } as never,
+    );
+
+    const updated = await svc().updateInstance(wId, worldId, { currentDurability: 10, },);
+    expect(updated.current_durability,).toBe(10,);
+    expect(updated.is_active,).toBe(1,);
+
+    const broken = await svc().updateInstance(wId, worldId, { currentDurability: 0, },);
+    expect(broken.current_durability,).toBe(0,);
+    expect(broken.is_active,).toBe(0,);
+  });
+
+  test("rejects durability above max and on non-durable instances", async () => {
+    const durable = uid();
+    const durableItem = uid();
+    await insertItems(db, worldId, "Warhammer", "weapon", { id: durableItem, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      durableItem,
+      { id: durable, location_id: locationA, max_durability: 40, current_durability: 40, is_active: 1, } as never,
+    );
+
+    expect(() => svc().updateInstance(durable, worldId, { currentDurability: 41, },)).toThrow(
+      InvalidInstanceUpdateError,
+    );
+
+    const stackable = uid();
+    const stackableItem = uid();
+    await insertItems(db, worldId, "Bread", "consumable", { id: stackableItem, } as never,);
+    await insertWorldItems(
+      db,
+      worldId,
+      stackableItem,
+      { id: stackable, location_id: locationA, quantity: 2, max_durability: null, current_durability: null, } as never,
+    );
+
+    expect(() => svc().updateInstance(stackable, worldId, { currentDurability: 5, },)).toThrow(
+      InvalidInstanceUpdateError,
+    );
   });
 });
 

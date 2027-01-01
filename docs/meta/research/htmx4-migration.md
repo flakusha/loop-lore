@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
 # htmx 2 → 4 migration research
 
 Current pin: `htmx.org@2.0.11`. Target: htmx 4.x (npm latest stays 2.x until early 2027; 4.0 released 2026-08-28).

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 import { Database, } from "bun:sqlite";
 import { Kysely, } from "kysely";
 import { createSqliteDialect, getTestDatabaseOverride, setTestDatabase, } from "../db/index";
@@ -75,22 +76,26 @@ export async function destroyTestDb(fixture: TestDb,): Promise<void> {
  * @param sqlite
  */
 export function resetTestDb(sqlite: Database,): void {
-  // Temporarily disable FK constraints so we can delete in any order
+  // Temporarily disable FK constraints so we can delete in any order. The
+  // restore lives in `finally`: a throwing DELETE must not leave every later
+  // test in this file running with FK enforcement silently OFF.
   sqlite.run("PRAGMA foreign_keys = OFF",);
-  const tables = sqlite
-    .query(
-      `SELECT name FROM sqlite_master
-       WHERE type = 'table'
-         AND name NOT LIKE 'kysely_%'
-         AND name NOT LIKE '%_fts%'`,
-    )
-    .all() as { name: string }[];
+  try {
+    const tables = sqlite
+      .query(
+        `SELECT name FROM sqlite_master
+         WHERE type = 'table'
+           AND name NOT LIKE 'kysely_%'
+           AND name NOT LIKE '%_fts%'`,
+      )
+      .all() as { name: string }[];
 
-  for (const { name, } of tables) {
-    sqlite.run(`DELETE FROM "${name}"`,);
+    for (const { name, } of tables) {
+      sqlite.run(`DELETE FROM "${name}"`,);
+    }
+  } finally {
+    sqlite.run("PRAGMA foreign_keys = ON",);
   }
-
-  sqlite.run("PRAGMA foreign_keys = ON",);
 }
 
 /**

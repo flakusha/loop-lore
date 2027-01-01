@@ -17,7 +17,7 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-
 import { insertEncounterTemplates, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import { buildEncounterContext, } from "./encounter-context";
 import { ROLL_REASONS, } from "./encounter-types";
-import { EncounterError, recordEncounterOutcome, rollEncounter, } from "./random-encounters";
+import { EncounterError, encounterWeight, recordEncounterOutcome, rollEncounter, } from "./random-encounters";
 
 let fixture: TestDb;
 let now: Date;
@@ -85,6 +85,22 @@ describe("rollEncounter", () => {
     expect(afterCooldown.triggered,).toBe(true,);
   });
 
+  test("two concurrent rolls of one template record exactly ONE ledger row", async () => {
+    await certainTemplate("Only", { cooldown_seconds: 3600, },);
+
+    const settled = await Promise.allSettled([roll(7,), roll(7,),],);
+    const results = settled.flatMap((outcome,) => outcome.status === "fulfilled" ? [outcome.value,] : []);
+
+    // The cooldown read, the draw and the ledger write are one unit, so the
+    // second roll sees the first roll's row and reports the cooldown.
+    expect(results.length,).toBe(2,);
+    expect(results.filter((result,) => result.triggered).length,).toBe(1,);
+    expect(results.filter((result,) => result.reason === ROLL_REASONS.AllOnCooldown).length,).toBe(1,);
+
+    const rolls = await fixture.db.selectFrom("encounter_rolls",).selectAll().execute();
+    expect(rolls.length,).toBe(1,);
+  });
+
   test("a lost chance roll writes no ledger row", async () => {
     await insertEncounterTemplates(fixture.db, "Impossible", {
       world_id: "w1",
@@ -112,7 +128,51 @@ describe("rollEncounter", () => {
         db: fixture.db,
         input: { worldId: "ghost", triggerType: "random", rngSeed: 1, now, },
       },),
-    ).rejects.toBeInstanceOf(EncounterError,);
+    ).rejects.toMatchObject({ tag: "encounter-not-found", },);
+  });
+});
+
+describe("weighted selection", () => {
+  test("a high-weight template dominates a uniform pool", async () => {
+    const heavy = await certainTemplate("Heavy", { requirements: JSON.stringify({ weight: 10, },), },);
+    await certainTemplate("Light", { requirements: JSON.stringify({ weight: 1, },), },);
+
+    let heavyHits = 0;
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const result = await rollEncounter({
+        db: fixture.db,
+        input: { worldId: "w1", triggerType: "random", rngSeed: seed, now, },
+      },);
+
+      if (result.template?.id === heavy) { heavyHits += 1; }
+    }
+
+    expect(heavyHits,).toBeGreaterThan(75,);
+  });
+
+  test("a template without a weight keeps the uniform draw", async () => {
+    const alpha = await certainTemplate("Alpha",);
+    const beta = await certainTemplate("Beta",);
+
+    const picked = new Set<string>();
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const result = await rollEncounter({
+        db: fixture.db,
+        input: { worldId: "w1", triggerType: "random", rngSeed: seed, now, },
+      },);
+
+      picked.add(result.template?.id ?? "",);
+    }
+
+    expect(picked.has(alpha,),).toBe(true,);
+    expect(picked.has(beta,),).toBe(true,);
+  });
+
+  test("encounterWeight ignores invalid or non-positive weights", () => {
+    expect(encounterWeight({ requirements: "{}", },),).toBe(1,);
+    expect(encounterWeight({ requirements: "{bad json", },),).toBe(1,);
+    expect(encounterWeight({ requirements: JSON.stringify({ weight: 0, },), },),).toBe(1,);
+    expect(encounterWeight({ requirements: JSON.stringify({ weight: 3, },), },),).toBe(3,);
   });
 });
 

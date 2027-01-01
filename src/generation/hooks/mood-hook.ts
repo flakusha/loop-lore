@@ -4,10 +4,11 @@
 /**
  * Mood Hook — Detects mood shifts in content and fires mood delta events.
  *
- * Uses keyword matching (positive / negative / neutral word lists) to
- * score content mood and emits mood-shift events that downstream systems
- * (mood UI, post-store persistence) can react to. LLM-based classification
- * is planned (see TASK-aux-mood-classification.md).
+ * Uses whole-word keyword matching (positive / negative / neutral word lists)
+ * to score content mood, scales the delta by indicator count and dominance
+ * ratio, and emits mood-shift events that downstream systems (mood UI,
+ * post-store persistence) can react to. LLM-based classification is planned
+ * (see TASK-aux-mood-classification.md).
  *
  * Context-aware: skips detection for `privacyLevel === "private"` and
  * amplifies mood delta for NSFW-rated actors (NSFW content tends to carry
@@ -17,6 +18,7 @@
 import { ContentRating, } from "../../db/enums";
 import { getLogger, } from "../../logger";
 import { isNsfwRating, } from "../../middleware/nsfw-gate/constants";
+import { tokenizeContent, } from "./_tokenize";
 import type { HookContext, HookEventType, HookHandler, HookResult, } from "./types";
 
 /** */
@@ -39,7 +41,7 @@ export class MoodHook implements HookHandler {
   /**
    * @param content
    * @param context
-   * @returns A mood_shift event carrying the dominant mood and its delta.
+   * @returns A mood_shift event carrying the dominant mood, delta, intensity, and dominance ratio.
    */
   async execute(content: string, context: HookContext,): Promise<HookResult> {
     const log = getLogger();
@@ -54,7 +56,9 @@ export class MoodHook implements HookHandler {
     }
 
     const dominantMood = this.determineDominantMood(moodIndicators,);
-    const baseDelta = this.calculateMoodDelta(dominantMood,);
+    const dominanceRatio = this.dominanceRatio(moodIndicators, dominantMood,);
+    const intensity = Math.min(1 + Math.log2(moodIndicators.length,), 2.5,);
+    const baseDelta = this.calculateMoodDelta({ mood: dominantMood, dominanceRatio, intensity, },);
 
     // NSFW-rated actors: content carries stronger emotional valence, so
     // amplify the mood delta. Non-NSFW (SFW) actors use the base delta.
@@ -66,6 +70,8 @@ export class MoodHook implements HookHandler {
     log.info("mood-hook: detected mood shift", {
       dominantMood,
       delta,
+      dominanceRatio,
+      intensity,
       isNsfwActor,
       actorId: context.actorId,
       chatId: context.chatId,
@@ -77,6 +83,8 @@ export class MoodHook implements HookHandler {
       data: {
         dominantMood,
         delta,
+        dominanceRatio,
+        intensity,
         indicators: moodIndicators,
         actorId: context.actorId,
         chatId: context.chatId,
@@ -89,7 +97,7 @@ export class MoodHook implements HookHandler {
    */
   private detectMoodIndicators(content: string,): string[] {
     const indicators: string[] = [];
-    const lower = content.toLowerCase();
+    const tokens = new Set(tokenizeContent(content,),);
 
     const positiveWords = [
       "happy",
@@ -120,15 +128,15 @@ export class MoodHook implements HookHandler {
     const neutralWords = ["calm", "neutral", "indifferent", "bored", "tired", "exhausted", "relaxed", "peaceful",];
 
     for (const word of positiveWords) {
-      if (lower.includes(word,)) { indicators.push(`positive:${word}`,); }
+      if (tokens.has(word,)) { indicators.push(`positive:${word}`,); }
     }
 
     for (const word of negativeWords) {
-      if (lower.includes(word,)) { indicators.push(`negative:${word}`,); }
+      if (tokens.has(word,)) { indicators.push(`negative:${word}`,); }
     }
 
     for (const word of neutralWords) {
-      if (lower.includes(word,)) { indicators.push(`neutral:${word}`,); }
+      if (tokens.has(word,)) { indicators.push(`neutral:${word}`,); }
     }
 
     return indicators;
@@ -151,21 +159,30 @@ export class MoodHook implements HookHandler {
   }
 
   /**
-   * @param mood
+   * Share of indicators backing the dominant mood; ties count as less certain.
+   * @param indicators
+   * @param dominantMood
    */
-  private calculateMoodDelta(mood: string,): number {
-    switch (mood) {
-      case "positive": {
-        return 5;
-      }
+  private dominanceRatio(indicators: string[], dominantMood: string,): number {
+    if (indicators.length === 0) { return 0; }
+    const prefix = `${dominantMood}:`;
+    const dominant = indicators.filter((i,) => i.startsWith(prefix,)).length;
+    return dominant / indicators.length;
+  }
 
-      case "negative": {
-        return -5;
-      }
-
-      default: {
-        return 0;
-      }
-    }
+  /**
+   * Scale delta by indicator count (diminishing log2 returns) and dominance
+   * confidence, so a single weak cue stays small while a stacked or lopsided
+   * signal lands harder.
+   * @param opts
+   * @param opts.mood
+   * @param opts.dominanceRatio
+   * @param opts.intensity
+   */
+  private calculateMoodDelta(opts: { mood: string; dominanceRatio: number; intensity: number },): number {
+    if (opts.mood === "neutral") { return 0; }
+    const base = opts.mood === "positive" ? 3 : -3;
+    const confidence = 0.5 + 0.5 * opts.dominanceRatio;
+    return Math.round(base * opts.intensity * confidence,);
   }
 }

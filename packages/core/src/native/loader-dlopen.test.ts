@@ -12,27 +12,41 @@
  * stub must not leak into shared-process runs.
  */
 
-import { describeOrSkip as describeOrSkipIsolated, ISOLATED as ISOLATED_RUN, } from "@/test-utils/isolate-only";
 import { expect, mock, test, } from "bun:test";
+import {
+  describeOrSkip as describeOrSkipIsolated,
+  ISOLATED as ISOLATED_RUN,
+} from "../../../../src/test-utils/isolate-only";
 
-const stub = { mode: "ok" as "ok" | "mismatch" | "throw", dlopenCalls: 0, };
+const stub = {
+  mode: "ok" as "ok" | "mismatch" | "throw",
+  includeCosine: true,
+  dlopenCalls: 0,
+  lastSymbols: undefined as Record<string, unknown> | undefined,
+};
 
 if (ISOLATED_RUN) {
   mock.module("bun:ffi", () => ({
-    dlopen: (_path: string, _symbols: unknown,) => {
+    dlopen: (_path: string, symbols: Record<string, unknown>,) => {
       stub.dlopenCalls += 1;
+      stub.lastSymbols = symbols;
       if (stub.mode === "throw") { throw new Error("dlopen boom",); }
+      if (!stub.includeCosine && "ll_cosine_topk" in symbols) {
+        throw new Error("symbol not found: ll_cosine_topk",);
+      }
+
       return {
         symbols: {
-          ll_version: () => (stub.mode === "mismatch" ? 999 : (0 << 16) | (4 << 8)),
+          ll_version: () => (stub.mode === "mismatch" ? 999 : (0 << 16) | (5 << 8)),
           ll_blake3: () => 0,
           ll_zstd_compress: () => 0,
           ll_zstd_decompress: () => 0,
           ll_zstd_decompress_bound: () => 0,
+          ...(stub.includeCosine ? { ll_cosine_topk: () => 0, } : {}),
         },
       };
     },
-    FFIType: { i32: 0, ptr: 1, u64: 2, i64: 3, },
+    FFIType: { i32: 0, f32: 4, ptr: 1, u64: 2, i64: 3, },
   }),);
 
   mock.module("node:fs", () => ({
@@ -57,8 +71,9 @@ describeOrSkipIsolated("loader gaps — dlopen success path", () => {
     __resetNativeModuleCache();
     const module = getNativeModule();
     expect(module,).not.toBeNull();
-    expect(module?.version,).toBe((0 << 16) | (4 << 8),);
+    expect(module?.version,).toBe((0 << 16) | (5 << 8),);
     expect(stub.dlopenCalls,).toBe(1,);
+    expect(stub.lastSymbols,).toHaveProperty("ll_cosine_topk",);
   });
 
   test("caches the module instead of reopening it", () => {
@@ -76,7 +91,7 @@ describeOrSkipIsolated("loader gaps — dlopen success path", () => {
     __resetNativeModuleCache();
     expect(isNativeAvailable(),).toBe(true,);
     const status = getNativeStatus();
-    expect(status,).toMatchObject({ available: true, implementation: "rust", version: (0 << 16) | (4 << 8), },);
+    expect(status,).toMatchObject({ available: true, implementation: "rust", version: (0 << 16) | (5 << 8), },);
     expect(status.binaryPath,).toContain("loop_lore_native",);
     expect(status.platform,).toBe(process.platform,);
   });
@@ -105,6 +120,23 @@ describeOrSkipIsolated("loader gaps — failure paths", () => {
       expect(getNativeModule(),).toBeNull();
     } finally {
       stub.mode = "ok";
+    }
+  });
+
+  test("keeps the module loaded when the cosine symbol is absent", () => {
+    stub.mode = "ok";
+    stub.includeCosine = false;
+    stub.dlopenCalls = 0;
+    __resetNativeModuleCache();
+    try {
+      const module = getNativeModule();
+      expect(module,).not.toBeNull();
+      expect(stub.dlopenCalls,).toBe(2,);
+      expect(stub.lastSymbols,).not.toHaveProperty("ll_cosine_topk",);
+      expect((module?.handle as { ll_cosine_topk?: unknown }).ll_cosine_topk,).toBeUndefined();
+      expect(isNativeAvailable(),).toBe(true,);
+    } finally {
+      stub.includeCosine = true;
     }
   });
 },);

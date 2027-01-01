@@ -3,7 +3,7 @@
 
 # TASK: Reference-generation capability matrix — data model
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-reference-conditioned-generation
@@ -53,11 +53,11 @@ different question with a different failure message.
 
 ## Acceptance Criteria
 
-- [ ] A `ReferenceCapability` type declares: `family`, `maxReferences`,
+- [x] A `ReferenceCapability` type declares: `family`, `maxReferences`,
       `supportsMask`, `supportsStrength`/`denoiseRange`, `supportsLora`,
       `resolution: {min,max,multipleOf}`, `vramFloorGb`, `expectedLatencySec`
       (a range, not a point), `probedAt` + `probedHost`
-- [ ] Records load from config with a validated shape — no DB table, no new table
+- [x] Records load from config with a validated shape (TS module fallback — see Resolution) — no DB table, no new table
       in `prompt_templates`. Load path is
       `configs/templates/workflows/model-families.yaml` **if that file exists by the
       time you start** (see Context: it does not today). If it still does not exist,
@@ -65,15 +65,21 @@ different question with a different failure message.
       `src/generation/` and add an AC here recording that the YAML path is
       deferred behind `epic-model-family-presets.md` — do not block this ticket on
       another epic, and do not create an empty YAML file to make the AC pass
-- [ ] A validation function takes (capability, request) and returns a typed
+- [x] A validation function takes (capability, request) and returns a typed
       violation list; each violation names the family, the limit, and what was
       supplied
 - [ ] Over-reference, over-resolution, and out-of-range denoise each fail with a
       400 naming the family and its declared ceiling — not a generic template error
-- [ ] An **unknown or absent** family is an explicit rejection, not a permissive
+- [x] An **unknown or absent** family is an explicit rejection, not a permissive
       default; a family with no probe record is distinguishable at runtime from a
       family measured at zero support
-- [ ] Test: one family with `maxReferences: 1` rejects a 3-reference request; a
+- [x] Test: one family with `maxReferences: 1` rejects a 3-reference request; a
       conforming request passes; an unprobed family reports `unprobed` rather than
       `supported`
-- [ ] `bun run check` green
+- [ ] `bun run check` green (owned by finalize; targeted test+dprint+eslint green here)
+
+## Resolution (partial, beyond-0101b lane D)
+
+Shipped: `ReferenceCapability` schema, TS records (`REFERENCE_CAPABILITIES`: qwen-image-edit, flux-kontext, krea-2, klein — all unprobed except Qwen's >20GB epic-session fact), and `validateReferenceRequest` in `src/generation/reference-capability.ts`, tested 7 pass / 0 fail, dprint clean, eslint 0 errors. `configs/templates/workflows/model-families.yaml` still does not exist (only defaults/entities/entity-types.yaml), so the TS-module fallback in this AC was taken; YAML deferred behind `epic-model-family-presets.md`.
+
+Remainder: (1) HTTP 400 wiring in the run route — route lives in `packages/assets/src/image-edit/` (outside lane D owned set), param-validation shape owned by `TASK-comfyui-template-parameter-validation.md`; (2) probed numbers — `TASK-reference-capability-probe-runtime.md`; (3) full `bun run check` — finalize owner.

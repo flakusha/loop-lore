@@ -3,7 +3,7 @@
 
 # TASK: AC10 enumeration-safe auth error strings (login-only)
 
-**Status:** Done (Status Note: implemented in commit 8187ec1b9 — unified "Invalid username or password." / 401 / auth.invalidCredentials across unknown-user, wrong-password, and disabled/deactivated logins; auth.accountLocked key removed from all 10 locales with naturalized invalidCredentials translations; login.test.ts asserts identical message + JSON status shape; tsc, eslint, dprint, auth tests (38 pass), and i18n gates green.)
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-auth-access
@@ -32,3 +32,7 @@
 - [x] Implementation complete
 - [x] Tests passing
 - [x] Documentation updated
+
+## Notes
+
+- Status note (migrated from the **Status:** line): implemented in commit 8187ec1b9 — unified "Invalid username or password." / 401 / auth.invalidCredentials across unknown-user, wrong-password, and disabled/deactivated logins; auth.accountLocked key removed from all 10 locales with naturalized invalidCredentials translations; login.test.ts asserts identical message + JSON status shape; tsc, eslint, dprint, auth tests (38 pass), and i18n gates green.

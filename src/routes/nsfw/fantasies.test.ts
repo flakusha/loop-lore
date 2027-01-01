@@ -403,6 +403,37 @@ describe("fantasy routes — POST /api/nsfw/fantasies/:id/explore", () => {
     expect(row?.current_feeling,).toBe("like",);
   });
 
+  test("fantasy owned by another user -> 403, exploration not recorded", async () => {
+    const owner = await seedAuthorized("exploreowner",);
+    const stranger = await seedAuthorized("explorestranger",);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/fantasies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId: owner.actorId, name: "Voyeurism", category: "voyeurism", },),
+      },),
+    );
+
+    const fantasy = await createRes.json() as Record<string, unknown>;
+
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/fantasies/${String(fantasy.id,)}/explore`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ feeling: "like", },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const row = await db
+      .selectFrom("character_fantasies",)
+      .select("times_explored",)
+      .where("id", "=", String(fantasy.id,),)
+      .executeTakeFirst();
+
+    expect(row?.times_explored,).toBe(0,);
+  });
+
   test("NSFW disabled → 403", async () => {
     const { userId, } = await seedAuthorized("exploredisabled",);
     const res = await makeApp(userId, makeConfig({ allowNsfw: false, },),).handle(

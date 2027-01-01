@@ -15,10 +15,15 @@ import type { Kysely, Transaction, } from "kysely";
 import type { ItemCategory, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import {
+  approveDefinition as approveDefinitionDispatch,
   createDefinition as createDefinitionDispatch,
   getDefinition as getDefinitionDispatch,
   listDefinitions as listDefinitionsDispatch,
+  listPendingDefinitions as listPendingDefinitionsDispatch,
 } from "./definitions";
+import { generateAndPersistItems as generateItemsDispatch, } from "./generate";
+import type { GenerateItemsInput, } from "./generate";
+import type { InstanceUpdatePatch, } from "./instance-update";
 import {
   applyDrift as applyDriftDispatch,
   decrementDurability as decrementDurabilityDispatch,
@@ -30,6 +35,7 @@ import {
   giveToNpc as giveToNpcDispatch,
   placeInLocation as placeInLocationDispatch,
   transfer as transferDispatch,
+  updateInstance as updateInstanceDispatch,
 } from "./instances";
 import type {
   DurabilityOverride,
@@ -46,7 +52,24 @@ export { ITEM_POWER_BUDGETS, ItemPowerBudgetError, powerBudgetFor, validateItemP
 export type { ItemPowerBudget, ItemPowerResult, } from "./balance";
 export { InvalidItemEffectsError, } from "./effects";
 export type { ItemEffect, } from "./effects";
-export { DuplicateItemDefinitionError, ItemWorldMismatchError, UniqueItemAlreadyExistsError, } from "./types";
+export {
+  generateAndPersistItems,
+  generateItemDefinitions,
+  ItemGenerationError,
+  ItemTemplateNotFoundError,
+  ItemTemplateWorldMismatchError,
+} from "./generate";
+export type { GeneratedItem, GeneratedItemMeta, GenerateItemsInput, } from "./generate";
+export { createSeededRng, } from "./generation-rules";
+export { type InstanceUpdatePatch, updateInstance, } from "./instance-update";
+export { getLocationItemView, } from "./location-view";
+export type { LocationItemView, LooseLocationItem, StoredLocationItem, } from "./location-view";
+export {
+  DuplicateItemDefinitionError,
+  InvalidInstanceUpdateError,
+  ItemWorldMismatchError,
+  UniqueItemAlreadyExistsError,
+} from "./types";
 
 export type {
   DurabilityOverride,
@@ -81,6 +104,35 @@ export class ItemsService {
    */
   async createDefinition(def: ItemDefinition,): Promise<string> {
     return createDefinitionDispatch(this.state, def,);
+  }
+
+  /**
+   * List PENDING (approved_at IS NULL) definitions in a world — the review queue.
+   * @param worldId
+   * @returns pending item rows, oldest first
+   */
+  async listPendingDefinitions(worldId: string,) {
+    return listPendingDefinitionsDispatch(this.state, worldId,);
+  }
+
+  /**
+   * Approve a pending definition (sets approved_at).
+   * @param worldId
+   * @param itemId
+   * @returns the row id, or null when unknown/outside the world
+   */
+  async approveDefinition(worldId: string, itemId: string,): Promise<string | null> {
+    return approveDefinitionDispatch(this.state, worldId, itemId,);
+  }
+
+  /**
+   * Generate and persist world-scoped definitions from the template set.
+   * Deterministic for a given seed; re-running the same seed is idempotent.
+   * @param input
+   * @returns persisted definitions with their row ids
+   */
+  async generateDefinitions(input: GenerateItemsInput,) {
+    return generateItemsDispatch(this.state, input,);
   }
 
   /**
@@ -261,5 +313,25 @@ export class ItemsService {
    */
   async destroy(worldItemId: string, worldId: string, quantity?: number, trx?: Transaction<DB>,): Promise<boolean> {
     return destroyDispatch(this.state, worldItemId, worldId, quantity, trx,);
+  }
+
+  /**
+   * Update an existing instance in place (quantity, visibility, durability).
+   * Requires worldId to prevent cross-world IDOR.
+   * @param worldItemId
+   * @param worldId
+   * @param patch
+   * @param trx
+   * @throws {InvalidInstanceUpdateError} when the patch is empty or violates a stack/durability invariant
+   * @throws {ItemWorldMismatchError} when the instance is not in worldId
+   * @returns the updated instance row
+   */
+  async updateInstance(
+    worldItemId: string,
+    worldId: string,
+    patch: InstanceUpdatePatch,
+    trx?: Kysely<DB> | Transaction<DB>,
+  ) {
+    return updateInstanceDispatch(this.state, worldItemId, worldId, patch, trx,);
   }
 }

@@ -254,6 +254,65 @@ describe("probes.checkAllLiveliness", () => {
     });
   }
 
+  test("honkbox probe ignores the UI fallback and reads /health", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req,) => {
+        const path = new URL(req.url,).pathname;
+        if (path === "/") { return new Response("<html>fallback</html>",); }
+        if (path === "/health") { return new Response("unavailable", { status: 503, },); }
+        return new Response("missing", { status: 404, },);
+      },
+    },);
+
+    const port = boundPort(server,);
+    try {
+      const host = makeHost();
+      host.instances.push({
+        type: "honkbox",
+        process: makeFakeProcess(601,) as ServerInstance["process"],
+        port,
+        pid: 601,
+        startedAt: Date.now(),
+      },);
+
+      await checkAllLiveliness(host,);
+      const warns = host.logCalls.filter((c,) => c.level === "warn");
+      expect(warns,).toHaveLength(1,);
+      expect(warns[0]?.meta?.type,).toBe("honkbox",);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("honkbox /health JSON ok counts as alive", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req,) => {
+        const path = new URL(req.url,).pathname;
+        if (path === "/health") { return Response.json({ status: "ok", },); }
+        return new Response("fallback",);
+      },
+    },);
+
+    const port = boundPort(server,);
+    try {
+      const host = makeHost();
+      host.instances.push({
+        type: "honkbox",
+        process: makeFakeProcess(602,) as ServerInstance["process"],
+        port,
+        pid: 602,
+        startedAt: Date.now(),
+      },);
+
+      await checkAllLiveliness(host,);
+      expect(host.logCalls.filter((c,) => c.level === "warn"),).toHaveLength(0,);
+    } finally {
+      await server.stop();
+    }
+  });
+
   test("logs a warning for an sd-cpp instance without a running server", async () => {
     const host = makeHost();
     const port = await reservePort();
@@ -313,5 +372,82 @@ describe("probes.checkAllLiveliness", () => {
     const warns = host.logCalls.filter((c,) => c.level === "warn");
     expect(warns,).toHaveLength(1,);
     expect(warns[0]?.meta?.type,).toBe("llama-cpp",);
+  });
+
+  test("treats a honkbox /health 2xx as alive", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req,) => {
+        if (new URL(req.url,).pathname === "/health") { return new Response("OK",); }
+        return new Response("not found", { status: 404, },);
+      },
+    },);
+
+    const port = boundPort(server,);
+    try {
+      const host = makeHost();
+      host.instances.push({
+        type: "honkbox",
+        process: makeFakeProcess(555,) as ServerInstance["process"],
+        port,
+        pid: 555,
+        startedAt: Date.now(),
+      },);
+
+      await checkAllLiveliness(host,);
+      const warns = host.logCalls.filter((c,) => c.level === "warn");
+      expect(warns,).toHaveLength(0,);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("probes the honkbox /health endpoint rather than the sd-cpp root", async () => {
+    // A bare-root 200 with a failing /health is alive under the old
+    // sd-cpp fall-through (any TCP response counts) and dead under the
+    // honkbox branch. The warning pins the branch in place.
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req,) => {
+        if (new URL(req.url,).pathname === "/health") { return new Response("down", { status: 503, },); }
+        return new Response("ok",);
+      },
+    },);
+
+    const port = boundPort(server,);
+    try {
+      const host = makeHost();
+      host.instances.push({
+        type: "honkbox",
+        process: makeFakeProcess(556,) as ServerInstance["process"],
+        port,
+        pid: 556,
+        startedAt: Date.now(),
+      },);
+
+      await checkAllLiveliness(host,);
+      const warns = host.logCalls.filter((c,) => c.level === "warn");
+      expect(warns,).toHaveLength(1,);
+      expect(warns[0]?.meta?.type,).toBe("honkbox",);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("logs a warning for a honkbox instance without a running server", async () => {
+    const host = makeHost();
+    const port = await reservePort();
+    host.instances.push({
+      type: "honkbox",
+      process: makeFakeProcess(557,) as ServerInstance["process"],
+      port,
+      pid: 557,
+      startedAt: Date.now(),
+    },);
+
+    await checkAllLiveliness(host,);
+    const warns = host.logCalls.filter((c,) => c.level === "warn" && c.msg === "External server unresponsive");
+    expect(warns.length,).toBe(1,);
+    expect(warns[0]?.meta?.type,).toBe("honkbox",);
   });
 });

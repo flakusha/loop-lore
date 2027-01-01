@@ -90,7 +90,7 @@ Extend 1x1 chat to multiple participants (users/characters/assistants). Keep tre
 **Where to change**:
 
 - `src/turning/turn-strategies.ts` — `initiativeSelect()` function
-- `src/turning/turn-manager.ts` — `recordTurn()` should update initiative scores
+- `src/turning/turn-manager/` — `recordTurn()` should update initiative scores
 
 **Logic**:
 
@@ -109,7 +109,7 @@ Extend 1x1 chat to multiple participants (users/characters/assistants). Keep tre
 
 **Where to change**:
 
-- `src/routes/chats.ts` — add `POST /api/chats/:id/side` endpoint
+- `src/routes/chats/manage.ts` — add `POST /api/chats/:id/side` endpoint
 
 **Request body**:
 
@@ -237,19 +237,19 @@ Persisted on the chat as `gm_config.storyMode` + `gm_config.gmGuidance`.
 
 | File                                           | Role                                              |
 | ---------------------------------------------- | ------------------------------------------------- |
-| `src/turning/turn-manager.ts`                  | TurnManager class — orchestration engine          |
+| `src/turning/turn-manager/`                  | TurnManager class — orchestration engine          |
 | `src/turning/turn-strategies.ts`               | 5 strategy functions + `STRATEGY_MAP`             |
 | `src/group-chat/turn-selector.ts`              | `selectNextGroupActor()` — group chat entry point |
 | `src/group-chat/mention-parser.ts`             | `parseMentions()`, `resolveMention()`             |
-| `src/routes/messages.ts`                       | Message CRUD + `triggerAutoGeneration()`          |
+| `src/routes/messages/`                       | Message CRUD + `triggerAutoGeneration()`          |
 | `src/assistant/prompt-assembler.ts`            | Prompt assembly with `groupParticipantIds`        |
-| `src/routes/chats.ts`                          | Chat CRUD + participant endpoints                 |
+| `src/routes/chats/`                          | Chat CRUD + participant endpoints                 |
 | `src/frontend/alpine/chat-management.ts`       | Chat settings, pause, @mention UI state           |
 | `src/frontend/alpine/types.ts`                 | ChatState type definitions                        |
 | `src/components/chat/input-area.html`          | Input with @mention autocomplete                  |
 | `src/components/chat/chat-header.html`         | Pause button                                      |
 | `src/components/chat/chat-settings-modal.html` | Turn strategy + pause checkbox                    |
-| `src/db/migrations/009_group_chat.ts`          | Schema additions                                  |
+| `src/db/migrations/005_chat.ts`          | Schema additions                                  |
 ```
 
 ## Related Epics

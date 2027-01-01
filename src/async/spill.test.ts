@@ -10,11 +10,13 @@
  * test never leaks a directory. BUG-test-async-store-offload-dir-fixed-path-race.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { uid, } from "../utils";
 import {
+  ensureSpillDir,
+  invalidateSpillDirCache,
   offloadDir,
   offloadDiskBytes,
   offloadExists,
@@ -23,6 +25,7 @@ import {
   setOffloadDir,
   spill,
   spillFileStem,
+  spillRootDir,
 } from "./spill";
 
 describe("spill", () => {
@@ -69,5 +72,39 @@ describe("spill", () => {
     } finally {
       rmSync(filePath, { force: true, },);
     }
+  });
+
+  test("LOOP_LORE_SPILL_DIR env overrides the default root", async () => {
+    const envDir = mkdtempSync(path.join(tmpdir(), "loop-lore-spillenv-",),);
+    const prev = process.env.LOOP_LORE_SPILL_DIR;
+    // beforeEach leased via setOffloadDir (module override wins); reset so
+    // the env seam is what resolves.
+    resetOffloadDir();
+    process.env.LOOP_LORE_SPILL_DIR = envDir;
+    try {
+      expect(spillRootDir(),).toBe(envDir,);
+      const filePath = await spill(`env-${uid()}`, "env body",);
+      expect(filePath.startsWith(envDir,),).toBe(true,);
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_SPILL_DIR; }
+      else { process.env.LOOP_LORE_SPILL_DIR = prev; }
+
+      rmSync(envDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("ensureSpillDir caches the directory until invalidated", () => {
+    const nested = path.join(dir, "nested",);
+    setOffloadDir(nested,);
+    ensureSpillDir();
+    expect(existsSync(nested,),).toBe(true,);
+
+    rmSync(nested, { recursive: true, force: true, },);
+    ensureSpillDir();
+    expect(existsSync(nested,),).toBe(false,);
+
+    invalidateSpillDirCache();
+    ensureSpillDir();
+    expect(existsSync(nested,),).toBe(true,);
   });
 });

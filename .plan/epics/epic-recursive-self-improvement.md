@@ -5,8 +5,8 @@
 
 **Overview:** (see sections below)
 
-**Status:** Not Started
-**Status Note:** Filed 2026-09-27 from a one-week sweep of `dev` commits (2026-09-20 -> 2026-09-27), `.plan/backlog-archive.md` open queues, and recurring failure clusters surfaced in the worktree log. Cross-references the existing `epic-resource-provision.md` (programmatic compute), `epic-testing-qa.md` (failure modes), `epic-code-quality.md` (size-debt cycle), and `epic-benchmark-ci-regression.md` (perf gates). No overlap with `epic-resource-provision.md` — that epic provisions **external** compute/credentials; this epic covers the **internal** watchdog + agent development loop that operates on `loop-lore` itself.
+**Status:** In Progress
+**Status Note:** Filed 2026-09-27 from a one-week sweep of `dev` commits (2026-09-20 -> 2026-09-27), `.plan/backlog-archive.md` open queues, and recurring failure clusters surfaced in the worktree log. Cross-references the existing `epic-resource-provision.md` (programmatic compute), `epic-testing-qa.md` (failure modes), `epic-code-quality.md` (size-debt cycle), and `epic-benchmark-ci-regression.md` (perf gates). No overlap with `epic-resource-provision.md` — that epic provisions **external** compute/credentials; this epic covers the **internal** watchdog + agent development loop that operates on `loop-lore` itself. Work started 2026-11-20: smoke gate landed on dev (`29812b82b`); watchdog supervisor slice landed in worktree `rsi-watchdog-supervisor` (`0278e607f`).
 
 **Priority:** High
 **Effort:** Very High
@@ -138,44 +138,51 @@ Per the user's global-target clause, the agent API MUST be sandboxed:
 
 ### Watchdog
 
-- [ ] Process supervisor (`src/server/watchdog/supervisor.ts`) — spawn, monitor, restart with backoff
-- [ ] Health/liveness/readiness probes (`src/server/health.ts` — `/health`, `/ready`)
-- [ ] State machine (starting -> healthy -> degraded -> crashed -> stopping)
-- [ ] Crash telemetry persistence (`watchdog_events` table)
-- [ ] Admin surface (`GET /api/admin/watchdog`)
-- [ ] `bun run watchdog` CLI entrypoint
-- [ ] `deploy/docker-compose.yml` `restart: unless-stopped` already wired (verified 2026-09-27)
+- [x] Process supervisor (`src/server/watchdog/supervisor.ts`) — spawn, monitor, restart with backoff
+- [x] Health/liveness/readiness probes — already shipped separately in `src/routes/liveness.ts` (`/health/live` + `/health/ready`, opt-in via `config.observability.health.*`); the watchdog reuses those routes and owns no second probe surface.
+- [x] State machine (starting -> healthy -> degraded -> crashed -> stopping)
+- [x] Crash telemetry persistence (`watchdog_events` table)
+- [x] Admin surface (`GET /api/admin/watchdog`)
+- [x] `bun run watchdog` CLI entrypoint
+- [x] `deploy/docker-compose.yml` `restart: unless-stopped` already wired (verified 2026-09-27)
+
+> **Scope collision (2026-11-20):** This epic owns process/watchdog lifecycle —
+> spawn, health monitoring, restart backoff, and graceful-stop state transitions in
+> `src/server/watchdog/`. `TASK-runtime-integrity-watchdog-crash-recovery`
+> (`.plan/epics/epic-runtime-integrity-fail-safes.md:301`) and `TASK-swarm-supervisor`
+> (`.plan/epics/epic-local-process-swarm.md:213`) **consume** supervisor state;
+> neither owns a second supervisor.
 
 ### Agent Development Loop
 
-- [ ] `POST /api/v1/agent/tasks` — submit a task (patch, check, commit, finalize)
-- [ ] `POST /api/v1/agent/worktrees` — spawn a worktree (TTY-free path via `scripts/worktree/`)
-- [ ] `POST /api/v1/agent/check` — run gates; stream progress over SSE
+- [ ] `POST /api/v1/agent/tasks` — submit a task (patch, check, commit, finalize) — no unified `/agent/tasks` route exists; the shipped equivalents are `/agent/worktrees` (`src/agent/api/worktree.ts:219`), `/agent/check` (`src/agent/api/check.ts:202`) and `/agent/tickets/{open,close,comment}` (`src/agent/api/tickets.ts:52,111,201`)
+- [x] `POST /api/v1/agent/worktrees` — spawn a worktree (TTY-free path via `scripts/worktree/`)
+- [x] `POST /api/v1/agent/check` — run gates; stream progress over SSE
 - [ ] `POST /api/v1/agent/commit` — GPG-signed commit (delegated to agent)
 - [ ] `POST /api/v1/agent/finalize` — `giwt finalize` (PTY-bound)
-- [ ] Token scope check (`src/agent/api/auth.ts`)
-- [ ] Sandbox (`src/agent/api/sandbox.ts`)
-- [ ] Audit trail (`agent_actions` table)
+- [x] Token scope check (`src/agent/api/auth.ts`)
+- [x] Sandbox (`src/agent/api/sandbox.ts`)
+- [x] Audit trail (`agent_actions` table)
 
 ### CI/CD Loop
 
-- [ ] `bun run smoke` script — fast gate (target <=60s)
-- [ ] `.github/workflows/smoke.yml` — every commit to `dev`/PR; 60s timeout
-- [ ] `.github/workflows/nightly.yml` — full `bun run check` + e2e + browser + perf-regression
-- [ ] `.github/workflows/watchdog-gate.yml` — triggered by webhook from the watchdog on threshold breach
-- [ ] Promote `size:strict` to blocking (lands `TASK-promote-size-check-to-ci`)
+- [x] `bun run smoke` script — fast gate (target <=60s) — landed on dev `29812b82b`
+- [x] `.github/workflows/smoke.yml` — every commit to `dev`/PR; 60s timeout — landed on dev `29812b82b`
+- [x] `.github/workflows/nightly.yml` — full `bun run check` + e2e + browser + perf-regression
+- [x] `.github/workflows/watchdog-gate.yml` — triggered by webhook from the watchdog on threshold breach — shipped: `.github/workflows/watchdog-gate.yml:4-6`, `src/server/watchdog/notify.ts:36-42`, `src/server/watchdog/boot.ts:57-60`
+- [x] Promote `size:strict` to blocking (lands `TASK-promote-size-check-to-ci`) — shipped: `scripts/check/parallel/gate-table.mjs:199`, `scripts/check/parallel/gates.mjs:429` (registered blocking; absent from `ADVISORY_GATES` at `gate-table.mjs:283-313`)
 
 ### Observability
 
-- [ ] Watchdog events -> existing `src/telemetry/` + new `watchdog_events` table
-- [ ] Agent actions -> existing `src/notifications/` + new `agent_actions` table
-- [ ] Health probe -> existing `src/admin/provider-health.ts` (extend)
+- [x] Watchdog events -> existing `src/telemetry/` + new `watchdog_events` table — shipped: `src/server/watchdog/transition-writer.ts:14,56-69` (telemetry `record()` mirror + `watchdog_events` insert), table `src/db/migrations/001_core.ts:420-432`
+- [ ] Agent actions -> existing `src/notifications/` + new `agent_actions` table — partial: `agent_actions` table + audit trail ship (`src/db/migrations/010_agent.ts:48`, `src/agent/audit.ts:50-79`), but no agent-action notification trigger exists in `src/notifications/service/triggers.ts`
+- [x] Health probe -> existing `src/admin/provider-health.ts` (extend) — shipped: `src/admin/provider-health.ts:242-257` (`getWatchdogHealth` over `watchdog_events`), wired `src/routes/admin/providers.ts:67,82`
 
 ### Documentation
 
-- [ ] `docs/ops/watchdog.md` — operations runbook
-- [ ] `docs/ops/agent-api.md` — API reference + auth model
-- [ ] `docs/ops/ci-cd-loop.md` — gate matrix + failure handling
+- [x] `docs/ops/watchdog.md` — operations runbook — shipped: `docs/ops/watchdog.md:1-76` (exec-log query, threshold dispatch, weekly cluster-mining cron)
+- [x] `docs/ops/agent-api.md` — API reference + auth model — shipped: `docs/ops/agent-api.md:13-45` (auth model), `:47-56` (shipped routes), `:114-118` (intentionally absent routes)
+- [x] `docs/ops/ci-cd-loop.md` — gate matrix + failure handling — shipped: `docs/ops/ci-cd-loop.md:12-38` (gate matrix), `:40-58` (workflow triggers), `:116-129` (failure handling)
 
 ## Tasks (27)
 
@@ -222,6 +229,8 @@ Filed 2026-09-29 from harmonization + cross-project survey (OpenClaw, Hermes Age
 | 25 | `TASK-recursive-self-improvement-agent-task-queue-concurrency-caps-worktree` | agent task queue concurrency caps + worktree GC 24h idle | Medium | #6, #9 |
 | 26 | `TASK-recursive-self-improvement-self-error-check-loop-targeted-repro-befo` | self-error-check loop targeted repro before full check recorded in MRP | Medium | #7, #8, #16 |
 | 27 | `TASK-recursive-self-improvement-dev-target-discovery-miner-over-backlog` | automated dev-target discovery miner over .plan/backlog scoring RSI-suitable tasks | Medium | #20, #24 |
+
+> **Correction (2026-12-04):** Ticket #20 (`TASK-recursive-self-improvement-weekly-failure-cluster-mining-cron`) is already running at `src/cron/jobs.ts:357-382` (`rsi.failure-cluster-mining`, weekly `0 4 * * 0`, enabled) — its premise is amended in the ticket. The other rows above are untouched and still need individual verification.
 
 ## Files
 

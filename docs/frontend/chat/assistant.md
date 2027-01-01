@@ -66,7 +66,7 @@ In RPG/story chats, an **Influencing GM** manages participant state on behalf of
   advancement.
 - **Inventory** — items a participant possesses, backed by the existing `actor_items` /
   `story_items` tables and their routes (`src/routes/actor-items.ts`,
-  `src/routes/story-items.ts`).
+  `src/routes/story-items/`).
 - **World & NPC state** — dynamic state in `story_states` / `npc_states`, mutated by story
   events.
 
@@ -137,7 +137,7 @@ Per-chat assistant config:
 
 - `src/assistant/service.ts` — current global rule-based responder (interim). Will be
   superseded/extended by the per-chat assistant.
-- `src/story/game-master.ts` — GM logic target for the LLM GM role.
+- `src/story/game-master/` — GM logic target for the LLM GM role.
 - `src/profanity/` — fallback moderation filter for the Moderator role.
 - `src/db/schema-core.ts` `chats.gm_config` — existing column for GM configuration.
 

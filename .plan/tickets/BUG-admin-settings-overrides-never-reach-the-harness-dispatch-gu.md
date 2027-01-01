@@ -4,7 +4,7 @@
 # BUG: Admin settings overrides never reach the harness dispatch guard (reads config file only)
 
 **Status:** Done
-**Status Note:** Implemented on branch `harness-effective-view` (stacked on `acp-composition-root` @ `9c5c95116`); pending finalize (dev index clean; other unfinalized branches: acp-composition-root, acp-strategy-enum, lorebook-inclusion-groups).
+**Status Note:** Landed on dev: override-wins effective settings view in `src/integrations/harness/admin-settings.ts`, applied at boot in `src/server/start.ts`. The earlier "pending finalize" note is superseded — the implementation is on dev and no unfinalized branch remains for this fix.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-external-harness-acp

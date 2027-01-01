@@ -46,6 +46,7 @@ describe("timeline command", () => {
     chatId: "chat-1",
     db,
     userId: ownerId,
+    userRole: "user",
     ...overrides,
   });
 

@@ -6,8 +6,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** In Progress
+**Status Note:** In Progress (2027-01-01 audit) — shipped tickets checked: component-buttons, encryption-key-rotation, notes-shadow-carriage, turn-talkativity-skip, moderation, ownership-transfer, location-transition-transfer; remaining product-feature items unbuilt.
 **Priority:** High
 **Effort:** High
 **Type:** Feature Epic
@@ -36,15 +36,15 @@ opt-in is required before these surface in the product).
 
 ### Component & Message UX (Medium)
 
-- [ ] TASK-chat-feature-component-buttons
+- [x] TASK-chat-feature-component-buttons
 
 ### Crypto Reliability (High)
 
-- [ ] TASK-chat-feature-encryption-key-rotation
+- [x] TASK-chat-feature-encryption-key-rotation
 
 ### GM Annotations (Low)
 
-- [ ] TASK-chat-feature-notes-shadow-carriage
+- [x] TASK-chat-feature-notes-shadow-carriage
 
 ### Context / Memory / Event Propagation (Medium)
 
@@ -52,11 +52,11 @@ opt-in is required before these surface in the product).
 
 ### Turn & Talkativity (Medium)
 
-- [ ] TASK-chat-feature-turn-talkativity-skip
+- [x] TASK-chat-feature-turn-talkativity-skip
 
 ### Moderation (High)
 
-- [ ] TASK-chat-feature-moderation
+- [x] TASK-chat-feature-moderation
 
 ### Ownership Transfer (High)
 
@@ -64,7 +64,7 @@ opt-in is required before these surface in the product).
 
 ### Location Transition & Party Handoff (Medium)
 
-- [ ] TASK-chat-feature-location-transition-transfer
+- [x] TASK-chat-feature-location-transition-transfer
 
 ### Archive / Deletion / Search Filtering (Low)
 

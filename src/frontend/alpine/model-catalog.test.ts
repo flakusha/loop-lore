@@ -7,10 +7,12 @@
 
 import { describe, expect, test, } from "bun:test";
 import {
+  browserSourceOptions,
   type CatalogModel,
   catalogTotalBytes,
   fetchCapability,
   fetchCatalog,
+  filterCatalogBySources,
   isCatalogModel,
   isGgufMagic,
   isGgufSplitEntry,
@@ -124,6 +126,120 @@ describe("fetchCapability", () => {
       },),
     ).toEqual({ downloadsAllowed: true, },);
   });
+
+  test("parses advertised enabled sources and default source across shapes", async () => {
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({
+          downloadsAllowed: true,
+          enabledSources: ["huggingface", "modelscope",],
+          defaultSource: "modelscope",
+        },)
+      ),
+    ).toEqual({
+      downloadsAllowed: true,
+      enabledSources: ["huggingface", "modelscope",],
+      defaultSource: "modelscope",
+    },);
+
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: false, enabledSources: { huggingface: false, modelscope: true, }, },)
+      ),
+    ).toEqual({
+      downloadsAllowed: false,
+      enabledSources: { huggingface: false, modelscope: true, },
+    },);
+
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: true, sources: { enabled: ["modelscope",], default: "modelscope", }, },)
+      ),
+    ).toEqual({
+      downloadsAllowed: true,
+      enabledSources: ["modelscope",],
+      defaultSource: "modelscope",
+    },);
+
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: true, modelSources: { enabled: ["modelscope",], default: "modelscope", }, },)
+      ),
+    ).toEqual({
+      downloadsAllowed: true,
+      enabledSources: ["modelscope",],
+      defaultSource: "modelscope",
+    },);
+
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: true, modelSources: { enabled: [], default: null, }, },)
+      ),
+    ).toEqual({
+      downloadsAllowed: true,
+      enabledSources: [],
+    },);
+
+    // Invalid source shapes are ignored rather than crashing or gating on garbage.
+    expect(
+      await fetchCapability(async () =>
+        jsonResponse({ downloadsAllowed: true, enabledSources: 42, defaultSource: 7, },)
+      ),
+    ).toEqual({ downloadsAllowed: true, },);
+  });
+});
+
+describe("filterCatalogBySources", () => {
+  const hfModel: CatalogModel = {
+    ...ENTRY,
+    files: [{ name: "a.onnx", url: "https://huggingface.co/o/r/resolve/main/a.onnx", },],
+  };
+
+  const msModel: CatalogModel = {
+    ...ENTRY,
+    id: "m2",
+    source: "modelscope",
+    files: [{ name: "a.onnx", url: "https://modelscope.cn/api/v1/models/o/r/repo?Revision=master&FilePath=a.onnx", },],
+  };
+
+  const alternateModel: CatalogModel = {
+    ...ENTRY,
+    id: "m3",
+    files: [{
+      name: "a.onnx",
+      url: "https://huggingface.co/o/r/resolve/main/a.onnx",
+      alternateUrls: { modelscope: "https://modelscope.cn/api/v1/models/o/r/repo?Revision=master&FilePath=a.onnx", },
+    },],
+  };
+
+  const openfaceModel: CatalogModel = {
+    ...ENTRY,
+    id: "m4",
+    source: "openface",
+    files: [{ name: "a.onnx", url: "", },],
+  };
+
+  const catalog = [hfModel, msModel, alternateModel, openfaceModel,];
+
+  test("absent advertisement keeps the legacy catalog unchanged", () => {
+    expect(filterCatalogBySources(catalog,),).toEqual(catalog,);
+  });
+
+  test("HF-disabled advertisement never silently falls back to HF URLs", () => {
+    const kept = filterCatalogBySources(catalog, { modelscope: true, },);
+    expect(kept.map((model,) => model.id),).toEqual(["m2", "m3",],);
+    expect(kept[1]?.files[0]?.url,).toContain("modelscope.cn",);
+    expect(filterCatalogBySources(catalog, ["modelscope",],),).toEqual(kept,);
+  });
+
+  test("OpenFace and metadata-only Hugging Bay entries are unavailable in the browser", () => {
+    expect(filterCatalogBySources(catalog, ["openface",],),).toEqual([],);
+    expect(filterCatalogBySources(catalog, ["huggingbay",],),).toEqual([],);
+    expect(filterCatalogBySources(catalog, ["huggingface",],).map((model,) => model.id),).toEqual([
+      "m1",
+      "m3",
+    ],);
+  });
 });
 
 describe("gguf split-chunk contract", () => {
@@ -174,5 +290,21 @@ describe("gguf split-chunk contract", () => {
     expect(isGgufMagic(new Uint8Array([0x47, 0x47, 0x55, 0x00,],),),).toBe(false,);
     expect(isGgufMagic(new Uint8Array([0x47, 0x47,],),),).toBe(false,);
     expect(isGgufMagic(new Uint8Array(0,),),).toBe(false,);
+  });
+});
+
+describe("browserSourceOptions", () => {
+  test("defaults to HF and filters out sources without browser HTTP weights", () => {
+    expect(browserSourceOptions(),).toEqual(["huggingface",],);
+    expect(browserSourceOptions(["openface", "modelscope", "huggingbay", "unknown",],),).toEqual([
+      "modelscope",
+      "huggingbay",
+    ],);
+
+    expect(browserSourceOptions({
+      openface: true,
+      huggingface: false,
+      modelscope: true,
+    },),).toEqual(["modelscope",],);
   });
 });

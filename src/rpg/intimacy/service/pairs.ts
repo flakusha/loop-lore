@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { jsonParseOr, uid, } from "../../../utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import type { IntimacyPair, } from "./types";
 
 /**
@@ -71,24 +72,42 @@ export async function getPair(
     return rowToPair(row,);
   }
 
-  // Create new pair with score 0
+  // Create new pair with score 0. A concurrent first-touch wins the
+  // (actor, target, world) unique key instead — re-read their row.
   const now = new Date().toISOString();
   const id = uid();
 
-  await db
-    .insertInto("character_intimacy",)
-    .values({
-      id,
-      actor_id: actorId,
-      target_actor_id: targetActorId,
-      world_id: worldId,
-      score: 0,
-      action_history: "[]",
-      unlocked_thresholds: "[]",
-      created_at: now,
-      updated_at: now,
-    },)
-    .execute();
+  try {
+    await db
+      .insertInto("character_intimacy",)
+      .values({
+        id,
+        actor_id: actorId,
+        target_actor_id: targetActorId,
+        world_id: worldId,
+        score: 0,
+        action_history: "[]",
+        unlocked_thresholds: "[]",
+        created_at: now,
+        updated_at: now,
+      },)
+      .execute();
+  } catch (cause) {
+    const code = (cause as { code?: unknown } | null)?.code;
+    const message = cause instanceof Error ? cause.message : String(cause ?? "",);
+    const lostRace = code === "SQLITE_CONSTRAINT_UNIQUE" || /UNIQUE constraint failed/.test(message,);
+    if (!lostRace) { throw cause; }
+    const winner = await db
+      .selectFrom("character_intimacy",)
+      .where("actor_id", "=", actorId,)
+      .where("target_actor_id", "=", targetActorId,)
+      .where("world_id", "is", worldId,)
+      .selectAll()
+      .executeTakeFirst();
+
+    if (winner) { return rowToPair(winner,); }
+    throw cause;
+  }
 
   return {
     id,
@@ -108,17 +127,20 @@ export async function getPair(
  * @param db
  * @param actorId
  * @param worldId
+ * @param opts - Optional limit/offset window.
  * @returns {Promise<IntimacyPair[]>}
  */
 export async function getActorPairs(
   db: Kysely<DB>,
   actorId: string,
   worldId?: string | null,
+  opts?: ListWindowOpts,
 ): Promise<IntimacyPair[]> {
   let query = db
     .selectFrom("character_intimacy",)
     .where("actor_id", "=", actorId,)
-    .orderBy("score", "desc",);
+    .orderBy("score", "desc",)
+    .orderBy("id", "asc",);
 
   if (worldId !== undefined && worldId !== null) {
     query = query.where("world_id", "=", worldId,);
@@ -126,6 +148,6 @@ export async function getActorPairs(
     query = query.where("world_id", "is", null,);
   }
 
-  const rows = await query.selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (r,) => rowToPair(r,),);
 }

@@ -63,6 +63,8 @@ async function seedActor(opts?: {
   systemPrompt?: string | null;
   mesExample?: string | null;
   welcomeMessage?: string | null;
+  alternateGreetings?: string;
+  settings?: string;
   createdAt?: string;
 },): Promise<string> {
   const id = crypto.randomUUID();
@@ -75,6 +77,8 @@ async function seedActor(opts?: {
     system_prompt: opts?.systemPrompt ?? null,
     mes_example: opts?.mesExample ?? null,
     welcome_message: opts?.welcomeMessage ?? null,
+    ...(opts?.alternateGreetings ? { alternate_greetings: opts.alternateGreetings, } : {}),
+    ...(opts?.settings ? { settings: opts.settings, } : {}),
     created_at: opts?.createdAt,
   } as never,);
 
@@ -117,6 +121,7 @@ describe("/review character", () => {
       systemPrompt: "Stay in character.",
       mesExample: "{{user}}: hi\n{{char}}: hello",
       welcomeMessage: "Welcome, traveler.",
+      alternateGreetings: JSON.stringify(["Hello, traveler.",],),
       createdAt: "2026-01-01T00:00:00.000Z",
     },);
 
@@ -140,12 +145,74 @@ describe("/review character", () => {
     expect(result.systemMessage,).toContain("**Warnings (3):**",);
     expect(result.systemMessage,).toContain("⚠️ personality: Missing personality traits",);
     expect(result.systemMessage,).toContain("⚠️ display_name: Name too short",);
-    expect(result.systemMessage,).toContain("**Suggestions (4):**",);
+    expect(result.systemMessage,).toContain("**Suggestions (5):**",);
     expect(result.systemMessage,).toContain("💡 mes_example: No example messages",);
+    expect(result.systemMessage,).toContain("💡 alternate_greetings: No alternate greetings",);
     expect(result.systemMessage,).toContain("💡 description: Description is very brief",);
-    expect(result.systemMessage,).toContain("**Summary:** 0 errors, 3 warnings, 4 suggestions",);
+    expect(result.systemMessage,).toContain("**Summary:** 0 errors, 3 warnings, 5 suggestions",);
     const payload = result.actionPayload as { issues: { severity: string }[] };
-    expect(payload.issues,).toHaveLength(7,);
+    expect(payload.issues,).toHaveLength(8,);
+  });
+
+  it("flags alternate greetings over the item and length caps", async () => {
+    const greetings = ["x".repeat(6000,), ...Array.from({ length: 10, }, () => "Hello again.",),];
+    await seedActor({
+      displayName: "Many Greetings",
+      description: "A weathered ranger who walks the borderlands alone.",
+      personality: "Stoic, loyal, haunted.",
+      scenario: "The caravan route at dusk.",
+      systemPrompt: "Stay in character.",
+      mesExample: "{{user}}: hi\n{{char}}: hello",
+      welcomeMessage: "Welcome, traveler.",
+      alternateGreetings: JSON.stringify(greetings,),
+      createdAt: "2026-01-03T00:00:00.000Z",
+    },);
+
+    const result = await reviewHandler()(["character",], ctxFor(),);
+    expect(result.systemMessage,).toContain("⚠️ alternate_greetings: Too many alternate greetings (11; cap 10)",);
+    expect(result.systemMessage,).toContain(
+      "⚠️ alternate_greetings: Alternate greeting 1 is too long (6000 chars; cap 5000)",
+    );
+  });
+
+  it("flags excessive and oversized tags", async () => {
+    const tags = Array.from({ length: 21, }, (_, i,) => `tag-${i}`,);
+    tags[0] = "t".repeat(33,);
+
+    await seedActor({
+      displayName: "Tagged",
+      description: "A weathered ranger who walks the borderlands alone.",
+      personality: "Stoic, loyal, haunted.",
+      scenario: "The caravan route at dusk.",
+      systemPrompt: "Stay in character.",
+      mesExample: "{{user}}: hi\n{{char}}: hello",
+      welcomeMessage: "Welcome, traveler.",
+      alternateGreetings: JSON.stringify(["Hello, traveler.",],),
+      settings: JSON.stringify({ tags, },),
+      createdAt: "2026-01-04T00:00:00.000Z",
+    },);
+
+    const result = await reviewHandler()(["character",], ctxFor(),);
+    expect(result.systemMessage,).toContain("⚠️ tags: Too many tags (21; cap 20)",);
+    expect(result.systemMessage,).toContain("⚠️ tags: 1 tag exceeds the length cap (32 chars)",);
+  });
+
+  it("warns when prompt fields approach or exceed shipped token caps", async () => {
+    await seedActor({
+      displayName: "Verbose",
+      description: "A weathered ranger who walks the borderlands alone.",
+      personality: "Stoic, loyal, haunted.",
+      scenario: "y".repeat(5004,),
+      systemPrompt: "x".repeat(9500,),
+      mesExample: "{{user}}: hi\n{{char}}: hello",
+      welcomeMessage: "Welcome, traveler.",
+      alternateGreetings: JSON.stringify(["Hello, traveler.",],),
+      createdAt: "2026-01-05T00:00:00.000Z",
+    },);
+
+    const result = await reviewHandler()(["character",], ctxFor(),);
+    expect(result.systemMessage,).toContain("⚠️ system_prompt: Prompt is near the shipped cap",);
+    expect(result.systemMessage,).toContain("⚠️ scenario: Prompt exceeds the shipped cap",);
   });
 });
 

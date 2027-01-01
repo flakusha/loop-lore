@@ -5,8 +5,9 @@ import { Elysia, t, } from "elysia";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireUserId, } from "../http-utils/responses";
-import type { TradeRoutesOptions, } from "./shared";
+import { requireTradeWorldAccess, type TradeRoutesOptions, } from "./shared";
 
 /**
  * Trade history route — query past trades for a world, optionally
@@ -19,9 +20,17 @@ export function tradeHistoryRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
   return (
     new Elysia({ name: "trade-history", },)
       // ── Trade History ───────────────────────────────────────
-      .get(`${prefix}/worlds/:worldId/trade/history`, async (ctx: any,) => {
+      .get(`${prefix}/worlds/:worldId/trade/history`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireTradeWorldAccess(
+          opts,
+          ctx.params.worldId,
+          userId,
+          requestAuth(ctx,).userRole,
+        );
+
+        if (worldErr) { return worldErr; }
         // actorId is required, not optional: history is participant-scoped, so
         // omitting it would return every trade in the world to any caller.
         const denied = await resolveActorAccess(opts.database, ctx.query.actorId, userId,);
@@ -52,7 +61,7 @@ export function tradeHistoryRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
                 currencyType: t.String(),
                 itemsOffered: t.Array(t.String(),),
                 itemsRequested: t.Array(t.String(),),
-                tradeType: t.String(),
+                tradeType: t.Union([t.Literal("player_player",), t.Literal("player_npc",), t.Literal("npc_player",),],),
                 createdAt: t.String(),
               },),
             ),
@@ -60,6 +69,7 @@ export function tradeHistoryRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           401: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Trade history",

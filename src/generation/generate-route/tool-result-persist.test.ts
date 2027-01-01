@@ -13,7 +13,7 @@ import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { decryptMessageContent, generateActorKey, } from "../../crypto";
-import { getSmk, initSmk, } from "../../crypto/smk";
+import { getSmk, initSmk, SmkMissingError, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
@@ -74,8 +74,9 @@ afterEach(async () => {
   sqlite.close();
 },);
 
-test("returns plaintext with a null key id when encryption is disabled", async () => {
+test("returns plaintext with a null key id for a none-tier chat when encryption is disabled", async () => {
   await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+  await db.updateTable("chats",).set({ encryption_level: "none", },).where("id", "=", CHAT_ID,).execute();
 
   const { storedContent, storedKeyId, } = await encryptStoredContent({
     database: db,
@@ -86,6 +87,19 @@ test("returns plaintext with a null key id when encryption is disabled", async (
 
   expect(storedContent,).toBe('{"ok":true}',);
   expect(storedKeyId,).toBeNull();
+});
+
+test("refuses a plaintext write to a standard-tier chat when the SMK is missing", async () => {
+  await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+
+  await expect(
+    encryptStoredContent({
+      database: db,
+      chatId: CHAT_ID,
+      actorId: ACTOR_ID,
+      plaintext: '{"ok":true}',
+    },),
+  ).rejects.toBeInstanceOf(SmkMissingError,);
 });
 
 test("seals content under the chat key and round-trips when encryption is enabled", async () => {

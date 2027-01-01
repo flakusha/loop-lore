@@ -7,11 +7,13 @@
  * HTTP endpoints for querying and storing movement events in chat.
  */
 import { Elysia, t, } from "elysia";
-import { NpcMovementIndicatorService, } from "../../chat/npc-movement";
+import { type MovementEvent, NpcMovementIndicatorService, } from "../../chat/npc-movement";
 import { checkChatAccess, } from "../../chat/service";
 import { getLogger, type Logger, } from "../../logger";
+import { ErrorResponse, } from "../../validation/schemas";
 import type { HandlerOpts, } from "../actor-auth";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 const R_SUFFIX = "/npc-movement";
 
@@ -44,7 +46,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = () => new NpcMovementIndicatorService(opts.database,);
   const R = `${prefix}${R_SUFFIX}`;
   return new Elysia({ name: "npc-movement", },)
-    .post(`${R}/events`, async (ctx: any,) => {
+    .post(`${R}/events`, async (ctx,) => {
       const userId = await requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
@@ -63,7 +65,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError("Message not found", 404,);
         }
 
-        const access = await checkChatAccess(opts.database, message.chat_id, userId, ctx.userRole as string | null,);
+        const access = await checkChatAccess(opts.database, message.chat_id, userId, requestAuth(ctx,).userRole,);
         if (!access.ok) {
           return jsonError("Chat not found", 404,);
         }
@@ -76,20 +78,21 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       body: storeBody,
+      response: { 200: t.Any(), 422: ErrorResponse, },
       detail: {
         summary: "Store movement events in message metadata",
         description: "Attach NPC movement events to an existing message.",
       },
     },)
     // ── Get movement events ────────────────────────────────
-    .get(`${R}/events`, async (ctx: any,) => {
+    .get(`${R}/events`, async (ctx,) => {
       const userId = await requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const query = ctx.query as { chatId: string; actorId?: string; since?: string; limit?: number };
 
       // Verify chat access
-      const access = await checkChatAccess(opts.database, query.chatId, userId, ctx.userRole as string | null,);
+      const access = await checkChatAccess(opts.database, query.chatId, userId, requestAuth(ctx,).userRole,);
       if (!access.ok) {
         return jsonError("Chat not found", 404,);
       }
@@ -103,13 +106,14 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       }
     }, {
       query: querySchema,
+      response: { 200: t.Any(), 422: ErrorResponse, },
       detail: {
         summary: "Get movement events for a chat",
         description: "Retrieve NPC movement events, optionally filtered by actor or time.",
       },
     },)
     // ── Get recent movements ───────────────────────────────
-    .get(`${R}/recent/:chatId`, async (ctx: any,) => {
+    .get(`${R}/recent/:chatId`, async (ctx,) => {
       const userId = await requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
@@ -117,7 +121,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       const query = ctx.query as { limit?: number };
 
       // Verify chat access
-      const access = await checkChatAccess(opts.database, chatId, userId, ctx.userRole as string | null,);
+      const access = await checkChatAccess(opts.database, chatId, userId, requestAuth(ctx,).userRole,);
       if (!access.ok) {
         return jsonError("Chat not found", 404,);
       }
@@ -130,20 +134,12 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonError("Internal server error", 500,);
       }
     }, {
+      response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 500: ErrorResponse, },
       detail: {
         summary: "Get recent movement events for display",
         description: "Retrieve recent NPC movement events for chat UI display.",
       },
     },);
-}
-
-// Type alias for the schema
-interface MovementEvent {
-  actorId: string;
-  fromLocationId: string;
-  toLocationId: string;
-  pattern: string;
-  timestamp: string;
 }
 
 // Helper for logging errors

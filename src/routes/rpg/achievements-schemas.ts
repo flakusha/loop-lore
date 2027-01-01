@@ -26,14 +26,10 @@ const unlockConditionSchema = t.Object({
 },);
 
 const rewardSchema = t.Object({
-  type: t.Union([
-    t.Literal("experience",),
-    t.Literal("item",),
-    t.Literal("currency",),
-    t.Literal("title",),
-    t.Literal("cosmetic",),
-    t.Literal("unlock",),
-  ],),
+  // Only story_points has an applicator (reward-apply.ts); rejecting the
+  // unwired types here keeps create/update fail-closed instead of storing a
+  // reward that claimRewards would mark claimed without applying.
+  type: t.Literal("story_points",),
   value: t.Any(),
   description: t.String(),
 },);
@@ -72,5 +68,6 @@ export const listAchievementsQuery = t.Object({
 },);
 
 export const progressBody = t.Object({
-  progressIncrement: t.Optional(t.Number(),),
+  // Negative integers remain valid; the service clamps progress at 0.
+  progressIncrement: t.Optional(t.Integer(),),
 },);

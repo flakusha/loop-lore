@@ -6,12 +6,9 @@
 // /debug — toggle prompt debug view.
 
 import { ChatParticipantRole, } from "../../db/enums";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("debug", (): CommandResult => {
-  return {
-    systemMessage: "Toggling prompt debug view...",
-    action: "toggle-debug-view",
-    handled: true,
-  };
+  return sys("assistant.debug.toggling", undefined, { action: "toggle-debug-view", },);
 }, { requiredRole: ChatParticipantRole.Owner, capabilities: ["read-chat",], },);

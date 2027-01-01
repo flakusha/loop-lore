@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 440
+
 // ── Inventory panel state (Phase 1: display; Phase 2: equipment loadout; trading arrives in Phase 3).
 // Drives:
 //   GET    /api/v1/actors/:actorId/items                       (list, paginated)
@@ -14,6 +16,7 @@
 // No SSE for item lists exists in the codebase (hx-sse ext is loaded but no
 // list subscribes to one), so the panel refreshes by re-fetching after
 // mutations instead of holding a stream.
+import { safeResponseJson, } from "../../utils";
 import {
   filterItems,
   type InventoryFilter,
@@ -22,6 +25,7 @@ import {
   type InventoryView,
   sortItems,
 } from "../inventory/inventory-grid.js";
+import { clearSelection, reduceSelection, selectAllVisible, } from "./chat-utils/selection";
 import { apiFetch, } from "./htmx.js";
 import { t, } from "./i18n.js";
 import { jsonBody, } from "./json.js";
@@ -35,6 +39,8 @@ export interface InventoryState {
   items: InventoryItem[];
   loading: boolean;
   loadError: string;
+  /** True when the actor is missing or the server denied access (401/403/404). */
+  accessDenied: boolean;
   view: InventoryView;
   sort: InventorySortKey;
   typeFilter: string;
@@ -42,6 +48,12 @@ export interface InventoryState {
   equippedOnly: boolean;
   usableOnly: boolean;
   selectedId: string | null;
+  /** Ids ticked for the bulk delete toolbar (independent of the details row). */
+  selectedIds: string[];
+  _itemSelectionAnchorId: string | null;
+  bulkDeleting: boolean;
+  /** True after the first bulk-delete click; the next click executes. */
+  confirmBulkDelete: boolean;
   busy: boolean;
   message: string;
   error: string;
@@ -74,6 +86,14 @@ export interface InventoryState {
   unequip(itemId: string,): Promise<void>;
   /** Drop (DELETE) the row, then reload. */
   drop(itemId: string,): Promise<void>;
+  /** Toggle one row in the bulk-delete selection; shift selects a visible range. */
+  toggleItemSelection(itemId: string, shiftKey?: boolean,): void;
+  /** Tick every currently visible row. */
+  selectAllVisibleItems(): void;
+  /** Clear the bulk-delete selection. */
+  clearItemSelection(): void;
+  /** POST selected ids to the batch delete endpoint, then reload. */
+  bulkDeleteItems(): Promise<void>;
   /** Transfer `quantity` of the `itemId` row to `toActorId`, then reload. */
   transfer(transfer: { itemId: string; toActorId: string; quantity: number },): Promise<void>;
   /** Reload equipped rows from the server. */
@@ -112,16 +132,20 @@ function normalizeEquipped(body: unknown,): InventoryItem[] {
   },);
 }
 
+/** 401/403/404 mean the actor is missing or not the caller's; hide the panel. */
+const isActorDenied = (status: number,): boolean => status === 401 || status === 403 || status === 404;
+
 /** POST/DELETE helper: false on transport error or non-2xx. */
 async function mutate(url: string, init: RequestInit,): Promise<{ ok: boolean; message?: string }> {
   try {
     const res = await apiFetch(url, init,);
     if (res.ok) { return { ok: true, }; }
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    const body = ((await safeResponseJson(res,)) ?? ({})) as { message?: string };
     return { ok: false, message: body.message, };
   } catch (error) {
     log.error("Inventory mutation failed", error instanceof Error ? error : undefined, { url, },);
-    return { ok: false, };
+    const message = error instanceof Error ? error.message : undefined;
+    return { ok: false, message, };
   }
 }
 
@@ -131,6 +155,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   items: [],
   loading: false,
   loadError: "",
+  accessDenied: false,
   view: "grid",
   sort: "name",
   typeFilter: "",
@@ -138,6 +163,10 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   equippedOnly: false,
   usableOnly: false,
   selectedId: null,
+  selectedIds: [],
+  _itemSelectionAnchorId: null,
+  bulkDeleting: false,
+  confirmBulkDelete: false,
   busy: false,
   message: "",
   error: "",
@@ -150,7 +179,11 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this._invActorId = actorId;
     this.items = [];
     this.selectedId = null;
+    this.selectedIds = [];
+    this._itemSelectionAnchorId = null;
+    this.confirmBulkDelete = false;
     this.loadError = "";
+    this.accessDenied = false;
     this.message = "";
     this.error = "";
     this.equipped = [];
@@ -209,20 +242,48 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this.loadError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/items`,);
+      if (this._invActorId !== actorId) { return; }
       if (!res.ok) {
+        if (isActorDenied(res.status,)) { this.accessDenied = true; }
         this.loadError = t("status.inventoryLoadFailed",);
         return;
       }
 
-      this.items = rowsFromBody(await res.json(),);
+      this.accessDenied = false;
+
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (this._invActorId !== actorId) { return; }
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      this.items = rowsFromBody(parsed2,);
       if (this.selectedId && !this.items.some((item,) => item.id === this.selectedId)) {
         this.selectedId = null;
       }
+
+      if (this.selectedIds.length > 0) {
+        const present = new Set(this.items.map((item,) => item.id),);
+        const kept = this.selectedIds.filter((id,) => present.has(id,));
+        if (kept.length !== this.selectedIds.length) { this.confirmBulkDelete = false; }
+        this.selectedIds = kept;
+      }
     } catch (error) {
+      if (this._invActorId !== actorId) { return; }
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && isActorDenied(status,)) {
+        this.accessDenied = true;
+        this.items = [];
+        this.selectedId = null;
+        this.selectedIds = [];
+        this._itemSelectionAnchorId = null;
+        this.confirmBulkDelete = false;
+        return;
+      }
+
       log.error("Failed to load inventory", error instanceof Error ? error : undefined, { actorId, },);
-      this.loadError = t("status.inventoryLoadFailed",);
+      this.loadError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("status.inventoryLoadFailed",);
     } finally {
-      this.loading = false;
+      if (this._invActorId === actorId) { this.loading = false; }
     }
   },
 
@@ -247,6 +308,98 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     },);
   },
 
+  toggleItemSelection(itemId: string, shiftKey = false,) {
+    this.confirmBulkDelete = false;
+    const visibleIds = this.visibleItems().map((item,) => item.id);
+    const result = reduceSelection(
+      this.selectedIds,
+      this._itemSelectionAnchorId,
+      visibleIds,
+      shiftKey,
+      itemId,
+    );
+
+    this.selectedIds = result.ids;
+    this._itemSelectionAnchorId = result.anchor;
+  },
+
+  selectAllVisibleItems() {
+    this.confirmBulkDelete = false;
+    this.selectedIds = selectAllVisible(this.visibleItems().map((item,) => item.id),);
+  },
+
+  clearItemSelection() {
+    this.confirmBulkDelete = false;
+    this.selectedIds = clearSelection();
+    this._itemSelectionAnchorId = null;
+  },
+
+  async bulkDeleteItems() {
+    const actorId = this._invActorId;
+    const ids = [...this.selectedIds,];
+    if (!actorId || ids.length === 0 || this.bulkDeleting) { return; }
+    if (!this.confirmBulkDelete) {
+      this.confirmBulkDelete = true;
+      return;
+    }
+
+    this.confirmBulkDelete = false;
+    this.bulkDeleting = true;
+    this.error = "";
+    this.message = "";
+    try {
+      const res = await apiFetch(`/api/v1/actors/${actorId}/items/batch/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ ids, },),
+      },);
+
+      if (this._invActorId !== actorId) { return; }
+      if (!res.ok) {
+        if (isActorDenied(res.status,)) { this.accessDenied = true; }
+        this.error = t("status.inventoryDropFailed",);
+        return;
+      }
+
+      const result = await safeResponseJson(res,) as {
+        ok?: boolean;
+        succeeded?: string[];
+        failed?: { id: string; reason?: string }[];
+      } | null;
+
+      if (this._invActorId !== actorId) { return; }
+      if (result === null || !Array.isArray(result.failed,)) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      if (result.failed.length === 0) {
+        this.clearItemSelection();
+      } else {
+        this.selectedIds = result.failed.map((failure,) => failure.id);
+        this._itemSelectionAnchorId = null;
+        this.confirmBulkDelete = false;
+        this.error = t("toasts.failed",);
+      }
+
+      await this.load();
+      await this.loadEquipped();
+    } catch (error) {
+      if (this._invActorId !== actorId) { return; }
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && isActorDenied(status,)) {
+        this.accessDenied = true;
+      }
+
+      log.error("Failed to bulk delete inventory items", error instanceof Error ? error : undefined, { actorId, },);
+      this.error = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("toasts.networkError",);
+    } finally {
+      this.bulkDeleting = false;
+      this.confirmBulkDelete = false;
+    }
+  },
+
   async transfer({ itemId, toActorId, quantity, }: { itemId: string; toActorId: string; quantity: number },) {
     if (!Number.isInteger(quantity,) || quantity < 1) {
       this.error = t("status.inventoryTransferFailed",);
@@ -269,17 +422,34 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this.equippedError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/items/equipped`,);
+      if (this._invActorId !== actorId) { return; }
       if (!res.ok) {
+        if (isActorDenied(res.status,)) { this.accessDenied = true; }
         this.equippedError = t("status.inventoryEquippedFailed",);
         return;
       }
 
-      this.equipped = normalizeEquipped(await res.json(),);
+      this.accessDenied = false;
+
+      const parsed = await safeResponseJson(res,) as any;
+      if (this._invActorId !== actorId) { return; }
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      this.equipped = normalizeEquipped(parsed,);
     } catch (error) {
+      if (this._invActorId !== actorId) { return; }
+      const status = (error as { status?: number }).status;
+      if (typeof status === "number" && isActorDenied(status,)) {
+        this.accessDenied = true;
+        this.equipped = [];
+        return;
+      }
+
       log.error("Failed to load equipped items", error instanceof Error ? error : undefined, { actorId, },);
-      this.equippedError = t("status.inventoryEquippedFailed",);
+      this.equippedError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("status.inventoryEquippedFailed",);
     } finally {
-      this.equippedLoading = false;
+      if (this._invActorId === actorId) { this.equippedLoading = false; }
     }
   },
 
@@ -303,7 +473,7 @@ async function runItemOp(state: InventoryState, failureKey: string, url: string,
   state.message = "";
   const result = await mutate(url, init,);
   if (!result.ok) {
-    state.error = result.message ?? t(failureKey,);
+    state.error = result.message ?? t(failureKey,); // i18n-dynamic-key
     state.busy = false;
     return;
   }
@@ -322,7 +492,82 @@ export function inventoryFactory(actorId: string,): InventoryState {
   return stateFromActor(actorId,);
 }
 
+/**
+ * Opt-in chat panel scope: resolves the actor from the chat page, then reuses
+ * the inventory state + routes. No auto-load; `toggle()` is the first fetch.
+ */
+export interface ChatInventoryState extends InventoryState {
+  open: boolean;
+  unavailable: boolean;
+  actorId: string | null;
+  /** Chat participants offered by the compact panel's actor selector. */
+  participants: { actorId: string; displayName: string }[];
+  /** Opt in/out; the first open resolves the actor and loads both lists. */
+  toggle(): void;
+  /** Resolve the actor from server-rendered chat state and load both lists. */
+  resolve(): Promise<void>;
+  /** Inspect a different participant; ownership stays server-gated. */
+  selectActor(actorId: string,): Promise<void>;
+}
+
+/** Build the chat-side inventory scope. */
+export function chatInventoryFactory(): ChatInventoryState {
+  return {
+    ...inventoryFactory("",),
+    open: false,
+    unavailable: false,
+    actorId: null,
+    participants: [],
+
+    toggle() {
+      this.open = !this.open;
+      if (this.open && !this.actorId && !this.unavailable) { void this.resolve(); }
+    },
+
+    async resolve() {
+      const chatRoot = document.querySelector<HTMLElement>("[x-data='chatState()']",);
+      const scope = chatRoot && typeof Alpine !== "undefined"
+        ? Alpine.$data(chatRoot,) as {
+          currentCharacter?: { id?: string } | null;
+          _participants?: { actor_id?: string; display_name?: string }[];
+        }
+        : null;
+
+      // Both sources are server-rendered chat state, never a caller-supplied id.
+      const actorId = scope?.currentCharacter?.id ?? scope?._participants?.[0]?.actor_id ?? null;
+      const participants = (scope?._participants ?? []).flatMap((participant,) =>
+        typeof participant.actor_id === "string" && participant.actor_id
+          ? [{ actorId: participant.actor_id, displayName: participant.display_name ?? participant.actor_id, },]
+          : []
+      );
+
+      // Keep the active character selectable even when it is not a member row.
+      if (actorId && !participants.some((participant,) => participant.actorId === actorId)) {
+        participants.unshift({ actorId, displayName: actorId, },);
+      }
+
+      this.participants = participants;
+      this.actorId = actorId;
+      if (!actorId) {
+        this.unavailable = true;
+        return;
+      }
+
+      await this.selectActor(actorId,);
+    },
+
+    async selectActor(actorId: string,) {
+      this.actorId = actorId;
+      this.setActorId(actorId,);
+      await this.load();
+      if (this.accessDenied) { return; }
+      await this.loadEquipped();
+    },
+  };
+}
+
 export const inventory = stateFromActor();
 
 (globalThis as Record<string, unknown>).inventoryFactory = inventoryFactory;
 (globalThis as Record<string, unknown>).inventory = inventory;
+(globalThis as Record<string, unknown>).chatInventoryFactory = chatInventoryFactory;

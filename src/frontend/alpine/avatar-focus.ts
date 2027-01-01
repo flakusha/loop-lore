@@ -10,6 +10,13 @@
  * the subject's focal point inside the cropped viewport.
  */
 
+/**
+ * Legacy actor-level focus percentages. Per-asset `asset_transforms` rows
+ * (`avatar_circle` / `chat_bubble`) win wherever a resolver reads them; these
+ * columns remain the fallback for callers with no asset id (and for old data).
+ * No migration moves them.
+ */
+
 /** Percentage fallback when a focus value is missing or invalid. */
 export const AVATAR_FOCUS_DEFAULT = 50;
 

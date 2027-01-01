@@ -119,7 +119,11 @@ export function mapSpecToParam(input: TypeMappingInput, taken: ReadonlySet<strin
       }
 
       const options = staticOptions(spec,);
-      if (options !== null) {
+      // An empty list ([[]]) means no models installed at capture time:
+      // never derive a zero-option select. Fall through to the plain
+      // runtime string below (the bare-tag convention); the probe
+      // rejects the bound input as empty-combo, so no row lands.
+      if (options !== null && options.length > 0) {
         optionSource = "static";
         parameter = {
           ...fallback,

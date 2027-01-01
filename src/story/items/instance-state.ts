@@ -9,7 +9,7 @@ import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { driftCapFor, parseItemDrift, } from "./balance";
 import type { DurabilityResult, ItemDrift, ItemDriftEvent, ItemState, } from "./types";
 
-function encodeProperties(properties: Record<string, unknown>,): string {
+export function encodeProperties(properties: Record<string, unknown>,): string {
   const result = safeJsonStringify(properties,);
   return result.ok ? result.value : "{}";
 }

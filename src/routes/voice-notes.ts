@@ -6,26 +6,25 @@
  *
  * POST /api/v1/chats/:id/voice-notes — multipart audio-only upload for chat
  * voice notes. Delegates storage to the asset pipeline (`handleUpload`),
- * gated to an audio-mime allowlist and a 5MB cap (422 on violation). The
+ * gated to an audio-mime allowlist and the shared upload cap (422 on
+ * violation). The
  * returned asset id is attached client-side via the message create/attach
  * flow with `label: "voice-note"`; inline `<audio>` playback already exists
  * in the message bubble (`media-voice`).
  */
+import { handleUpload, } from "@loop-lore/assets/assets/upload";
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import { handleUpload, } from "../assets/controller";
 import { checkChatAccess, } from "../chat/service";
-import type { Config, } from "../config/schema";
-import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
+import { ErrorResponse, } from "../validation/schemas";
+import { checkChatMembership, } from "./chat-membership-guard";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-  config: Config;
-}
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** MediaRecorder outputs (ogg/webm/mp4) plus common interchange mimes. */
+import { ASSETS_DEFAULTS, } from "../config/sections/assets";
+
 const VOICE_MIME_ALLOWLIST = new Set([
   "audio/ogg",
   "audio/oga",
@@ -38,16 +37,18 @@ const VOICE_MIME_ALLOWLIST = new Set([
   "audio/x-wav",
 ],);
 
-const MAX_VOICE_NOTE_BYTES = 5 * 1024 * 1024;
-
 const tChatIdParams = t.Object({ id: t.String(), },);
 
 /**
  * @param opts
  * @param prefix
  */
-export function voiceNoteRoutes(opts: HandlerOpts, prefix = "/api",) {
+export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
   const { database, config, } = opts;
+
+  // Shared upload cap: the same effective value the composer pre-checks
+  // against (GET /api/v1/capabilities) and handleUpload enforces.
+  const maxVoiceNoteBytes = config.assets?.maxFileSize ?? ASSETS_DEFAULTS.maxFileSize;
 
   return new Elysia({ name: "voice-notes", },).post(
     `${prefix}/chats/:id/voice-notes`,
@@ -56,14 +57,15 @@ export function voiceNoteRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (typeof userId !== "string") { return userId; }
       const chatId = ctx.params.id;
 
-      const access = await checkChatAccess(
-        database,
-        chatId,
-        userId,
-        (ctx as { userRole?: string | null }).userRole ?? null,
-      );
+      const userRole = requestAuth(ctx,).userRole ?? null;
+      const access = await checkChatAccess(database, chatId, userId, userRole,);
 
       if (!access.ok) { return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },); }
+
+      // Uploads store a chat-scoped asset: require membership beyond read-level
+      // access so a public-chat stranger cannot write into the chat's storage.
+      const membership = await checkChatMembership(database, chatId, userId, userRole,);
+      if (!membership.ok) { return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },); }
 
       if (!config.assets.enabled) {
         return jsonError({ message: "Asset system is disabled", status: HttpStatus.NotFound, },);
@@ -99,9 +101,9 @@ export function voiceNoteRoutes(opts: HandlerOpts, prefix = "/api",) {
         },);
       }
 
-      if (file.size > MAX_VOICE_NOTE_BYTES) {
+      if (file.size > maxVoiceNoteBytes) {
         return jsonError({
-          message: `Voice note too large (max ${MAX_VOICE_NOTE_BYTES} bytes)`,
+          message: `Voice note too large (max ${maxVoiceNoteBytes} bytes)`,
           status: HttpStatus.UnprocessableEntity,
         },);
       }
@@ -121,7 +123,7 @@ export function voiceNoteRoutes(opts: HandlerOpts, prefix = "/api",) {
         userId,
         database,
         uploadDir: config.assets.uploadDir,
-        maxFileSize: MAX_VOICE_NOTE_BYTES,
+        maxFileSize: maxVoiceNoteBytes,
         chatId,
         config,
       },);
@@ -129,10 +131,19 @@ export function voiceNoteRoutes(opts: HandlerOpts, prefix = "/api",) {
     {
       params: tChatIdParams,
       parse: "none",
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+        507: ErrorResponse,
+      },
       detail: {
         summary: "Upload a chat voice note",
         description:
-          "Audio-only multipart upload (allowlisted audio mimes, 5MB cap; violations → 422). Returns the stored asset id for the message attach flow.",
+          "Audio-only multipart upload (allowlisted audio mimes, shared upload cap; violations → 422). Returns the stored asset id for the message attach flow.",
         tags: ["Chats", "Voice notes",],
       },
     },

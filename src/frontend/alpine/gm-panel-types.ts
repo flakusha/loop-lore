@@ -8,6 +8,7 @@ export interface ShadowNote {
   type: "foreshadowing" | "consequence" | "hidden_fact" | "player_motivation" | "world_secret" | "narrative_hook";
   content: string;
   status: "hidden" | "revealed";
+  visibility: "user_visible" | "hidden";
   trigger_condition: string | null;
   revealed_to: string[] | null;
   created_at: string;

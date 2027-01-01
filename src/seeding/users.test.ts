@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { AuthConfig, } from "../config/schema";
 import { UserRole, } from "../db/enums";
@@ -26,6 +26,15 @@ function auth(required: boolean,): AuthConfig {
 }
 
 describe("resolvePasswordReference", () => {
+  const originalTestSeedPw = process.env.TEST_SEED_PW;
+  afterEach(() => {
+    if (originalTestSeedPw === undefined) {
+      delete process.env.TEST_SEED_PW;
+    } else {
+      process.env.TEST_SEED_PW = originalTestSeedPw;
+    }
+  },);
+
   test("returns literal password unchanged when not an env reference", () => {
     expect(resolvePasswordReference("plain-password",),).toBe("plain-password",);
     expect(resolvePasswordReference("",),).toBe("",);

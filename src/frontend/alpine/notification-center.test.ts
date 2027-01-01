@@ -9,16 +9,21 @@ import type { NotificationCenterItem, } from "./types";
 // Import the side-effect module AFTER installing the test helper + fetch stub
 // so module-level t() calls resolve against the real catalog.
 import "./notification-center";
+import "./user-notifications";
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 const g = globalThis as unknown as {
   apiFetch?: ApiFetchMock;
   notificationCenter?: () => Record<string, unknown>;
+  notificationPrefs?: () => { types: { key: string; label: string }[] };
+  showToast?: (type: string, message: string,) => void;
   location?: unknown;
 };
 
 const originalFetch = g.apiFetch;
+const originalToast = g.showToast;
 const originalLocation = g.location;
+let toasts: { type: string; message: string }[] = [];
 
 interface CenterState {
   loaded: boolean;
@@ -26,6 +31,7 @@ interface CenterState {
   items: NotificationCenterItem[];
   filter: string;
   prefs: Record<string, boolean>;
+  types: { key: string; label: string }[];
   refresh(): Promise<void>;
   visible(): NotificationCenterItem[];
   unreadCount(): number;
@@ -48,15 +54,21 @@ let handler: ApiFetchMock = async () => Response.json({},);
 
 beforeEach(() => {
   calls = [];
+  toasts = [];
   handler = async () => Response.json({},);
   g.apiFetch = (url, opts,) => {
     calls.push({ url, opts: opts ?? {}, },);
     return handler(url, opts,);
   };
+
+  g.showToast = (type, message,) => {
+    toasts.push({ type, message, },);
+  };
 },);
 
 afterEach(() => {
   g.apiFetch = originalFetch;
+  g.showToast = originalToast;
   g.location = originalLocation;
 },);
 
@@ -86,6 +98,13 @@ describe("notificationCenter pure helpers", () => {
     const s = fresh();
     expect(s.visible(),).toEqual([],);
     expect(s.unreadCount(),).toBe(0,);
+  });
+
+  test("bell/prefs and center share one notification-type table", () => {
+    const center = fresh();
+    const prefs = g.notificationPrefs!();
+    expect(center.types.map((row,) => row.key),).toEqual(prefs.types.map((row,) => row.key),);
+    expect(center.types.some((row,) => row.key === "blog_post"),).toBe(true,);
   });
 
   test("iconFor falls back to info for unknown types", () => {
@@ -192,6 +211,73 @@ describe("notificationCenter fetch", () => {
     s.items = [];
     await s.markRead("missing",);
     expect(calls[0]!.url,).toBe("/api/v1/notifications/missing",);
+  });
+
+  test("onOpen keeps the row unread and toasts on non-ok response", async () => {
+    handler = async () => new Response(null, { status: 404, },);
+    const s = fresh();
+    const it = item({ read: 0, link: null, },);
+    s.items = [it,];
+
+    await s.onOpen(it,);
+    expect(it.read,).toBe(0,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
+  });
+
+  test("onOpen still follows the link when the PATCH fails", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const assigned: string[] = [];
+    g.location = {
+      assign: (url: string,) => {
+        assigned.push(url,);
+      },
+    };
+
+    const s = fresh();
+    const it = item({ read: 0, link: "/x", },);
+    await s.onOpen(it,);
+    expect(it.read,).toBe(0,);
+    expect(assigned,).toEqual(["/x",],);
+    expect(toasts.length,).toBeGreaterThan(0,);
+  });
+
+  test("markRead keeps state and toasts on non-ok response", async () => {
+    handler = async () => new Response(null, { status: 404, },);
+    const s = fresh();
+    s.items = [item({ id: "a", read: 0, },),];
+
+    await s.markRead("a",);
+    expect(s.items[0]!.read,).toBe(0,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
+  });
+
+  test("markRead keeps state and toasts on network failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const s = fresh();
+    s.items = [item({ id: "a", read: 0, },),];
+
+    await s.markRead("a",);
+    expect(s.items[0]!.read,).toBe(0,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+  });
+
+  test("markAllRead keeps state and toasts on non-ok response", async () => {
+    handler = async () => new Response(null, { status: 404, },);
+    const s = fresh();
+    s.items = [item({ id: "a", read: 0, },), item({ id: "b", read: 0, },),];
+
+    await s.markAllRead();
+    expect(s.items.every((n,) => n.read === 0),).toBe(true,);
+    expect(toasts.length,).toBeGreaterThan(0,);
+    expect(toasts[0]!.type,).toBe("error",);
   });
 
   test("markAllRead flips every row", async () => {

@@ -7,7 +7,7 @@
 
 
 **Status:** Not Started
-**Status Note:** Not Started overall; the audio prompt-template layer (FEAT-065-SUB-AUDIO) and audio/video template CRUD are done, so Phases 2-3 are partially scaffolded. No audio or video generation dispatch exists.
+**Status Note:** Not Started overall; the audio prompt-template layer (FEAT-065-SUB-AUDIO) and audio/video template CRUD are done, so Phases 2-3 are partially scaffolded. 2026-12-31 reconcile (premise correction): audio/video generation dispatch DOES exist on dev (`src/generation/audio-prompt-route.ts`, `audio/engine.ts`, `video-engine.ts`, `video-gen-route.ts`); TTS input cap (`2728a703d`) and Honkbox voices/chat picker (`54559b91a`) shipped, while the full provider/phase scope in this hub remains open. Full `bun run check` skipped by force-finalize.
 **Priority:** Medium
 **Effort:** Very High (split into 5 sub-epics)
 **Type:** Feature Epic
@@ -64,7 +64,7 @@ follow dependency order:
 | Video in assets | `src/db/enums-content.ts` | Schema | `AssetType.Video = "video"` exists |
 | Audio prompt templates + profiles | `src/generation/audio-prompt-templates.ts`, `audio-prompt-profiles.ts` | Built | FEAT-065-SUB-AUDIO (Done) — subtypes, families, detail levels, prompt formats |
 | Audio/video template CRUD | `src/routes/templates/modality.ts` | Built | `POST /api/templates/audio` and `/video` create rows; unified `POST /api/templates/:id/apply` renders prompts only |
-| Audio/video generation dispatch | `POST /api/templates/audio/:id/apply`, `POST /api/templates/video/:id/apply` | Missing | 501 for both modalities — `src/routes/templates/modality.ts:189-201`; no audio or video provider |
+| Audio/video generation dispatch | `POST /api/templates/audio/:id/apply`, `POST /api/templates/video/:id/apply` | Wired | audio renders scene tags and dispatches to the ambient route, video renders a prompt and dispatches to `POST /api/v1/generation/video` — `src/routes/templates/modality.ts` |
 | ComfyUI client | `src/generation/providers/comfyui.ts` | Partial | Image-only output extraction; terminal sinks list `SaveVideo` but nothing reads audio/video outputs |
 | TTS provider | — | Missing | No TTS integration |
 | Ambient sound | `src/generation/audio/` | Missing | Directory does not exist |

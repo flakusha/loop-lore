@@ -67,6 +67,21 @@ describe("classifierVocabValidationError", () => {
     const many = Array.from({ length: MAX_VOCABULARY_TAGS + 1, }, (_, i,) => `t${i}`,);
     expect(classifierVocabValidationError(many,).length,).toBeGreaterThan(0,);
   });
+
+  test("duplicate error embeds the tag literally, without $ expansion", () => {
+    const previous = globalThis.__localeStrings;
+    globalThis.__localeStrings = {
+      admin: { classifierVocab: { errorDuplicate: "Duplicate tag: {tag}", }, },
+    } as never;
+
+    try {
+      const message = classifierVocabValidationError(["$& $` x", "ok", "$& $` x",],);
+      expect(message,).toContain("$& $` x",);
+      expect(message,).not.toContain("undefined",);
+    } finally {
+      globalThis.__localeStrings = previous;
+    }
+  });
 });
 
 function freshSlice() {

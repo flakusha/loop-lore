@@ -166,6 +166,38 @@ describe("requestRepoRootChange — recorded, default deny", () => {
     }
   });
 
+  it("records the thread subject in the escalation row's scope", async () => {
+    const threadId = "user-a:chat-1:actor-1";
+    const outcome = await requestRepoRootChange({
+      principal: { kind: principalKind("user",), userId: "user-a", threadId, },
+      targetPath: "/etc",
+      db,
+      limiter: allowAll,
+    },);
+
+    expect(outcome.ok,).toBe(false,);
+    const rows = await escalationRows();
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.tags,).toContain(`thread:${threadId}`,);
+  });
+
+  it("binds an approval to the thread, not to the user alone", () => {
+    const one = escalationScope({
+      kind: principalKind("user",),
+      userId: "user-a",
+      threadId: "user-a:chat-1:actor-1",
+    },);
+
+    const two = escalationScope({
+      kind: principalKind("user",),
+      userId: "user-a",
+      threadId: "user-a:chat-2:actor-1",
+    },);
+
+    expect(one,).not.toBe(two,);
+    expect(one,).toContain("thread:user-a:chat-1:actor-1",);
+  });
+
   it("re-uses the pending request instead of queueing a second one", async () => {
     const subject = principal("user",);
     const first = await requestRepoRootChange({ principal: subject, targetPath: "/etc", db, limiter: allowAll, },);

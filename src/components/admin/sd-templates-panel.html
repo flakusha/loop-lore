@@ -1,0 +1,87 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<section x-data="adminSdTemplates()" x-init="loadTemplates()" data-testid="admin-sd-templates-panel">
+  <h2 x-text="t('admin.sdTemplates.title')"></h2>
+  <p aria-live="polite">
+    <span x-show="sdStatus" x-text="sdStatus"></span>
+    <span x-show="sdError" x-text="sdError"></span>
+  </p>
+  <form @submit.prevent="createTemplate()">
+    <h3 x-text="t('admin.sdTemplates.newHeading')"></h3>
+    <label>
+      <span x-text="t('admin.sdTemplates.id')"></span>
+      <input type="text" x-model="sdNewId" required />
+    </label>
+    <label>
+      <span x-text="t('admin.sdTemplates.name')"></span>
+      <input type="text" x-model="sdNewName" required />
+    </label>
+    <label>
+      <span x-text="t('admin.sdTemplates.description')"></span>
+      <input type="text" x-model="sdNewDescription" />
+    </label>
+    <label>
+      <span x-text="t('admin.sdTemplates.content')"></span>
+      <textarea x-model="sdNewContent" rows="6" required></textarea>
+    </label>
+    <button type="submit" :disabled="sdBusy" x-text="t('admin.sdTemplates.create')"></button>
+  </form>
+  <p x-show="!sdTemplates.length" x-text="t('admin.sdTemplates.empty')"></p>
+  <table x-show="sdTemplates.length">
+    <tbody>
+      <template x-for="row in sdTemplates" :key="row.id">
+        <tr>
+          <td x-text="row.id"></td>
+          <td>
+            <span x-show="sdEditingId !== row.id" x-text="row.name"></span>
+            <input x-show="sdEditingId === row.id" type="text" x-model="sdEditName" aria-label="Name" />
+          </td>
+          <td>
+            <span x-show="sdEditingId !== row.id" x-text="row.description"></span>
+            <input x-show="sdEditingId === row.id" type="text" x-model="sdEditDescription" aria-label="Description" />
+          </td>
+          <td>
+            <textarea x-show="sdEditingId === row.id" x-model="sdEditContent" rows="4" aria-label="Content"></textarea>
+            <span x-show="sdEditingId !== row.id" x-text="row.content.slice(0, 120)"></span>
+          </td>
+          <td>
+            <button
+              type="button"
+              x-show="sdEditingId !== row.id"
+              @click="beginEdit(row)"
+              x-text="t('admin.sdTemplates.edit')"
+            >
+            </button>
+            <button
+              type="button"
+              x-show="sdEditingId === row.id"
+              @click="saveEdit()"
+              :disabled="sdBusy"
+              x-text="t('admin.sdTemplates.save')"
+            >
+            </button>
+            <button
+              type="button"
+              x-show="sdEditingId === row.id"
+              @click="cancelEdit()"
+              x-text="t('admin.sdTemplates.cancel')"
+            >
+            </button>
+            <button
+              type="button"
+              x-show="sdEditingId !== row.id"
+              @click="beginDelete(row)"
+              x-text="t('admin.sdTemplates.delete')"
+            >
+            </button>
+          </td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+  <div x-show="sdDeleteTarget">
+    <p x-text="t('admin.sdTemplates.confirmDelete')"></p>
+    <button type="button" @click="confirmDelete()" :disabled="sdBusy" x-text="t('admin.sdTemplates.delete')"></button>
+    <button type="button" @click="cancelDelete()" x-text="t('admin.sdTemplates.cancel')"></button>
+  </div>
+</section>

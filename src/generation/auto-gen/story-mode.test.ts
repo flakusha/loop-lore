@@ -11,11 +11,19 @@
  *
  * mock.module is gated to the isolated canonical gate (`bun run test:unit` /
  * `bun run check`). See src/test-utils/isolate-only.ts.
+ *
+ * The content-hook chain is injected through GenDeps instead of being
+ * mock.module'd: bun's mock.module is process-global and leaks into every
+ * suite that loads afterwards.
  */
 import { beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { detectHallucinations, } from "../../chat";
 import type { DB, } from "../../db/schema";
+import {
+  initHarnessAdminSettings,
+  saveNonprogrammingTosAck,
+} from "../../integrations/harness/admin-settings";
 import { createLogger, } from "../../logger";
 import type { GenerateTextFn, } from "../../story/game-master";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -48,6 +56,10 @@ let capturedAcceptResponse: unknown = null;
 let capturedGenerateText: GenerateTextFn | null = null;
 let hooksAllowed = true;
 const generateTextCalls: Array<Record<string, unknown>> = [];
+/** When set, the mocked executeTurn passes these provider/model params
+ * (mirroring decisions/llm.ts + execute.ts resolution); null = defaults. */
+let mockGenerateParams: { provider?: string; model?: string } | null = null;
+const resolveProviderCalls: Array<{ provider?: string; model?: string }> = [];
 
 if (STRICTLY_ISOLATED) {
   mock.module("../../story", () => ({
@@ -68,8 +80,8 @@ if (STRICTLY_ISOLATED) {
         if (capturedGenerateText) {
           const params: Parameters<GenerateTextFn>[0] = {
             messages: [{ role: "user", content: "turn prompt", },],
-            provider: "actor-provider",
-            model: "actor-model",
+            provider: mockGenerateParams ? mockGenerateParams.provider : "actor-provider",
+            model: mockGenerateParams ? mockGenerateParams.model : "actor-model",
             temperature: 0.5,
             maxTokens: 100,
           };
@@ -92,18 +104,6 @@ if (STRICTLY_ISOLATED) {
       }
     },
   }),);
-
-  mock.module("./content-hooks", () => ({
-    runContentHooks: async (args: { content: unknown },) => {
-      capturedHooksContent = args.content;
-      return {
-        allowed: hooksAllowed,
-        dominantEmotion: undefined,
-        moodShiftDelta: undefined,
-        actorId: "actor-gm",
-      };
-    },
-  }),);
 }
 
 const { triggerStoryModeGeneration, } = await import("./story-mode");
@@ -114,14 +114,17 @@ const { triggerStoryModeGeneration, } = await import("./story-mode");
  */
 function makeDeps(): GenDeps {
   return {
-    resolveProvider: mock(async (args: { provider?: string; model?: string },) => ({
-      resolvedProviderName: args.provider ?? "test-provider",
-      resolvedModel: args.model ?? "test-model",
-      resolvedApiKey: "key",
-      provider: {
-        complete: async () => ({ content: "GM replies.", }),
-      },
-    })) as unknown as GenDeps["resolveProvider"],
+    resolveProvider: mock(async (args: { provider?: string; model?: string },) => {
+      resolveProviderCalls.push(args,);
+      return {
+        resolvedProviderName: args.provider ?? "test-provider",
+        resolvedModel: args.model ?? "test-model",
+        resolvedApiKey: "key",
+        provider: {
+          complete: async () => ({ content: "GM replies.", }),
+        },
+      };
+    },) as unknown as GenDeps["resolveProvider"],
     getSmk: () => null,
     ensureActorKey: mock(async () => {/* noop */},) as unknown as GenDeps["ensureActorKey"],
     getChatEncryptionLevel: mock(async () => "none") as unknown as GenDeps["getChatEncryptionLevel"],
@@ -132,6 +135,17 @@ function makeDeps(): GenDeps {
         keyId: null,
       };
     },) as unknown as GenDeps["encryptAtRest"],
+    // Injected, not mock.module'd: bun's mock.module is process-global
+    // and would leak this stub into every suite loaded after.
+    runContentHooks: async (args: { content?: unknown },) => {
+      capturedHooksContent = args.content;
+      return {
+        allowed: hooksAllowed,
+        dominantEmotion: undefined,
+        moodShiftDelta: undefined,
+        actorId: "actor-gm",
+      };
+    },
   } as unknown as GenDeps;
 }
 
@@ -189,6 +203,8 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
     capturedAcceptResponse = null;
     hooksAllowed = true;
     generateTextCalls.length = 0;
+    mockGenerateParams = null;
+    resolveProviderCalls.length = 0;
     const created = await createTestDb();
     db = created.db;
   },);
@@ -428,5 +444,112 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
 
     expect(messages,).toHaveLength(1,);
     expect(capturedAcceptResponse,).toBe(mockTurnResponse,);
+  }, 10000,);
+
+  test("story GM llmConfig beats per-chat pin", async () => {
+    // As decisions/llm.ts resolves actorModel ?? llmConfig into the
+    // generateText params: the GM llmConfig pair must win over the
+    // per-chat gm_config provider/model pin.
+    mockGenerateParams = { provider: "gm-provider", model: "gm-model", };
+    await seedStoryChat(db,);
+
+    await triggerStoryModeGeneration({
+      database: db,
+      config: { templates: { llm: {}, }, encryption: {}, } as never,
+      chatId: "chat-1",
+      parentMessageId: null,
+      userId: "user-1",
+      gmConfig: JSON.stringify({
+        type: "llm",
+        llmConfig: { provider: "gm-provider", model: "gm-model", systemPrompt: "", temperature: 0.7, maxTokens: 100, },
+        provider: "chat-provider",
+        model: "chat-model",
+      },),
+      worldId: null,
+      deps: makeDeps(),
+    },);
+
+    // The generateText dispatch is the LAST resolve (after the default
+    // seed): it must carry the llmConfig pair, not the chat pin.
+    const dispatch = resolveProviderCalls[resolveProviderCalls.length - 1];
+    expect(dispatch,).toMatchObject({ provider: "gm-provider", model: "gm-model", },);
+  }, 10000,);
+
+  test("story actor without actorModels uses chat pin", async () => {
+    // Actor reply with no actorModels entry: execute.ts passes no
+    // provider/model params, so the chat pin is the fallback.
+    mockGenerateParams = {};
+    await seedStoryChat(db,);
+
+    await triggerStoryModeGeneration({
+      database: db,
+      config: { templates: { llm: {}, }, encryption: {}, } as never,
+      chatId: "chat-1",
+      parentMessageId: null,
+      userId: "user-1",
+      gmConfig: JSON.stringify({
+        type: "llm",
+        provider: "chat-provider",
+        model: "chat-model",
+      },),
+      worldId: null,
+      deps: makeDeps(),
+    },);
+
+    const dispatch = resolveProviderCalls[resolveProviderCalls.length - 1];
+    expect(dispatch,).toMatchObject({ provider: "chat-provider", model: "chat-model", },);
+  }, 10000,);
+
+  test("pinned restricted story actor without ack fails the turn; with ack proceeds", async () => {
+    // Registered `codex` profile => coding-plan-restricted, no instance
+    // proof: the pinned assert must block dispatch without the admin ack.
+    initHarnessAdminSettings({
+      enabled: true,
+      profiles: [{
+        name: "codex",
+        command: ["codex", "--acp",],
+        harness: "codex",
+        transport: "acp",
+        tiers: { good: { model: "test/model", capabilities: ["tools",], }, },
+        sandboxRoot: process.cwd(),
+      } as never,],
+    },);
+
+    await saveNonprogrammingTosAck(db, { profile: "codex", use: "roleplay", acknowledged: false, },);
+    mockGenerateParams = { provider: "codex", model: "codex-model", };
+    await seedStoryChat(db,);
+
+    await expect(triggerStoryModeGeneration({
+      database: db,
+      config: { templates: { llm: {}, }, encryption: {}, } as never,
+      chatId: "chat-1",
+      parentMessageId: null,
+      userId: "user-1",
+      gmConfig: null,
+      worldId: null,
+      deps: makeDeps(),
+    },),).rejects.toThrow(/tos_nonprogramming_unacknowledged:codex/,);
+
+    const blocked = await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-1",).execute();
+    expect(blocked,).toHaveLength(0,);
+
+    await saveNonprogrammingTosAck(db, { profile: "codex", use: "roleplay", acknowledged: true, },);
+    try {
+      await triggerStoryModeGeneration({
+        database: db,
+        config: { templates: { llm: {}, }, encryption: {}, } as never,
+        chatId: "chat-1",
+        parentMessageId: null,
+        userId: "user-1",
+        gmConfig: null,
+        worldId: null,
+        deps: makeDeps(),
+      },);
+    } finally {
+      await saveNonprogrammingTosAck(db, { profile: "codex", use: "roleplay", acknowledged: false, },);
+    }
+
+    const messages = await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-1",).execute();
+    expect(messages,).toHaveLength(1,);
   }, 10000,);
 },);

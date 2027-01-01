@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   calculateVisibility,
   type CombatWeather,
@@ -10,8 +10,8 @@ import {
   getEnvironmentalModifiers,
   type TerrainType,
 } from "../../battle";
-import { SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -24,7 +24,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-weather", },)
     .post(
       `${prefix}/battle/weather/modifiers`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             weather: CombatWeather;
@@ -35,12 +35,11 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const modifiers = getEnvironmentalModifiers(terrainState,);
           return jsonResponse(modifiers,);
         } catch (error) {
-          log().error("Failed to get environmental modifiers", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to get environmental modifiers", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Get environmental modifiers",
           description: "Get combat modifiers from weather and terrain.",
@@ -50,7 +49,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/weather/visibility`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             weather: CombatWeather;
@@ -60,12 +59,11 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const visibility = calculateVisibility(body.weather, body.timeOfDay,);
           return jsonResponse({ visibility, },);
         } catch (error) {
-          log().error("Failed to calculate visibility", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate visibility", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Calculate visibility",
           description: "Calculate visibility based on weather and time of day.",
@@ -75,7 +73,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/weather/hazard`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             terrain: TerrainType;
@@ -85,12 +83,11 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
           const hazard = generateEnvironmentalHazard(body.terrain, body.weather,);
           return jsonResponse(hazard,);
         } catch (error) {
-          log().error("Failed to generate hazard", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to generate hazard", error,);
         }
       },
       {
-        response: { 200: SuccessResponse, },
+        response: { 200: t.Any(), 500: ErrorResponse, },
         detail: {
           summary: "Generate environmental hazard",
           description: "Generate a random environmental hazard from terrain and weather.",

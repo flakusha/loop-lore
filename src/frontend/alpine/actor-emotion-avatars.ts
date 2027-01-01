@@ -12,6 +12,8 @@
 //   POST   /api/v1/actors/:actorId/emotion-avatars/jobs/:jobId/cancel
 // Pairs with `src/components/character/emotion-avatars-panel.html`.
 import { EmotionType, } from "../../db/enums-character/avatar";
+import { safeResponseJson, } from "../../utils";
+import { avatarCircleObjectPosition, } from "../avatar-focal";
 import type {
   ActorEmotionAvatarsState,
   EmotionAvatarJob,
@@ -76,7 +78,23 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   pollIntervalMs: 2_000,
   _pollHandle: null,
   _pollInterval: null,
+  _destroyed: false,
+  _initGeneration: 0,
   _eaStreams: new Map(),
+  _avatarCircleStyles: {} as Record<string, string>,
+
+  /**
+   * CSS object-position for a variant thumbnail. Reads only an explicit
+   * avatar_circle row; starts the memoized fetch on first sight and returns
+   * "" until it resolves so today's rendering is unchanged.
+   * @param assetId - Variant asset id.
+   * @returns "X% Y%", or "" when nothing explicit is set.
+   */
+  avatarCircleStyle(assetId: string,): string {
+    return avatarCircleObjectPosition(assetId, this._avatarCircleStyles, (update,) => {
+      this._avatarCircleStyles = update(this._avatarCircleStyles,);
+    },);
+  },
 
   setActorId(actorId: string,) {
     if (this._eaActorId === actorId) { return; }
@@ -101,20 +119,27 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   isJobActive(job: EmotionAvatarJob,) {
     return job.status === "queued" || job.status === "running";
   },
+  isJobRegenerable(job: EmotionAvatarJob,) {
+    return job.status === "failed" || job.status === "cancelled";
+  },
 
   async listJobs() {
     const actorId = this._eaActorId;
-    if (!actorId) { return; }
+    if (!actorId || this._destroyed) { return; }
     this.jobsLoading = true;
     this.jobsError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/emotion-avatars/jobs`, {},);
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       if (!res.ok) {
         this.jobsError = t("status.emotionAvatarsLoadFailed",);
         return;
       }
 
-      const body = (await res.json()) as { data?: EmotionAvatarJob[] } | EmotionAvatarJob[];
+      const parsed3 = await safeResponseJson(res,) as any;
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
+      if (parsed3 === null) { throw new Error("Malformed JSON response",); }
+      const body = parsed3 as { data?: EmotionAvatarJob[] } | EmotionAvatarJob[];
       const oldProgress = new Map<string, JobProgress>();
       for (const j of this.jobs) {
         if (j.progress) { oldProgress.set(j.id, j.progress,); }
@@ -129,10 +154,11 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       // Live progress over SSE; polling below remains the fallback.
       this._connectActiveJobStreams();
     } catch (error) {
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       log.error("Failed to list emotion avatar jobs", error instanceof Error ? error : undefined, {},);
       this.jobsError = t("status.emotionAvatarsLoadFailed",);
     } finally {
-      this.jobsLoading = false;
+      if (this._eaActorId === actorId) { this.jobsLoading = false; }
     }
   },
 
@@ -145,6 +171,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   async startGeneration() {
     const actorId = this._eaActorId;
     if (!actorId || this.busy) { return false; }
+    this._destroyed = false;
     if (!this.baseAvatarId.trim()) {
       this.error = t("status.emotionAvatarsBaseRequired",);
       return false;
@@ -167,7 +194,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -190,11 +217,14 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
 
   async loadVariants() {
     const actorId = this._eaActorId;
-    if (!actorId) { return; }
+    if (!actorId || this._destroyed) { return; }
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/avatars`, {},);
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       if (!res.ok) { return; }
-      const body = await res.json() as ActorAvatar[];
+      const body = (await safeResponseJson(res,)) as (ActorAvatar[]) | null;
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
+      if (body === null) { throw new Error("Malformed JSON response",); }
       // Only the base (outfitless) emotion slots are re-rollable here; the
       // outfit-scoped slots belong to the wardrobe panel.
       this.variants = (Array.isArray(body,) ? body : [])
@@ -206,6 +236,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
           emotion: avatar.tags?.emotion ?? "",
         }));
     } catch (error) {
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       log.error(
         "Failed to load emotion avatar variants",
         error instanceof Error ? error : undefined,
@@ -222,6 +253,9 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   async regenerate(emotions?: string[],) {
     const actorId = this._eaActorId;
     if (!actorId || this.busy) { return false; }
+    // A user action proves the scope is alive: Alpine/htmx morphs can fire
+    // the init cleanup on a preserved scope without re-running init.
+    this._destroyed = false;
     this.busy = true;
     this.error = "";
     this.message = "";
@@ -237,7 +271,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -266,6 +300,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   async cancelJob(jobId: string,) {
     const actorId = this._eaActorId;
     if (!actorId || this.busy || !jobId) { return; }
+    this._destroyed = false;
     this.busy = true;
     this.error = "";
     try {
@@ -275,7 +310,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       );
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -297,15 +332,20 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
 
   async refreshJob(jobId: string,) {
     const actorId = this._eaActorId;
-    if (!actorId || !jobId) { return; }
+    if (!actorId || !jobId || this._destroyed) { return; }
     try {
       const res = await apiFetch(
         `/api/v1/actors/${actorId}/emotion-avatars/jobs/${jobId}`,
         {},
       );
 
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
+
       if (!res.ok) { return; }
-      const job = (await res.json()) as EmotionAvatarJob;
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      const job = parsed2 as EmotionAvatarJob;
       const idx = this.jobs.findIndex((j,) => j.id === job.id);
       if (idx >= 0) {
         // The server job carries no live progress; keep the SSE-fed snapshot.
@@ -316,13 +356,20 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
         this.jobs.push(job,);
       }
     } catch (error) {
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       log.error("Failed to refresh emotion avatar job", error instanceof Error ? error : undefined, {},);
     }
   },
 
   startPolling() {
+    if (this._destroyed) { return; }
     this.stopPolling();
     const tick = async () => {
+      if (this._destroyed) {
+        this.stopPolling();
+        return;
+      }
+
       const active = this.jobs.filter(this.isJobActive,);
       if (active.length === 0) {
         this.stopPolling();
@@ -349,6 +396,30 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
     }, 100,);
   },
 
+  /**
+   * Alpine lifecycle: load the panel state, then release the poll and every
+   * job stream when htmx swaps the partial out (cleanup returned from init).
+   * @returns cleanup that stops polling and closes all open job streams.
+   */
+  init(this: ActorEmotionAvatarsState,): () => void {
+    // Alpine may fire this cleanup when htmx morphs the panel subtree,
+    // then re-run init on the morphed node. The generation token keeps a
+    // stale cleanup from disabling the revived scope.
+    const generation = this._initGeneration + 1;
+    this._initGeneration = generation;
+    this._destroyed = false;
+    void this.refresh();
+    this.startPolling();
+    return () => {
+      this.stopPolling();
+      for (const jobId of [...this._eaStreams.keys(),]) {
+        this._closeJobStream(jobId,);
+      }
+
+      if (this._initGeneration === generation) { this._destroyed = true; }
+    };
+  },
+
   stopPolling() {
     if (this._pollHandle) {
       clearTimeout(this._pollHandle,);
@@ -368,7 +439,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
    */
   connectJobStream(jobId: string,) {
     const actorId = this._eaActorId;
-    if (!actorId || !jobId) { return; }
+    if (!actorId || !jobId || this._destroyed) { return; }
     this._closeJobStream(jobId,);
     const source = new EventSource(
       `/api/v1/actors/${actorId}/emotion-avatars/jobs/${jobId}/stream`,
@@ -377,7 +448,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
     this._eaStreams.set(jobId, source,);
     source.addEventListener("progress", (event,) => {
       // Stale guard: ignore events that arrive after the actor switched.
-      if (this._eaActorId !== actorId) { return; }
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       const parsed = jsonParseOr<{ done?: unknown; total?: unknown; status?: unknown } | null>(
         String((event as MessageEvent).data,),
         null,
@@ -404,7 +475,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
     },);
 
     source.addEventListener("done", () => {
-      if (this._eaActorId !== actorId) { return; }
+      if (this._destroyed || this._eaActorId !== actorId) { return; }
       this._closeJobStream(jobId,);
       void this.refreshJob(jobId,);
     },);
@@ -466,10 +537,15 @@ export function actorEmotionAvatarsFactory(actorId: string,): ActorEmotionAvatar
   state._pollInterval = null;
   state._eaStreams = new Map();
   state.setActorId(actorId,);
-  void state.refresh();
-  state.startPolling();
   return state;
 }
 
 (globalThis as Record<string, unknown>).actorEmotionAvatarsFactory = actorEmotionAvatarsFactory;
 (globalThis as Record<string, unknown>).actorEmotionAvatars = actorEmotionAvatars;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("emotion-avatars:refresh", (e: Event,) => {
+    const actorId = (e as CustomEvent<{ actorId?: string }>).detail?.actorId;
+    if (actorId && actorId === actorEmotionAvatars._eaActorId) { void actorEmotionAvatars.refresh(); }
+  },);
+}

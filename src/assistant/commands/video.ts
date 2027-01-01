@@ -14,6 +14,7 @@
  */
 
 import { loadConfig, } from "../../config/load";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /** True when at least one video provider is configured. */
@@ -29,11 +30,7 @@ registerCommand("video", (args,): CommandResult => {
   const prompt = args.join(" ",).trim();
 
   if (!prompt) {
-    return {
-      systemMessage:
-        "Usage: /video <prompt> — generate a video from text.\nExample: /video A dragon flying over mountains",
-      handled: true,
-    };
+    return sys("assistant.video.usage",);
   }
 
   // Delegate to the frontend action dispatch — the route owns the render.

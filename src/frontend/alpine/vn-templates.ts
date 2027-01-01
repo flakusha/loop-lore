@@ -17,6 +17,7 @@ import {
   saveTemplate,
   type VnTemplate,
 } from "../vn/templates/template-engine";
+import { t, } from "./i18n";
 
 /** State of the VN template manager panel. */
 export interface VnTemplateManagerState {
@@ -59,24 +60,24 @@ export function vnTemplateManagerFactory(worldId: string,): VnTemplateManagerSta
       this.message = "";
 
       if (!this.worldId) {
-        this.error = "This chat has no world — custom VN templates are world-scoped.";
+        this.error = t("vn.templates.noWorld",);
         return;
       }
 
       const template = importTemplate(this.draftJson,);
       if (!template) {
-        this.error = "Invalid template JSON — id, name and worldId are required.";
+        this.error = t("vn.templates.invalidJson",);
         return;
       }
 
       if (template.worldId !== this.worldId) {
-        this.error = `Template worldId "${template.worldId}" does not match this chat's world.`;
+        this.error = t("vn.templates.worldMismatch", { worldId: template.worldId, },);
         return;
       }
 
       saveTemplate(template,);
       this.error = "";
-      this.message = `Saved "${template.name}" (v${template.version + 1}).`;
+      this.message = t("vn.templates.saved", { name: template.name, version: template.version + 1, },);
       this.refresh();
     },
 
@@ -84,13 +85,13 @@ export function vnTemplateManagerFactory(worldId: string,): VnTemplateManagerSta
       const template = this.templates.find((candidate,) => candidate.id === templateId);
       if (!template) {
         this.message = "";
-        this.error = `Template "${templateId}" not found.`;
+        this.error = t("vn.templates.notFound", { templateId, },);
         return;
       }
 
       this.draftJson = exportTemplate(template,);
       this.error = "";
-      this.message = `Exported "${template.name}" to the JSON box.`;
+      this.message = t("vn.templates.exported", { name: template.name, },);
     },
 
     remove(templateId: string,) {
@@ -98,7 +99,7 @@ export function vnTemplateManagerFactory(worldId: string,): VnTemplateManagerSta
 
       deleteTemplate(this.worldId, templateId,);
       this.error = "";
-      this.message = `Deleted "${templateId}".`;
+      this.message = t("vn.templates.deleted", { templateId, },);
       this.refresh();
     },
   };

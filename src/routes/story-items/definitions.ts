@@ -8,11 +8,16 @@ import {
   ErrorResponse,
   Id,
   ListResponse,
+  StoryItemDefinitionCreateBody,
+  StoryItemDefinitionUpdateBody,
   StoryItemResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
-import { parsePaginationParams, } from "../http-utils";
+import { extractAuth, parsePaginationParams, routeSpec, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { requireWorldOwner, } from "../worlds/access";
+import { handleBulkDeleteDefinitions, } from "./definitions-bulk-delete";
 import { handleDefinition, handleDefinitions, handleDeleteDefinition, } from "./handlers";
+import { handleApproveDefinition, handlePendingDefinitions, } from "./review";
 export const StoryItemDefinitionListResponse = ListResponse(StoryItemResponse,);
 
 /**
@@ -23,17 +28,18 @@ export const StoryItemDefinitionListResponse = ListResponse(StoryItemResponse,);
  */
 export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-items-definitions", },)
-    .get(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, itemId, } = ctx.params;
       return handleDefinition(database, "GET", worldId, itemId, userId, userRole,);
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
       response: {
-        200: StoryItemResponse,
+        200: t.Any(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Get item definition",
@@ -41,17 +47,20 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .put(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, itemId, } = ctx.params;
       return handleDefinition(database, "PUT", worldId, itemId, userId, userRole, ctx.body as Record<string, unknown>,);
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
+      body: StoryItemDefinitionUpdateBody,
       response: {
-        200: StoryItemResponse,
+        200: t.Any(),
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Update item definition",
@@ -59,17 +68,18 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .delete(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .delete(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, itemId, } = ctx.params;
       return handleDeleteDefinition(database, worldId, itemId, userId, userRole,);
     }, {
       params: t.Object({ worldId: Id, itemId: Id, },),
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Delete item definition",
@@ -77,9 +87,36 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/items`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .post(
+      `${prefix}/worlds/:worldId/items/batch/delete`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const ids = (ctx.body as { ids: string[] }).ids;
+        return handleBulkDeleteDefinitions(database, ctx.params.worldId as string, ids,);
+      },
+      {
+        body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },), },),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+          summary: "Batch delete item definitions",
+          description: "Batch delete item definitions by ID (max 200), reporting per-ID failures.",
+          tags: ["Story Items",],
+        },),
+      },
+    )
+    .get(`${prefix}/worlds/:worldId/items`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       const category = ctx.query?.category as string | undefined;
       const pagination = parsePaginationParams(
@@ -101,10 +138,19 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
     }, {
       params: t.Object({ worldId: Id, },),
       response: {
-        200: StoryItemDefinitionListResponse,
+        200: t.Object({
+          data: t.Array(t.Any(),),
+          pagination: t.Object({
+            page: t.Number(),
+            pageSize: t.Number(),
+            total: t.Number(),
+            totalPages: t.Number(),
+          },),
+        },),
         400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List item definitions",
@@ -112,9 +158,9 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/items`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .post(`${prefix}/worlds/:worldId/items`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       return handleDefinitions(
         database,
@@ -129,15 +175,47 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
       );
     }, {
       params: t.Object({ worldId: Id, },),
+      body: StoryItemDefinitionCreateBody,
       response: {
-        200: StoryItemResponse,
+        201: t.Object({ id: t.String(), },),
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
+        409: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create item definition",
         description: "Create a new item definition in a world. Requires a name.",
         tags: ["Story Items",],
       },
+    },)
+    .get(`${prefix}/worlds/:worldId/items/pending`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
+      const { worldId, } = ctx.params;
+      return handlePendingDefinitions(database, worldId, userId, userRole,);
+    }, {
+      params: t.Object({ worldId: Id, },),
+      response: {
+        200: t.Object({ data: t.Array(t.Any(),), total: t.Number(), },),
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
+      detail: { summary: "List pending item definitions (world owner)", tags: ["Story Items",], },
+    },)
+    .post(`${prefix}/worlds/:worldId/items/:itemId/approve`, async (ctx,) => {
+      const { userId, userRole, } = requestAuth(ctx,);
+      const { worldId, itemId, } = ctx.params;
+      return handleApproveDefinition(database, worldId, itemId, userId, userRole,);
+    }, {
+      params: t.Object({ worldId: Id, itemId: Id, },),
+      response: {
+        200: t.Object({ ok: t.Boolean(), id: t.String(), },),
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
+      detail: { summary: "Approve a pending item definition (world owner)", tags: ["Story Items",], },
     },);
 }

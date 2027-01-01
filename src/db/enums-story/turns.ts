@@ -50,9 +50,10 @@ const turnStatusDef: StateDef<TurnStatus> = {
     regenerating: ["generating",],
     failed: ["regenerating", "escalated",],
     accepted: [],
-    escalated: [],
+    // Escalated is resolvable by the chat owner: accept as-is or discard.
+    escalated: ["accepted", "failed",],
   },
-  terminal: ["accepted", "escalated",],
+  terminal: ["accepted",],
 };
 
 export const turnStatusMachine = createMachine(turnStatusDef,);

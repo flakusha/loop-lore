@@ -3,7 +3,7 @@
 
 import { type Kysely, type Selectable, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { InviteUsedUpError, redeemInviteCode, type RedeemPortals, } from "../invites/redeem-core";
+import { assertInviteConsumed, redeemInviteCode, type RedeemPortals, } from "../invites/redeem-core";
 import type { WorldRedeemOutcome, } from "./types";
 
 /**
@@ -61,10 +61,19 @@ export async function redeemWorldInvite(
             .updateTable("world_invites",)
             .set({ uses: sql`uses + 1`, },)
             .where("id", "=", invite.id,)
+            // Lifecycle is part of the guard: a revoke/expiry committed after
+            // the pre-flight read must still lose this race.
+            .where("status", "=", "active",)
             .where("uses", "<", invite.max_uses ?? Number.MAX_SAFE_INTEGER,)
             .executeTakeFirst();
 
-          if (Number(consumed.numUpdatedRows ?? 0,) === 0) { throw new InviteUsedUpError(); }
+          await assertInviteConsumed(
+            consumed,
+            () =>
+              trx.selectFrom("world_invites",).select(["status", "expires_at",],)
+                .where("id", "=", invite.id,).executeTakeFirst(),
+            invite.expires_at,
+          );
 
           await trx
             .insertInto("world_members",)

@@ -1,14 +1,31 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
+// size-allow: 528
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
+// The transport seam (API_BASE / setFetch / fetchJson) lives in
+// `api-transport.ts`; the generation control-plane reads in
+// `api-generation-status.ts`.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
-import { safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
+import { buildImageGenOptionsBody, type ImageGenOptions, } from "../../frontend/alpine/image-gen-options";
+import { asError, } from "../../utils";
+import { resolveApiBase, } from "../../utils/api-base";
+import { API_BASE, fetchJson, } from "./api-transport";
 import type { ChatHost, ChatMessage, } from "./types";
 
-export const API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
+export {
+  type ActiveGenerationCount,
+  type GenerationStatus,
+  getGenerationStatus,
+  getOwnActiveCount,
+  getQuotaState,
+  getVideoJobStatus,
+  type QuotaResourceState,
+  type QuotaState,
+  type VideoJobStatus,
+} from "./api-generation-status";
+export { API_BASE, fetchJson, setApiBase, setFetch, } from "./api-transport";
 
 /** One row of GET /api/v1/commands, narrowed to what the TUI renders. */
 export interface CommandDescriptor {
@@ -29,94 +46,36 @@ export interface CommandsEnvelope {
 export type CommandListResult =
   | { ok: true; data: CommandDescriptor[] }
   | { ok: false; error: string };
-
-let _fetch = _realFetch;
-
-/** Swap the HTTP client (tests only) — mirrors the seam in `harness/api.ts`.
- * @param fn - replacement for the real `safeFetch`
- */
-export function setFetch(fn: typeof _realFetch,): void {
-  _fetch = fn;
-}
-
 /** Attachment descriptor for a message send, mirroring `MessageCreateBody`. */
 export interface MessageAttachment {
   assetId: string;
+  /** Optional display label (e.g. `voice-note`); the server echoes it on the attachment. */
+  label?: string;
+  /** Optional send order within the message's attachments. */
+  order?: number;
+}
+
+/** Pull the stable reason out of an error envelope (any carrier). */
+export function failureReason(
+  payload: { code?: string; error?: string; data?: { reason?: string } },
+): string | undefined {
+  return payload.code ?? payload.data?.reason ??
+    (payload.error?.startsWith("NSFW access denied: ",) ? payload.error.slice(20,) : undefined);
 }
 
 /**
- * Send message via POST /api/chats/:id/messages.
- * Shows typing indicator, adds user message + assistant auto-reply.
- * @param host
- * @param text
- * @param attachments - optional asset ids the sent message carries
- * @returns {Promise<void>}
+ * Ask the server to cancel the active generation for `chatId`.
+ * Best effort: aborting the local POST/stream is the primary escape.
+ * @param chatId - chat whose in-flight generation should stop
+ * @param sessionToken - bearer token; omit to run anonymous
  */
-export async function handleSend(
-  host: ChatHost,
-  text: string,
-  attachments?: MessageAttachment[],
-): Promise<void> {
-  if (!host.chatId) {
-    host.showError("No active chat. Create or select a chat first.",);
-    return;
-  }
-
-  if (host.isSending) { return; }
-
-  host.isSending = true;
-  host.showTyping();
-
-  try {
-    const payload = attachments?.length
-      ? { content: text, role: "user", attachments, }
-      : { content: text, role: "user", };
-
-    const bodyResult = safeJsonStringify(payload,);
-    const result = await _fetch<{
-      id: string;
-      assistantMessage?: { id: string; content: string };
-    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(host.chatId,)}/messages`, {
-      method: "POST",
-      auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-      body: bodyResult.ok ? bodyResult.value : "{}",
-      handle401: false,
-      // This POST blocks on a whole assistant generation server-side, so the
-      // shared 30s safeFetch default would abort turns the server completes.
-      timeout: host.sendTimeoutMs,
-    },);
-
-    host.hideTyping();
-
-    if (!result.ok) {
-      host.showError(result.error.message,);
-      return;
-    }
-
-    const data = result.data;
-
-    // Add user message
-    host.addMessage({ id: data.id, role: "user", content: text, },);
-
-    // Add assistant auto-reply if present. With an LLM configured the server
-    // returns 201 without it (reply arrives over SSE, which the TUI lacks) —
-    // refresh the transcript so the reply appears without a manual F5.
-    if (data.assistantMessage) {
-      host.addMessage({
-        id: data.assistantMessage.id,
-        role: "assistant",
-        content: data.assistantMessage.content,
-      },);
-    } else {
-      await loadMessages(host,);
-    }
-  } catch (error) {
-    host.hideTyping();
-    host.showError(`Network error: ${(error as Error).message}`,);
-  } finally {
-    host.isSending = false;
-    host.requestRender();
-  }
+export async function cancelGeneration(chatId: string, sessionToken?: string,): Promise<void> {
+  await fetchJson<unknown>(`${resolveApiBase(API_BASE,)}/api/v1/generation/cancel`, {
+    method: "POST",
+    auth: sessionToken ? { sessionToken, } : undefined,
+    body: { chatId, },
+    handle401: false,
+  },).catch(() => undefined);
 }
 
 /** Rows per page. The widget renders one page — the newest one. */
@@ -144,8 +103,8 @@ async function fetchMessagesPage(
   options: { host: ChatHost; chatId: string; page: number },
 ): Promise<PageFetch> {
   const { host, chatId, page, } = options;
-  const url = `${API_BASE}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
-  const result = await _fetch<MessagesPage>(url, {
+  const url = `${resolveApiBase(API_BASE,)}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
+  const result = await fetchJson<MessagesPage>(url, {
     auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
     handle401: false,
   },);
@@ -193,8 +152,9 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
       return;
     }
 
-    const totalPages = first.page.pagination?.totalPages ?? 1;
+    const totalPages = Math.max(1, first.page.pagination?.totalPages ?? 1,);
     if (totalPages <= 1) {
+      host.paging = { page: 1, totalPages: 1, };
       host.setMessages(first.page.data ?? [],);
       return;
     }
@@ -206,12 +166,46 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
       return;
     }
 
+    host.paging = { page: totalPages, totalPages, };
     host.setMessages(last.page.data ?? [],);
   } catch (error) {
     // `safeFetch` reports network failures as result objects, not throws, so a
     // stale fetch is already dropped by the checks above; this arm only guards
     // an unexpected throw from a host callback.
-    host.showError(`Network error loading messages: ${(error as Error).message}`,);
+    host.showError(`Network error loading messages: ${asError(error,).message}`,);
+  }
+}
+
+/**
+ * Load one older page above the transcript window.
+ *
+ * `loadMessages` leaves a paging cursor on the host; this reads the page
+ * before it and prepends its rows, so a long chat can be walked backwards
+ * without dropping the tail. The cursor moves before the request: a second
+ * scroll-up while this page is in flight must not fetch and prepend it twice.
+ * The widget deduplicates by message id, which also covers a retried page.
+ * @param host - the chat widget (for its chat id, token and paging cursor)
+ */
+export async function loadEarlierMessages(host: ChatHost,): Promise<void> {
+  const requestedChatId = host.chatId;
+  const paging = host.paging;
+  if (!requestedChatId || !paging || paging.page <= 1) { return; }
+  const chatId = encodeURIComponent(requestedChatId,);
+  const page = paging.page - 1;
+  paging.page = page;
+  try {
+    const fetched = await fetchMessagesPage({ host, chatId, page, },);
+    if (host.chatId !== requestedChatId) { return; }
+    if (!fetched.ok) {
+      paging.page = page + 1;
+      host.showError(fetched.message,);
+      return;
+    }
+
+    host.prependMessages?.(fetched.page.data ?? [],);
+  } catch (error) {
+    paging.page = page + 1;
+    host.showError(`Network error loading messages: ${asError(error,).message}`,);
   }
 }
 
@@ -231,7 +225,7 @@ export async function loadCommands(
 ): Promise<CommandListResult> {
   try {
     const query = chatId ? `?chatId=${encodeURIComponent(chatId,)}` : "";
-    const result = await _fetch<CommandsEnvelope>(`${API_BASE}/api/v1/commands${query}`, {
+    const result = await fetchJson<CommandsEnvelope>(`${resolveApiBase(API_BASE,)}/api/v1/commands${query}`, {
       auth: sessionToken ? { sessionToken, } : undefined,
       handle401: false,
     },);
@@ -265,6 +259,8 @@ export type UploadResult =
   | { ok: true; assetId: string }
   | { ok: false; error: string };
 
+/** Result of an asset-delete call. */
+export type DeleteResult = { ok: true } | { ok: false; error: string };
 /**
  * Generate an image via POST /api/v1/generation/image.
  *
@@ -276,9 +272,13 @@ export type UploadResult =
  * @param prompt - the image prompt
  * @returns the generated assets, or the error line to render
  */
-export async function generateImage(host: ChatHost, prompt: string,): Promise<ImageGenResult> {
+export async function generateImage(
+  host: ChatHost,
+  prompt: string,
+  options: ImageGenCommandOptions = {},
+): Promise<ImageGenResult> {
   if (!host.chatId) {
-    return { ok: false, error: "No active chat. Create or select a chat first.", };
+    return { ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", };
   }
 
   const trimmed = prompt.trim();
@@ -287,12 +287,17 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
   }
 
   try {
-    const result = await _fetch<{ data: GeneratedAsset[] }>(
-      `${API_BASE}/api/v1/generation/image`,
+    const result = await fetchJson<{ data: GeneratedAsset[] }>(
+      `${resolveApiBase(API_BASE,)}/api/v1/generation/image`,
       {
         method: "POST",
         auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-        body: { prompt: trimmed, chatId: host.chatId, },
+        body: {
+          prompt: trimmed,
+          chatId: host.chatId,
+          ...buildImageGenOptionsBody(options,),
+          ...(options.init_image ? { init_image: options.init_image, } : {}),
+        },
         handle401: false,
         timeout: host.sendTimeoutMs,
       },
@@ -309,21 +314,157 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
 
     return { ok: true, assets: result.data.data ?? [], };
   } catch (error) {
-    return { ok: false, error: `Network error generating image: ${(error as Error).message}`, };
+    return { ok: false, error: `Network error generating image: ${asError(error,).message}`, };
   }
 }
 
+// ── /image flags and generation status surfaces ──────────────────────────
+
+/** Result of parsing `/image <prompt> [--flag value ...]`. */
+export interface ImageGenFlags {
+  prompt: string;
+  options: ImageGenCommandOptions;
+  /** Unknown flags or non-numeric numeric values; never silently dropped. */
+  invalidFlags: string[];
+}
+
+/** Option shape the TUI `/image` command can express, incl. img2img init. */
+export type ImageGenCommandOptions = Partial<ImageGenOptions> & {
+  /** Owning asset id of the img2img init image (`req.init_image`). */
+  init_image?: string;
+};
+/** CLI flag → `ImageGenCommandOptions` field; names match `POST /api/v1/generation/image`. */
+const IMAGE_FLAG_KEYS: Readonly<Record<string, keyof ImageGenCommandOptions>> = {
+  "--size": "size",
+  "--init-image": "init_image",
+  "--width": "width",
+  "--height": "height",
+  "--steps": "steps",
+  "--cfg": "cfgScale",
+  "--cfgscale": "cfgScale",
+  "--seed": "seed",
+  "--sampler": "sampler_name",
+  "--sampler-name": "sampler_name",
+  "--scheduler": "scheduler",
+  "--negative": "negative_prompt",
+  "--n": "n",
+  "--format": "output_format",
+};
+
+/** Option keys whose CLI values must parse as finite numbers. */
+const NUMERIC_OPTIONS = new Set<string>([
+  "width",
+  "height",
+  "steps",
+  "cfgScale",
+  "seed",
+  "n",
+],);
+
+/**
+ * Parse `/image` flags into the same option shape the Web sheet builds.
+ * Supports `--key value`, `--key=value`, and quoted values; option assembly
+ * is delegated to `buildImageGenOptionsBody` so the Web and TUI agree.
+ * @param input - text after `/image `
+ */
+export function parseImageGenFlags(input: string,): ImageGenFlags {
+  const tokens = input.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g,) ?? [];
+  const prompt: string[] = [];
+  const options: Partial<ImageGenOptions> = {};
+  const invalidFlags: string[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const raw = tokens[i]!;
+    if (!raw.startsWith("--",)) {
+      prompt.push(unquote(raw,),);
+      continue;
+    }
+
+    const eq = raw.indexOf("=",);
+    const key = (eq === -1 ? raw : raw.slice(0, eq,)).toLowerCase();
+    const optionKey = IMAGE_FLAG_KEYS[key];
+    if (optionKey === undefined) {
+      invalidFlags.push(raw,);
+      if (eq === -1 && tokens[i + 1] !== undefined && !tokens[i + 1]!.startsWith("--",)) { i++; }
+      continue;
+    }
+
+    let value = eq === -1 ? tokens[i + 1] : raw.slice(eq + 1,);
+    if (eq === -1 && value !== undefined && !value.startsWith("--",)) { i++; }
+    if (value === undefined) {
+      invalidFlags.push(raw,);
+      continue;
+    }
+
+    value = unquote(value,);
+    if (NUMERIC_OPTIONS.has(optionKey,)) {
+      const num = Number(value,);
+      if (value === "" || !Number.isFinite(num,)) {
+        invalidFlags.push(raw,);
+        continue;
+      }
+
+      (options as Record<string, number | string>)[optionKey] = num;
+      continue;
+    }
+
+    (options as Record<string, number | string>)[optionKey] = value;
+  }
+
+  return { prompt: prompt.join(" ",).trim(), options, invalidFlags, };
+}
+
+/** Strip one pair of surrounding quotes from a token. */
+function unquote(token: string,): string {
+  return token.length >= 2 && (token.startsWith('"',) || token.startsWith("'",))
+    ? token.slice(1, -1,)
+    : token;
+}
+
+/** Extension -> audio mime fallback when `Bun.file().type` is empty/non-audio. */
+const AUDIO_MIME_BY_EXT: Readonly<Record<string, string>> = {
+  aac: "audio/aac",
+  flac: "audio/flac",
+  m4a: "audio/m4a",
+  mp3: "audio/mpeg",
+  mp4: "audio/mp4",
+  oga: "audio/ogg",
+  ogg: "audio/ogg",
+  opus: "audio/opus",
+  wav: "audio/wav",
+  webm: "audio/webm",
+};
+
+/** Explicit audio mime for a voice-note upload; never empty (backend 422s on empty). */
+function voiceNoteMime(filePath: string,): string {
+  const bunType = Bun.file(filePath,).type;
+  if (bunType.startsWith("audio/",)) {
+    return bunType;
+  }
+
+  const dot = filePath.lastIndexOf(".",);
+  const byExt = dot >= 0 ? AUDIO_MIME_BY_EXT[filePath.slice(dot + 1,).toLowerCase()] : undefined;
+  return byExt ?? (bunType || "application/octet-stream");
+}
+
 /** Read a local path into an uploadable `File`, or the error line to render. */
-async function readUploadFile(filePath: string,): Promise<{ ok: true; file: File } | { ok: false; error: string }> {
+async function readUploadFile(
+  filePath: string,
+  mime?: string,
+): Promise<{ ok: true; file: File } | { ok: false; error: string }> {
   try {
     const buf = await Bun.file(filePath,).arrayBuffer();
     const slash = filePath.lastIndexOf("/",);
     return {
       ok: true,
-      file: new File([buf,], slash >= 0 ? filePath.slice(slash + 1,) : filePath,),
+      file: new File(
+        [buf,],
+        slash >= 0 ? filePath.slice(slash + 1,) : filePath,
+        mime ? { type: mime, } : undefined,
+      ),
     };
   } catch (error) {
-    return { ok: false, error: `Cannot read ${filePath}: ${(error as Error).message}`, };
+    return { ok: false, error: `Cannot read ${filePath}: ${asError(error,).message}`, };
   }
 }
 
@@ -351,7 +492,7 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
   try {
     const form = new FormData();
     form.append("file", file,);
-    const result = await _fetch<{ id: string }>(`${API_BASE}/api/v1/assets`, {
+    const result = await fetchJson<{ id: string }>(`${resolveApiBase(API_BASE,)}/api/v1/assets`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: form,
@@ -374,6 +515,151 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
 
     return { ok: true, assetId: result.data.id, };
   } catch (error) {
-    return { ok: false, error: `Network error uploading: ${(error as Error).message}`, };
+    return { ok: false, error: `Network error uploading: ${asError(error,).message}`, };
   }
+}
+
+/**
+ * Upload a local audio file as a chat voice note via multipart
+ * POST /api/v1/chats/:id/voice-notes (audio-mime allowlist; an explicit
+ * mime is required — the backend 422s an empty/unknown type, which is why
+ * `readUploadFile` receives `voiceNoteMime(trimmed)` here).
+ *
+ * ponytail: transcription deferred — no WAV transcode (web `blobToWav`) or
+ * ffmpeg step in the TUI; the file uploads as-is and the caller sends it as
+ * a mic attachment. Add a transcode only if non-WAV sources must transcribe.
+ * @param host - the chat widget (for its chat id + token)
+ * @param filePath - local path to upload (path argument only; no picker or
+ *   `~` expansion, parity with `/upload`)
+ * @returns the new asset id, or the error line to render
+ */
+export async function uploadVoiceNote(host: ChatHost, filePath: string,): Promise<UploadResult> {
+  const trimmed = filePath.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Usage: /voice-note <path> — upload a local audio file as a voice note.", };
+  }
+
+  if (!host.chatId) {
+    return { ok: false, error: "No active chat. Create or select a chat first.", };
+  }
+
+  const read = await readUploadFile(trimmed, voiceNoteMime(trimmed,),);
+  if (!read.ok) {
+    return read;
+  }
+
+  try {
+    const form = new FormData();
+    form.append("file", read.file,);
+    const result = await fetchJson<{ id: string }>(
+      `${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(host.chatId,)}/voice-notes`,
+      {
+        method: "POST",
+        auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
+        body: form,
+        handle401: false,
+        timeout: host.sendTimeoutMs,
+      },
+    );
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.status !== undefined
+          ? `Voice-note upload failed (HTTP ${result.status})`
+          : `Network error uploading voice note: ${result.error.message}`,
+      };
+    }
+
+    if (!result.data.id) {
+      return { ok: false, error: "Voice-note upload succeeded but returned no asset id", };
+    }
+
+    return { ok: true, assetId: result.data.id, };
+  } catch (error) {
+    return { ok: false, error: `Network error uploading voice note: ${asError(error,).message}`, };
+  }
+}
+
+/**
+ * Delete one asset via DELETE /api/v1/assets/:id (owner-only; 204, no body).
+ * @param host - the chat widget (for its token)
+ * @param assetId - id of the asset to delete
+ * @returns `{ ok: true }` on 204, or the error line to render
+ */
+export async function deleteAsset(host: ChatHost, assetId: string,): Promise<DeleteResult> {
+  try {
+    const result = await fetchJson<unknown>(
+      `${resolveApiBase(API_BASE,)}/api/v1/assets/${encodeURIComponent(assetId,)}`,
+      {
+        method: "DELETE",
+        auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
+        handle401: false,
+        parseJson: false,
+        timeout: host.sendTimeoutMs,
+      },
+    );
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.status !== undefined
+          ? `Delete failed (HTTP ${result.status})`
+          : `Network error deleting: ${result.error.message}`,
+      };
+    }
+
+    return { ok: true, };
+  } catch (error) {
+    return { ok: false, error: `Network error deleting: ${asError(error,).message}`, };
+  }
+}
+
+/** Minimal asset row returned by GET /api/v1/assets. */
+export interface ChatAsset {
+  id: string;
+  filename: string;
+  mime_type?: string;
+  asset_type?: string;
+  storage_path?: string;
+}
+
+export type ChatAssetsResult =
+  | { ok: true; assets: ChatAsset[] }
+  | { ok: false; error: string };
+
+/**
+ * List assets linked to a chat via GET /api/v1/assets?entity_type=chat&entity_id=...
+ * @param chatId - chat whose linked assets to list
+ * @param sessionToken - bearer token; omit to run anonymous
+ */
+export async function listChatAssets(
+  chatId: string,
+  sessionToken: string | undefined,
+): Promise<ChatAssetsResult> {
+  const query = new URLSearchParams({
+    entity_type: "chat",
+    entity_id: chatId,
+    pageSize: "200",
+  },);
+
+  const result = await fetchJson<{ data?: ChatAsset[] }>(
+    `${resolveApiBase(API_BASE,)}/api/v1/assets?${query.toString()}`,
+    {
+      method: "GET",
+      auth: sessionToken ? { sessionToken, } : undefined,
+      handle401: false,
+    },
+  );
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.status !== undefined
+        ? `Failed to load assets (HTTP ${result.status})`
+        : `Network error loading assets: ${result.error.message}`,
+    };
+  }
+
+  return { ok: true, assets: Array.isArray(result.data.data,) ? result.data.data : [], };
 }

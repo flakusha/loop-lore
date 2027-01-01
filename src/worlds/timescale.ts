@@ -23,9 +23,12 @@
  * every epoch change (and on default-row creation) so `listEpochs` can
  * report distinct epochs with the instant each began.
  */
+import { sql, } from "kysely";
 import type { Kysely, Selectable, } from "kysely";
 import type { DB, } from "../db/schema";
 import type { WorldTimescale, } from "../db/schema-story";
+import { withTransaction, } from "../db/transaction";
+import { insertUnique, } from "../db/upsert-helpers";
 import { getLogger, } from "../logger";
 import { findWorld, } from "./lookup";
 
@@ -134,30 +137,36 @@ export function createTimescaleService(db: Kysely<DB>, options: TimescaleOptions
     }
 
     const stamp = now().toISOString();
-    await db.insertInto("world_timescale",).values({
-      id: crypto.randomUUID(),
-      world_id: worldId,
-      epoch: DEFAULT_EPOCH,
-      scale_size: DEFAULT_SCALE_SIZE,
-      advanced_minutes: 0,
-      anchor_at: stamp,
-      created_at: stamp,
-      updated_at: stamp,
-    },).execute();
+    const created = await withTransaction(db, async (trx,) => {
+      // A concurrent first-touch (two advances racing the absent row) inserts
+      // twice without ON CONFLICT DO NOTHING; the loser skips and both re-read
+      // below. Only the applied insert appends the first-seen history entry.
+      const outcome = await insertUnique(trx, "world_timescale", {
+        id: crypto.randomUUID(),
+        world_id: worldId,
+        epoch: DEFAULT_EPOCH,
+        scale_size: DEFAULT_SCALE_SIZE,
+        advanced_minutes: 0,
+        anchor_at: stamp,
+        created_at: stamp,
+        updated_at: stamp,
+      }, ["world_id",],);
 
-    await db
-      .insertInto("world_timescale_history",)
-      .values({ id: crypto.randomUUID(), world_id: worldId, epoch: DEFAULT_EPOCH, changed_at: stamp, },)
-      .execute();
+      if (outcome === "inserted") {
+        await trx
+          .insertInto("world_timescale_history",)
+          .values({ id: crypto.randomUUID(), world_id: worldId, epoch: DEFAULT_EPOCH, changed_at: stamp, },)
+          .execute();
+      }
+
+      return trx
+        .selectFrom("world_timescale",)
+        .selectAll()
+        .where("world_id", "=", worldId,)
+        .executeTakeFirstOrThrow();
+    },);
 
     getLogger().debug("created default world_timescale row", { worldId, epoch: DEFAULT_EPOCH, },);
-
-    const created = await db
-      .selectFrom("world_timescale",)
-      .selectAll()
-      .where("world_id", "=", worldId,)
-      .executeTakeFirstOrThrow();
-
     return created;
   }
 
@@ -209,19 +218,23 @@ export function createTimescaleService(db: Kysely<DB>, options: TimescaleOptions
       }
 
       if (Object.keys(update,).length > 0) {
-        update.updated_at = now().toISOString();
-        await db.updateTable("world_timescale",).set(update,).where("world_id", "=", worldId,).execute();
-        if (update.epoch !== undefined && update.epoch !== current.epoch) {
-          await db
-            .insertInto("world_timescale_history",)
-            .values({
-              id: crypto.randomUUID(),
-              world_id: worldId,
-              epoch: update.epoch,
-              changed_at: update.updated_at,
-            },)
-            .execute();
-        }
+        const updatedAt = now().toISOString();
+        update.updated_at = updatedAt;
+        const nextEpoch = update.epoch;
+        await withTransaction(db, async (trx,) => {
+          await trx.updateTable("world_timescale",).set(update,).where("world_id", "=", worldId,).execute();
+          if (nextEpoch !== undefined && nextEpoch !== current.epoch) {
+            await trx
+              .insertInto("world_timescale_history",)
+              .values({
+                id: crypto.randomUUID(),
+                world_id: worldId,
+                epoch: nextEpoch,
+                changed_at: updatedAt,
+              },)
+              .execute();
+          }
+        },);
       }
 
       return ensureRow(worldId,);
@@ -244,14 +257,25 @@ export function createTimescaleService(db: Kysely<DB>, options: TimescaleOptions
 
       const row = await ensureRow(worldId,);
       const worldMinutes = realMinutes * row.scale_size;
-      const advancedMinutes = row.advanced_minutes + worldMinutes;
+      // SQL-side increment: a read-modify-write here loses concurrent advances
+      // (conditions ticks race manual advances on busy worlds). The re-read
+      // after the UPDATE returns the post-increment clock.
       await db
         .updateTable("world_timescale",)
-        .set({ advanced_minutes: advancedMinutes, updated_at: now().toISOString(), },)
+        .set({
+          advanced_minutes: sql<number>`advanced_minutes + ${worldMinutes}`,
+          updated_at: now().toISOString(),
+        },)
         .where("world_id", "=", worldId,)
         .execute();
 
-      return { worldMinutes, advancedMinutes, scaleSize: row.scale_size, epoch: row.epoch, };
+      const updated = await ensureRow(worldId,);
+      return {
+        worldMinutes,
+        advancedMinutes: updated.advanced_minutes,
+        scaleSize: updated.scale_size,
+        epoch: updated.epoch,
+      };
     },
 
     /**

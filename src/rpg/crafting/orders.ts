@@ -16,10 +16,10 @@
  * payment from requester to crafter.
  */
 import { type Kysely, type Selectable, sql, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import type { QualityLevel, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { CraftingOrders, } from "../../db/schema-crafting";
+import { withTransaction, } from "../../db/transaction";
 import { TradeService, } from "../../services/trade";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { CraftingProcessService, type CraftResult, } from "./process";
@@ -86,8 +86,7 @@ export class CraftingOrderService {
 
   /**
    * Open a new crafting commission in the `open` state. Returns the new order id.
-   * @param input
-   * @returns the id of the newly created order
+   * @throws {Error} if quantity is not a positive integer or payment is negative
    */
   async placeOrder(input: PlaceOrderInput,): Promise<string> {
     // Service-level guards: a zero/negative quantity or a negative payment
@@ -166,8 +165,7 @@ export class CraftingOrderService {
   /**
    * Fulfil an accepted order: run the recipe as the requester, transfer the
    * offered payment from requester to crafter, then mark the order fulfilled.
-   * @param orderId
-   * @returns the craft attempt id on success, or the reason it could not be fulfilled
+   * @throws {Error} when the transaction itself fails (the order stays accepted and retryable)
    */
   async fulfillOrder(orderId: string,): Promise<FulfillResult> {
     const order = await this.db.selectFrom("crafting_orders",)

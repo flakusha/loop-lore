@@ -5,6 +5,7 @@ import type { Kysely, } from "kysely";
 import { CancelReason, CancelSource, GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
+import { asError, } from "../../utils";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
 import { activeGenerations, chatToAttempt, updateAttemptStatus, } from "../cancellation-tracker";
 import { scheduleBufferCleanup, StreamBuffer, } from "../stream-buffer";
@@ -54,7 +55,7 @@ export async function streamCancelCleanup(deps: {
   // Cancel metadata from the thrown error when available; fall back to a
   // generic user cancel for bare AbortError (client disconnect / external
   // abort carries no reason).
-  const err = error as Error;
+  const err = asError(error,);
   const isCancelledError = err instanceof GenerationCancelledError;
   const cancelReason = isCancelledError ? err.reason : CancelReason.UserCancel;
   const cancelSource = isCancelledError ? err.source : CancelSource.User;

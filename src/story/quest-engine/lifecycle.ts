@@ -10,10 +10,36 @@
 import { randomUUID, } from "node:crypto";
 import { QuestCategory, QuestProgressStatus, QuestStatus, QuestType, } from "../../db/enums";
 import { questStatusMachine, } from "../../db/enums-story/quests";
+import { withTransaction, } from "../../db/transaction";
 import { emitMemoryEvent, MEMORY_EVENT_QUEST_OPENED, } from "../../memory/events";
+import { jsonParseOr, } from "../../utils";
 import { serializeOrThrow, transitionQuestStatus, } from "../shared/story-utils";
 import type { QuestConfig, QuestReward, } from "../types";
 import type { QuestState, } from "./types";
+
+/** Thrown when a quest is missing or in a status that cannot be accepted. */
+export class QuestStateError extends Error {
+  /**
+   * @param message - static domain message safe for the client
+   * @param code - `not_found` or `invalid_state`
+   */
+  constructor(message: string, readonly code: "not_found" | "invalid_state",) {
+    super(message,);
+    this.name = "QuestStateError";
+  }
+}
+
+/** Thrown when an offered quest's prerequisites are not all completed in the same world. */
+export class QuestPrerequisitesError extends Error {
+  /**
+   * @param questId
+   * @param missing
+   */
+  constructor(questId: string, missing: string[],) {
+    super(`Quest ${questId} requires completed prerequisites: ${missing.join(", ",)}`,);
+    this.name = "QuestPrerequisitesError";
+  }
+}
 
 /**
  * Create a new quest
@@ -31,6 +57,8 @@ import type { QuestState, } from "./types";
  * @param params.deadline
  * @param params.rewards
  * @param params.narrativeHooks
+ * @param params.giverActorId - actor offering the quest; set (and not self-assigned) creates it `offered`
+ * @param params.assigneeActorId - actor the quest is offered to
  * @returns {Promise<string>}
  */
 export async function createQuest(
@@ -48,9 +76,15 @@ export async function createQuest(
     deadline?: string;
     rewards?: QuestReward;
     narrativeHooks?: { progress: number; narrative: string }[];
+    giverActorId?: string;
+    assigneeActorId?: string;
   },
 ): Promise<string> {
   const id = randomUUID();
+  // Offered only when someone else gives it: a self-assigned quest (no giver,
+  // or giver === assignee) starts active, preserving pre-offer behaviour.
+  const selfAssigned = !params.giverActorId || params.giverActorId === params.assigneeActorId;
+  const initialStatus = selfAssigned ? questStatusMachine.def.initial : QuestStatus.Offered;
   await state.db
     .insertInto("quests",)
     .values({
@@ -61,7 +95,9 @@ export async function createQuest(
       description: params.description,
       type: params.type,
       category: params.category ?? QuestCategory.Side,
-      status: questStatusMachine.def.initial,
+      status: initialStatus,
+      giver_actor_id: params.giverActorId ?? null,
+      assignee_actor_id: params.assigneeActorId ?? null,
       priority: params.priority ?? 0,
       config: serializeOrThrow(params.config, "config",),
       progress: 0,
@@ -82,6 +118,73 @@ export async function createQuest(
   },);
 
   return id;
+}
+
+/**
+ * Accept an offered quest, binding the assignee when given. Single-shot CAS
+ * on `status = offered`: a concurrent/second accept updates zero rows and,
+ * when the quest is already active, returns false (idempotent) instead of
+ * throwing. Progress rows (rare before acceptance) revive to active.
+ * @param state
+ * @param questId
+ * @param assigneeActorId
+ * @returns true when this call transitioned offered -> active
+ * @throws {Error} When the quest does not exist or is not acceptable
+ */
+export async function acceptQuest(
+  state: QuestState,
+  questId: string,
+  assigneeActorId?: string,
+): Promise<boolean> {
+  const row = await state.db.selectFrom("quests",).select("status",).where("id", "=", questId,).executeTakeFirst();
+  if (!row) { throw new QuestStateError(`Quest ${questId} not found`, "not_found",); }
+  if (row.status === QuestStatus.Active) { return false; }
+  if (row.status !== QuestStatus.Offered) {
+    throw new QuestStateError(`Quest ${questId} is ${row.status}, cannot accept`, "invalid_state",);
+  }
+
+  return withTransaction(state.db, async (trx,) => {
+    const quest = await trx
+      .selectFrom("quests",)
+      .select(["world_id", "config",],)
+      .where("id", "=", questId,)
+      .executeTakeFirst();
+
+    if (!quest) { return false; }
+
+    const prereqs = (jsonParseOr(quest.config, {},) as QuestConfig).prerequisites ?? [];
+    if (prereqs.length > 0) {
+      const unique = [...new Set(prereqs,),];
+      const completed = await trx
+        .selectFrom("quests",)
+        .select("id",)
+        .where("id", "in", unique,)
+        .where("world_id", "=", quest.world_id,)
+        .where("status", "=", QuestStatus.Completed,)
+        .execute();
+
+      if (completed.length !== unique.length) {
+        const done = new Set(completed.map((r,) => r.id),);
+        throw new QuestPrerequisitesError(questId, unique.filter((id,) => !done.has(id,)),);
+      }
+    }
+
+    const updated = await trx
+      .updateTable("quests",)
+      .set({ status: QuestStatus.Active, ...(assigneeActorId ? { assignee_actor_id: assigneeActorId, } : {}), },)
+      .where("id", "=", questId,)
+      .where("status", "=", QuestStatus.Offered,)
+      .executeTakeFirst();
+
+    if (Number(updated.numUpdatedRows ?? 0,) === 0) { return false; }
+    await trx.updateTable("quest_progress",).set({ status: QuestProgressStatus.Active, },).where(
+      "quest_id",
+      "=",
+      questId,
+    ).execute();
+
+    return true;
+  },);
 }
 
 /**

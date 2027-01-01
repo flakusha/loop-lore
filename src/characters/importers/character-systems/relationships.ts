@@ -29,7 +29,14 @@ export async function importRelationships(
   if (!data) { return; }
   const relationshipsService = RelationshipsService(db,);
 
-  for (const rel of data) {
+  // Parsed JSON is untrusted: a non-array section must not abort the import
+  // (TS casts make it look like an array).
+  const relationships = Array.isArray(data,) ? data : [];
+  if (!Array.isArray(data,)) {
+    result.errors.push("Skipped malformed relationships: expected a list.",);
+  }
+
+  for (const rel of relationships) {
     try {
       const existing = await relationshipsService.getRelationship(
         actorId,
@@ -43,6 +50,7 @@ export async function importRelationships(
           standing: rel.standing as number,
           trust: rel.trust as number,
           familiarity: rel.familiarity as number,
+          isBidirectional: rel.isBidirectional as boolean,
           metadata: rel.metadata as Record<string, unknown>,
         },);
       } else {

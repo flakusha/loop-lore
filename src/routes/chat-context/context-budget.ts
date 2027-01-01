@@ -20,6 +20,7 @@ import {
   suggestTrims,
 } from "../../chat";
 import type { ContextSection, } from "../../chat";
+import { loadGroupParticipantIds, } from "../../chat/service/prompt-participants";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveProvider, } from "../../generation/providers/registry";
@@ -63,20 +64,20 @@ export async function assembleBudgetSections(
     const resolved = await resolveProvider({ config, db: database, },);
     // Match the manual-generate route's wiring (handler.ts): include group
     // participants so the `groupParticipantsSection` token cost is reflected
-    // in the per-section breakdown. `chat_participants` is joined with
-    // `actors` to filter users out by `actor_type <> 'user'`. The
-    // generating `actorId` is excluded so the section's "others" semantics
-    // match the real prompt assembly contract.
-    const participantRows = await database
-      .selectFrom("chat_participants",)
-      .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
-      .select("chat_participants.actor_id",)
-      .where("chat_participants.chat_id", "=", chatId,)
-      .where("actors.actor_type", "<>", "user",)
-      .where("chat_participants.actor_id", "<>", actorId,)
-      .execute();
+    // in the per-section breakdown. Only group chats contribute participants.
+    const chatTypeRow = await database
+      .selectFrom("chats",)
+      .select("type",)
+      .where("id", "=", chatId,)
+      .executeTakeFirst();
 
-    const groupParticipantIds = participantRows.map((row,) => row.actor_id);
+    const groupParticipantIds = await loadGroupParticipantIds(
+      database,
+      chatId,
+      actorId,
+      chatTypeRow?.type === "group",
+    );
+
     const assembled = await new PromptAssembler(database,).assemble({
       actorId,
       chatId,
@@ -86,6 +87,9 @@ export async function assembleBudgetSections(
       userId: userId ?? undefined,
       groupParticipantIds,
       task: "chat-reply",
+      // A stats GET must not write memory stats, cooldowns, audit rows or
+      // lore activation stamps (CM-advisor-side-effects).
+      readOnly: true,
     },);
 
     return {

@@ -14,6 +14,7 @@
  * drop table - no `Math.random` anywhere in this module. Types live in
  * ./bestiary-types and are re-exported here; this file is the import surface.
  */
+import { mulberry32, } from "../autonomy/rng";
 import { jsonStringifyOr, uid, } from "../utils";
 import type {
   DespawnExpiredOptions,
@@ -87,16 +88,39 @@ export async function listMonsterTemplates(
   return scoped.orderBy("name", "asc",).execute();
 }
 
+/** Thrown when a spawn targets a location outside its world. */
+export class LocationWorldMismatchError extends Error {
+  /**
+   * @param locationId
+   * @param worldId
+   */
+  constructor(locationId: string, worldId: string,) {
+    super(`spawnMonster: location ${locationId} does not belong to world ${worldId}`,);
+    this.name = "LocationWorldMismatchError";
+  }
+}
+
 /**
  * Place one instance of a template at a location.
  * @param options
  * @returns the stored spawn row.
  * @throws {Error} When `territory.radius` is negative - the DB CHECK would
  *   reject it anyway, and a bad radius is a caller bug worth naming.
+ * @throws {LocationWorldMismatchError} When the location does not exist in `worldId`.
  */
 export async function spawnMonster(options: SpawnMonsterOptions,): Promise<MonsterSpawnRow> {
   const { db, worldId, locationId, templateId, territory, now, despawnAt = null, } = options;
   if (territory.radius < 0) { throw new Error("spawnMonster: territory radius must be >= 0",); }
+
+  const location = await db
+    .selectFrom("locations",)
+    .select("world_id",)
+    .where("id", "=", locationId,)
+    .executeTakeFirst();
+
+  if (!location || location.world_id !== worldId) {
+    throw new LocationWorldMismatchError(locationId, worldId,);
+  }
 
   const row: MonsterSpawnRow = {
     id: uid(),
@@ -116,14 +140,15 @@ export async function spawnMonster(options: SpawnMonsterOptions,): Promise<Monst
 }
 
 /**
- * Remove every spawn whose `despawn_at` has passed.
+ * Remove every spawn in the given world whose `despawn_at` has passed.
  * @param options
  * @returns how many rows were removed.
  */
 export async function despawnExpired(options: DespawnExpiredOptions,): Promise<number> {
-  const { db, now, } = options;
+  const { db, worldId, now, } = options;
   const result = await db
     .deleteFrom("monster_spawns",)
+    .where("world_id", "=", worldId,)
     .where("despawn_at", "is not", null,)
     .where("despawn_at", "<=", now.toISOString(),)
     .executeTakeFirst();
@@ -202,16 +227,4 @@ export function rollMonsterLoot(options: RollMonsterLootOptions,): LootRoll[] {
   }
 
   return drops;
-}
-
-/** Mulberry32 PRNG - returns a uniform [0, 1) stream from an integer seed. */
-function mulberry32(seed: number,): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1,);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61,);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

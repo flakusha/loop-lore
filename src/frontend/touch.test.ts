@@ -8,8 +8,11 @@
  * element that records addEventListener/removeEventListener types and replays
  * synthetic touch events (focus.test.ts convention).
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { hapticFeedback, onLongPress, onPinch, onPull, onSwipe, onTap, } from "./touch";
+
+// Serial: tests swap globalThis matchMedia/getSelection/timers per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type Listener = (event: unknown,) => void;
 

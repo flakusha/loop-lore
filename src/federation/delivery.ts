@@ -11,17 +11,24 @@
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { DB, } from "../db/schema";
+import { ModerationHook, } from "../generation/hooks/moderation-hook";
 import { type ContentCipher, } from "./cipher";
 import { type ContentEnvelope, openEnvelope, } from "./envelope";
 import { type PeerPost, } from "./peer-fetch";
 import { advanceReservation, } from "./sharing";
 
-/** Delivery outcome. */
-export type DeliveryVerdict = "stored" | "stale";
+/** Delivery outcome. `rejected` = moderated at ingest, never recorded. */
+export type DeliveryVerdict = "stored" | "stale" | "rejected";
+
+// Stateless keyword scanner: `detectModerationFlags` reads only the shared
+// keyword tables, so one instance serves every delivery.
+const moderationScanner = new ModerationHook();
 
 /**
- * Receive a pushed envelope: decrypt, verify integrity, and apply
- * last-writer-wins against the deliveries record. Higher clock wins;
+ * Receive a pushed envelope: decrypt, verify integrity, moderate the
+ * plaintext (a `severe` verdict returns `rejected` before anything is
+ * recorded), and apply last-writer-wins against the deliveries record.
+ * Higher clock wins;
  * clock ties break toward the lexicographically smaller hash. A stored
  * delivery confirms its reservation (reserved → pushed → confirmed).
  * @param database Receiver database handle.
@@ -37,7 +44,21 @@ export async function receiveDelivery(
   cipher: ContentCipher,
   opts: { reservationId?: string } = {},
 ): Promise<DeliveryVerdict> {
-  await openEnvelope(envelope, cipher,);
+  const plaintext = await openEnvelope(envelope, cipher,);
+  // Moderate inbound text before it is recorded anywhere: the same
+  // `severe` verdict the generation moderation hook suppresses on.
+  // Binary payloads (not valid UTF-8) carry no text to classify.
+  let text: string | null = null;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, },).decode(plaintext,);
+  } catch {
+    text = null;
+  }
+
+  if (text !== null && moderationScanner.detectModerationFlags(text,)?.severity === "severe") {
+    return "rejected";
+  }
+
   const existing = await database
     .selectFrom("mesh_deliveries",)
     .select(["clock", "content_hash",],)
@@ -71,8 +92,9 @@ export async function receiveDelivery(
     .execute();
 
   if (opts.reservationId !== undefined) {
-    await advanceReservation(database, opts.reservationId, "pushed",);
-    await advanceReservation(database, opts.reservationId, "confirmed",);
+    const bound = { origin: envelope.origin, hash: envelope.hash, size: envelope.size, };
+    await advanceReservation(database, { id: opts.reservationId, next: "pushed", bound, },);
+    await advanceReservation(database, { id: opts.reservationId, next: "confirmed", bound, },);
   }
 
   return "stored";

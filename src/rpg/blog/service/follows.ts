@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { uid, } from "../../../utils.js";
 import type { BlogFollowRow, } from "./types";
 
@@ -13,7 +14,7 @@ import type { BlogFollowRow, } from "./types";
  * @returns {Promise<BlogFollowRow>}
  */
 export async function follow(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   followerId: string,
   authorId: string,
 ): Promise<BlogFollowRow> {
@@ -35,7 +36,7 @@ export async function follow(
  * @returns {Promise<boolean>}
  */
 export async function unfollow(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   followerId: string,
   authorId: string,
 ): Promise<boolean> {
@@ -54,7 +55,7 @@ export async function unfollow(
  * @returns {Promise<string[]>}
  */
 export async function getFollowers(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   authorId: string,
 ): Promise<string[]> {
   const rows = await db
@@ -73,7 +74,7 @@ export async function getFollowers(
  * @returns {Promise<boolean>}
  */
 export async function isFollowing(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   followerId: string,
   authorId: string,
 ): Promise<boolean> {
@@ -94,7 +95,7 @@ export async function isFollowing(
  * @returns {Promise<{ following: boolean; }>}
  */
 export async function getFollowStatus(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   followerId: string,
   authorId: string,
 ): Promise<{ following: boolean }> {

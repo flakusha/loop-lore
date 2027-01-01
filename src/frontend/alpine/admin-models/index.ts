@@ -7,6 +7,7 @@ import { fineTuneState, } from "./fine-tune";
 import { newsState, } from "./news";
 import { pluginState, } from "./plugins";
 import { providerState, } from "./providers";
+import { rankingState, } from "./ranking";
 import { roleState, } from "./roles";
 import { sdState, } from "./sd";
 import type { ModelsState, } from "./types";
@@ -25,6 +26,7 @@ export const adminModels = {
   ...pluginState,
   ...sdState,
   ...capabilitiesState,
+  ...rankingState,
   ...fineTuneState,
   ...comparisonState,
   ...newsState,

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// size-allow: 275
+import { safeResponseJson, } from "../../utils";
+import { reduceSelection, } from "./chat-utils/selection";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -12,10 +16,12 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
   _renameChatId: "",
   _renameChatName: "",
   selectedChats: [] as string[],
+  _chatSelectionAnchorId: null as string | null,
+  _chatBulkBusy: false,
 
   async deleteChat(chatId: string, event: Event,) {
     log.info("deleteChat", { chatId, },);
-    if (!confirm("Delete this chat and all its messages?",)) { return; }
+    if (!confirm(t("chats.confirmDeleteChat",),)) { return; }
     event.stopImmediatePropagation();
     const button = event.currentTarget as HTMLElement | null;
     try {
@@ -35,7 +41,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
 
         this.$dispatch?.("show-toast", { type: "success", message: t("toasts.chatDeleted",), },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedDeleteChat",), },);
       }
     } catch {
@@ -80,7 +90,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
         Alpine.store("ui",).showRenameModal = false;
         this.$dispatch?.("show-toast", { type: "success", message: t("toasts.chatRenamed",), },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedRenameChat",), },);
       }
     } catch {
@@ -114,13 +128,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
     }
   },
 
-  toggleChatSelection(chatId: string,) {
-    const idx = this.selectedChats.indexOf(chatId,);
-    if (idx === -1) {
-      this.selectedChats.push(chatId,);
-    } else {
-      this.selectedChats.splice(idx, 1,);
-    }
+  toggleChatSelection(chatId: string, shiftKey = false,) {
+    const visibleIds = this.chats.map((c,) => c.id);
+    const next = reduceSelection(this.selectedChats, this._chatSelectionAnchorId, visibleIds, shiftKey, chatId,);
+    this.selectedChats = next.ids;
+    this._chatSelectionAnchorId = next.anchor;
   },
 
   async batchArchive() {
@@ -143,7 +155,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
           message: t("toasts.archivedCount", { count: String(ids.length,), },),
         },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedArchive",), },);
       }
     } catch {
@@ -152,9 +168,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
   },
 
   async batchDelete() {
-    const ids = this.selectedChats;
+    if (this._chatBulkBusy) { return; }
+    const ids = [...this.selectedChats,];
     if (ids.length === 0) { return; }
     if (!confirm(t("modals.deleteChatsCount", { count: String(ids.length,), },),)) { return; }
+    this._chatBulkBusy = true;
     try {
       const res = await apiFetch("/api/v1/chats/batch/delete", {
         method: "POST",
@@ -163,11 +181,14 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
+        const data = await safeResponseJson(res,) as { succeeded?: string[] } | null;
+        const succeeded = data?.succeeded ?? ids;
+        const succeededSet = new Set(succeeded,);
         const filtered: typeof this.chats = [];
-        for (const c of this.chats) { if (!ids.includes(c.id,)) { filtered.push(c,); } }
+        for (const c of this.chats) { if (!succeededSet.has(c.id,)) { filtered.push(c,); } }
         this.chats = filtered;
-        this.selectedChats = [];
-        if (this.activeChat && ids.includes(this.activeChat,)) {
+        this.selectedChats = this.selectedChats.filter((id,) => !succeededSet.has(id,));
+        if (this.activeChat && succeededSet.has(this.activeChat,)) {
           this.activeChat = null;
           this.activeChatName = t("chats.welcomeTitle",);
           this.messages = [];
@@ -176,14 +197,20 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
 
         this.$dispatch?.("show-toast", {
           type: "success",
-          message: t("toasts.deletedCount", { count: String(ids.length,), },),
+          message: t("toasts.deletedCount", { count: String(succeeded.length,), },),
         },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedDelete",), },);
       }
     } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorDeletingChats",), },);
+    } finally {
+      this._chatBulkBusy = false;
     }
   },
 
@@ -210,7 +237,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
           message: t("toasts.exportedCount", { count: String(ids.length,), },),
         },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedExport",), },);
       }
     } catch {
@@ -241,7 +272,11 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
           message: t("toasts.exportedCount", { count: String(ids.length,), },),
         },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedExport",), },);
       }
     } catch {
@@ -257,7 +292,7 @@ export const chatManagement: Partial<ChatState> & ThisType<ChatState> = {
         await this.loadChats();
         this.$dispatch?.("show-toast", { type: "success", message: t("toasts.chatUnarchived",), },);
       } else {
-        const err = await res.json().catch(() => ({} as { error?: string })) as { error?: string };
+        const err = (await safeResponseJson(res,) ?? ({} as { error?: string })) as { error?: string };
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedUnarchiveChat",), },);
       }
     } catch {

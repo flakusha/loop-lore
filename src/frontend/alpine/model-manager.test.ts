@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
+import "./i18n.test-helper";
 import { type CatalogModel, } from "./model-catalog";
 import { downloadModel, type DownloadOpts, } from "./model-downloader";
 import { createModelManager, } from "./model-manager";
@@ -185,12 +186,13 @@ describe("model-manager", () => {
     expect(manager.usageBytes,).toBe(0,);
   });
 
-  test("formatSize covers B through GB", async () => {
+  test("formatSize covers B through TB", async () => {
     const manager = createModelManager({ store: createMemoryStore(), },);
     expect(manager.formatSize(512,),).toBe("512 B",);
     expect(manager.formatSize(2048,),).toBe("2.0 KB",);
     expect(manager.formatSize(3_145_728,),).toBe("3.0 MB",);
-    expect(manager.formatSize(2_147_483_648,),).toBe("2.00 GB",);
+    expect(manager.formatSize(2_147_483_648,),).toBe("2.0 GB",);
+    expect(manager.formatSize(1_099_511_627_776,),).toBe("1.0 TB",);
   });
 });
 
@@ -226,5 +228,68 @@ describe("model-manager download policy", () => {
     await manager.downloadCatalogEntry("m1",);
     expect(manager.error,).toBe("Model downloads are disabled on this instance.",);
     expect(called,).toBe(0,);
+  });
+});
+
+describe("model-manager source gating", () => {
+  const hfEntry: CatalogModel = {
+    ...CATALOG[0]!,
+    id: "hf-only",
+    files: [{ name: "a.onnx", url: "https://huggingface.co/onnx-community/m/resolve/main/a.onnx", },],
+  };
+
+  const msEntry: CatalogModel = {
+    ...CATALOG[0]!,
+    id: "ms-mirror",
+    files: [{
+      name: "a.onnx",
+      url: "https://huggingface.co/onnx-community/m/resolve/main/a.onnx",
+      alternateUrls: {
+        modelscope: "https://modelscope.cn/api/v1/models/onnx-community/m/repo?Revision=master&FilePath=a.onnx",
+      },
+    },],
+  };
+
+  test("HF-disabled capability hides HF-only entries and offers only hosted alternates", async () => {
+    const seen: { url: string }[] = [];
+    const manager = createModelManager({
+      loadCatalog: async () => [hfEntry, msEntry,],
+      loadCapability: async () => ({
+        downloadsAllowed: true,
+        enabledSources: { huggingface: false, modelscope: true, },
+        defaultSource: "modelscope",
+      }),
+      store: createMemoryStore(),
+      download: cannedDownload(seen, "abc",),
+      digest: async () => "sha",
+    },);
+
+    await manager.init();
+    expect(manager.catalog.map((model,) => model.id),).toEqual(["ms-mirror",],);
+    expect(manager.catalog[0]?.files[0]?.url,).toContain("modelscope.cn",);
+    expect(manager.catalogError,).toBeNull();
+
+    await manager.downloadCatalogEntry("hf-only",);
+    expect(manager.error,).toBe("Catalog entry is no longer listed.",);
+    expect(seen,).toEqual([],);
+
+    await manager.downloadCatalogEntry("ms-mirror",);
+    expect(seen.map((call,) => call.url),).toEqual([
+      "https://modelscope.cn/api/v1/models/onnx-community/m/repo?Revision=master&FilePath=a.onnx",
+    ],);
+  });
+
+  test("OpenFace-only and metadata-only Hugging Bay show an unavailable catalog state", async () => {
+    for (const enabledSources of [["openface",], ["huggingbay",],] as const) {
+      const manager = createModelManager({
+        loadCatalog: async () => [hfEntry, msEntry,],
+        loadCapability: async () => ({ downloadsAllowed: true, enabledSources, }),
+        store: createMemoryStore(),
+      },);
+
+      await manager.init();
+      expect(manager.catalog,).toEqual([],);
+      expect(manager.catalogError,).toBe("Model catalog unavailable — direct URL download still works.",);
+    }
   });
 });

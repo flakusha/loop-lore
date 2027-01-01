@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "./i18n.test-helper";
 import { chatSeenMethods, } from "./chat-seen";
 import type { Message, } from "./types";
 
@@ -39,6 +40,7 @@ interface SeenCtx {
   _seenPopoverX: number;
   _seenPopoverY: number;
   _seenPopoverViewers: SeenStateRow[];
+  _seenPopoverController?: AbortController;
   dispatched: { event: string; detail: unknown }[];
   $dispatch: (event: string, detail?: unknown,) => void;
   loadMessageSeen: (msgId: string,) => Promise<void>;
@@ -268,6 +270,81 @@ describe("chatSeenMethods.initSeenPopover", () => {
       expect(ctx._seenPopoverX,).toBe(0,);
       expect(ctx._seenPopoverY,).toBe(8,);
       expect(ctx._seenPopoverViewers,).toEqual([],);
+    } finally {
+      doc.document.addEventListener = original;
+    }
+  });
+
+  test("teardown aborts the listener: dispatch after abort does not open the popover", () => {
+    const doc = globalThis as unknown as {
+      document: {
+        addEventListener: (
+          type: string,
+          cb: (e: unknown,) => void,
+          opts?: { signal?: AbortSignal },
+        ) => void;
+      };
+    };
+
+    const original = doc.document.addEventListener;
+    const captured: Array<{ cb: (e: unknown,) => void; signal?: AbortSignal }> = [];
+    doc.document.addEventListener = (_type, cb, opts,) => {
+      captured.push({ cb, signal: opts?.signal, },);
+    };
+
+    try {
+      const ctx = buildCtx();
+      chatSeenMethods.initSeenPopover!.call(ctx,);
+      expect(captured,).toHaveLength(1,);
+      expect(captured[0]!.signal?.aborted,).toBe(false,);
+
+      ctx._seenPopoverController!.abort();
+      // Mirror the DOM's AbortSignal dispatch semantics.
+      for (const entry of captured) {
+        if (!entry.signal?.aborted) { entry.cb({ detail: null, },); }
+      }
+
+      expect(ctx._seenPopoverOpen,).toBe(false,);
+      expect(ctx._seenPopoverViewers,).toEqual([],);
+    } finally {
+      doc.document.addEventListener = original;
+    }
+  });
+
+  test("double init leaves exactly one live listener", () => {
+    const doc = globalThis as unknown as {
+      document: {
+        addEventListener: (
+          type: string,
+          cb: (e: unknown,) => void,
+          opts?: { signal?: AbortSignal },
+        ) => void;
+      };
+    };
+
+    const original = doc.document.addEventListener;
+    const captured: Array<{ cb: (e: unknown,) => void; signal?: AbortSignal }> = [];
+    doc.document.addEventListener = (_type, cb, opts,) => {
+      captured.push({ cb, signal: opts?.signal, },);
+    };
+
+    try {
+      const ctx = buildCtx();
+      chatSeenMethods.initSeenPopover!.call(ctx,);
+      chatSeenMethods.initSeenPopover!.call(ctx,);
+      expect(captured,).toHaveLength(2,);
+      expect(captured[0]!.signal?.aborted,).toBe(true,);
+      expect(captured[1]!.signal?.aborted,).toBe(false,);
+
+      let calls = 0;
+      for (const entry of captured) {
+        if (!entry.signal?.aborted) {
+          calls++;
+          entry.cb({ detail: null, },);
+        }
+      }
+
+      expect(calls,).toBe(1,);
     } finally {
       doc.document.addEventListener = original;
     }

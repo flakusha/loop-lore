@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * external-tools.ts — rtk and lean-ctx exposed as harness tools.
+ *
+ * The assistant must not reinvent shell output filtering or anchored file
+ * edits. These definitions delegate to the installed binaries through argv
+ * only (no shell string), scrub loop-lore secrets from the child env, and
+ * rely on `executePluginTool` for path scoping and the timeout; model-visible
+ * role gating happens in the generation tool loop.
+ * Registration is opt-in via LOOP_LORE_EXTERNAL_TOOLS=1: a production chat
+ * server must not expose repository file editing by default.
+ *
+ * Process execution lives in external-tools-spawn.ts; this module keeps the
+ * tool definitions and re-exports the spawn surface for existing importers.
+ */
+import type { ToolDefinition, ToolResult, } from "../plugins/types";
+import { jsonStringifyOr, } from "../utils";
+import {
+  DEFAULT_TIMEOUT_MS,
+  errorResult,
+  type ExternalToolOptions,
+  runExternal,
+  toResult,
+} from "./external-tools-spawn";
+import { scopedSpawnOptions, } from "./tool-scope";
+
+export type {
+  CappedRead,
+  ExternalProcess,
+  ExternalSpawn,
+  ExternalSpawnOptions,
+  ExternalToolOptions,
+} from "./external-tools-spawn";
+export {
+  DEFAULT_TIMEOUT_MS,
+  errorResult,
+  MAX_EXTERNAL_OUTPUT_BYTES,
+  readCappedText,
+} from "./external-tools-spawn";
+
+/** Env flag that registers these tools and their prompt catalog section. */
+export const EXTERNAL_TOOLS_ENV = "LOOP_LORE_EXTERNAL_TOOLS";
+
+/** Explicit vendored binaries (VENDOR tier): no npm dependency, no silent fallback. */
+export const VENDOR_COMMANDS = { rtk: "rtk", leanCtx: "lean-ctx", } as const;
+
+/** Canonical tool names — referenced by the prompt catalog and tests. */
+export const RTK_RUN = "rtk_run";
+export const CTX_CALL = "ctx_call";
+
+/** Read-only rtk subcommands; mutating/proxy runners are intentionally absent. */
+export const RTK_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  "read",
+  "grep",
+  "rg",
+  "find",
+  "ls",
+  "tree",
+  "diff",
+  "json",
+  "wc",
+  "status",
+  "gain",
+],);
+
+/** lean-ctx MCP tools safe to expose; shell/execute/index/session are absent. */
+export const CTX_TOOLS: ReadonlySet<string> = new Set([
+  "ctx_read",
+  "ctx_patch",
+  "ctx_glob",
+  "ctx_search",
+  "ctx_tree",
+  "ctx_delta",
+  "ctx_compose",
+  "ctx_callgraph",
+  "ctx_graph",
+],);
+
+const MAX_CTX_ARGS_BYTES = 32 * 1024;
+
+/**
+ * Whether the operator opted into external tools.
+ * @param env - env to inspect (defaults to the process environment)
+ * @returns true only for the exact value "1".
+ */
+export function externalToolsEnabled(env: NodeJS.ProcessEnv = process.env,): boolean {
+  return env[EXTERNAL_TOOLS_ENV] === "1";
+}
+
+/**
+ * Build the argv for one lean-ctx MCP tool call — the single calling
+ * convention shared by ctx_call and sandbox_run.
+ * @param tool - the lean-ctx tool name
+ * @param json - the serialized tool arguments
+ * @param cwd - the project root handed to lean-ctx
+ * @returns the argv array (never a shell string)
+ */
+export function ctxCallArgv(tool: string, json: string, cwd: string,): string[] {
+  return [VENDOR_COMMANDS.leanCtx, "call", tool, "--project-root", cwd, "--json", json,];
+}
+
+/**
+ * Run one lean-ctx MCP tool through the argv-only spawn path.
+ * @param tool - the lean-ctx tool name
+ * @param args - the tool arguments
+ * @param options - the shared external tool options
+ * @param signal - abort signal from the execution context
+ * @returns the tool result — an error result when the child fails
+ */
+export async function runCtxTool(
+  tool: string,
+  args: unknown,
+  options: ExternalToolOptions,
+  signal?: AbortSignal,
+): Promise<ToolResult> {
+  const json = jsonStringifyOr(args,);
+  if (json.length > MAX_CTX_ARGS_BYTES) {
+    return errorResult(`args exceed ${MAX_CTX_ARGS_BYTES} bytes`,);
+  }
+
+  return toResult(tool, await runExternal(ctxCallArgv(tool, json, options.cwd ?? process.cwd(),), options, signal,),);
+}
+
+/** Build the rtk tool. Read-only subcommands only; argv never passes a shell. */
+export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefinition {
+  return {
+    name: RTK_RUN,
+    description:
+      "Run a read-only rtk command on repository source or text documents. Pass an argv array whose first item is a read-only rtk subcommand (read, grep, rg, find, ls, tree, diff, json, wc, status, gain). Never invent a shell or file-read tool.",
+    parameters: {
+      type: "object",
+      properties: {
+        argv: {
+          type: "array",
+          items: { type: "string", },
+          minItems: 1,
+          description: "rtk subcommand followed by literal arguments.",
+        },
+      },
+      required: ["argv",],
+      additionalProperties: false,
+    },
+    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    handler: async (params, ctx,): Promise<ToolResult> => {
+      const argv = params.argv;
+      if (
+        !Array.isArray(argv,) || argv.length === 0 ||
+        !argv.every((item,) => typeof item === "string")
+      ) {
+        return errorResult("argv must be a non-empty array of strings",);
+      }
+
+      if (!RTK_SUBCOMMANDS.has(argv[0]!,)) {
+        return errorResult(`rtk subcommand "${argv[0]}" is not allowed`,);
+      }
+
+      try {
+        return toResult(
+          "rtk",
+          await runExternal([VENDOR_COMMANDS.rtk, ...argv,], scopedSpawnOptions(options, ctx,), ctx?.signal,),
+        );
+      } catch (error) {
+        return errorResult(error instanceof Error ? error.message : String(error,),);
+      }
+    },
+  };
+}
+
+/** Build the lean-ctx tool. Args are forwarded verbatim to `lean-ctx call`. */
+export function createCtxCallTool(options: ExternalToolOptions = {},): ToolDefinition {
+  return {
+    name: CTX_CALL,
+    description:
+      "Call one lean-ctx MCP tool for structured source/text work: ctx_read, ctx_patch, ctx_glob, ctx_search, ctx_tree, ctx_delta, ctx_compose, ctx_callgraph or ctx_graph. Pass {tool, args}; anchored hashes come from a prior ctx_read. Never invent a raw file-write tool.",
+    parameters: {
+      type: "object",
+      properties: {
+        tool: { type: "string", enum: [...CTX_TOOLS,], },
+        args: {
+          type: "object",
+          description: "Arguments for the selected lean-ctx tool.",
+        },
+      },
+      required: ["tool", "args",],
+      additionalProperties: false,
+    },
+    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    handler: async (params, ctx,): Promise<ToolResult> => {
+      const tool = params.tool;
+      const args = params.args;
+      if (typeof tool !== "string" || !CTX_TOOLS.has(tool,)) {
+        return errorResult(`lean-ctx tool ${String(tool,)} is not allowed`,);
+      }
+
+      if (args === null || typeof args !== "object" || Array.isArray(args,)) {
+        return errorResult("args must be an object",);
+      }
+
+      try {
+        return await runCtxTool(tool, args, scopedSpawnOptions(options, ctx,), ctx?.signal,);
+      } catch (error) {
+        return errorResult(error instanceof Error ? error.message : String(error,),);
+      }
+    },
+  };
+}
+
+/** Default definitions used by the core plugin registration. */
+export const rtkRunTool = createRtkRunTool();
+export const ctxCallTool = createCtxCallTool();

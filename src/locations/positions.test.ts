@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { createTestDb, resetTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
-import { ActorPositionService, } from "./positions";
+import { ActorPositionError, ActorPositionService, } from "./positions";
 import { TravelRouteService, } from "./routes";
 
 let testDb: TestDb;
@@ -81,6 +81,24 @@ describe("ActorPositionService", () => {
     await expect(svc.setPosition("actor-3", a, b,),).rejects.toThrow(/share a world/,);
   });
 
+  test("denials carry typed error tags (404 vs 400)", async () => {
+    const svc = new ActorPositionService(testDb.db,);
+    const worldId = await makeWorld();
+    const loc = await makeLoc(worldId, "settlement", "static", "tagged",);
+
+    const missing = await svc.setPosition("actor-9", randomUUID(), randomUUID(),).catch((e: unknown,) => e);
+    expect(missing,).toBeInstanceOf(ActorPositionError,);
+    expect((missing as ActorPositionError).tag,).toBe("actor-location-not-found",);
+
+    const otherWorld = await makeWorld();
+    const other = await makeLoc(otherWorld, "settlement", "static", "other",);
+    const mismatch = await svc.setPosition("actor-9", loc, other,).catch((e: unknown,) => e);
+    expect((mismatch as ActorPositionError).tag,).toBe("actor-world-mismatch",);
+
+    const notTransport = await svc.deriveForTransport("actor-9", loc,).catch((e: unknown,) => e);
+    expect((notTransport as ActorPositionError).tag,).toBe("invalid-transport",);
+  });
+
   test("clearPosition removes the row", async () => {
     const svc = new ActorPositionService(testDb.db,);
     const worldId = await makeWorld();
@@ -109,5 +127,27 @@ describe("ActorPositionService", () => {
     const pos = await positions.getPosition("npc-1",);
     expect(pos!.physicalLocationId,).toBe(ship,);
     expect(pos!.spatialLocationId,).toBe(portB,);
+  });
+
+  test("propagateTransportArrival moves riders' spatial only, batched", async () => {
+    const svc = new ActorPositionService(testDb.db,);
+    const worldId = await makeWorld();
+    const ship = await makeLoc(worldId, "transport", "free", "ship",);
+    const portA = await makeLoc(worldId, "transit", "static", "portA",);
+    const portB = await makeLoc(worldId, "transit", "static", "portB",);
+    await svc.setPosition("rider-1", ship, portA,);
+    await svc.setPosition("rider-2", ship, portA,);
+    await svc.setPosition("bystander", portA, portA,);
+
+    const updated = await svc.propagateTransportArrival(ship, portB,);
+
+    expect(updated,).toBe(2,);
+    const r1 = await svc.getPosition("rider-1",);
+    const r2 = await svc.getPosition("rider-2",);
+    const bystander = await svc.getPosition("bystander",);
+    expect(r1!.physicalLocationId,).toBe(ship,);
+    expect(r1!.spatialLocationId,).toBe(portB,);
+    expect(r2!.spatialLocationId,).toBe(portB,);
+    expect(bystander!.spatialLocationId,).toBe(portA,);
   });
 });

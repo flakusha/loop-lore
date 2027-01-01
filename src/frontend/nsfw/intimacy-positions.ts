@@ -61,7 +61,7 @@ export function sectionShell(testId: string,): HTMLElement {
 export function phaseTitle(key: string,): HTMLElement {
   const title = document.createElement("h4",);
   title.className = "nsfw-title";
-  title.textContent = t(key,);
+  title.textContent = t(key,); // i18n-dynamic-key
   return title;
 }
 

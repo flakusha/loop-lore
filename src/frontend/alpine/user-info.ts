@@ -8,6 +8,7 @@
  * (it only stores user info in Alpine state).
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -23,7 +24,9 @@ async function loadUserInfo(): Promise<void> {
   try {
     const res = await apiFetch("/api/v1/auth/me",);
     if (!res.ok) { return; }
-    const user = (await res.json()) as {
+    const parsed = await safeResponseJson(res,) as any;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    const user = parsed as {
       display_name?: string;
       username?: string;
       role?: string;

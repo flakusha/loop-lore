@@ -23,6 +23,12 @@
  *     character remains `targetUserId` (this is the character the gate
  *     decided about — a follow-up column would be cleaner but is out of
  *     scope for this fix).
+ *   - fail-open-1218 — the da08f1b fail-closed policy is narrowed back to
+ *     fail-open for INFRASTRUCTURE failures only: a DB error now logs and
+ *     audits `verdict_unavailable` and lets the content through, matching
+ *     the pre-generation consent gate (`src/routes/messages/guards.ts`).
+ *     Content decisions stay fail-closed (unknown ratings map to
+ *     NSFW_EXTREME in `nsfw-rating.ts`).
  */
 import { callAux, } from "../../aux-pipeline";
 import { getLogger, } from "../../logger";
@@ -96,7 +102,8 @@ export class NsfwHook implements HookHandler {
     log.debug("nsfw-hook: checking content against policy", { policy: _context.nsfwPolicy, },);
 
     // Resolve effective NSFW setting (per-chat > per-world > user pref).
-    // DB error or missing prefs → fail closed (was fail-open, see da08f1b).
+    // DB error → fail open + audit `verdict_unavailable` (infrastructure
+    // failure, not a content verdict; mirrors the consent gate).
     let effectiveSource = "user_preference";
     try {
       const svc = this.getModService(_context,);
@@ -120,23 +127,29 @@ export class NsfwHook implements HookHandler {
         };
       }
     } catch (error) {
-      // DB unavailable or query failed: audit as admin_emergency_block and
-      // refuse the content. No silent fall-through to a permissive policy.
+      // Infrastructure failure (DB unavailable / query failed), not a content
+      // decision: fail open like the pre-generation consent gate, but never
+      // silently - the error is logged and `verdict_unavailable` is audited.
       log.error(
-        "nsfw-hook: effective-NSFW lookup failed; failing closed",
+        "nsfw-hook: effective-NSFW lookup failed; failing open",
         error instanceof Error ? error : new Error(String(error,),),
       );
 
-      await logGateDecision(_context, "blocked", "admin_emergency_block", {
+      await logGateDecision(_context, "allowed", "verdict_unavailable", {
         error: String(error,),
       },);
 
       return {
         handled: true,
         eventType: "nsfw_gate",
-        data: { nsfwLevel: "blocked_by_error", blocked: true, actorId: _context.actorId, chatId: _context.chatId, },
-        suppressContent: true,
-        reason: "NSFW gate lookup failed; content blocked as defense-in-depth.",
+        data: {
+          nsfwLevel: "verdict_unavailable",
+          blocked: false,
+          allowed: true,
+          actorId: _context.actorId,
+          chatId: _context.chatId,
+        },
+        reason: "NSFW gate lookup failed; content allowed (verdict unavailable).",
       };
     }
 

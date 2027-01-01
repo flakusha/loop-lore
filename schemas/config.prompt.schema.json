@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "loop-lore-config.prompt.schema.json",
+  "title": "Loop Lore Prompt Config",
+  "description": "Domain-specific configuration for prompt",
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "object",
+      "description": "Prompt-assembly token budgets",
+      "properties": {
+        "loreTokenBudget": {
+          "type": "integer",
+          "default": 1024,
+          "description": "Token budget for the world-lore prompt section (128-8192); constant entries are pinned, the rest compete by priority"
+        },
+        "memoryTokenBudget": {
+          "type": "integer",
+          "default": 1024,
+          "description": "Token budget for injected memories (128-8192); pinned memories are never dropped"
+        },
+        "itemsTokenBudget": {
+          "type": "integer",
+          "default": 1024,
+          "description": "Token budget for the carried/visible items prompt section (128-8192); lines beyond the cap are dropped in render order"
+        },
+        "recommendedContextTokens": {
+          "type": "integer",
+          "default": 0,
+          "description": "Desired chat context window in tokens (0 = follow the registered model window; 1024-2000000 caps it explicitly; 32K fallback when the model window is unknown)"
+        },
+        "loreMaxCandidates": {
+          "type": "integer",
+          "default": 1000,
+          "description": "Maximum lore entries loaded per section before budget admission"
+        },
+        "loreMaxSteerings": {
+          "type": "integer",
+          "default": 5,
+          "description": "Maximum steering entries injected per prompt"
+        },
+        "loreMaxConvergentEvents": {
+          "type": "integer",
+          "default": 10,
+          "description": "Maximum convergent timeline events injected per prompt"
+        },
+        "memoryFetchLimit": {
+          "type": "integer",
+          "default": 50,
+          "description": "Maximum candidate memories fetched for the speaking actor"
+        },
+        "memoryOtherParticipantLimit": {
+          "type": "integer",
+          "default": 5,
+          "description": "Maximum candidate memories fetched per non-speaking participant"
+        },
+        "memorySemanticWindowMessages": {
+          "type": "integer",
+          "default": 5,
+          "description": "Recent messages embedded as the semantic-recall query"
+        },
+        "memorySemanticMinScore": {
+          "type": "number",
+          "default": 0.3,
+          "description": "Minimum cosine score for a semantically recalled memory (0-1)"
+        },
+        "compactionModelRole": {
+          "type": "string",
+          "enum": [
+            "aux",
+            "general"
+          ],
+          "default": "aux",
+          "description": "Model role for LLM context compaction summaries (aux = cheap)"
+        },
+        "compactionStrategy": {
+          "type": "string",
+          "enum": [
+            "summarize",
+            "sliding",
+            "truncate"
+          ],
+          "default": "summarize",
+          "description": "History compaction strategy: summarize (fold older turns into a summary), truncate (drop older turns), or sliding (drop oldest until under threshold)"
+        },
+        "compactionKeepLast": {
+          "type": "integer",
+          "default": 10,
+          "description": "Most-recent messages preserved verbatim when compacting (0-1000)"
+        },
+        "compactionThreshold": {
+          "type": "number",
+          "default": 0.85,
+          "description": "Fraction of the token budget at which compaction triggers (0.1-0.99)"
+        },
+        "lorePrefilter": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "off"
+          ],
+          "default": "auto",
+          "description": "FTS5 lore prefilter mode: auto uses the index, off admits loaded candidates under the cap"
+        }
+      },
+      "required": [
+        "loreTokenBudget",
+        "memoryTokenBudget",
+        "itemsTokenBudget",
+        "recommendedContextTokens",
+        "loreMaxCandidates",
+        "loreMaxSteerings",
+        "loreMaxConvergentEvents",
+        "memoryFetchLimit",
+        "memoryOtherParticipantLimit",
+        "memorySemanticWindowMessages",
+        "memorySemanticMinScore",
+        "compactionModelRole",
+        "compactionStrategy",
+        "compactionKeepLast",
+        "compactionThreshold",
+        "lorePrefilter"
+      ]
+    }
+  },
+  "required": []
+}

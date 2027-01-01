@@ -14,6 +14,7 @@
  * steer an in-progress story.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -37,6 +38,9 @@ interface GmGuidanceComponent {
   _gmNewConstraint: string;
   _gmGuidanceLoading: boolean;
   _gmParticipants: { actor_id: string; name: string; display_name?: string; actor_type?: string }[];
+  /** Loader sequence tokens so a stale response can never clobber newer state. */
+  _gmInitToken: number;
+  _gmParticipantsToken: number;
   init(): Promise<void>;
   loadGmParticipants(): Promise<void>;
   addGmConstraint(): void;
@@ -53,6 +57,8 @@ interface GmGuidanceComponent {
     _gmNewConstraint: "",
     _gmGuidanceLoading: false,
     _gmParticipants: [],
+    _gmInitToken: 0,
+    _gmParticipantsToken: 0,
 
     /** Load guidance + participants for the active chat. */
     /**
@@ -61,10 +67,16 @@ interface GmGuidanceComponent {
     async init() {
       const chatId = activeChatId();
       if (!chatId) { return; }
+      const token = ++this._gmInitToken;
+      // A newer init (or a chat switch) supersedes this request's results.
+      const stale = () => token !== this._gmInitToken || activeChatId() !== chatId;
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
+        if (stale()) { return; }
         if (!res.ok) { return; }
-        const chat = await res.json() as { gm_config?: string; mode?: string };
+        const chat = (await safeResponseJson(res,)) as ({ gm_config?: string; mode?: string }) | null;
+        if (stale()) { return; }
+        if (chat === null) { throw new Error("Malformed JSON response",); }
         const config = jsonParseOr<GmConfig>(chat.gm_config ?? "{}", {},);
         this._storyMode = config.storyMode ?? false;
         this._gmGuidance = config.gmGuidance ?? { constraints: [], turnPriority: {}, };
@@ -72,6 +84,7 @@ interface GmGuidanceComponent {
           await this.loadGmParticipants();
         }
       } catch (error) {
+        if (stale()) { return; }
         log.warn("Failed to load GM guidance", { error, },);
       }
     },
@@ -82,15 +95,24 @@ interface GmGuidanceComponent {
     async loadGmParticipants() {
       const chatId = activeChatId();
       if (!chatId) { return; }
+      const token = ++this._gmParticipantsToken;
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
+        // A newer load (or a chat switch) supersedes this request's results.
+        if (token !== this._gmParticipantsToken || activeChatId() !== chatId) { return; }
         if (res.ok) {
-          this._gmParticipants = await res.json() as {
-            actor_id: string;
-            name: string;
-            display_name?: string;
-            actor_type?: string;
-          }[];
+          const parsed = (await safeResponseJson(res,)) as
+            | ({
+              actor_id: string;
+              name: string;
+              display_name?: string;
+              actor_type?: string;
+            }[])
+            | null;
+
+          if (token !== this._gmParticipantsToken || activeChatId() !== chatId) { return; }
+          if (parsed === null) { throw new Error("Malformed JSON response",); }
+          this._gmParticipants = parsed;
         }
       } catch {
         /* ignore */
@@ -155,7 +177,8 @@ interface GmGuidanceComponent {
         if (res.ok) {
           this.$dispatch?.("show-toast", { type: "success", message: t("toasts.gmGuidanceApplied",), },);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.gmGuidanceFailed",), },);
         }
       } catch {

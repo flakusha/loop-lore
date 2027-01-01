@@ -27,146 +27,96 @@
  *
  * @module worktree-scope
  */
-import { realpath, } from "node:fs/promises";
-import { resolve, sep, } from "node:path";
+import {
+  type RepoAccessPrincipal,
+  resolveScopeRoot,
+} from "../integrations/harness/repo-access/principal-scope";
 import { getChildLogger, type Logger, } from "../logger";
-import { resolveReal, } from "../utils/realpath-within";
 import { notifyScopeRootMetadata, resetMetadataHookForTests, } from "./project-metadata/audit";
 import { runGit, } from "./run-context";
+import { PathOutsideScopeError, resolveWithinScope, } from "./scope-path";
+import { walkStringLeaves, } from "./string-leaves";
 
-/** Parameter keys whose string values are treated as filesystem paths. */
-const PATH_PARAM_KEYS: Record<string, true> = {
-  path: true,
-  file: true,
-  filepath: true,
-  file_path: true,
-  filename: true,
-  file_name: true,
-  dir: true,
-  directory: true,
-  dirname: true,
-  dir_path: true,
-};
+// Back-compat surface: the path primitives moved to scope-path.ts so the
+// principal resolver can share them without a module cycle.
+export { isWithinScope, PathOutsideScopeError, resolveWithinScope, } from "./scope-path";
 
 /**
- * A path argument resolves outside the harness worktree root and the call did
- * not escalate. Carries both paths so the refusal names what was refused.
+ * No worktree scope root could be detected and the caller supplied none.
+ * Refuses the tool call instead of confining paths to process.cwd(), which
+ * for a harness launched outside a checkout would silently mean $HOME or /.
+ * Supply an explicit `root` (scope.root) to proceed.
  */
-export class PathOutsideScopeError extends Error {
-  /** The scope root the path was checked against. */
-  readonly root: string;
-  /** The rejected path (already resolved against the root). */
-  readonly target: string;
-
-  /**
-   * @param root - Scope root the path was checked against.
-   * @param target - Rejected resolved path.
-   */
-  constructor(root: string, target: string,) {
+export class ScopeRootUnavailableError extends Error {
+  constructor(reason?: string,) {
     super(
-      `Path "${target}" resolves outside the worktree scope root "${root}" — pass requestRootChange: true to escalate explicitly`,
+      reason === undefined
+        ? "cannot detect the harness worktree scope root — run inside a git checkout or pass an explicit scope root"
+        : `cannot resolve the harness worktree scope root for this principal: ${reason}`,
     );
 
-    this.name = "PathOutsideScopeError";
-    this.root = root;
-    this.target = target;
+    this.name = "ScopeRootUnavailableError";
   }
-}
-
-/**
- * Resolve `target` against `root` and verify it stays inside the root after
- * symlink resolution on both sides. A `../` traversal and a symlink escaping
- * the root both throw; a symlink that stays inside is accepted.
- *
- * A target whose final component does not exist yet (the common create case)
- * is resolved through its nearest EXISTING ancestor: that ancestor is
- * realpath'd and the missing tail re-appended lexically. An intermediate
- * directory symlink therefore cannot smuggle the target outside the root —
- * the ancestor walk lands on the symlinked directory and resolves it — while
- * a legitimately not-yet-created path inside the root stays allowed. Tail
- * components cannot themselves be symlinks: they do not exist.
- * @param root - Scope root (an existing directory).
- * @param target - Path to resolve; absolute or relative to the root.
- * @returns The realpath'd target path, for callers that want to use it.
- * @throws {PathOutsideScopeError} When the real target escapes the real root.
- */
-export async function resolveWithinScope(root: string, target: string,): Promise<string> {
-  const joined = resolve(root, target,);
-  // Kick the root realpath off FIRST so its syscall overlaps the synchronous
-  // nearest-existing-ancestor walk of the target — the two resolutions are
-  // independent (the walk works on the lexical `joined`, not on `realRoot`).
-  const realRootPromise = realpath(root,);
-  const realTarget = resolveReal(joined,);
-  const realRoot = await realRootPromise;
-
-  if (realTarget === null) {
-    // Unreachable while `root` exists: the ancestor walk always reaches the
-    // root, and `realpath(root)` above has already thrown otherwise. Fail
-    // closed rather than guessing.
-    throw new PathOutsideScopeError(realRoot, joined,);
-  }
-
-  assertInside(realRoot, realTarget,);
-  return realTarget;
-}
-
-/**
- * Boolean convenience around {@link resolveWithinScope}.
- * @param root - Scope root.
- * @param target - Path to check.
- * @returns True when the target resolves inside the root (nearest-existing-
- *   ancestor realpath on both sides).
- */
-export async function isWithinScope(root: string, target: string,): Promise<boolean> {
-  try {
-    await resolveWithinScope(root, target,);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Throw unless `target` equals `root` or lives underneath it.
- * @throws {PathOutsideScopeError} When the target escapes the root.
- */
-function assertInside(root: string, target: string,): void {
-  if (target === root || target.startsWith(`${root}${sep}`,)) { return; }
-  throw new PathOutsideScopeError(root, target,);
 }
 
 /** Inputs for {@link assertParamsWithinScope}. */
 export interface ScopeGuardInput {
   /** Tool name, for the escalation log line. */
   toolName: string;
-  /** Handler parameters; only path-named string values are inspected. */
+  /** Handler parameters; every string leaf is checked as a potential path. */
   params: Record<string, unknown>;
   /** Scope root. Defaults to the detected git worktree root; when detection
-   * fails (no checkout, git unavailable) it falls back to the process cwd,
-   * warning once. */
+   * fails (no checkout, git unavailable) the call is refused with
+   * {@link ScopeRootUnavailableError} unless a root is passed explicitly. */
   root?: string;
+  /**
+   * The SERVER-resolved principal this call runs as, when the auth seam
+   * minted one. It selects the scope root per principal kind through the
+   * repo-access resolver; `root` then only participates for the user kinds
+   * (pass-through). A principal-shaped key inside `params` is inert data and
+   * is never read. Omitted = back-compat git-toplevel default.
+   */
+  principal?: RepoAccessPrincipal;
   /** Explicit escalation: allow outside-scope paths and log the crossing. */
   requestRootChange?: boolean;
+  /**
+   * The thread-bound subject the call is attributed to (a harness thread's
+   * id). It rides the escalation audit line so a reviewer can attribute the
+   * crossing; it is never a secret.
+   */
+  subject?: string;
 }
 
 /**
- * Guard every path-bearing parameter of one tool invocation. Non-path
- * arguments (and path-named non-string values) are untouched.
+ * Guard every string leaf of one tool invocation as a potential path. A
+ * plugin handler can pass any argument to `fs`, so a key name is not a
+ * security boundary: `content`, `query`, and nested values are resolved too.
  * @param input - see {@link ScopeGuardInput}.
- * @throws {PathOutsideScopeError} When a path escapes the scope and the call
- *   did not set `requestRootChange`.
+ * @throws {PathOutsideScopeError} When a string escapes the scope, or the
+ *   params are too deep to verify, and the call did not set `requestRootChange`.
+ * @throws {ScopeRootUnavailableError} When no root was supplied and detection
+ *   failed (no checkout or git unavailable), or the server-resolved principal
+ *   is not entitled to a root.
  */
 export async function assertParamsWithinScope(input: ScopeGuardInput,): Promise<void> {
-  const root = input.root ?? detectScopeRoot();
+  const root = input.principal === undefined
+    ? input.root ?? detectScopeRoot()
+    : await resolvePrincipalScopeRoot(input.principal, input.root,);
+
+  const strings = walkStringLeaves(input.params, 6, false, false,);
+  if (strings.truncated) {
+    throw new PathOutsideScopeError(root, "params too deep to verify",);
+  }
+
   // Sequential BY DESIGN (not an async-parallelism miss): the FIRST offending
   // path must be the one reported, and escalation warnings keep their
   // parameter order — parallel rejections would make both nondeterministic.
-  for (const [key, value,] of Object.entries(input.params,)) {
-    if (PATH_PARAM_KEYS[key.toLowerCase()] !== true || typeof value !== "string") { continue; }
+  for (const value of strings.leaves) {
     try {
       await resolveWithinScope(root, value,);
     } catch (error) {
       if (input.requestRootChange === true) {
-        logEscalation(input.toolName, key, value,);
+        logEscalation(input.toolName, paramKeyFor(input.params, value,), value, root, input.subject,);
         continue;
       }
 
@@ -175,15 +125,44 @@ export async function assertParamsWithinScope(input: ScopeGuardInput,): Promise<
   }
 }
 
+/**
+ * Scope root for a server-resolved principal, resolved per kind by the
+ * repo-access resolver (user/user-worktree pass through `explicitRoot`;
+ * internal-service is the repo worktree root; external-agent is confined to
+ * its assigned `tree/` worktree).
+ * @param principal - server-resolved principal (never from params)
+ * @param explicitRoot - explicit root, honoured only for the user kinds
+ * @returns the resolved absolute scope root
+ * @throws {ScopeRootUnavailableError} When the resolver refuses a root.
+ */
+async function resolvePrincipalScopeRoot(
+  principal: RepoAccessPrincipal,
+  explicitRoot: string | undefined,
+): Promise<string> {
+  const resolution = await resolveScopeRoot(principal, explicitRoot,);
+  if (!resolution.ok) {
+    throw new ScopeRootUnavailableError(resolution.message,);
+  }
+
+  return resolution.root;
+}
+
+/** Name the top-level key carrying `value` for the escalation log. */
+function paramKeyFor(params: Record<string, unknown>, value: string,): string {
+  for (const [key, candidate,] of Object.entries(params,)) {
+    if (candidate === value) { return key; }
+  }
+
+  return "param";
+}
+
 /** Memoized detected worktree root — the process never changes repos mid-run. */
 let detectedRoot: string | null = null;
 
-/** Set after the first detection failure so the fallback warns only once. */
-let detectionWarned = false;
-
 /**
  * Detector for the default scope root. Returning "" or throwing signals
- * detection failure (the caller warns once and falls back to cwd).
+ * detection failure; the caller refuses the tool call, never falling back to
+ * the process cwd (D10 A, operator-approved 2026-12-13).
  */
 type ScopeRootDetector = () => string;
 
@@ -198,9 +177,10 @@ let scopeRootDetector: ScopeRootDetector = defaultScopeRootDetector;
  * worktree root, not the raw process cwd — a harness launched from a
  * subdirectory must still have its paths judged against the worktree, and
  * one launched outside any checkout must not silently gain `$HOME` as its
- * scope. Detection failure falls back to the process cwd (the historical
- * behavior) with a single warning through the escalation logger seam.
+ * scope. Detection failure refuses the call; callers must pass an explicit
+ * `root` instead of relying on process.cwd().
  * @returns Absolute scope root.
+ * @throws {ScopeRootUnavailableError} When no root can be detected.
  */
 function detectScopeRoot(): string {
   if (detectedRoot !== null) { return detectedRoot; }
@@ -209,7 +189,7 @@ function detectScopeRoot(): string {
   try {
     detected = scopeRootDetector();
   } catch {
-    // No checkout / no git — fall through to the cwd fallback.
+    // No checkout / no git — fail closed below, never cwd.
   }
 
   if (detected !== "") {
@@ -223,25 +203,27 @@ function detectScopeRoot(): string {
     return detectedRoot;
   }
 
-  if (!detectionWarned) {
-    detectionWarned = true;
-    const log = logSource();
-    log?.warn("worktree scope root detection failed; confining paths to process.cwd()", {
-      cwd: process.cwd(),
-    },);
-  }
-
-  return process.cwd();
+  throw new ScopeRootUnavailableError();
 }
 
 /** One structured warn per escalated path. Never console — the app logger. */
-function logEscalation(toolName: string, key: string, value: string,): void {
+function logEscalation(
+  toolName: string,
+  key: string,
+  value: string,
+  root: string,
+  subject?: string,
+): void {
   const log = logSource();
   log?.warn("tool escalated outside worktree scope via requestRootChange", {
     tool: toolName,
     param: key,
     path: value,
-    root: process.cwd(),
+    root,
+    // The thread-bound subject rides the audit line so a reviewer can
+    // attribute the crossing to the thread that asked for it. It is absent
+    // (not null) when the caller has no thread.
+    ...(subject === undefined ? {} : { subject, }),
   },);
 }
 
@@ -274,14 +256,12 @@ export function resetScopeLogSourceForTests(): void {
 }
 
 /**
- * Forget the detected scope root and the one-shot detection-failure warning.
- * Test-only seam: suites exercising root detection reset between tests so a
- * memoized root (or a silenced warning) cannot leak across tests in one
- * process (parallel-safe contract).
+ * Forget the detected scope root. Test-only seam: suites exercising root
+ * detection reset between tests so a memoized root cannot leak across tests
+ * in one process (parallel-safe contract).
  */
 export function resetScopeRootForTests(): void {
   detectedRoot = null;
-  detectionWarned = false;
   resetMetadataHookForTests();
 }
 

@@ -5,7 +5,7 @@
  * Prompt-section budget resolution (1.0.0 THEME 4 AC5).
  *
  * Composes the global clamped `prompt.loreTokenBudget` /
- * `prompt.memoryTokenBudget` config with the per-world context-share
+ * `prompt.memoryTokenBudget` / `prompt.itemsTokenBudget` config with the per-world context-share
  * ratio (`worlds.prompt_budget_ratio`, migration 101):
  *
  *   effective = clamp(configBudget * worldRatio)
@@ -17,12 +17,16 @@
  * baseline until a ratio is set.
  */
 import type { Kysely, } from "kysely";
+import { getConfigValue, } from "../../admin/config";
+import { EDITABLE_SYSTEM_CONFIG_KEYS, } from "../../config/sections/menu-data";
 import { effectivePromptBudget, } from "../../config/sections/prompt";
+import { resolveRagConfig, } from "../../config/sections/rag";
 import type { DB, } from "../../db/schema";
+import { toNumberOr, } from "../../utils/parse-number";
 import type { AssembleContext, } from "./types";
 
 /** Prompt sections whose token budget honours the per-world ratio. */
-export type BudgetSection = "lore" | "memory";
+export type BudgetSection = "lore" | "memory" | "items" | "rag";
 
 /**
  * Read the world's context-share ratio; neutral (1) when the chat has no
@@ -58,9 +62,24 @@ export async function resolveSectionBudget(
   ctx: Pick<AssembleContext, "db" | "chat" | "config">,
   section: BudgetSection,
 ): Promise<number> {
-  const base = section === "lore"
+  const configured = section === "lore"
     ? ctx.config?.prompt?.loreTokenBudget
-    : ctx.config?.prompt?.memoryTokenBudget;
+    : section === "memory"
+    ? ctx.config?.prompt?.memoryTokenBudget
+    : section === "items"
+    ? ctx.config?.prompt?.itemsTokenBudget
+    : resolveRagConfig(ctx.config?.rag,).maxTokens;
+
+  // Rag and items budgets have no editable system-config key; config is their only source.
+  const key = section === "lore"
+    ? EDITABLE_SYSTEM_CONFIG_KEYS.loreTokenBudget
+    : section === "memory"
+    ? EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget
+    : undefined;
+
+  const stored = key !== undefined ? await getConfigValue(ctx.db, key,) : undefined;
+  const parsed = stored ? toNumberOr(stored, Number.NaN,) : undefined;
+  const base = parsed !== undefined && Number.isFinite(parsed,) ? parsed : configured;
 
   const ratio = await worldBudgetRatio(ctx.db, ctx.chat.world_id,);
   return effectivePromptBudget(base, ratio,);

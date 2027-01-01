@@ -2,14 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { extractAuth, } from "../http-utils";
+import { getLogger, } from "../../logger";
+import { ErrorResponse, } from "../../validation/schemas";
+import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
+import { requireWorldOwner, } from "./access";
+import { moveLocationOrError, } from "./location-tree-move";
 import {
   handleCreateLocation,
   handleGetLocation,
   handleListLocations,
   handleUpdateLocation,
 } from "./locations";
+import { handleBulkDeleteLocations, } from "./locations-bulk-delete";
 import { handleDeleteLocation, } from "./locations-delete";
 import { handleMoveLocation, } from "./locations-move";
 import type { HandleOpts, } from "./types";
@@ -25,7 +29,7 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-locations", },)
     .get(
       `${prefix}/worlds/:worldId/locations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const page = Number(ctx.query?.page,) || 1;
         const pageSize = Number(ctx.query?.pageSize,) || 20;
@@ -33,29 +37,27 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
         return handleListLocations(database, ctx.params.worldId as string, page, pageSize, userId, userRole, q,);
       },
       {
-        response: {
-          200: t.Object({
-            data: t.Array(t.Any(),),
-            pagination: t.Object({
-              page: t.Number(),
-              pageSize: t.Number(),
-              total: t.Number(),
-              totalPages: t.Number(),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              data: t.Array(t.Any(),),
+              pagination: t.Object({
+                page: t.Number(),
+                pageSize: t.Number(),
+                total: t.Number(),
+                totalPages: t.Number(),
+              },),
             },),
-          },),
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+          },
           summary: "List locations",
           description: "List locations in a world. Optional q filters by name substring (case-insensitive).",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/locations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleCreateLocation(
           database,
@@ -66,22 +68,22 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
         );
       },
       {
-        response: {
-          201: t.Object({ id: t.String(), },),
-          400: ErrorResponse,
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: {
+            201: t.Object({ id: t.String(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            500: ErrorResponse,
+          },
           summary: "Create location",
           description: "Create a new location in a world.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId/locations/:locId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleGetLocation(
           database,
@@ -92,21 +94,17 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
         );
       },
       {
-        response: {
-          200: t.Any(),
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Any(), },
           summary: "Get location",
           description: "Get a location by ID.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .put(
       `${prefix}/worlds/:worldId/locations/:locId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleUpdateLocation(
           database,
@@ -118,22 +116,17 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
         );
       },
       {
-        response: {
-          200: SuccessResponse,
-          400: ErrorResponse,
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 403: ErrorResponse, },
           summary: "Update location",
           description: "Update a location's properties.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/locations/:locId/move`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleMoveLocation(
           database,
@@ -146,23 +139,23 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         body: t.Object({ newParentId: t.Union([t.String(), t.Null(),],), },),
-        response: {
-          200: SuccessResponse,
-          400: ErrorResponse,
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: {
+            200: t.Object({ ok: t.Boolean(), },),
+            400: ErrorResponse,
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
           summary: "Move location",
           description:
             "Move a location (and its subtree) under a new parent. Rejects self-parents, cycles and cross-world parents with 400.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .delete(
       `${prefix}/worlds/:worldId/locations/:locId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleDeleteLocation(
           database,
@@ -173,16 +166,93 @@ export function locationRoutes(opts: HandleOpts, prefix = "/api",) {
         );
       },
       {
-        response: {
-          204: t.Void(),
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: { 204: t.Void(), 403: ErrorResponse, },
           summary: "Delete location",
           description: "Delete a location from a world.",
           tags: ["Worlds",],
-        },
+        },),
+      },
+    )
+    .post(
+      `${prefix}/worlds/:worldId/locations/batch/delete`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const ids = (ctx.body as { ids: string[] }).ids;
+        return handleBulkDeleteLocations(database, ctx.params.worldId as string, ids,);
+      },
+      {
+        body: t.Object({ ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },), },),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+          summary: "Batch delete locations",
+          description: "Batch delete locations by ID (max 200), reporting per-ID failures.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .post(
+      `${prefix}/worlds/:worldId/locations/batch/reparent`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx,);
+        const worldErr = await requireWorldOwner(database, ctx.params.worldId as string, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const body = ctx.body as { ids: string[]; targetParentId: string | null };
+        const ids = body.ids;
+        const targetParentId = body.targetParentId ?? null;
+        const succeeded: string[] = [];
+        const failed: { id: string; reason: string }[] = [];
+        for (const id of ids) {
+          try {
+            const err = await moveLocationOrError(database, ctx.params.worldId as string, id, targetParentId, [
+              "not-found",
+              "cross-world",
+            ],);
+
+            if (err) { failed.push({ id, reason: "move failed", },); }
+            else { succeeded.push(id,); }
+          } catch (e) {
+            getLogger().error(
+              "Batch reparent failed",
+              e instanceof Error ? e : new Error(String(e,),),
+              { worldId: ctx.params.worldId as string, locationId: id, },
+            );
+
+            failed.push({ id, reason: "move failed", },);
+          }
+        }
+
+        return jsonResponse({ ok: failed.length === 0, succeeded, failed, },);
+      },
+      {
+        body: t.Object({
+          ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },),
+          targetParentId: t.Union([t.String(), t.Null(),],),
+        },),
+        ...routeSpec({
+          response: {
+            200: t.Object({
+              ok: t.Boolean(),
+              succeeded: t.Array(t.String(),),
+              failed: t.Array(t.Object({ id: t.String(), reason: t.String(), },),),
+            },),
+            403: ErrorResponse,
+            422: ErrorResponse,
+          },
+          summary: "Batch reparent locations",
+          description: "Batch reparent locations to a new parent (or root), reporting per-ID failures.",
+          tags: ["Worlds",],
+        },),
       },
     );
 }

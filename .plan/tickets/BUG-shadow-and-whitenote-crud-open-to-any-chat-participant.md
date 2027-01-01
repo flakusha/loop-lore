@@ -9,7 +9,7 @@
 
 
 **Status:** Done
-**Status Note:** already on dev, 2026-09-05
+**Status Note:** already on dev, 2026-09-05. 2026-12-26 re-verified (dev @af2cc666a): `checkChatSettingsAccess` still gates `src/routes/gm-notes/shadow.ts` (import :12, handler :108); Done stands.
 **Priority:** critical
 **Effort:** Medium
 **Epic:** epic-chat-lifecycle-moderation

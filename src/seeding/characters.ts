@@ -17,7 +17,7 @@ import type { SeedCharacter, } from "../config/schema";
 import { ActorType, AgentType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import type { Logger, } from "../logger";
-import { jsonStringifyOr, } from "../utils";
+import { asError, jsonStringifyOr, } from "../utils";
 import { recordSeedAudit, } from "./audit";
 /**
  * Seed characters from config into the database as `actors` rows.
@@ -62,7 +62,7 @@ export async function seedCharacters(
           await adoptExistingActor(database, existing.id, characterId,);
         } catch (error) {
           log.warn(
-            `Could not adopt character "${character.name}" onto stable id ${characterId}: ${(error as Error).message}`,
+            `Could not adopt character "${character.name}" onto stable id ${characterId}: ${asError(error,).message}`,
           );
         }
       }

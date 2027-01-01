@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test, } from "bun:test";
 import { activeGenerations, } from "../cancellation-manager";
 import type { ActiveGeneration, } from "../cancellation-manager";
-import { StreamBuffer, } from "../stream-buffer";
+import { STREAM_THINKING_TYPE, StreamBuffer, } from "../stream-buffer";
 import { flushChunk, recordLastRendered, } from "./stream-flush";
 
 afterEach(() => {
@@ -26,6 +26,40 @@ describe("flushChunk", () => {
     expect(seq,).toBe(0,);
     expect(new TextDecoder().decode(chunks[0],),).toBe("hello",);
     expect(flushChunk(controller, buffer, " world",),).toBe(1,);
+  });
+
+  test("passes the optional markdown text through to the buffer only", () => {
+    const buffer = new StreamBuffer();
+    const chunks: Uint8Array[] = [];
+    const controller = {
+      enqueue: (c: Uint8Array,) => {
+        chunks.push(c,);
+      },
+    } as unknown as ReadableStreamDefaultController;
+
+    flushChunk(controller, buffer, "data: {json}\n\n", "raw markdown",);
+    expect(new TextDecoder().decode(chunks[0],),).toBe("data: {json}\n\n",);
+    expect(buffer.replay()[0]!.text,).toBe("raw markdown",);
+    expect(buffer.replay()[0]!.html,).toBe("data: {json}\n\n",);
+  });
+
+  test("buffers under a dedicated event type when one is passed, bytes unchanged", () => {
+    const buffer = new StreamBuffer();
+    const chunks: Uint8Array[] = [];
+    const controller = {
+      enqueue: (c: Uint8Array,) => {
+        chunks.push(c,);
+      },
+    } as unknown as ReadableStreamDefaultController;
+
+    flushChunk(controller, buffer, "data: {thinking}\n\n", "hmm", STREAM_THINKING_TYPE,);
+    expect(new TextDecoder().decode(chunks[0],),).toBe("data: {thinking}\n\n",);
+    expect(buffer.replay()[0],).toEqual({
+      type: "stream-thinking",
+      html: "data: {thinking}\n\n",
+      text: "hmm",
+      sequence: 0,
+    },);
   });
 });
 

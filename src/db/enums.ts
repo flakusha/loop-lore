@@ -23,13 +23,15 @@
  *               NoteCategory, ModelRole
  *   enums-content: ContentEncoding
  *   enums-federation: PeerWorkloadClass, PeerInstanceKind, PeerAuthMode, PeerLinkKind
- *   enums-generation: GenerationStatus, CancelReason, CancelSource, ChunkAction
+ *   enums-generation: GenerationStatus, CancelReason, CancelSource, ChunkAction,
+ *                    ScenarioStatus, SceneMode, SceneStatus, CutType,
+ *                    FragmentOperation, FragmentStatus
  *   enums-story: TurnType, TurnStatus, QuestType, QuestStatus, QuestProgressStatus,
  *                SyntheticDataType, SyntheticDataStatus, SyntheticTestMode, WorldEventType,
  *                MemoryType, LorePosition, LoreEntryStatus, DifficultyReroll, DifficultyState,
  *                QualityDimension, ItemCategory, ItemRarity, ItemVisibility, PublicationStatus
  *   enums-config: DbType, LogLevel, AgeGateMode, GameMasterType, PolicyType, PolicyIndicatorType,
- *                 PolicySeverity, TransportProtocol, CompressionAlgorithm, TransportErrorCode,
+ *                 PolicySeverity, TransportProtocol, CompressionAlgorithm,
  *                 ResponseCompression, EncryptionCompression, ImageApiFamily, SdModelType,
  *                 XFrameOption, CrossOriginOpenerPolicy, CrossOriginEmbedderPolicy,
  *                 CrossOriginResourcePolicy

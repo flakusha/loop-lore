@@ -11,6 +11,8 @@
  * items-available list, explore = the world editor's explore tab. None of
  * these mutate world state beyond the documented chat move.
  */
+import { safeResponseJson, } from "../../utils";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { fetchWorldJson, } from "./world-fetch";
 import type { WorldChatLite, WorldPageState, } from "./world-types";
@@ -57,15 +59,15 @@ export const locationActions: Partial<WorldPageState> & ThisType<WorldPageState>
       },);
 
       if (res.ok) {
-        showToast("success", "Chat moved",);
+        showToast("success", t("toasts.chatMoved",),);
         await this.loadWorldChats();
         await this.loadTravelStatus();
       } else {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast("error", err.error ?? "Failed to move chat",);
+        const err = (await safeResponseJson(res,) ?? ({})) as { error?: string };
+        showToast("error", err.error ?? t("toasts.failed",),);
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
     } finally {
       this.travelBusy = false;
     }

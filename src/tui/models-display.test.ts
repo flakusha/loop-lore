@@ -6,11 +6,14 @@
  * health segment. Everything here is string work — no terminal needed.
  */
 import { describe, expect, it, } from "bun:test";
-import type { PublicProvider, } from "./models-api";
+import type { ProviderSummary, PublicProvider, ResolvedRole, } from "./models-api";
 import {
   formatConnectionTest,
   formatProviderHealth,
   HEALTH_UNAVAILABLE,
+  providerLine,
+  roleLine,
+  statusMarkup,
 } from "./models-display";
 
 describe("formatProviderHealth", () => {
@@ -56,5 +59,84 @@ describe("formatConnectionTest", () => {
 
   it("falls back to the status word when no error text exists", () => {
     expect(formatConnectionTest({ ok: false, status: "timeout", },),).toBe("{red-fg}timeout{/red-fg}",);
+  });
+});
+
+describe("statusMarkup", () => {
+  const provider = (status: string,): ProviderSummary => ({
+    name: "openai",
+    label: "OpenAI",
+    status,
+    modelCount: 2,
+  });
+
+  it("colors healthy green", () => {
+    expect(statusMarkup(provider("healthy",),),).toBe("{green-fg}healthy{/green-fg}",);
+  });
+
+  it("colors unreachable yellow", () => {
+    expect(statusMarkup(provider("unreachable",),),).toBe("{yellow-fg}unreachable{/yellow-fg}",);
+  });
+
+  it("fails closed to red for unknown and any other status", () => {
+    expect(statusMarkup(provider("unknown",),),).toBe("{red-fg}unknown{/red-fg}",);
+    expect(statusMarkup(provider("down",),),).toBe("{red-fg}down{/red-fg}",);
+  });
+});
+
+describe("roleLine", () => {
+  const role = (overrides: Partial<ResolvedRole> = {},): ResolvedRole => ({
+    role: "chat",
+    provider: "openai",
+    model: "gpt-4o",
+    source: "db",
+    ...overrides,
+  });
+
+  it("pads role and target columns and tags a db override green", () => {
+    expect(roleLine(role(),),).toBe(
+      `{bold}chat${" ".repeat(7,)}{/bold} openai / gpt-4o${" ".repeat(23,)} {green-fg}[db]{/green-fg}`,
+    );
+  });
+
+  it("renders an unset pair and gray config/default source tags", () => {
+    const expectedPrefix = `{bold}general${" ".repeat(4,)}{/bold} (unset)${" ".repeat(31,)}`;
+    expect(roleLine(role({ role: "general", provider: "", model: "", source: "config", },),),).toBe(
+      `${expectedPrefix} {gray-fg}[config]{/gray-fg}`,
+    );
+
+    expect(roleLine(role({ role: "general", provider: "", model: "x", source: "default", },),),).toBe(
+      `${expectedPrefix} {gray-fg}[default]{/gray-fg}`,
+    );
+  });
+});
+
+describe("providerLine", () => {
+  it("renders label, status, model count, latency and red error", () => {
+    const provider: ProviderSummary = {
+      name: "openai",
+      label: "OpenAI",
+      status: "healthy",
+      modelCount: 2,
+      latencyMs: 12,
+      error: "conn refused",
+    };
+
+    expect(providerLine(provider,),).toBe(
+      `OpenAI${" ".repeat(10,)} {green-fg}healthy{/green-fg} 2 model(s)  12ms  {red-fg}conn refused{/red-fg}`,
+    );
+  });
+
+  it("falls back to name when label is empty and omits optional latency/error", () => {
+    const provider: ProviderSummary = {
+      name: "ollama",
+      label: "",
+      status: "unreachable",
+      modelCount: 0,
+    };
+
+    expect(providerLine(provider,),).toBe(
+      `ollama${" ".repeat(10,)} {yellow-fg}unreachable{/yellow-fg} 0 model(s)`,
+    );
   });
 });

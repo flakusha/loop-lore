@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Chat page component (chat.html) — global bootstrap wiring ────
+import { characterDuplicatePrefill, } from "../character-duplicate";
 import { jsonParseOr, } from "../json";
 import { mobileComposer, } from "../mobile-composer";
+import { chatAnalytics, } from "./analytics";
 import { chatState, } from "./bootstrap";
 
 const g = globalThis as Record<string, unknown>;
@@ -31,3 +33,7 @@ globalThis.chatState = chatState;
 // Mobile sticky bottom composer (WIRE-frontend-mobile-sticky-bottom-composer):
 // the partial's x-data="mobileComposer()" resolves it as a component.
 g.mobileComposer = mobileComposer;
+// Per-chat stats block in the character-info panel.
+g.chatAnalytics = chatAnalytics;
+// Character Info Duplicate… action (W05): prefills the existing /duplicate command.
+g.characterDuplicatePrefill = characterDuplicatePrefill;

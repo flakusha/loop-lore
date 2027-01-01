@@ -3,9 +3,14 @@
 
 // ── Admin Approvals tab (admin.html) — character approval queue ──
 
+import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { showToast, } from "../ui";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
+
+let approvalsLoadSeq = 0;
 
 interface PendingReviewRow {
   id: string;
@@ -13,31 +18,38 @@ interface PendingReviewRow {
   owner_id: string | null;
   review_state: string;
   created_at: string;
+  avatar_asset_id: string | null;
 }
 
 export const adminApprovals = {
   pendingReviews: [] as PendingReviewRow[],
   loadingApprovals: false,
+  approvalsError: "",
   rejectionReasons: {} as Record<string, string>,
 
   /**
    * @returns {Promise<void>}
    */
   async loadApprovals() {
+    const seq = ++approvalsLoadSeq;
     this.loadingApprovals = true;
+    this.approvalsError = "";
     try {
       const res = await apiFetch("/api/v1/characters/pending-reviews", {
         headers: { Accept: "application/json", },
       },);
 
-      if (res.ok) {
-        const d = await res.json();
-        this.pendingReviews = d.data || [];
-      }
-    } catch {
-      /* ignore */
+      if (seq !== approvalsLoadSeq) { return; }
+
+      const d = await safeResponseJson(res,) as { data?: PendingReviewRow[] } | null;
+      if (d === null) { throw new Error("Malformed JSON response",); }
+      if (seq !== approvalsLoadSeq) { return; }
+      this.pendingReviews = d.data || [];
+    } catch (error) {
+      if (seq !== approvalsLoadSeq) { return; }
+      this.approvalsError = getThrownErrorMessage(error, t("errors.loadFailed",),);
     } finally {
-      this.loadingApprovals = false;
+      if (seq === approvalsLoadSeq) { this.loadingApprovals = false; }
     }
   },
 
@@ -47,22 +59,17 @@ export const adminApprovals = {
    */
   async approveCharacter(actorId: string,) {
     try {
-      const res = await apiFetch(`/api/v1/characters/${actorId}/approve`, {
+      await apiFetch(`/api/v1/characters/${actorId}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({},),
       },);
 
-      if (res.ok) {
-        showToast("success", "Character approved",);
-        this.rejectionReasons[actorId] = "";
-        this.loadApprovals();
-      } else {
-        const err = await res.json();
-        showToast("error", err.message || "Failed to approve",);
-      }
-    } catch {
-      showToast("error", "Network error",);
+      showToast("success", t("toasts.characterApproved",),);
+      this.rejectionReasons[actorId] = "";
+      this.loadApprovals();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failed",),),);
     }
   },
 
@@ -73,22 +80,17 @@ export const adminApprovals = {
    */
   async rejectCharacter(actorId: string, reason: string,) {
     try {
-      const res = await apiFetch(`/api/v1/characters/${actorId}/reject`, {
+      await apiFetch(`/api/v1/characters/${actorId}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ reason, },),
       },);
 
-      if (res.ok) {
-        showToast("success", "Character rejected",);
-        this.rejectionReasons[actorId] = "";
-        this.loadApprovals();
-      } else {
-        const err = await res.json();
-        showToast("error", err.message || "Failed to reject",);
-      }
-    } catch {
-      showToast("error", "Network error",);
+      showToast("success", t("toasts.characterRejected",),);
+      this.rejectionReasons[actorId] = "";
+      this.loadApprovals();
+    } catch (error) {
+      showToast("error", getThrownErrorMessage(error, t("toasts.failed",),),);
     }
   },
 };

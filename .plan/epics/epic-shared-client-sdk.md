@@ -87,7 +87,7 @@ client instance.
 - [ ] Create `@loop-lore/client` package (shared API client)
 - [ ] Add shared CSS design tokens package
 - [ ] Add TypeScript type tests for all SDKs
-- [ ] Set up monorepo workspace (`packages/`)
+- [x] Set up monorepo workspace (`packages/`) — `package.json:5-7` declares `workspaces: ["packages/*"]` (4 packages); tracked progressively by epic-monorepo-package-separation (its Parent Epic link).
 
 ## Dependencies
 

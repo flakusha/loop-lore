@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Priority Tier:** P3
 **Effort:** Small
@@ -37,8 +37,15 @@ If server or DB has writeconcurrency concerns, add a concurrency limit via `p-li
 
 ## Acceptance Criteria
 
-- [ ] All uploads in parallel
-- [ ] Error in one file does not cancel others
+- [x] All uploads in parallel
+- [x] Error in one file does not cancel others
 
 
 git issue: 32ab8c3
+
+## Resolution
+
+2026-12-19 bookkeeping close of an already-shipped fix (no code change); claim re-verified against dev.
+
+- `src/frontend/alpine/chat-utils/gallery.ts:181` uses `await Promise.allSettled(` over `fileList.map(async (file,) => {` (`:182-227`), with the upload at `:187` and asset link at `:203-207` inside the concurrent map.
+- Per-file `try/catch` at `:186` and `:221-226` plus `Promise.allSettled` isolate a single file failure from the others.

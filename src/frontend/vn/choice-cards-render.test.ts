@@ -8,7 +8,8 @@
  * convention) sufficient for renderChoiceCards' DOM surface.
  */
 import { afterAll, describe, expect, test, } from "bun:test";
-import { renderChoiceCards, } from "./choice-cards-render";
+import { t, } from "../alpine/i18n";
+import { announceChoice, focusInsideContainer, renderChoiceCards, restoreCardFocus, } from "./choice-cards-render";
 
 // ── Fake DOM ────────────────────────────────────────────────────────────────
 
@@ -22,6 +23,10 @@ interface FakeEl {
   attrs: Record<string, string>;
   children: FakeEl[];
   listeners: Record<string, Array<(event?: unknown,) => void>>;
+  tabIndex: number;
+  focusCalls: number;
+  contains(other: FakeEl,): boolean;
+  focus(): void;
   append(...els: FakeEl[]): void;
   replaceChildren(): void;
   addEventListener(type: string, fn: (event?: unknown,) => void,): void;
@@ -40,6 +45,14 @@ function makeEl(tag: string,): FakeEl {
     attrs: {},
     children: [],
     listeners: {},
+    tabIndex: 0,
+    focusCalls: 0,
+    contains(other: FakeEl,) {
+      return el.children.includes(other,);
+    },
+    focus() {
+      el.focusCalls += 1;
+    },
     append(...els: FakeEl[]) {
       el.children.push(...els,);
     },
@@ -60,6 +73,7 @@ function makeEl(tag: string,): FakeEl {
 // Module-scope global write must be handed back in afterAll — later files in
 // the shared bun:test process need the load-time DOM surface.
 const originalDocument = (globalThis as { document?: unknown }).document;
+const body = makeEl("body",);
 (globalThis as unknown as { document: unknown }).document = {
   createElement: (tag: string,) => makeEl(tag,),
   // Superset of tests/setup-globals.ts: real modules (e.g. alpine/htmx.ts)
@@ -67,6 +81,7 @@ const originalDocument = (globalThis as { document?: unknown }).document;
   addEventListener: () => {},
   dispatchEvent: () => true,
   querySelector: () => null,
+  body,
 };
 
 afterAll(() => {
@@ -115,7 +130,7 @@ describe("renderChoiceCards", () => {
     expect(cards[2]!.className,).toBe("vn-choice-card vn-choice-card--selected",);
   });
 
-  test("selected cards are disabled with aria-selected; available are clickable buttons", () => {
+  test("selected cards are disabled with aria-pressed; available are clickable buttons", () => {
     const container = makeEl("div",);
     const calls: string[] = [];
     const choices = [
@@ -128,11 +143,62 @@ describe("renderChoiceCards", () => {
     expect(available!.type,).toBe("button",);
     expect(available!.disabled,).toBe(false,);
     expect(selected!.disabled,).toBe(true,);
-    expect(selected!.attrs["aria-selected"],).toBe("true",);
+    expect(selected!.attrs["aria-pressed"],).toBe("true",);
     // Selected card must not trigger onSelect.
     expect(selected!.listeners["click"],).toBeUndefined();
     available!.listeners["click"]![0]!();
     expect(calls,).toEqual(["av",],);
+  });
+
+  test("re-render restores focus to the first enabled card", () => {
+    const container = makeEl("div",);
+    const stale = makeEl("button",);
+    container.children.push(stale,);
+    const doc = document as unknown as { activeElement?: FakeEl };
+    doc.activeElement = stale;
+
+    renderChoiceCards(container as unknown as HTMLElement, [
+      choice({ id: "sel", text: "Stay", selected: true, },),
+      choice({ id: "av", text: "Go left", },),
+    ] as never, () => {},);
+
+    expect(container.children[0]!.children[0]!.focusCalls,).toBe(1,);
+    expect(stale.focusCalls,).toBe(0,);
+    delete doc.activeElement;
+  });
+
+  test("re-render focuses the container when no card is enabled", () => {
+    const container = makeEl("div",);
+    const stale = makeEl("button",);
+    container.children.push(stale,);
+    const doc = document as unknown as { activeElement?: FakeEl };
+    doc.activeElement = stale;
+
+    renderChoiceCards(container as unknown as HTMLElement, [
+      choice({ id: "sel", text: "Stay", selected: true, },),
+    ] as never, () => {},);
+
+    expect(container.tabIndex,).toBe(-1,);
+    expect(container.focusCalls,).toBe(1,);
+    delete doc.activeElement;
+  });
+
+  test("one polite live node persists and announces selected/skipped/failed", () => {
+    const node = announceChoice("selected", "Go left",);
+    const fake = node as unknown as FakeEl;
+    expect(fake.className,).toBe("sr-only",);
+    expect(fake.attrs["aria-live"],).toBe("polite",);
+    expect(fake.attrs["aria-atomic"],).toBe("true",);
+    expect(fake.textContent,).toContain("Go left",);
+
+    const container = makeEl("div",);
+    renderChoiceCards(container as unknown as HTMLElement, [], () => {},);
+    expect(body.children.includes(fake,),).toBe(true,);
+
+    expect(announceChoice("skipped",),).toBe(node,);
+    expect(fake.textContent,).toBe(t("common.skip",),);
+    expect(announceChoice("failed",),).toBe(node,);
+    expect(fake.textContent,).toBe(t("toasts.failed",),);
   });
 
   test("description span rendered only when present", () => {
@@ -256,5 +322,68 @@ describe("renderChoiceCards", () => {
 
     expect(typed,).toBe("<script>alert(1)</script>",);
     expect(container.children.map((c,) => c.tagName),).not.toContain("SCRIPT",);
+  });
+});
+
+describe("focusInsideContainer", () => {
+  test("returns the focused element when it is inside the container", () => {
+    const container = makeEl("div",);
+    const card = makeEl("button",);
+    container.append(card,);
+    const doc = document as unknown as { activeElement?: FakeEl };
+    doc.activeElement = card;
+    try {
+      expect(focusInsideContainer(container as unknown as HTMLElement,),).toBe(card as unknown as HTMLElement,);
+    } finally {
+      delete doc.activeElement;
+    }
+  });
+
+  test("returns null when focus is outside the container", () => {
+    const container = makeEl("div",);
+    const doc = document as unknown as { activeElement?: FakeEl };
+    doc.activeElement = makeEl("button",);
+    try {
+      expect(focusInsideContainer(container as unknown as HTMLElement,),).toBeNull();
+    } finally {
+      delete doc.activeElement;
+    }
+  });
+
+  test("returns null when the DOM omits activeElement", () => {
+    const container = makeEl("div",);
+    expect(focusInsideContainer(container as unknown as HTMLElement,),).toBeNull();
+  });
+});
+
+describe("restoreCardFocus", () => {
+  test("no previous focus is a no-op", () => {
+    const container = makeEl("div",);
+    const first = makeEl("button",);
+    restoreCardFocus(container as unknown as HTMLElement, null, first as unknown as HTMLElement,);
+    expect(first.focusCalls,).toBe(0,);
+    expect(container.focusCalls,).toBe(0,);
+  });
+
+  test("focuses the first enabled card when one remains", () => {
+    const container = makeEl("div",);
+    const previous = makeEl("button",);
+    const first = makeEl("button",);
+    restoreCardFocus(
+      container as unknown as HTMLElement,
+      previous as unknown as HTMLElement,
+      first as unknown as HTMLElement,
+    );
+
+    expect(first.focusCalls,).toBe(1,);
+    expect(container.focusCalls,).toBe(0,);
+  });
+
+  test("focuses the container when no card remains", () => {
+    const container = makeEl("div",);
+    const previous = makeEl("button",);
+    restoreCardFocus(container as unknown as HTMLElement, previous as unknown as HTMLElement, null,);
+    expect(container.tabIndex,).toBe(-1,);
+    expect(container.focusCalls,).toBe(1,);
   });
 });

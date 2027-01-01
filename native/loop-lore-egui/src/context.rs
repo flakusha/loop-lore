@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! Browser-side transfer context shared with the htmx/Alpine frontend.
 //!
 //! The contract lives in exactly two places — this module and
@@ -43,6 +46,10 @@ impl Default for FrontendContext {
 
 impl FrontendContext {
   /// Build a context for the current chat and the htmx page it came from.
+  ///
+  /// Host-test-only helper: the wasm app receives its context from
+  /// `storage::load_context` and never constructs one directly.
+  #[cfg(test)]
   pub fn new(active_chat_id: Option<String>, return_to: impl Into<String>) -> Self {
     Self {
       version: CONTEXT_VERSION,

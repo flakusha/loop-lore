@@ -14,7 +14,13 @@ import { t, } from "elysia";
 import { applyRewriteToMessage, type RewriteApplyError, } from "../../chat/service";
 import { resolveProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, } from "../../generation/providers/types";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageParam,
+} from "./registry";
 
 /**
  * /rewrite valves: the style hint and the `--apply` write-back flag. The
@@ -57,6 +63,19 @@ export async function runRewrite(
   const rest = ctx.positionalArgs ?? args;
   const applyRequested = named.apply !== undefined;
   const style = typeof named.style === "string" && named.style !== "" ? named.style : "clear";
+  // A free-text regen direction (/regen custom <instruction>) arrives here as
+  // a named arg. It overrides the style hint in the system prompt.
+  const instruction = typeof named.instruction === "string" && named.instruction.trim() !== ""
+    ? named.instruction.trim()
+    : undefined;
+
+  // The preview label must name the actual direction: a free-text instruction
+  // is not a named style, so showing the default "clear" here would mislead.
+  const labelText = instruction !== undefined ? "custom instruction" : style;
+  const label: SystemMessageParam = instruction === undefined
+    ? labelText
+    : msg("assistant.rewrite.customLabel",);
+
   let targetId: string | undefined;
 
   let targetText: string | undefined;
@@ -76,13 +95,12 @@ export async function runRewrite(
   }
 
   if (!targetText) {
-    return {
-      systemMessage: "**No text to rewrite.** Provide text or ensure an assistant message exists.",
-      handled: true,
-    };
+    return sys("assistant.rewrite.noText",);
   }
 
-  const systemPrompt = `Rewrite the following text in ${style} style. Preserve meaning.`;
+  const systemPrompt = instruction !== undefined
+    ? `Rewrite the following text following this user instruction: ${instruction}\nPreserve the user's intent.`
+    : `Rewrite the following text in ${style} style. Preserve meaning.`;
 
   let rewritten: string | undefined;
   if (deps.complete) {
@@ -106,24 +124,25 @@ export async function runRewrite(
   }
 
   const fallback = rewritten === undefined;
+  if (fallback && instruction !== undefined) {
+    // Local heuristics ignore free-text direction — never silently apply a
+    // rewrite that did not follow the user's instruction.
+    return sys("assistant.rewrite.customUnavailable",);
+  }
+
   const final = fallback ? rewriteText(targetText, style,) : (rewritten as string);
   if (applyRequested) {
     if (!targetId) {
-      return {
-        systemMessage:
-          "**Nothing to apply to.** `--apply` rewrites the last assistant message — omit the text argument.",
-        handled: true,
-      };
+      return sys("assistant.rewrite.nothingToApply",);
     }
 
     if (!deps.apply) {
-      return { systemMessage: "**Cannot apply.** Write-back needs a backend context.", handled: true, };
+      return sys("assistant.rewrite.noBackend",);
     }
 
     const applied = await deps.apply(targetId, final,);
     if (applied.ok) {
-      return {
-        systemMessage: `**Rewritten (${style}) and applied.**\n\n${final}`,
+      return sys("assistant.rewrite.applied", { label, text: final, }, {
         actionPayload: {
           original: targetText,
           rewritten: final,
@@ -132,32 +151,33 @@ export async function runRewrite(
           messageId: targetId,
           ...(fallback ? { fallback: true, } : {}),
         },
-        handled: true,
-      };
+      },);
     }
 
     const reason = applied.error === "not_found"
-      ? "The target message no longer exists."
+      ? msg("assistant.rewrite.reasonNotFound",)
       : applied.error === "cross_chat"
-      ? "The target message belongs to another chat."
+      ? msg("assistant.rewrite.reasonCrossChat",)
       : applied.error === "invalid_payload"
-      ? "The rewritten content could not be stored."
-      : "You are not the author of the target message.";
+      ? msg("assistant.rewrite.reasonInvalidPayload",)
+      : msg("assistant.rewrite.reasonNotAuthor",);
 
-    return { systemMessage: `**Cannot apply.** ${reason}`, handled: true, };
+    return sys("assistant.rewrite.cannotApply", { reason, },);
   }
 
-  return {
-    systemMessage: `**Rewritten (${style}):**\n\n${final}` +
-      (fallback ? "\n\n[LLM unavailable — applied local heuristics only]" : ""),
+  return sys("assistant.rewrite.result", {
+    label,
+    text: final,
+    note: fallback ? msg("assistant.dispatch.fallbackNote",) : "",
+  }, {
     actionPayload: {
       original: targetText,
       rewritten: final,
-      style,
+      style: labelText,
+      ...(instruction !== undefined ? { instruction, } : {}),
       ...(fallback ? { fallback: true, } : {}),
     },
-    handled: true,
-  };
+  },);
 }
 
 /**

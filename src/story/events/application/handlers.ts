@@ -9,6 +9,7 @@
 import type { Kysely, } from "kysely";
 import { WorldEventType, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
+import { getLogger, } from "../../../logger";
 import { assertNever, safeJsonStringify, } from "../../../utils";
 import { formatHuman, } from "../../../utils/date";
 import type { ItemsService, } from "../../items";
@@ -32,12 +33,12 @@ export async function applySingleEvent(
 ): Promise<AppliedEvent> {
   switch (event.type) {
     case WorldEventType.LocationChange: {
-      await applyLocationChange(database, event,);
+      await applyLocationChange(database, event, worldId,);
       return { event, applied: true, };
     }
 
     case WorldEventType.NpcStateChange: {
-      await applyNpcStateChange(database, event,);
+      await applyNpcStateChange(database, event, worldId,);
       return { event, applied: true, };
     }
 
@@ -47,7 +48,7 @@ export async function applySingleEvent(
     }
 
     case WorldEventType.LocationModification: {
-      await applyLocationModification(database, event,);
+      await applyLocationModification(database, event, worldId,);
       return { event, applied: true, };
     }
 
@@ -57,7 +58,7 @@ export async function applySingleEvent(
     }
 
     case WorldEventType.CombatEvent: {
-      await applyCombatEvent(database, event,);
+      await applyCombatEvent(database, event, worldId,);
       return { event, applied: true, };
     }
 
@@ -80,27 +81,58 @@ export async function applySingleEvent(
 /**
  * @param db
  * @param event
+ * @param worldId
  * @returns {Promise<void>}
  */
-export async function applyLocationChange(db: Kysely<DB>, event: WorldEvent,): Promise<void> {
-  if (!event.locationId) { return; }
+export async function applyLocationChange(
+  db: Kysely<DB>,
+  event: WorldEvent,
+  worldId?: string,
+): Promise<void> {
+  if (!event.locationId || !event.actorId) { return; }
 
-  // Update NPC or actor location in NPC states
-  if (event.actorId) {
-    await db
-      .updateTable("npc_states",)
-      .set({ location_id: event.locationId, },)
-      .where("actor_id", "=", event.actorId,)
-      .execute();
+  const location = await db
+    .selectFrom("locations",)
+    .select(["world_id",],)
+    .where("id", "=", event.locationId,)
+    .executeTakeFirst();
+
+  if (!location || (worldId && location.world_id !== worldId)) {
+    getLogger().child({ module: "event-apply", },).warn(
+      "location_change: location is not in the event world; skipping",
+      { worldId, actorId: event.actorId, locationId: event.locationId, locationWorldId: location?.world_id, },
+    );
+
+    return;
+  }
+
+  const scopeWorldId = worldId ?? location.world_id;
+  const result = await db
+    .updateTable("npc_states",)
+    .set({ location_id: event.locationId, },)
+    .where("actor_id", "=", event.actorId,)
+    .where("world_id", "=", scopeWorldId,)
+    .executeTakeFirst();
+
+  if (worldId && Number(result?.numUpdatedRows ?? 0,) === 0) {
+    getLogger().child({ module: "event-apply", },).warn(
+      "location_change: actor is not in the event world; skipping",
+      { worldId, actorId: event.actorId, locationId: event.locationId, },
+    );
   }
 }
 
 /**
  * @param db
  * @param event
+ * @param worldId
  * @returns {Promise<void>}
  */
-export async function applyNpcStateChange(db: Kysely<DB>, event: WorldEvent,): Promise<void> {
+export async function applyNpcStateChange(
+  db: Kysely<DB>,
+  event: WorldEvent,
+  worldId?: string,
+): Promise<void> {
   const npcActorId = (event.data.npcActorId ?? event.actorId) as string;
   if (!npcActorId) { return; }
 
@@ -121,7 +153,15 @@ export async function applyNpcStateChange(db: Kysely<DB>, event: WorldEvent,): P
 
   if (Object.keys(update,).length > 0) {
     update.updated_at = new Date().toISOString();
-    await db.updateTable("npc_states",).set(update,).where("actor_id", "=", npcActorId,).execute();
+    let query = db.updateTable("npc_states",).set(update,).where("actor_id", "=", npcActorId,);
+    if (worldId) { query = query.where("world_id", "=", worldId,); }
+    const result = await query.executeTakeFirst();
+    if (worldId && Number(result?.numUpdatedRows ?? 0,) === 0) {
+      getLogger().child({ module: "event-apply", },).warn(
+        "npc_state_change: actor is not in the event world; skipping",
+        { worldId, npcActorId, },
+      );
+    }
   }
 }
 
@@ -166,9 +206,14 @@ function advanceTimeOfDay(current: string, minutes: number,): string {
 /**
  * @param db
  * @param event
+ * @param worldId
  * @returns {Promise<void>}
  */
-export async function applyLocationModification(db: Kysely<DB>, event: WorldEvent,): Promise<void> {
+export async function applyLocationModification(
+  db: Kysely<DB>,
+  event: WorldEvent,
+  worldId?: string,
+): Promise<void> {
   const locationId = (event.data.locationId ?? event.locationId) as string;
   if (!locationId) { return; }
 
@@ -183,7 +228,15 @@ export async function applyLocationModification(db: Kysely<DB>, event: WorldEven
     if (r.ok) { update.hazards = r.value; }
   }
 
-  await db.updateTable("location_states",).set(update,).where("location_id", "=", locationId,).execute();
+  let query = db.updateTable("location_states",).set(update,).where("location_id", "=", locationId,);
+  if (worldId) { query = query.where("world_id", "=", worldId,); }
+  const result = await query.executeTakeFirst();
+  if (worldId && Number(result?.numUpdatedRows ?? 0,) === 0) {
+    getLogger().child({ module: "event-apply", },).warn(
+      "location_modification: location is not in the event world; skipping",
+      { worldId, locationId, },
+    );
+  }
 }
 
 /**
@@ -219,27 +272,37 @@ export async function applyWorldLoreUpdate(db: Kysely<DB>, worldId: string, even
 /**
  * @param db
  * @param event
+ * @param worldId
  * @returns {Promise<void>}
  */
-export async function applyCombatEvent(db: Kysely<DB>, event: WorldEvent,): Promise<void> {
+export async function applyCombatEvent(
+  db: Kysely<DB>,
+  event: WorldEvent,
+  worldId?: string,
+): Promise<void> {
   const defenderId = (event.data.defenderId ?? event.actorId) as string;
   const damage = (event.data.damage ?? 10) as number;
   const defeated = (event.data.defeated ?? false) as boolean;
 
   if (defenderId) {
-    const npc = await db
-      .selectFrom("npc_states",)
-      .select("health",)
-      .where("actor_id", "=", defenderId,)
-      .executeTakeFirst();
+    let selectQuery = db.selectFrom("npc_states",).select("health",).where("actor_id", "=", defenderId,);
+    if (worldId) { selectQuery = selectQuery.where("world_id", "=", worldId,); }
+    const npc = await selectQuery.executeTakeFirst();
 
     if (npc) {
       const newHealth = defeated ? 0 : Math.max(0, npc.health - damage,);
-      await db
+      let updateQuery = db
         .updateTable("npc_states",)
         .set({ health: newHealth, mental_state: newHealth <= 0 ? "defeated" : "hostile", },)
-        .where("actor_id", "=", defenderId,)
-        .execute();
+        .where("actor_id", "=", defenderId,);
+
+      if (worldId) { updateQuery = updateQuery.where("world_id", "=", worldId,); }
+      await updateQuery.execute();
+    } else if (worldId) {
+      getLogger().child({ module: "event-apply", },).warn(
+        "combat_event: defender is not in the event world; skipping",
+        { worldId, defenderId, },
+      );
     }
   }
 }

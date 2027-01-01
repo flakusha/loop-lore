@@ -3,7 +3,8 @@
 
 # TASK: Memory snapshot/restore with world-state version
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** Verified 2027-01-01 — migration `041_branch_scoped_snapshots.ts:7-29` adds `game_states.branch_id`, `actor_memories.world_version` (default 0) and `actor_memories.branch_id`; inject filter rejects future-version and cross-branch memories (`src/memory/provision.ts:144-150`), caller supplies version/branch (`src/assistant/prompt/sections/memories-helpers.ts:114-117,286-287`, `memories.ts:94-95`); manifest `schema-manifest.ts:2182-2183`; tests `src/memory/provision.test.ts:55-64`. `docs/spec` carries no memory-snapshot doc section (no doc line added).
 **Priority:** low
 **Effort:** Medium
 **Epic:** epic-memory-knowledge-systems
@@ -20,6 +21,7 @@ Source: docs/research/memory-isolation-and-world-timeline.md §3. Parent: IDEA-m
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated
+- [x] Add a per-branch version key (branch-scoped snapshot key) alongside `world_version` so branched sessions restore the correct memory snapshot, reusing the `branch_id` on `game_states` scoped in `FEAT-message-swipe-replay-branch.md` — loop-lore-native from described behavior only; no vendored/copied upstream code/manifest/schema/spec; comparator ≤1 line, pattern reference only; no AGPL/GPL source.

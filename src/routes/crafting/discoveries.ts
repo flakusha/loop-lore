@@ -65,7 +65,7 @@ const discoveredRecipeSchema = t.Intersect([
 export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new DiscoveryService(database,);
   return new Elysia({ name: "crafting-discoveries", },)
-    .get(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const denied = await resolveActorAccess(database, ctx.params.actorId, userId,);
@@ -79,6 +79,7 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "List discovered recipes",
@@ -86,7 +87,7 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
         tags: ["Crafting",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx: any,) => {
+    .post(`${prefix}/worlds/:worldId/actors/:actorId/recipe-discoveries`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const body = ctx.body as {
@@ -99,7 +100,10 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
       if (denied) { return denied; }
 
       const recipe = await database.selectFrom("crafting_recipes",)
-        .select("id",).where("id", "=", body.recipeId,).executeTakeFirst();
+        .select("id",)
+        .where("id", "=", body.recipeId,)
+        .where("world_id", "=", ctx.params.worldId,)
+        .executeTakeFirst();
 
       if (!recipe) { return notFoundResponse("Recipe",); }
 
@@ -125,6 +129,7 @@ export function craftingDiscoveryRoutes({ database, }: { database: Db }, prefix 
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Record a recipe discovery",

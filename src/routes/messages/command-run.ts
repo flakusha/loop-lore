@@ -9,6 +9,7 @@
 
 import type { Kysely, } from "kysely";
 import type { ParsedCommand, } from "../../assistant/command-parser";
+import { sys, } from "../../assistant/commands/i18n/system-message";
 import type { CommandContext, CommandResult, } from "../../assistant/commands/registry";
 import { getCommandRequirement, getCommandValves, satisfiesRole, } from "../../assistant/commands/registry";
 import { resolveCommandValves, type ValveValue, } from "../../assistant/commands/valves";
@@ -43,9 +44,9 @@ export type CommandStageOutcome =
  * numbers/booleans converted) when it does.
  * @param parsed - The parsed invocation
  * @param ctx - Base dispatch context (only `namedArgs` is written)
- * @returns the failure message, or undefined when the valves accept the args
+ * @returns the rejection result, or undefined when the valves accept the args
  */
-function attachNamedArgs(parsed: ParsedCommand, ctx: CommandContext,): string | undefined {
+function attachNamedArgs(parsed: ParsedCommand, ctx: CommandContext,): CommandResult | undefined {
   ctx.positionalArgs = [...parsed.positional,];
   const schema = getCommandValves(parsed.command,);
   if (schema === undefined) {
@@ -54,7 +55,7 @@ function attachNamedArgs(parsed: ParsedCommand, ctx: CommandContext,): string | 
   }
 
   const outcome = resolveCommandValves({ command: parsed.command, schema, named: parsed.named, },);
-  if (!outcome.ok) { return outcome.message; }
+  if (!outcome.ok) { return outcome.result; }
   ctx.namedArgs = outcome.values as Record<string, ValveValue>;
   return undefined;
 }
@@ -75,10 +76,7 @@ export async function runCommandStage(input: CommandStageInput,): Promise<Comman
       status: "aborted",
       reason: "denied",
       commandName: parsed.command,
-      result: {
-        handled: true,
-        systemMessage: `**Permission denied:** \`/${parsed.command}\` requires the "${requiredRole}" role.`,
-      },
+      result: sys("assistant.dispatch.permissionDeniedRole", { command: parsed.command, role: requiredRole, },),
     };
   }
 
@@ -89,7 +87,7 @@ export async function runCommandStage(input: CommandStageInput,): Promise<Comman
       status: "aborted",
       reason: "invalid",
       commandName: parsed.command,
-      result: { handled: true, systemMessage: valveFailure, },
+      result: valveFailure,
     };
   }
 
@@ -114,14 +112,11 @@ export async function runCommandStage(input: CommandStageInput,): Promise<Comman
         status: "aborted",
         reason: "denied",
         commandName: parsed.command,
-        result: { handled: true, systemMessage: `**Permission denied:** ${outcome.reason}`, },
+        result: sys("assistant.dispatch.permissionDenied", { reason: outcome.reason, },),
       };
     }
 
-    const result = outcome.result ?? {
-      handled: true,
-      systemMessage: `\`/${parsed.command}\` produced no result.`,
-    };
+    const result = outcome.result ?? sys("assistant.dispatch.noResult", { command: parsed.command, },);
 
     if (!result.handled) {
       return { status: "aborted", reason: "unhandled", commandName: parsed.command, result, };
@@ -132,7 +127,7 @@ export async function runCommandStage(input: CommandStageInput,): Promise<Comman
   } catch (error) {
     const msg = toErrorMessage(error,);
     log().warn("command handler threw", { command: parsed.command, error: msg, },);
-    const result: CommandResult = { handled: true, systemMessage: `**Command failed:** ${msg}`, };
+    const result = sys("assistant.dispatch.commandFailed", { error: msg, },);
     auditCommandInvocation({ args: parsed.args, command: parsed.command, result, userId: ctx.userId ?? "", },);
     return { status: "aborted", reason: "threw", commandName: parsed.command, result, };
   }

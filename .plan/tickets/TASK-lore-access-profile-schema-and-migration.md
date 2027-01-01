@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** medium
 **Epic:** epic-character-npc-lore-access
@@ -22,3 +22,5 @@ Define LoreAccessProfile interface (history, skills, knowledge, communication fa
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+**Resolved:** 2026-11-29 registry-driven close: git issue 6ed7cc4 (registry tip: 636de2d25 Konstantin Fedotov Auto-closed: appended .md marker marks TASK-LORE-ACCESS-PROFILE-SCHEMA-)

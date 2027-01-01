@@ -11,24 +11,18 @@
 //
 // Route: GET /api/activity/stream
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
-import { computeActivity, } from "./activity";
+import { ErrorResponse, } from "../validation/schemas";
+import { type ActivityEntry, computeActivity, } from "./activity";
 import { requireUserId, } from "./http-utils";
 import { type SseSend, sseStream, } from "./sse-stream";
 
 const POLL_INTERVAL_MS = 5000;
 const KEEPALIVE_MS = 8000;
-
-interface ActivityEntry {
-  unseenCount: number;
-  lastMessageCreatedAt: string | null;
-  chatName: string;
-}
 
 /**
  * Stable signature of an activity snapshot for change detection.
@@ -117,7 +111,7 @@ export function activityStreamRoutes({ database, }: { database: Kysely<DB> }, pr
     return streamer.open();
   }, {
     response: {
-      200: SuccessResponse,
+      200: t.Any(),
       401: ErrorResponse,
     },
     detail: {

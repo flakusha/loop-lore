@@ -17,6 +17,9 @@ import { buildBody, fetchRaw, handleErrorResponse, mapFinishReason, } from "./ht
 import { parseAnthropicEvent, } from "./sse";
 import type { AnthropicState, AnthropicStreamEvent, } from "./types";
 
+/** Cap on one unterminated SSE line; a provider that never sends a newline must not grow the buffer without limit. Mirrors MAX_JSONRPC_LINE_BYTES (1 MiB). */
+const MAX_SSE_BUFFER_CHARS = 1 << 20;
+
 interface StreamAccum {
   fullContent: string;
   fullThinking: string;
@@ -24,6 +27,8 @@ interface StreamAccum {
   finishReason: GenerateResponse["finishReason"];
   inputTokens: number;
   outputTokens: number;
+  cachedInputTokens: number | undefined;
+  cacheCreationInputTokens: number | undefined;
 }
 
 /**
@@ -63,6 +68,8 @@ export async function streamDispatch(
     finishReason: "stop",
     inputTokens: 0,
     outputTokens: 0,
+    cachedInputTokens: undefined,
+    cacheCreationInputTokens: undefined,
   };
 
   const pending: PendingEvent = { name: "", };
@@ -75,6 +82,14 @@ export async function streamDispatch(
       buffer += decoder.decode(value, { stream: true, },);
       const lines = buffer.split("\n",);
       buffer = lines.pop() ?? "";
+      if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+        throw new ProviderError(
+          `provider SSE line exceeds ${MAX_SSE_BUFFER_CHARS} chars without a newline`,
+          undefined,
+          500,
+          true,
+        );
+      }
 
       for (const line of lines) {
         if (applyStreamLine(line, signal, handler, acc, pending,)) { break; }
@@ -120,9 +135,14 @@ export async function streamDispatch(
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
     finishReason: acc.finishReason,
     usage: {
-      promptTokens: acc.inputTokens,
+      promptTokens: acc.inputTokens + (acc.cachedInputTokens ?? 0) + (acc.cacheCreationInputTokens ?? 0),
       completionTokens: acc.outputTokens,
-      totalTokens: acc.inputTokens + acc.outputTokens,
+      totalTokens: acc.inputTokens + (acc.cachedInputTokens ?? 0) + (acc.cacheCreationInputTokens ?? 0) +
+        acc.outputTokens,
+      ...(acc.cachedInputTokens !== undefined && { cachedInputTokens: acc.cachedInputTokens, }),
+      ...(acc.cacheCreationInputTokens !== undefined && {
+        cacheCreationInputTokens: acc.cacheCreationInputTokens,
+      }),
     },
   };
 }
@@ -180,6 +200,14 @@ function applyEvent(event: AnthropicStreamEvent, handler: StreamHandler, acc: St
     case "message_start": {
       if (event.message?.usage?.input_tokens !== undefined) {
         acc.inputTokens += event.message.usage.input_tokens;
+      }
+
+      if (event.message?.usage?.cache_read_input_tokens !== undefined) {
+        acc.cachedInputTokens = event.message.usage.cache_read_input_tokens;
+      }
+
+      if (event.message?.usage?.cache_creation_input_tokens !== undefined) {
+        acc.cacheCreationInputTokens = event.message.usage.cache_creation_input_tokens;
       }
 
       break;

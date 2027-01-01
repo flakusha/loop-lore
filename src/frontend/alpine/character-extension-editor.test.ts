@@ -59,7 +59,10 @@ const jsonResponse = (payload: unknown, status = 200,): Response =>
 const settingsResponse = (settings: Record<string, unknown>,): Promise<Response> =>
   Promise.resolve(jsonResponse({ data: { settings: JSON.stringify(settings,), }, },),);
 
-const awaitLoad = async (state: { loading: boolean },): Promise<void> => {
+const awaitLoad = async (state: { loading: boolean; load?: () => Promise<void> },): Promise<void> => {
+  // Factory no longer self-loads (pre-proxy writes bypass Alpine reactivity);
+  // mounts trigger load() via x-init, tests kick it here.
+  await state.load?.();
   for (let i = 0; i < 50 && state.loading; i++) {
     await new Promise((r,) => setTimeout(r, 5,));
   }
@@ -159,6 +162,22 @@ describe("characterExtensionEditorFactory", () => {
     expect(state.bundleId,).toBe("fantasy-rpg",);
     expect(state.draft.abilities,).toEqual({ strength: 12, },);
     expect(state.validation.valid,).toBe(true,);
+  });
+
+  test("load() hydrates from the unwrapped GET /actors/:id shape", async () => {
+    const { fetcher, setResponder, } = makeFetcher();
+    // Real route returns the actor at top level (see characters.test.ts),
+    // not wrapped in { data: ... }.
+    setResponder(() =>
+      Promise.resolve(jsonResponse({
+        id: "actor-aria",
+        settings: JSON.stringify({ abilities: { strength: 7, }, },),
+      },),)
+    );
+
+    const state = characterExtensionEditorFactory("actor-aria", undefined, fetcher,);
+    await awaitLoad(state,);
+    expect(state.draft.abilities,).toEqual({ strength: 7, },);
   });
 
   test("save() PUTs serialized extensions when validation passes", async () => {

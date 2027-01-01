@@ -15,6 +15,7 @@
  * loaded runner never times out a legitimate round trip.
  */
 import { afterEach, describe, expect, it, } from "bun:test";
+import { HarnessAcpError, } from "./adapter-types";
 import { type FakeAcpServer, startFakeAcp, } from "./fake-acp-server";
 import { OpenCodeAcpAdapter, } from "./opencode";
 
@@ -98,5 +99,38 @@ describe("GenericAcpAdapter negative paths (fake ACP fixture)", () => {
     const turn = await adapter.prompt("again",);
     expect(turn.text,).toBe("second try",);
     adapter.close();
+  });
+
+  it("a failure after tool events carries counts but no tool data", async () => {
+    const secret = "SECRET-TOOL-ARGUMENT";
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_FAIL_AFTER_EVENTS: "1",
+      FAKE_EVENTS: JSON.stringify([
+        {
+          sessionUpdate: "tool_call",
+          toolCallId: "tc-1",
+          title: "write file",
+          kind: "edit",
+          status: "completed",
+          rawInput: { path: "/etc/passwd", token: secret, },
+        },
+      ],),
+    },);
+
+    const adapter = makeAdapter(server, LIVE_TIMEOUT_MS,);
+    await adapter.enumerateModels();
+
+    let caught: unknown;
+    try {
+      await adapter.prompt("go",);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(HarnessAcpError,);
+    expect((caught as HarnessAcpError).sideEffects,).toEqual({ toolCalls: 1, toolResults: 1, },);
+    expect((caught as Error).message,).not.toContain(secret,);
+    expect((caught as Error).message,).not.toContain("/etc/passwd",);
   });
 });

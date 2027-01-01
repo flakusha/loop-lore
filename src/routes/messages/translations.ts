@@ -23,6 +23,7 @@ import {
   MessageTranslationBody,
   MessageTranslationLocaleParams,
 } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import {
   badRequestResponse,
   ErrorCode,
@@ -31,6 +32,7 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { isServiceError, resolveMessageContent, serviceErrorToResponse, } from "./helpers";
 import type { HandlerOpts, } from "./types";
 
@@ -49,12 +51,13 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-translations", },)
     .get(
       `${prefix}/messages/:id/translations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
 
@@ -95,7 +98,7 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageIdParams,
-        response: { 200: t.Array(t.Any(),), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Array(t.Any(),), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "List message translations",
           description: "List translation variant rows for a message (decrypted for render).",
@@ -105,12 +108,13 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/messages/:id/translations/:locale`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const { id, locale, } = ctx.params as typeof MessageTranslationLocaleParams.static;
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
 
@@ -154,12 +158,13 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
       {
         params: MessageTranslationLocaleParams,
-        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       },
     )
     .post(
       `${prefix}/messages/:id/translations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -172,9 +177,20 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
           return badRequestResponse(`Malformed locale: "${body.locale}".`,);
         }
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
+
+        // Writing a variant row is a chat write: readers of a public chat
+        // stay read-level, members (admin.chat / owner / participant) pass.
+        const membership = await checkChatMembership(
+          database,
+          message.chat_id as string,
+          userId,
+          reqAuth.userRole,
+        );
+
+        if (!membership.ok) { return serviceErrorToResponse(membership.error,); }
 
         let plaintext: string;
         try {
@@ -245,7 +261,7 @@ export function translationRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         body: MessageTranslationBody,
-        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Translate a message on demand",
           description:

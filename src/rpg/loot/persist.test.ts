@@ -130,6 +130,46 @@ describe("persistLoot", () => {
     expect(await countRows(),).toBe(afterFirst,);
   });
 
+  test("resolves concurrent same-key claims to the winner's ids without double credit", async () => {
+    const countRows = async (): Promise<number> => (await db.selectFrom("world_items",).select("id",).execute()).length;
+    const countLedger = async (): Promise<number> =>
+      (await db.selectFrom("quest_reward_ledger",).select("id",).execute()).length;
+
+    const before = await countRows();
+    const ledgerBefore = await countLedger();
+    const ledgerKey = `reward-race-${uid()}`;
+    const result = generateLoot([...TABLE,], 1, 1,);
+
+    const [first, second,] = await Promise.all([
+      persistLoot(db, result, { worldId, locationId, ledgerKey, },),
+      persistLoot(db, result, { worldId, locationId, ledgerKey, },),
+    ],);
+
+    expect(first.worldItemIds.length,).toBeGreaterThanOrEqual(1,);
+    expect(second.worldItemIds,).toEqual(first.worldItemIds,);
+    expect(await countRows(),).toBe(before + first.worldItemIds.length,);
+    expect(await countLedger(),).toBe(ledgerBefore + 1,);
+  });
+
+  test("rolls back ledger claim and all rows when a drop fails mid-transaction", async () => {
+    const countRows = async (): Promise<number> => (await db.selectFrom("world_items",).select("id",).execute()).length;
+    const countLedger = async (): Promise<number> =>
+      (await db.selectFrom("quest_reward_ledger",).select("id",).execute()).length;
+
+    const before = await countRows();
+    const ledgerBefore = await countLedger();
+
+    const result = generateLoot([...TABLE,], 1, 1,);
+    result.drops.push({ ...result.drops[0]!, itemId: "no-such-definition", quantity: 1, },);
+    const ledgerKey = `reward-fail-${uid()}`;
+    await expect(
+      persistLoot(db, result, { worldId, locationId, ledgerKey, },),
+    ).rejects.toThrow(/not found in world/,);
+
+    expect(await countRows(),).toBe(before,);
+    expect(await countLedger(),).toBe(ledgerBefore,);
+  });
+
   test("rolls back all rows when a drop fails mid-transaction", async () => {
     const countRows = async (): Promise<number> => (await db.selectFrom("world_items",).select("id",).execute()).length;
     const before = await countRows();

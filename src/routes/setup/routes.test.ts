@@ -205,4 +205,100 @@ describe("setup state route", () => {
       mock.module("../../admin/provider-health", () => health,);
     }
   });
+
+  test("an SD-only catalog fails chat readiness with a kind-specific hint", async () => {
+    const { mock, } = await import("bun:test");
+    const health = await import("../../admin/provider-health");
+    const sdCache = [{
+      name: "honkbox",
+      status: "healthy",
+      models: [{ id: "sd15", raw: { kind: "sd", }, }, { id: "vae", raw: { kind: "vae", }, },],
+    },];
+
+    mock.module("../../admin/provider-health", () => ({ ...health, getHealthCache: () => sdCache, }),);
+    try {
+      const checks = await setupChecks(
+        {
+          server: { tls: { key: "/nonexistent/setup-state/key.pem", cert: "/nonexistent/setup-state/cert.pem", }, },
+          generation: { modelRoles: { main: { provider: "honkbox", model: "sd15", }, }, },
+        } as unknown as Config,
+        {
+          selectFrom: () => ({
+            where: () => ({ selectAll: () => ({ executeTakeFirst: () => Promise.resolve(undefined,), }), }),
+          }),
+        } as unknown as Kysely<DB>,
+      );
+
+      const provider = checks.find((check,) => check.id === "provider.health");
+      expect(provider?.ok,).toBe(false,);
+      expect(provider?.hint,).toContain("no LLM-capable entry (kind llm)",);
+      const roles = checks.find((check,) => check.id === "model.roles");
+      expect(roles?.ok,).toBe(false,);
+      expect(roles?.hint,).toContain("no LLM-capable entry (kind llm)",);
+    } finally {
+      mock.module("../../admin/provider-health", () => health,);
+    }
+  });
+
+  test("a mixed catalog with the role assigned to the SD model fails model.roles", async () => {
+    const { mock, } = await import("bun:test");
+    const health = await import("../../admin/provider-health");
+    const cache = [{
+      name: "honkbox",
+      status: "healthy",
+      models: [{ id: "sd15", raw: { kind: "sd", }, }, { id: "qwen", raw: { kind: "llm", }, },],
+    },];
+
+    mock.module("../../admin/provider-health", () => ({ ...health, getHealthCache: () => cache, }),);
+    try {
+      const checks = await setupChecks(
+        {
+          server: { tls: { key: "/nonexistent/setup-state/key.pem", cert: "/nonexistent/setup-state/cert.pem", }, },
+          generation: { modelRoles: { main: { provider: "honkbox", model: "sd15", }, }, },
+        } as unknown as Config,
+        {
+          selectFrom: () => ({
+            where: () => ({ selectAll: () => ({ executeTakeFirst: () => Promise.resolve(undefined,), }), }),
+          }),
+        } as unknown as Kysely<DB>,
+      );
+
+      expect(checks.find((check,) => check.id === "model.roles")?.ok,).toBe(false,);
+      expect(checks.find((check,) => check.id === "model.roles")?.hint,).toContain('sd15" is not LLM-capable',);
+    } finally {
+      mock.module("../../admin/provider-health", () => health,);
+    }
+  });
+
+  test("a mixed sd+llm catalog and an llm-only catalog are chat ready", async () => {
+    const { mock, } = await import("bun:test");
+    const health = await import("../../admin/provider-health");
+    for (
+      const models of [
+        [{ id: "sd15", raw: { kind: "sd", }, }, { id: "qwen", raw: { kind: "llm", }, },],
+        [{ id: "qwen", raw: { kind: "llm", }, },],
+      ]
+    ) {
+      const cache = [{ name: "honkbox", status: "healthy", models, },];
+      mock.module("../../admin/provider-health", () => ({ ...health, getHealthCache: () => cache, }),);
+      try {
+        const checks = await setupChecks(
+          {
+            server: { tls: { key: "/nonexistent/setup-state/key.pem", cert: "/nonexistent/setup-state/cert.pem", }, },
+            generation: { modelRoles: { main: { provider: "honkbox", model: "qwen", }, }, },
+          } as unknown as Config,
+          {
+            selectFrom: () => ({
+              where: () => ({ selectAll: () => ({ executeTakeFirst: () => Promise.resolve(undefined,), }), }),
+            }),
+          } as unknown as Kysely<DB>,
+        );
+
+        expect(checks.find((check,) => check.id === "provider.health")?.ok,).toBe(true,);
+        expect(checks.find((check,) => check.id === "model.roles")?.ok,).toBe(true,);
+      } finally {
+        mock.module("../../admin/provider-health", () => health,);
+      }
+    }
+  });
 });

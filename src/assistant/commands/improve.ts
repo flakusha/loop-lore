@@ -12,11 +12,8 @@
 // through POST /api/generation/prompt.
 
 import { improveOrPolish, polishText, PROMPT_IMPROVE_PARAMS, type PromptImproveLevel, } from "../../prompt-improve";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
-
-const USAGE = "Usage: /improve <text> — rewrite text for better quality.\n" +
-  "Options: --level spelling|wording|expand|strict|creative (default wording).\n" +
-  "You can also reply to a message with /improve to improve it.";
 
 /**
  * Core `/improve` logic. Delegates to the shared prompt-improvement service;
@@ -43,18 +40,17 @@ export async function runImprove(args: string[], ctx: CommandContext,): Promise<
   const text = textParts.join(" ",).trim();
 
   if (!text) {
-    return { systemMessage: USAGE, handled: true, };
+    return sys("assistant.improve.usage",);
   }
 
   // No backend context (bare unit-test ctx, headless callers): the service
   // needs config + db to resolve the aux model — degrade to local polish.
   if (!ctx.db || !ctx.config) {
     const polished = polishText(text,);
-    return {
-      systemMessage: `**Improved:**\n\n${polished}\n\n[LLM unavailable — applied local heuristics only]`,
-      actionPayload: { original: text, improved: polished, level, fallback: true, },
-      handled: true,
-    };
+    return sys("assistant.improve.result", {
+      text: polished,
+      note: msg("assistant.dispatch.fallbackNote",),
+    }, { actionPayload: { original: text, improved: polished, level, fallback: true, }, },);
   }
 
   const result = await improveOrPolish({
@@ -67,17 +63,17 @@ export async function runImprove(args: string[], ctx: CommandContext,): Promise<
   },);
 
   const fallback = result.model === "local-heuristics";
-  return {
-    systemMessage: `**Improved:**\n\n${result.content}` +
-      (fallback ? "\n\n[LLM unavailable — applied local heuristics only]" : ""),
+  return sys("assistant.improve.result", {
+    text: result.content,
+    note: fallback ? msg("assistant.dispatch.fallbackNote",) : "",
+  }, {
     actionPayload: {
       original: text,
       improved: result.content,
       level,
       ...(fallback ? { fallback: true, } : {}),
     },
-    handled: true,
-  };
+  },);
 }
 
 registerCommand("improve", async (args, ctx,): Promise<CommandResult> => runImprove(args, ctx,), {

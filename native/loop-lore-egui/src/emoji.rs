@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 //! Emoji shortcode rendering and autocomplete — mirrors the htmx/Alpine
 //! client (`src/frontend/alpine/chat-utils/emoji.ts` and
 //! `emoji-autocomplete.ts`) so both clients produce identical output.
@@ -288,10 +291,7 @@ mod tests {
         "query mismatch for {:?} at cursor {}",
         case.text, case.cursor
       );
-      let candidates = query
-        .as_deref()
-        .map(|q| filter_candidates(q, registry()))
-        .unwrap_or_default();
+      let candidates = query.as_deref().map_or_default(|q| filter_candidates(q, registry()));
       assert_eq!(
         candidates, case.expected_candidates,
         "candidates mismatch for {:?} at cursor {}",

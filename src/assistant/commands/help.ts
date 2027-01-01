@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { sys, } from "./i18n/system-message";
 import { getCommandRequirement, listCommands, registerCommand, satisfiesRole, } from "./registry";
 
 registerCommand("help", (_args, ctx,) => {
@@ -10,13 +11,6 @@ registerCommand("help", (_args, ctx,) => {
     return ctx.roleInChat ? satisfiesRole(ctx.roleInChat, required,) : true;
   },);
 
-  const lines = [
-    "**Available Commands:**",
-    "",
-    ...Array.from(cmds, (c,) => `- \`/${c}\``,),
-    "",
-    "Type `/<command>` to execute. Use arrow keys or click to select from the palette.",
-  ];
-
-  return { systemMessage: lines.join("\n",), handled: true, };
+  const commands = Array.from(cmds, (c,) => `- \`/${c}\``,).join("\n",);
+  return sys("assistant.help.list", { commands, },);
 }, { capabilities: ["read-chat",], },);

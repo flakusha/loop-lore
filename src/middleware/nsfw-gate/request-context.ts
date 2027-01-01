@@ -27,7 +27,7 @@ import {
   type GateInputs,
   loadGateInputs,
 } from "./base-eval";
-import { getLatestConsent, hasActiveConsent, } from "./consent-ledger";
+import { getLatestConsent, getLatestConsents, hasActiveConsent, } from "./consent-ledger";
 
 /**
  * Stages to omit. Every flag defaults to false (full gate). Each field
@@ -160,6 +160,27 @@ export async function resolveRequestContext(args: RequestContextArgs,): Promise<
       };
     }
 
+    // Group chats: every other human participant must also hold active
+    // consent before the encounter proceeds. One batched ledger read; the
+    // participant list is already loaded for the base stage (empty when
+    // skip.participants omits that stage, which keeps provisioning paths
+    // requester-only). Missing rows fail closed with the requester verdict shape.
+    const others = participantIds.filter((id,) => id !== userId);
+    const consents = await getLatestConsents(database, chatId, others,);
+    for (const participantId of others) {
+      const row = consents.get(participantId,) ?? null;
+      if (hasActiveConsent(row,)) { continue; }
+      consent = row ? "revoked" : "required";
+      log.info("request-context: participant consent not granted", { chatId, userId, participantId, consent, },);
+      return {
+        allowed: false,
+        reason: row ? "consent_revoked" : "consent_required",
+        base,
+        consent,
+        consentGranted: false,
+      };
+    }
+
     consent = "granted";
   }
 
@@ -176,7 +197,6 @@ export async function resolveRequestContext(args: RequestContextArgs,): Promise<
  * pipeline already fetched for the base stage.
  * @param gateConfig
  * @param gateConfig.allowNsfw
- * @param gateConfig.nsfwMinAge
  * @param inputs
  * @param participantIds
  * @param excludeUserId

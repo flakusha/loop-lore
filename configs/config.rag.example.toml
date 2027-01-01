@@ -1,0 +1,24 @@
+# RAG configuration example
+# Domain: rag — retrieval over uploaded documents
+
+[rag]
+enabled = true
+topK = 8
+minScore = 0.25
+maxTokens = 512
+rerank = false
+
+# Ingest chunking
+# maxChunkChars = 1200
+# overlapChars = 200
+
+# Hybrid fusion weights
+# lexicalWeight = 0.3
+# vectorWeight = 0.7
+
+# Upload and query budgets
+# uploadMaxBytes = 1048576
+# maxChunksPerDoc = 2000
+# uploadPerMin = 10
+# queryPerMin = 60
+# retrieveTimeoutMs = 2000

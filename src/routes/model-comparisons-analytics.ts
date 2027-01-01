@@ -2,17 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Legacy preference analytics routes kept separate from run comparison storage. */
-import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
+import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
-import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import { type HandlerOpts as HandleOpts, requestAuth, } from "./http-utils/handler-context";
 
 interface ComparisonBody {
   messageId: unknown;
@@ -41,14 +36,14 @@ export function modelComparisonsAnalyticsRoutes(
       const { messageId, referenceModel, preference, confidence, } = body;
       if (typeof messageId !== "string" || !messageId) {
         return jsonError({
-          message: (ctx as any).t?.("modelComparisons.messageIdRequired",) ?? "messageId is required (string)",
+          message: requestAuth(ctx,).t?.("modelComparisons.messageIdRequired",) ?? "messageId is required (string)",
           status: 400,
         },);
       }
 
       if (typeof referenceModel !== "string" || !referenceModel) {
         return jsonError({
-          message: (ctx as any).t?.("modelComparisons.referenceModelRequired",) ??
+          message: requestAuth(ctx,).t?.("modelComparisons.referenceModelRequired",) ??
             "referenceModel is required (string)",
           status: 400,
         },);
@@ -56,7 +51,7 @@ export function modelComparisonsAnalyticsRoutes(
 
       if (!VALID_PREFERENCES.includes(preference as (typeof VALID_PREFERENCES)[number],)) {
         return jsonError({
-          message: (ctx as any).t?.("modelComparisons.invalidPreference",) ??
+          message: requestAuth(ctx,).t?.("modelComparisons.invalidPreference",) ??
             "preference must be one of: better, worse, same",
           status: 400,
         },);
@@ -100,7 +95,19 @@ export function modelComparisonsAnalyticsRoutes(
         created_at: now,
       }, 201,);
     }, {
-      response: { 201: SuccessResponse, 401: ErrorResponse, },
+      response: {
+        201: t.Object({
+          id: t.String(),
+          message_id: t.String(),
+          user_id: t.String(),
+          reference_model: t.String(),
+          preference: t.String(),
+          confidence: t.Number(),
+          created_at: t.String(),
+        },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+      },
       detail: {
         summary: "Submit a model comparison",
         description:
@@ -137,7 +144,7 @@ export function modelComparisonsAnalyticsRoutes(
 
       return jsonResponse({ leaderboard, },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: t.Object({ leaderboard: t.Array(t.Any(),), },), 401: ErrorResponse, },
       detail: {
         summary: "Get model comparison leaderboard",
         description:
@@ -149,7 +156,8 @@ export function modelComparisonsAnalyticsRoutes(
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const query = ctx.query as Record<string, string> | undefined;
-      const limit = Math.min(Math.max(Number(query?.limit,) || 50, 1,), 200,);
+      const rawLimit = Number(query?.limit,);
+      const limit = Number.isFinite(rawLimit,) ? Math.min(Math.max(Math.floor(rawLimit,), 1,), 200,) : 50;
       const rows = await database.selectFrom("model_comparisons",).selectAll().where("user_id", "=", userId,).orderBy(
         "created_at",
         "desc",
@@ -157,7 +165,7 @@ export function modelComparisonsAnalyticsRoutes(
 
       return jsonResponse({ comparisons: rows, },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, },
+      response: { 200: t.Object({ comparisons: t.Array(t.Any(),), },), 401: ErrorResponse, },
       detail: {
         summary: "List recent comparisons",
         description: "Retrieve recent model comparisons for the authenticated user, ordered by creation date.",

@@ -9,6 +9,7 @@
  * still resolves to the full ChatState. Votes update `msg.poll` in place —
  * no full message-list re-render.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, Message, MessagePoll, } from "./types";
@@ -42,7 +43,6 @@ function attachPoll(messages: Message[], poll: MessagePoll,): void {
 export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
   /** */
   _pollComposer: null as PollDraft | null,
-
   /**
    * Open the inline poll composer on a message.
    * @param {string} msgId
@@ -85,7 +85,8 @@ export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const poll = (await res.json()) as MessagePoll;
+      const poll = (await safeResponseJson(res,)) as MessagePoll;
+      if (poll === null) { throw new Error("Malformed JSON response",); }
       attachPoll(this.messages, poll,);
       this._pollComposer = null;
     } catch {
@@ -98,12 +99,16 @@ export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadChatPolls() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/polls`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/polls`,);
       if (!res.ok) { return; }
-      const polls = (await res.json()) as MessagePoll[];
+      const polls = (await safeResponseJson(res,)) as MessagePoll[];
+      if (polls === null) { throw new Error("Malformed JSON response",); }
       if (!Array.isArray(polls,)) { return; }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       for (const poll of polls) { attachPoll(this.messages, poll,); }
     } catch {
       // non-critical
@@ -131,7 +136,9 @@ export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      attachPoll(this.messages, (await res.json()) as MessagePoll,);
+      const parsedJson: unknown = await safeResponseJson(res,);
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      attachPoll(this.messages, parsedJson as MessagePoll,);
     } catch {
       globalThis.showToast?.(t("chats.pollFailed",), "error",);
     }
@@ -153,7 +160,9 @@ export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      attachPoll(this.messages, (await res.json()) as MessagePoll,);
+      const parsedJson2: unknown = await safeResponseJson(res,);
+      if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
+      attachPoll(this.messages, parsedJson2 as MessagePoll,);
     } catch {
       globalThis.showToast?.(t("chats.pollFailed",), "error",);
     }

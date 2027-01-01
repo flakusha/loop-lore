@@ -15,7 +15,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { resolveSystemPrompt, } from "../prompts";
-import { safeJsonParse, } from "../utils";
+import { clamp01, extractJsonObject, safeJsonParse, } from "../utils";
 
 /** Injection categories, matching the LLM classifier taxonomy. */
 export type InjectionCategory =
@@ -104,6 +104,14 @@ const OBFUSCATION_PATTERN = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/;
 const SUSPECT_THRESHOLD = 2;
 const BLOCK_SCORE_THRESHOLD = 5;
 const BLOCK_LLM_CONFIDENCE = 0.8;
+
+/**
+ * Deterministic-scan score at which a caller without the aux-LLM confirm
+ * (no `Config` at the seam, e.g. the harness dispatch gate) refuses outright
+ * instead of falling through. Exported so gates stay in sync with the
+ * classifier rather than re-guessing the threshold.
+ */
+export const PROMPT_INJECTION_BLOCK_SCAN_SCORE = BLOCK_SCORE_THRESHOLD;
 
 const MAX_INJECTION_INPUT_CHARS = 4000;
 
@@ -212,10 +220,9 @@ export async function checkPromptInjection(
 export function parseInjectionVerdict(
   raw: string,
 ): { injected: boolean; confidence: number; category: InjectionCategory | "none" } | null {
-  const start = raw.indexOf("{",);
-  const end = raw.lastIndexOf("}",);
-  if (start < 0 || end <= start) { return null; }
-  const parsed = safeJsonParse(raw.slice(start, end + 1,),);
+  const slice = extractJsonObject(raw,);
+  if (!slice) { return null; }
+  const parsed = safeJsonParse(slice,);
   if (!parsed.ok) { return null; }
   const value = parsed.value;
   if (typeof value !== "object" || value === null) { return null; }
@@ -234,12 +241,4 @@ export function parseInjectionVerdict(
   }
 
   return { injected, category, confidence: clamp01(obj.confidence,), };
-}
-
-/**
- * @param value - value to clamp (any; only finite numbers pass through)
- * @returns `value` clamped to `[0, 1]` if it is a finite number; `0` for non-numbers / `NaN` / `Infinity`.
- */
-function clamp01(value: unknown,): number {
-  return typeof value === "number" && Number.isFinite(value,) ? Math.min(1, Math.max(0, value,),) : 0;
 }

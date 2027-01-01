@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { assertNever, } from "../../utils";
 import type {
   DifficultyClass,
 } from "../integration-schemas";
@@ -54,6 +55,10 @@ export function getCombatDC(
         value: 10 + targetLevel,
         description: "DC to aim for weak spot",
       };
+    }
+
+    default: {
+      return assertNever(action,);
     }
   }
 }

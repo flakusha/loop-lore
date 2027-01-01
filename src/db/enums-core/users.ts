@@ -64,6 +64,7 @@ export const TurnStrategy = {
   Initiative: "initiative",
   QuestDriven: "quest_driven",
   Hybrid: "hybrid",
+  AiSelector: "ai_selector",
 } as const;
 /** */
 export type TurnStrategy = (typeof TurnStrategy)[keyof typeof TurnStrategy];

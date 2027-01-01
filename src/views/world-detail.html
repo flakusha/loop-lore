@@ -20,14 +20,14 @@
       hx-swap="innerHTML"
       data-testid="refresh-world"
     >
-      Refresh
+      {{{t("common.refresh")}}}
     </button>
     <button
       class="btn btn-secondary"
       x-on:click="window.exportWorld('{{worldId}}')"
       data-testid="export-world"
     >
-      Export
+      {{{t("common.export")}}}
     </button>
     <button
       class="btn btn-primary"
@@ -37,7 +37,7 @@
       hx-on::after:swap="window.openModal('edit-world-modal')"
       data-testid="edit-world"
     >
-      Edit
+      {{{t("common.edit")}}}
     </button>
   </div>
 </header>
@@ -47,24 +47,81 @@
   x-data="worldTimelineBar('{{worldId}}')"
   x-init="init()"
 >
-  <label class="timeline-label">{{t("worlds.timeline")}}</label>
+  <label class="timeline-label">{{{t("worlds.timeline")}}}</label>
   <div class="timeline-list" data-testid="timeline-list" role="listbox" :aria-label="t('worlds.timeline')">
     <template x-for="tl in timelines" :key="tl.id">
-      <button
-        type="button"
+      <div
         class="timeline-item"
         :class="{ 'timeline-item-active': tl.id === selectedTimeline }"
         role="option"
         :aria-selected="tl.id === selectedTimeline ? 'true' : 'false'"
-        @click="selectTimeline(tl.id)"
         data-testid="timeline-item"
       >
-        <span class="timeline-item-name" x-text="tl.name"></span>
-        <span class="timeline-item-meta">
-          <span class="timeline-item-count" x-text="tl.eventCount + ' ' + t('worlds.timelineEvents')"></span>
-          <span class="timeline-item-date" x-text="new Date(tl.created_at).toLocaleDateString()"></span>
-        </span>
-      </button>
+        <button
+          type="button"
+          class="timeline-item-select"
+          @click="selectTimeline(tl.id)"
+          :title="tl.name"
+        >
+          <span class="timeline-item-name" x-show="editingId !== tl.id" x-text="tl.name"></span>
+          <span class="timeline-item-meta">
+            <span class="timeline-item-count" x-text="tl.eventCount + ' ' + t('worlds.timelineEvents')"></span>
+            <span class="timeline-item-date" x-text="new Date(tl.created_at).toLocaleDateString()"></span>
+          </span>
+        </button>
+        <form
+          x-show="editingId === tl.id"
+          x-cloak
+          @submit.prevent="renameTimeline()"
+          data-testid="timeline-rename-form"
+        >
+          <label class="visually-hidden" :for="'timeline-rename-' + tl.id" x-text="t('worlds.timelineName')"></label>
+          <input
+            :id="'timeline-rename-' + tl.id"
+            type="text"
+            x-model="editingName"
+            maxlength="200"
+            required
+            data-testid="timeline-rename-input"
+          />
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            data-testid="timeline-rename-save"
+            x-text="t('common.save')"
+          >
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click.stop="cancelRename()"
+            data-testid="timeline-rename-cancel"
+            x-text="t('common.cancel')"
+          >
+          </button>
+        </form>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          x-show="editingId !== tl.id"
+          @click.stop="startRename(tl)"
+          :aria-label="t('worlds.renameTimeline')"
+          data-testid="timeline-rename"
+          x-text="t('worlds.renameTimeline')"
+        >
+        </button>
+        <button
+          type="button"
+          class="btn btn-danger btn-sm"
+          @click.stop="deleteTimeline(tl)"
+          :disabled="!!tl.is_prime"
+          :aria-label="t('worlds.deleteTimeline')"
+          :title="tl.is_prime ? t('worlds.primeTimeline') : t('worlds.deleteTimeline')"
+          data-testid="timeline-delete"
+          x-text="t('worlds.deleteTimeline')"
+        >
+        </button>
+      </div>
     </template>
   </div>
   <button
@@ -72,6 +129,7 @@
     @click="showCreate = true"
     data-testid="create-timeline"
     :title="t('worlds.createTimeline')"
+    :aria-label="t('worlds.createTimeline')"
   >
     +
   </button>
@@ -81,11 +139,16 @@
     class="modal-backdrop"
     x-show="showCreate"
     x-cloak
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="timeline-modal-title"
+    x-trap-return="[data-testid='create-timeline']"
+    x-trap="showCreate"
     @click.self="showCreate = false"
     @keydown.escape.window="showCreate = false"
   >
     <div class="modal" @click.stop>
-      <h3 x-text="t('worlds.createTimeline')"></h3>
+      <h2 id="timeline-modal-title" x-text="t('worlds.createTimeline')"></h2>
       <form @submit.prevent="createTimeline()">
         <div class="form-group">
           <label for="tl-name" x-text="t('worlds.timelineName')"></label>
@@ -154,12 +217,28 @@
         {{> trade-window-panel.html}} {{> inventory-panels.html}} {{> world-lore-panel.html}}
       </div>
 
+      <!-- World license (W08): read-only summary for viewers + editor for owner/admin -->
+      <div
+        class="world-page"
+        x-data="{ worldId: '{{worldId}}', canEditLicense: '{{worldCanEdit}}' === 'true' }"
+        data-testid="world-license-section"
+      >
+        {{> world-license-panel.html}}
+      </div>
+
       <!-- Map zones (READ-ONLY, 063): list maps, click a tile to resolve its zone -->
       <div class="world-page" x-data="worldMapZones('{{worldId}}')" x-init="init()" data-testid="world-map-zones">
         <div class="panel">
-          <h3 x-text="t('worlds.mapZonesTitle')"></h3>
+          <h2 x-text="t('worlds.mapZonesTitle')"></h2>
           <p x-show="loading" x-text="t('worlds.loading')"></p>
-          <p x-show="loadError" x-cloak x-text="t('worlds.mapZonesLoadFailed')" data-testid="map-zones-error"></p>
+          <p
+            x-show="loadError"
+            x-cloak
+            role="alert"
+            x-text="t('worlds.mapZonesLoadFailed')"
+            data-testid="map-zones-error"
+          >
+          </p>
           <p
             x-show="!loading && !loadError && groups.length === 0"
             x-cloak
@@ -169,7 +248,7 @@
           </p>
           <template x-for="group in groups" :key="group.map.id">
             <div class="map-zone-block">
-              <h4 x-text="group.map.name"></h4>
+              <h3 x-text="group.map.name"></h3>
               <svg
                 class="map-zone-svg"
                 :viewBox="`0 0 ${group.map.width} ${group.map.height}`"

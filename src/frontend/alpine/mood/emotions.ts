@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "./../htmx";
 import { log as rootLog, } from "./../logger";
 import type { ChatState, } from "./../types";
@@ -15,6 +16,7 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
    */
   async loadEmotions() {
     const actorId = this._getCharacterActorId();
+    const chatId = this.activeChat;
     if (!actorId) { return; }
     this._activeEmotionsLoading = true;
     try {
@@ -23,14 +25,24 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
         apiFetch(`/api/v1/emotions`,),
       ],);
 
+      if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
+
       if (activeRes.status !== "fulfilled" || defsRes.status !== "fulfilled") {
         throw new Error("emotion load failed",);
       }
 
       if (!activeRes.value.ok || !defsRes.value.ok) { return; }
 
-      const active = await activeRes.value.json();
-      const defs = await defsRes.value.json();
+      const active = await safeResponseJson(activeRes.value,) as Record<string, any>;
+      if (active === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      const defs = await safeResponseJson(defsRes.value,) as Record<string, any>;
+      if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
+      if (defs === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       const defMap = new Map<string, { id: string; icon: string | null; display_name: string }>();
       const defList = Array.isArray(defs,) ? defs : defs?.data ?? [];
@@ -49,9 +61,12 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
 
       this._activeEmotions = outEmotions;
     } catch (error) {
+      if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
       log.error("Failed to load active emotions", error instanceof Error ? error : undefined, {},);
     } finally {
-      this._activeEmotionsLoading = false;
+      if (this._getCharacterActorId() === actorId && this.activeChat === chatId) {
+        this._activeEmotionsLoading = false;
+      }
     }
   },
 

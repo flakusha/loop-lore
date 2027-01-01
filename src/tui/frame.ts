@@ -6,16 +6,17 @@
  * `border: { type: "line" }` + `label`.
  */
 
-import { tagsToAnsi, } from "./ansi";
-import { padding, truncateToWidth, visibleWidth, } from "./pi";
+import { tagsToAnsi, themeFgAnsi, } from "./ansi";
+import { padding, type ThemeColor, truncateToWidth, visibleWidth, } from "./pi";
 
 /** ANSI colors used by the frames (the old blessed border fg values). */
 export type FrameColor = "cyan" | "yellow" | "magenta";
 
-const COLOR_CODES: Record<FrameColor, string> = {
-  cyan: "\x1b[36m",
-  yellow: "\x1b[33m",
-  magenta: "\x1b[35m",
+/** Frame color names → semantic pi-tui theme tokens. */
+const FRAME_TOKENS: Record<FrameColor, ThemeColor> = {
+  cyan: "borderAccent",
+  yellow: "warning",
+  magenta: "accent",
 };
 
 /**
@@ -34,8 +35,8 @@ export function renderFramed(options: {
 },): string[] {
   const { title, width, color = "cyan", } = options;
   const inner = Math.max(0, width - 2,);
-  const colorCode = COLOR_CODES[color]!;
-  const reset = "\x1b[39m";
+  const colorCode = themeFgAnsi(FRAME_TOKENS[color],);
+  const reset = colorCode === "" ? "" : "\x1b[39m";
 
   const label = ` ${title} `;
   const labelCut = truncateToWidth(label, Math.max(0, inner,),);

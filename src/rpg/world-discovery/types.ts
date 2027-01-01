@@ -73,6 +73,8 @@ export interface WorldEventRow {
 export interface WorldEventListQuery {
   worldId: string;
   eventType?: string;
+  /** Inclusive floor on `tick_index` — lets cursor readers skip older ticks. */
+  minTick?: number;
   page: number;
   pageSize: number;
 }

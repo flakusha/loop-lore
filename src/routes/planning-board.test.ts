@@ -75,6 +75,8 @@ describe("GET /planning/kanban", () => {
       id: "board-own" as never,
       chat_id: chatId,
       kind: "story",
+      due_at: "2020-01-01T00:00:00.000Z",
+      priority: 2,
     },);
 
     await insertPlanItems(db, "user1", "Sketch a draft", { id: "board-draft" as never, kind: "draft", },);
@@ -103,6 +105,11 @@ describe("GET /planning/kanban", () => {
     expect(html,).toContain(`href="/views/chat?chatid=${chatId}"`,);
     // plan_links resolve to the owned draft card
     expect(html,).toContain('href="#planning-card-board-draft"',);
+    // Scheduling fields surface on the card: due instant, overdue marker and priority.
+    expect(html,).toContain('data-testid="planning-card-due-board-own"',);
+    expect(html,).toContain("(overdue)",);
+    expect(html,).toContain("planning-kanban-card-overdue",);
+    expect(html,).toContain('data-testid="planning-card-priority-board-own"',);
   });
 
   test("a foreign user's card never appears on the board", async () => {

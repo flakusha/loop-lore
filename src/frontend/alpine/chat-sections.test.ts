@@ -119,6 +119,18 @@ describeOrSkip("computeGroupedMessages section breaks", () => {
   test("empty messages returns empty", () => {
     expect(computeGroupedMessages({ ...base, messages: [], } as any,),).toEqual([],);
   });
+
+  test("in-place message mutation is reflected on the next read", () => {
+    const state = {
+      ...base,
+      messages: [msg("m1", "s1",),],
+    };
+
+    const before = computeGroupedMessages(state as any,);
+    expect(before[0]?.content,).not.toBe("edited",);
+    state.messages[0]!.content = "edited";
+    expect(computeGroupedMessages(state as any,)[0]?.content,).toBe("edited",);
+  });
 },);
 
 describeOrSkip("chatSectionsNav.sectionMessageCounts", () => {
@@ -502,6 +514,23 @@ describeOrSkip("chatSections panel + CRUD", () => {
       expect(ctx._sections.map((s: { id: string },) => s.id),).toEqual(["s1", "s2", "s3",],);
       expect(ctx._activeSectionId,).toBe("s1",);
       expect(ctx._sectionsLoading,).toBe(false,);
+    });
+
+    test("ignores a stale response after switching chats mid-flight", async () => {
+      let resolveFetch!: (res: Response,) => void;
+      fetchHandler = () =>
+        new Promise<Response>((resolve,) => {
+          resolveFetch = resolve;
+        },);
+
+      const ctx = makeCtx({ _sections: [], _activeSectionId: "keep", },);
+      const pending = chatSections.loadSections!.call(ctx,);
+      ctx.activeChat = "chat-2";
+      resolveFetch(new Response(JSON.stringify({ data: rows, },), { status: 200, },),);
+      await pending;
+      expect(ctx._sections,).toEqual([],);
+      expect(ctx._activeSectionId,).toBe("keep",);
+      expect(ctx._sectionsLoading,).toBe(true,);
     });
 
     test("keeps a still-valid active section id", async () => {

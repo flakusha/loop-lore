@@ -9,7 +9,12 @@
 import type { Kysely, } from "kysely";
 import type { CommandContext, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import {
+  assertChatKeyAvailable,
+  encryptMessageContent,
+  getSmk,
+  isEncryptionEnabled,
+} from "../../crypto";
 import {
   ChatParticipantRole,
   type ContentEncoding,
@@ -21,7 +26,13 @@ import {
 import type { DB, } from "../../db/schema";
 import { indexMessageSearchTokens, } from "../../search";
 import { resolveUserRole, } from "../../users/roles";
-import { toErrorMessage, uid, } from "../../utils";
+import { jsonStringifyOr, toErrorMessage, uid, } from "../../utils";
+import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-history";
+
+/**
+ * Chat-context helpers shared by the slash-command dispatch and the GM
+ * natural-language tool-execution path.
+ */
 
 /**
  * Persist a command system message into the chat, honoring message
@@ -32,6 +43,8 @@ import { toErrorMessage, uid, } from "../../utils";
  * @param chatId - Target chat
  * @param actorId - Actor attributed with the system message
  * @param text - System message text
+ * @param untrusted - Store as `tool_result` so prompt history excludes it
+ * @param metadata - Optional JSON metadata persisted with the row
  * @throws {Error} When the message insert fails
  */
 export async function insertCommandSystemMessage(
@@ -40,12 +53,15 @@ export async function insertCommandSystemMessage(
   chatId: string,
   actorId: string,
   text: string,
+  untrusted = false,
+  metadata?: Record<string, unknown>,
 ): Promise<void> {
   const sysMsgId = uid();
   let sysStoredContent = text;
   const sysContentEncoding = "identity";
   let sysKeyId: string | null = null;
 
+  await assertChatKeyAvailable(database, chatId,);
   if (isEncryptionEnabled()) {
     const smk = getSmk()!;
     const enc = await encryptMessageContent({
@@ -77,10 +93,11 @@ export async function insertCommandSystemMessage(
 
       content_format: MessageContentFormat.Markdown,
 
-      content_type: MessageContentType.Text,
+      content_type: untrusted ? MessageContentType.ToolResult : MessageContentType.Text,
       content_encoding: sysContentEncoding as ContentEncoding,
       status: MessageStatus.Confirmed,
       visibility: "visible",
+      metadata: metadata ? jsonStringifyOr(metadata, "null",) : null,
     },)
     .execute();
 
@@ -101,6 +118,8 @@ export interface CommandChatRow {
   type: string | null;
   gm_config: string | null;
   world_id: string | null;
+  /** Active branch — scopes summary checkpoints to the displayed branch. */
+  active_branch_id?: string | null;
 }
 
 /**
@@ -162,7 +181,7 @@ export async function fetchChatAndRole(
       .executeTakeFirst(),
     database
       .selectFrom("chats",)
-      .select(["id", "mode", "type", "gm_config", "world_id",],)
+      .select(["id", "mode", "type", "gm_config", "world_id", "active_branch_id",],)
       .where("id", "=", chatId,)
       .executeTakeFirst(),
     resolveUserRole(database, actorId,),
@@ -190,19 +209,32 @@ export interface DispatchContext {
   role: ChatParticipantRole;
   userRole: string | null;
   currentCharacter: CommandContext["currentCharacter"];
-  /** Recent messages in chronological order (oldest first). */
+  /**
+   * Recent messages in chronological order (oldest first), scoped to the
+   * active branch's root-to-tip walk; legacy unbranched chats keep the
+   * newest-50 whole-chat window.
+   */
   messages: NonNullable<CommandContext["messages"]>;
+  /**
+   * Summary text of the latest valid summary checkpoint on the active
+   * branch's full root-to-tip walk (the sequence the stamper hashed).
+   * Undefined when no checkpoint applies — {{summary}} renders empty.
+   */
+  summary?: string;
 }
 
 /**
- * Fetch the chat context and the chat's recent messages in one concurrent
- * batch. A rejected leg throws with per-leg labels: the old single blanket
- * message blamed the chat-context lookup even when the messages query was
- * the leg that failed.
+ * Fetch the chat context and the chat's recent messages. The message window
+ * is scoped to the active branch: the chat lookup resolves first (its
+ * `active_branch_id` picks the walk tip), then ONE root-to-tip walk is
+ * computed per dispatch and shared by the message window and the
+ * `{{summary}}` checkpoint validation. A rejected leg throws with per-leg
+ * labels: the old single blanket message blamed the chat-context lookup even
+ * when the messages query was the leg that failed.
  * @param database - Kysely instance
  * @param chatId - Target chat
  * @param actorId - Acting actor id
- * @returns the dispatch context (chronological message history)
+ * @returns the dispatch context (chronological, branch-scoped history)
  * @throws {Error} When either lookup rejects
  */
 export async function fetchDispatchContext(
@@ -212,38 +244,72 @@ export async function fetchDispatchContext(
 ): Promise<DispatchContext> {
   const settled = await Promise.allSettled([
     fetchChatAndRole(database, chatId, actorId,),
-    database
-      .selectFrom("messages",)
-      .select(["id", "role", "content", "created_at",],)
-      .where("chat_id", "=", chatId,)
-      .orderBy("created_at", "desc",)
-      .limit(50,)
-      .execute(),
   ],);
 
-  const failures: string[] = [];
-  for (const [index, outcome,] of settled.entries()) {
-    if (outcome.status !== "rejected") { continue; }
-    const leg = index === 0 ? "chat context lookup" : "recent messages lookup";
-    failures.push(`${leg}: ${toErrorMessage(outcome.reason,)}`,);
-  }
-
-  if (failures.length > 0) {
-    throw new Error(`dispatchCommand: ${failures.join("; ",)}`,);
+  if (settled[0]?.status === "rejected") {
+    throw new Error(`dispatchCommand: chat context lookup: ${toErrorMessage(settled[0].reason,)}`,);
   }
 
   const context = settled[0]?.status === "fulfilled"
     ? settled[0].value
     : { chat: undefined, role: ChatParticipantRole.Member, userRole: null, currentCharacter: undefined, };
 
-  const recent = settled[1]?.status === "fulfilled" ? settled[1].value : [];
+  const branchId = context.chat?.active_branch_id;
+  let messages: DispatchContext["messages"];
+  let pathIds: string[];
+  try {
+    const walk = await resolveDispatchWalk(database, chatId, branchId,);
+    pathIds = walk.pathIds;
+    if (walk.legacyUnbranched || pathIds.length === 0) {
+      // Legacy unbranched chat (no parent_id links, or a dangling branch
+      // pointer): keep the historical newest-50 whole-chat window.
+      const recent = await database
+        .selectFrom("messages",)
+        .select(["id", "role", "content", "created_at",],)
+        .where("chat_id", "=", chatId,)
+        .orderBy("created_at", "desc",)
+        .limit(50,)
+        .execute();
+
+      // Stored newest-first; the command context expects chronological order.
+      messages = recent.slice().reverse();
+    } else {
+      // Branch-scoped window: the last 50 ids of the walk, kept in walk
+      // (chronological) order.
+      const windowIds = pathIds.slice(-50,);
+      const rows = await database
+        .selectFrom("messages",)
+        .select(["id", "role", "content", "created_at",],)
+        .where("id", "in", windowIds,)
+        .execute();
+
+      const byId = new Map(rows.map((row,) => [row.id, row,]),);
+      messages = windowIds
+        .map((id,) => byId.get(id,))
+        .filter((row,) => row !== undefined);
+    }
+  } catch (reason) {
+    throw new Error(`dispatchCommand: recent messages lookup: ${toErrorMessage(reason,)}`,);
+  }
+
+  // Same per-leg labelling as the walk/window try above: an unlabelled
+  // rejection here surfaced without the `dispatchCommand:` prefix.
+  let summary: string | undefined;
+  try {
+    summary = await dispatchCheckpointSummary(database, pathIds, branchId,);
+  } catch (reason) {
+    throw new Error(`dispatchCommand: summary checkpoint lookup: ${toErrorMessage(reason,)}`,);
+  }
 
   return {
     chat: context.chat,
     role: context.role,
     userRole: context.userRole,
     currentCharacter: context.currentCharacter,
-    // Stored newest-first; the command context expects chronological order.
-    messages: recent.slice().reverse(),
+    messages,
+    // Latest valid checkpoint on the ACTIVE BRANCH's full root-to-tip walk
+    // (the sequence the stamper hashed), not the 50-row window — see
+    // dispatchCheckpointSummary.
+    summary,
   };
 }

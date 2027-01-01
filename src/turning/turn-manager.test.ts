@@ -6,7 +6,7 @@ import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertMessages, } from "../test-utils/insert-helpers";
 import { TurnManager, } from "./turn-manager";
-import { createInitialState, } from "./turn-manager/state";
+import { affectedRowCount, createInitialState, persistState, recordForcedSkip, } from "./turn-manager/state";
 
 let db: Kysely<DB>;
 const userId = "user-turn-1";
@@ -160,6 +160,25 @@ describe("TurnManager", () => {
       const tm = new TurnManager({ db, chatId: "any", },);
       await expect(tm.selectNextActor(),).rejects.toThrow("TurnManager not initialized",);
     });
+
+    test("never selects an actor impersonated in this chat", async () => {
+      const { chatId, tm, } = await makeChat();
+      await db
+        .updateTable("chat_participants",)
+        .set({ impersonate_actor_id: "actor-ai-1", },)
+        .where("chat_id", "=", chatId,)
+        .where("actor_id", "=", "actor-narrator",)
+        .execute();
+
+      await tm.initialize();
+      const picked: (string | null)[] = [];
+      for (let i = 0; i < 6; i++) {
+        picked.push(await tm.selectNextActor(),);
+      }
+
+      expect(picked,).not.toContain("actor-ai-1",);
+      expect(picked,).toContain("actor-ai-2",);
+    });
   });
 
   describe("pause/resume", () => {
@@ -206,11 +225,20 @@ describe("TurnManager", () => {
 
   describe("recordTurn()", () => {
     test("persists turn completion timestamp", async () => {
-      const { tm, } = await makeChat();
+      const { chatId, tm, } = await makeChat();
       await tm.initialize();
       await tm.selectNextActor();
       await tm.recordTurn();
       expect(tm.stateSnapshot!.lastTurnCompletedAt,).toBeTruthy();
+
+      const row = await db
+        .selectFrom("chats",)
+        .select("story_state",)
+        .where("id", "=", chatId,)
+        .executeTakeFirstOrThrow();
+
+      const storyState = JSON.parse(row.story_state ?? "{}",) as { lastTurnCompletedAt?: string | null };
+      expect(storyState.lastTurnCompletedAt,).toBe(tm.stateSnapshot!.lastTurnCompletedAt,);
     });
 
     test("decrements the active actor's initiative score by 1", async () => {
@@ -321,6 +349,26 @@ describe("TurnManager", () => {
       expect(await tm.requestRegeneration("t1", "really bad",),).toBe(false,);
     });
 
+    test("concurrent calls at attempt=max-1 grant only one regeneration", async () => {
+      const { chatId, tm, } = await makeChat(undefined, { maxRegenerations: 2, },);
+      await tm.initialize();
+      // attempt = 1 = max - 1: exactly one more grant fits under the cap.
+      expect(await tm.requestRegeneration("t1", "bad",),).toBe(true,);
+
+      const rival = new TurnManager({ db, chatId, maxRegenerations: 2, },);
+      await rival.initialize();
+      const results = await Promise.all([
+        tm.requestRegeneration("t2", "race a",),
+        rival.requestRegeneration("t3", "race b",),
+      ],);
+
+      expect(results.filter(Boolean,),).toHaveLength(1,);
+
+      const fresh = new TurnManager({ db, chatId, },);
+      await fresh.initialize();
+      expect(fresh.stateSnapshot!.pendingRegeneration?.attempt,).toBe(2,);
+    });
+
     test("clearRegeneration resets pending", async () => {
       const { tm, } = await makeChat();
       await tm.initialize();
@@ -344,6 +392,29 @@ describe("TurnManager", () => {
 
       expect(tm.stateSnapshot!.pendingRegeneration,).toBeNull();
     });
+
+    // The other lifecycle dispatchers carried the same dead pre-mutation:
+    // with no chat row the write cannot land, so in-memory state must not
+    // claim the change either.
+    test("lifecycle helpers do not mutate state when the chat row is missing", async () => {
+      const tm = new TurnManager({ db, chatId: "chat-deleted", },);
+      const initial = {
+        ...createInitialState(),
+        currentTurn: 7,
+        currentActorId: "actor-ai-1",
+        isPaused: false,
+        pendingRegeneration: { turnId: "t0", attempt: 1, reason: "test", },
+      };
+
+      tm.state = initial;
+
+      await tm.clearRegeneration();
+      await tm.pause();
+      await tm.resume();
+      await tm.resetTurnCounter();
+
+      expect(tm.stateSnapshot,).toEqual(initial,);
+    });
   });
 
   describe("refreshOrder()", () => {
@@ -358,6 +429,56 @@ describe("TurnManager", () => {
   });
 
   describe("state persistence", () => {
+    test("persistState rejects when story_state cannot be serialized", async () => {
+      const { chatId, } = await makeChat();
+      const tm = new TurnManager({ db, chatId, },);
+      await tm.initialize();
+
+      await expect(
+        persistState(tm, (state,) => {
+          (state as unknown as Record<string, unknown>).bad = 1n;
+        },),
+      ).rejects.toThrow(/failed to serialize story_state/,);
+    });
+
+    test("affectedRowCount reads numAffectedRows and numModifiedRows shapes", () => {
+      expect(affectedRowCount({ numAffectedRows: 1n, },),).toBe(1,);
+      expect(affectedRowCount({ numAffectedRows: 2, },),).toBe(2,);
+      expect(affectedRowCount({ numModifiedRows: 3n, },),).toBe(3,);
+      expect(affectedRowCount({ numModifiedRows: 4, },),).toBe(4,);
+      expect(affectedRowCount({},),).toBe(0,);
+      expect(affectedRowCount(null,),).toBe(0,);
+    });
+
+    test("persistState retries after a concurrent CAS winner and re-applies mutation", async () => {
+      const { chatId, } = await makeChat();
+      const tm = new TurnManager({ db, chatId, },);
+      await tm.initialize();
+
+      let calls = 0;
+      await persistState(tm, async (state,) => {
+        calls++;
+        state.currentTurn = state.currentTurn + 1;
+        if (calls === 1) {
+          const rival = JSON.stringify({ ...createInitialState(), currentTurn: 10, },);
+          await db
+            .updateTable("chats",)
+            .set({ story_state: rival, },)
+            .where("id", "=", chatId,)
+            .execute();
+        }
+      },);
+
+      expect(calls,).toBe(2,);
+      const row = await db
+        .selectFrom("chats",)
+        .select("story_state",)
+        .where("id", "=", chatId,)
+        .executeTakeFirstOrThrow();
+
+      expect(JSON.parse(row.story_state ?? "{}",).currentTurn,).toBe(11,);
+    });
+
     test("persists state across TurnManager instances", async () => {
       const { chatId, } = await makeChat();
       const tm1 = new TurnManager({ db, chatId, },);
@@ -434,5 +555,32 @@ describe("skip cooldown (TASK-chat-feature-turn-talkativity-skip AC4)", () => {
     const picked = await tm.selectNextActor();
     expect(picked,).not.toBeNull();
     expect(["actor-ai-1", "actor-ai-2", "actor-narrator",],).toContain(picked!,);
+  });
+});
+
+describe("recordForcedSkip (auditable GM override)", () => {
+  test("appends the forced-skip override to story_state via CAS persistence", async () => {
+    const { chatId, tm, } = await makeChat();
+    await tm.initialize();
+
+    const first = {
+      actorId: "actor-ai-1",
+      byUserId: "user-gm-1",
+      at: "2026-12-31T00:00:00.000Z",
+      mode: "advance",
+    } as const;
+
+    const second = { ...first, actorId: "actor-ai-2", mode: "hold", } as const;
+
+    await recordForcedSkip(db, chatId, first,);
+    await recordForcedSkip(db, chatId, second,);
+
+    const row = await db
+      .selectFrom("chats",)
+      .select("story_state",)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(JSON.parse(row.story_state ?? "{}",).forcedSkips,).toEqual([first, second,],);
   });
 });

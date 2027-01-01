@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── World import/export — separate module so pages/worlds.ts stays < 250 lines ──
+import { safeResponseJson, } from "../../utils";
+import { t, } from "../alpine/i18n";
 import { jsonBody, safeJsonParse, } from "../alpine/json";
 import { eventTarget, refreshHtmx, } from "../dom";
 import { feFetch, } from "../fe-fetch";
@@ -14,19 +16,19 @@ globalThis.importWorld = async function(event: Event,) {
   const input = form?.querySelector<HTMLInputElement>("#world-import-file-input",);
   const file = input?.files?.[0];
   if (!form || !file) {
-    showToast("error", "Select a .world.json file to import",);
+    showToast("error", t("toasts.worldImportSelectFile",),);
     return;
   }
 
   const parsed = safeJsonParse(await file.text(),);
   if (!parsed.ok) {
-    showToast("error", "Invalid JSON: not a valid world bundle",);
+    showToast("error", t("toasts.worldImportInvalidJson",),);
     return;
   }
 
   const bundle = parsed.value;
   if (typeof bundle !== "object" || bundle === null || !("world" in (bundle as Record<string, unknown>))) {
-    showToast("error", "Invalid world bundle: missing `world` object",);
+    showToast("error", t("toasts.worldImportMissingWorld",),);
     return;
   }
 
@@ -40,7 +42,9 @@ globalThis.importWorld = async function(event: Event,) {
     // feFetch THROWS on any non-2xx (it never hands back the Response), so
     // the API's own error message is unreachable here — surface the thrown
     // error instead of a blanket "Network error".
-    const data = (await res.json()) as { id: string; imported: Record<string, number> };
+    const parsed2 = await safeResponseJson(res,) as any;
+    if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+    const data = parsed2 as { id: string; imported: Record<string, number> };
     document.querySelector("#import-world-modal",)?.classList.remove("open",);
     let totalImported = 0;
     const counts = data.imported ?? {};
@@ -48,12 +52,17 @@ globalThis.importWorld = async function(event: Event,) {
       totalImported += typeof counts[key] === "number" ? counts[key] : 0;
     }
 
-    showToast("success", `Imported world (${totalImported} records)`,);
+    showToast("success", t("toasts.worldImported", { count: totalImported, },),);
     refreshHtmx("#world-list",);
   } catch (error) {
     const status = (error as { status?: number }).status;
-    const message = error instanceof Error ? error.message : "Failed to import world";
-    showToast("error", status ? `Import failed (${status}): ${message}` : message,);
+    const message = error instanceof Error ? error.message : t("toasts.failed",);
+    showToast(
+      "error",
+      status
+        ? t("toasts.worldImportFailed", { status, message, },)
+        : message,
+    );
   }
 };
 

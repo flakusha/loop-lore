@@ -38,7 +38,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   ChatType: ["direct", "group",],
   ChatMode: ["direct", "group", "story", "battle",],
   ChatPurpose: ["main", "side", "notes", "assistant", "roleplay", "rpg", "social", "guided", "validation",],
-  TurnStrategy: ["round_robin", "scene_based", "initiative", "quest_driven", "hybrid",],
+  TurnStrategy: ["round_robin", "scene_based", "initiative", "quest_driven", "hybrid", "ai_selector",],
   ActorType: ["user", "character", "narrator", "system",],
   AgentType: ["none", "ai", "narrator", "npc",],
   ChatParticipantRole: ["member", "owner", "observer", "guest", "gm",],
@@ -61,6 +61,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   PinnedState: ["unpinned", "pinned", "archived",],
   DefaultState: ["not_default", "default",],
   EquipState: ["unequipped", "equipped",],
+  EventSource: ["auto", "manual", "migration",],
   StackableState: ["unique", "stackable",],
   KeyType: ["signing", "encryption", "symmetric", "master", "primary",],
   KeyStatus: ["active", "expired", "revoked",],
@@ -74,12 +75,13 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "summarization",
     "classifier",
     "translator",
+    "rerank",
   ],
   // enums-story
   TurnType: ["character_action", "narration", "gm_injection", "quest_update", "world_event",],
   TurnStatus: ["pending", "generating", "evaluating", "accepted", "regenerating", "failed", "escalated",],
   QuestType: ["time", "collection", "destruction", "rescue", "discovery", "social", "composite",],
-  QuestStatus: ["active", "completed", "failed", "abandoned",],
+  QuestStatus: ["offered", "active", "completed", "failed", "abandoned",],
   QuestProgressStatus: ["active", "completed", "failed", "ignored",],
   MemoryType: ["episodic", "semantic", "procedural",],
   LorePosition: ["before_char", "after_char", "in_char",],
@@ -104,7 +106,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   // enums-content
   ContentEncoding: ["identity", "gzip", "zstd", "brotli",],
   // enums-federation
-  PeerWorkloadClass: ["chat", "image", "aux", "tts", "translation", "embedding", "vision",],
+  PeerWorkloadClass: ["chat", "image", "aux", "tts", "translation", "embedding", "vision", "relay",],
   PeerInstanceKind: ["business", "rpg", "assistant", "dedicated-gpu", "general",],
   PeerAuthMode: ["tls", "host-local",],
   PeerLinkKind: ["loopback", "remote",],
@@ -219,8 +221,10 @@ describe("turnStatusMachine", () => {
     expect(turnStatusMachine.canTransition("evaluating", "accepted",),).toBe(true,);
   });
 
-  test("accepted and escalated are terminal", () => {
+  test("accepted is terminal; escalated resolves to accept/discard", () => {
     expect(turnStatusMachine.canTransition("accepted", "pending",),).toBe(false,);
-    expect(turnStatusMachine.canTransition("escalated", "accepted",),).toBe(false,);
+    expect(turnStatusMachine.canTransition("escalated", "accepted",),).toBe(true,);
+    expect(turnStatusMachine.canTransition("escalated", "failed",),).toBe(true,);
+    expect(turnStatusMachine.isTerminal("escalated",),).toBe(false,);
   });
 });

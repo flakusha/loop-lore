@@ -7,8 +7,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** the RPG/battle/loot substrate this epic builds on is implemented (combat primitives, battle orchestration, NPC state, NPC AI, loot); this epic's own deliverable — the bestiary catalog, ecology model, and repopulation engine — has no code behind it yet, and every bound ticket is still Not Started. The encounter→battle gap recorded in `docs/spec/enemies-monsters.md` blocks the bestiary→encounter-integration work: species combat stats can only reach a battle once an encounter can actually start one.
+**Status:** In Progress
+**Status Note:** 2026-12-26 reconcile (dev @af2cc666a): substrate shipped — `monster_templates`/`monster_spawns` in `src/rpg/bestiary.ts` (register/list scoped own-world + global, seeded loot roll, spawn/despawn-expired) with routes `src/routes/rpg/bestiary.ts` (nw1226a `bed9879b7` scoping to owned worlds). The epic deliverable as specd — `bestiary_entries`/`location_population` catalog schema + migration, ecology pressure model, time-based repopulation tick, compendium UI, quest bindings — remains unbuilt; bound `TASK-bestiary-*` tickets stay open (annotated per ticket). Encounter-to-battle gap in `docs/spec/enemies-monsters.md` still blocks bestiary-to-encounter integration.
 **Priority:** Low
 **Epic ID:** EPIC-2026-37
 **Effort:** Medium

@@ -31,26 +31,22 @@ export const nsfwContextSection: SectionBuilder = {
     // Get group participants
     const participantIds = ctx.params.groupParticipantIds ?? [];
 
-    // Get intimacy levels with other participants
-    for (const participantId of participantIds) {
-      const participant = await database
-        .selectFrom("actors",)
-        .select(["display_name",],)
-        .where("id", "=", participantId,)
-        .executeTakeFirst();
-
-      const pair = await database
+    // Get intimacy levels with other participants — one joined query
+    // instead of two selects per participant.
+    if (participantIds.length > 0) {
+      const pairs = await database
         .selectFrom("character_intimacy",)
-        .select(["score",],)
-        .where("actor_id", "=", actorId,)
-        .where("target_actor_id", "=", participantId,)
-        .where("world_id", "is", worldId,)
-        .executeTakeFirst();
+        .leftJoin("actors", "actors.id", "character_intimacy.target_actor_id",)
+        .select(["score", "display_name",],)
+        .where("character_intimacy.actor_id", "=", actorId,)
+        .where("character_intimacy.target_actor_id", "in", participantIds,)
+        .where("character_intimacy.world_id", "is", worldId,)
+        .execute();
 
-      if (pair) {
+      for (const pair of pairs) {
         const level = getLevelLabel(pair.score,);
         sections.push(
-          `Intimacy with ${participant?.display_name ?? "Unknown"}: ${pair.score}/100 (${level})`,
+          `Intimacy with ${pair.display_name ?? "Unknown"}: ${pair.score}/100 (${level})`,
         );
       }
     }

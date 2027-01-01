@@ -97,6 +97,30 @@ describe("tallyLines", () => {
   test("a `//` comment does not swallow the code line below it", () => {
     expect(tallyLines("// leading\nconst x = 1;\n",),).toEqual({ code: 1, comment: 1, },);
   });
+
+  test("an unclosed `/*` in a template tail does not mask following code", () => {
+    expect(tallyLines("const x = `${y} /*`;\nconst z = 1;\nconst w = 2;\n",),).toEqual(
+      { code: 3, comment: 0, },
+    );
+  });
+
+  test("a `/*` in a template tail does not span later code until a later `*/`", () => {
+    expect(tallyLines("const x = `${y} /* b`;\nconst z = 1;\nconst w = 2; /* close\nstill comment? */\n",),).toEqual(
+      { code: 3, comment: 1, },
+    );
+  });
+
+  test("a `//` line inside a template tail is template content, not a comment", () => {
+    expect(tallyLines("const x = `${y}\n// inside template\n`;\nconst z = 1;\n",),).toEqual(
+      { code: 4, comment: 0, },
+    );
+  });
+
+  test("JSDoc following a template expression is still documentation", () => {
+    expect(tallyLines("const x = `${y}`;\n/** doc\n * more\n */\nconst z = 1;\n",),).toEqual(
+      { code: 2, comment: 3, },
+    );
+  });
 });
 
 describe("exceedsSizeAllow", () => {
@@ -204,6 +228,16 @@ describe("check-file-size CLI", () => {
   test("a violation reports both the code and the comment tally", () => {
     const result = run("--limit=1", "--strict",);
     expect(result.stderr,).toMatch(/\[size\] \S+: \d+ lines \(\d+ code, \d+ comment\) — limit 1/,);
+  });
+
+  test("scans the repo root when invoked from a subdirectory", () => {
+    // Regression: glob.scan() once followed process.cwd(), so running the gate
+    // from scripts/ scanned nothing and exited green. Read-only, no fixture.
+    const proc = Bun.spawnSync(["bun", CLI_SCRIPT, "--limit=1", "--strict",], {
+      cwd: import.meta.dir,
+    },);
+    expect(proc.exitCode,).toBe(1,);
+    expect(proc.stderr.toString(),).toMatch(/\[size\] src\//,);
   });
 
   test("exempts *.test.*, /migrations/ and DO-NOT-EDIT-MANUALLY files", async () => {

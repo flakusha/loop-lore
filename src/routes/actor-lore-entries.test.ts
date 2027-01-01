@@ -102,4 +102,38 @@ describe("actorLoreEntriesRoutes", () => {
 
     expect(res.status,).toBe(400,);
   });
+
+  test("markdown negotiation: list renders ## name + content; JSON stays default", async () => {
+    const created = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/lore-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "bridge-dragon", content: "Guards the stone bridge", },),
+      },),
+    );
+
+    expect(created.status,).toBe(201,);
+    const entry = await created.json() as { id: string };
+
+    const list = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/lore-entries", { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(list.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await list.text(),).toContain("## bridge-dragon\n\nGuards the stone bridge",);
+
+    const single = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/actors/user1/lore-entries/${entry.id}`, {
+        headers: { Accept: "text/markdown", },
+      },),
+    );
+
+    expect(await single.text(),).toBe("## bridge-dragon\n\nGuards the stone bridge",);
+
+    const plain = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/lore-entries",),
+    );
+
+    expect(plain.headers.get("content-type",),).toContain("application/json",);
+  });
 });

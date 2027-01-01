@@ -23,6 +23,7 @@ import { type HandlerOpts, requireActorAccess, } from "./actor-auth";
 import { characterAvatarsConfigPlugin, } from "./character-avatars-config";
 import { characterAvatarsExtraPlugin, } from "./character-avatars-extra";
 import { HttpStatus, jsonCreated, jsonError, jsonNoContent, jsonResponse, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 const AvatarListResponse = t.Array(AvatarResponse,);
 
@@ -38,7 +39,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "character-avatars", },)
     // ── List avatars ─────────────────────────────────────────────
 
-    .get(`${prefix}/actors/:actorId/avatars`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/avatars`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -60,7 +61,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Create avatar ───────────────────────────────────────────
 
-    .post(`${prefix}/actors/:actorId/avatars`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/avatars`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -113,7 +114,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Update avatar ────────────────────────────────────────────
 
-    .put(`${prefix}/actors/:actorId/avatars/:avatarId`, async (ctx: any,) => {
+    .put(`${prefix}/actors/:actorId/avatars/:avatarId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -124,7 +125,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
       const avatar = await avatarService.getAvatar(avatarId,);
       if (!avatar || avatar.actorId !== actorId) {
         return jsonError({
-          message: ctx.t?.("characters.avatarNotFound",) ?? "Avatar not found",
+          message: requestAuth(ctx,).t?.("characters.avatarNotFound",) ?? "Avatar not found",
           status: HttpStatus.NotFound,
         },);
       }
@@ -156,7 +157,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Delete avatar ───────────────────────────────────────────
 
-    .delete(`${prefix}/actors/:actorId/avatars/:avatarId`, async (ctx: any,) => {
+    .delete(`${prefix}/actors/:actorId/avatars/:avatarId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -166,7 +167,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
       const avatar = await avatarService.getAvatar(avatarId,);
       if (!avatar || avatar.actorId !== actorId) {
         return jsonError({
-          message: ctx.t?.("characters.avatarNotFound",) ?? "Avatar not found",
+          message: requestAuth(ctx,).t?.("characters.avatarNotFound",) ?? "Avatar not found",
           status: HttpStatus.NotFound,
         },);
       }
@@ -176,7 +177,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdAvatarIdParams,
       response: {
-        200: SuccessResponse,
+        204: t.Void(),
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -188,7 +189,7 @@ export function characterAvatarsRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Select avatar ────────────────────────────────────────────
 
-    .post(`${prefix}/actors/:actorId/avatars/select`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/avatars/select`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 

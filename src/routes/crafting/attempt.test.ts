@@ -14,6 +14,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { CraftingProcessService, CraftValidationError, } from "../../rpg/crafting";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActorItems,
@@ -65,8 +66,21 @@ describe("crafting attempt lifecycle", () => {
     await insertActors(db, "Crafter", { id: actorId, user_id: userId, } as never,);
     materialItemId = uid();
     outputItemId = uid();
-    await insertItems(db, worldId, "Ore", "consumable", { id: materialItemId, } as never,);
-    await insertItems(db, worldId, "Ingot", "material", { id: outputItemId, } as never,);
+    await insertItems(
+      db,
+      worldId,
+      "Ore",
+      "consumable",
+      { id: materialItemId, approved_at: new Date().toISOString(), } as never,
+    );
+
+    await insertItems(
+      db,
+      worldId,
+      "Ingot",
+      "material",
+      { id: outputItemId, approved_at: new Date().toISOString(), } as never,
+    );
 
     recipeId = uid();
     const now = new Date().toISOString();
@@ -243,5 +257,144 @@ describe("crafting attempt lifecycle", () => {
     expect(body.professionXp?.newLevel,).toBe(1,);
     expect(body.professionXp?.leveledUp,).toBe(false,);
     expect(body.professionBonuses?.success,).toBe(0,);
+  });
+
+  test("rejects an attempt fetched under a mismatched world", async () => {
+    const otherWorldId = uid();
+    await insertWorlds(db, userId, "Other Attempt World", { id: otherWorldId, } as never,);
+
+    const app = authedApp();
+    const listRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/actors/${actorId}/craft-attempts`,),
+    );
+
+    const attemptId = ((await json(listRes,)) as { attempts: { id: string }[] }).attempts[0]!.id;
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${otherWorldId}/craft-attempts/${attemptId}`,),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("missing recipe answers 404 with a static domain message, not 500", async () => {
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/craft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId, recipeId: uid(), },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("Recipe not found",);
+    expect(body.error,).not.toContain("SELECT",);
+    expect(body.error,).not.toContain("crafting_recipes",);
+  });
+
+  test("insufficient materials answers 400 with a domain message, not 500", async () => {
+    const now = new Date().toISOString();
+    const expensiveRecipeId = uid();
+    await db.insertInto("crafting_recipes",).values({
+      id: expensiveRecipeId,
+      world_id: worldId,
+      name: "Expensive Ingot",
+      description: null,
+      discipline: "smithing",
+      tier: 1,
+      level_required: 1,
+      output_item_id: outputItemId,
+      output_quantity: 1,
+      crafting_time_seconds: 1,
+      base_success_chance: 1,
+      base_quality_min: 1,
+      base_quality_max: 10,
+      perfect_threshold: 100,
+      station_type_required: null,
+      discovered_by_default: 1,
+      tags: "[]",
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    await db.insertInto("crafting_recipe_materials",).values({
+      id: uid(),
+      recipe_id: expensiveRecipeId,
+      item_id: materialItemId,
+      quantity: 999,
+      slot_type: "required",
+      quality_requirement: null,
+      bonus_effect: null,
+      sort_order: 1,
+      created_at: now,
+    },).execute();
+
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/craft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId, recipeId: expensiveRecipeId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("Insufficient Ore",);
+  });
+
+  test("unexpected DB failures answer 500 with a static message", async () => {
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "selectFrom") {
+          return (table: string,) => {
+            if (table === "crafting_recipes") {
+              throw new Error("database is locked: SELECT from crafting_recipes",);
+            }
+
+            return (target as any)[prop](table,);
+          };
+        }
+
+        return Reflect.get(target, prop,);
+      },
+    },) as unknown as Kysely<DB>;
+
+    const app = new Elysia({ name: "test-attempt-db-failure", },)
+      .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
+      .use(craftingAttemptRoutes({ database: throwingDb, },),) as unknown as Elysia;
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/craft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ actorId, recipeId, },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("database is locked",);
+  });
+
+  test("missing recipe throws CraftValidationError carrying a 404 status", async () => {
+    const missingRecipeId = uid();
+    let caught: unknown;
+    try {
+      await new CraftingProcessService(db,).attemptCraft({
+        worldId,
+        actorId,
+        recipeId: missingRecipeId,
+      },);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(CraftValidationError,);
+    expect((caught as CraftValidationError).status,).toBe(404,);
+    expect((caught as CraftValidationError).name,).toBe(CraftValidationError.name,);
+    expect((caught as CraftValidationError).message,).toContain(missingRecipeId,);
   });
 });

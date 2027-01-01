@@ -9,7 +9,6 @@ import { aggregateQuality, } from "../../generation/quality";
 import type { QualityGroupRow, } from "../../generation/quality";
 import { parseExpiryMs, toDate, } from "../../utils/date";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import type { AnalyticsCtx, } from "./types";
 
 /** Filters accepted by the quality endpoint. */
 interface QualityFilters {
@@ -40,11 +39,12 @@ const DAY = sql<string>`date(messages.created_at)`;
  * written at generation time. Ownership is enforced by the inner join on
  * `chats.created_by` - a shared chat contributes only to its creator.
  */
-export async function qualityHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promise<Response> {
+export async function qualityHandler(db: Kysely<DB>, ctx: unknown,): Promise<Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
 
-  const query = (ctx.query ?? {}) as { model?: string; chatId?: string; from?: string; to?: string };
+  const c = ctx as { query?: { model?: string; chatId?: string; from?: string; to?: string } };
+  const query = c.query ?? {};
   const filters: QualityFilters = {
     model: query.model?.trim() || null,
     chatId: query.chatId?.trim() || null,

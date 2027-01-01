@@ -3,7 +3,7 @@
 
 # BUG: config schema generators exit 1 silently
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-contract-and-config-tooling
@@ -25,6 +25,15 @@ Fix: diagnose and either correct the output path so the generator works, or surf
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
+- [x] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Resolution (2026-12-30 re-verification)
+
+Already fixed on dev. Verified against current source:
+
+- `packages/core/src/config/generate-schema.ts:25` — output path resolves to `schemas/loop-lore-config.schema.json` from `__dirname` (the bogus `@/` segment is gone); `mkdirSync` runs before write; catch writes `Failed to write schema: <message>` to `process.stderr` before `log.fatal` + `process.exit(1)` (`:31-36`).
+- `packages/core/src/config/generate-toml-schema.ts:30-41` — sibling has the same corrected path and stderr reporting.
+- Repo entrypoints `src/config/generate-schema.ts` and `src/config/generate-toml-schema.ts` re-export the core modules.
+- No dedicated unit test for the generator output path; schema freshness gates cover generated artifact drift.

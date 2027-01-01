@@ -1,0 +1,112 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- World Events Tab -->
+<div x-show="activeTab === 'worldEvents'">
+  <div style="padding: var(--space-6)">
+    <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap">
+      <input
+        class="form-input"
+        type="search"
+        :placeholder="t('admin.worldIdRequired')"
+        x-model="worldEventsWorldId"
+        @input.debounce.300ms="searchWorldEvents()"
+        style="flex: 1; min-width: 200px"
+      />
+      <select class="form-input" style="width: auto" x-model="worldEventsType" @change="searchWorldEvents()">
+        <option value="" x-text="t('admin.allEventTypes')"></option>
+        <template x-for="t in eventTypeOptions" :key="t">
+          <option :value="t" x-text="t"></option>
+        </template>
+      </select>
+      <button
+        class="btn btn-secondary btn-xs"
+        x-show="worldEventsType"
+        @click="clearWorldEventFilters()"
+      >
+        {{{t("common.clear")}}}
+      </button>
+    </div>
+    <div
+      x-show="!loadingWorldEvents && worldEventsError"
+      role="alert"
+      style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-4)"
+      data-testid="world-events-load-error"
+    >
+      <span x-text="worldEventsError"></span>
+      <button class="btn btn-secondary btn-xs" @click="loadWorldEvents()" x-text="t('common.retry')"></button>
+    </div>
+    <div x-show="loadingWorldEvents" class="empty-state" style="padding: var(--space-8)">
+      <div class="icon">⏳</div>
+    </div>
+    <template x-if="!loadingWorldEvents">
+      <div>
+        <table class="admin-table" x-show="!worldEventsError">
+          <thead>
+            <tr>
+              <th x-text="t('admin.time')"></th>
+              <th x-text="t('admin.tick')"></th>
+              <th x-text="t('admin.event')"></th>
+              <th x-text="t('admin.subject')"></th>
+              <th x-text="t('admin.actor')"></th>
+              <th x-text="t('admin.payload')"></th>
+            </tr>
+          </thead>
+          <tbody aria-busy="true">
+            <template x-if="worldEventsWorldId.trim() === ''">
+              <tr>
+                <td colspan="6" class="empty-state" style="padding: var(--space-8)">
+                  {{{t("admin.enterWorldId")}}}
+                </td>
+              </tr>
+            </template>
+            <template x-if="worldEventsWorldId.trim() !== '' && worldEvents.length === 0">
+              <tr>
+                <td colspan="6" class="empty-state" style="padding: var(--space-8)">
+                  {{{t("admin.noWorldEvents")}}}
+                </td>
+              </tr>
+            </template>
+            <template x-for="e in worldEvents" :key="e.id">
+              <tr>
+                <td x-text="formatDate(e.created_at)" style="white-space: nowrap; font-size: 12px"></td>
+                <td x-text="e.tick_index" style="font-size: 12px"></td>
+                <td x-text="e.event_type" style="font-size: 12px"></td>
+                <td x-text="e.subject_id || '-'" style="font-size: 12px"></td>
+                <td x-text="e.actor_id || '-'" style="font-size: 12px"></td>
+                <td
+                  x-text="formatWorldEventPayload(e.payload)"
+                  style="font-size: 11px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
+                >
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div
+          x-show="worldEventPages() > 1"
+          style="display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-4)"
+        >
+          <button
+            class="btn btn-secondary btn-xs"
+            :disabled="worldEventsPage === 1"
+            @click="goWorldEventPage(worldEventsPage - 1)"
+          >
+            {{{t("common.prev")}}}
+          </button>
+          <span
+            style="display: flex; align-items: center; font-size: 13px"
+            x-text="t('admin.pagination.pageOf', { page: worldEventsPage, pages: worldEventPages() })"
+          ></span>
+          <button
+            class="btn btn-secondary btn-xs"
+            :disabled="worldEventsPage >= worldEventPages()"
+            @click="goWorldEventPage(worldEventsPage + 1)"
+          >
+            {{{t("common.next")}}}
+          </button>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>

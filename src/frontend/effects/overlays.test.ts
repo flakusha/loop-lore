@@ -16,7 +16,7 @@
  * runs against a minimal fake element exposing classList — which is all
  * `applyFx` needs for the non-typewriter effects the emotion table maps to.
  */
-import { describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import {
   applyEmotionFx,
   conditionIconsHtml,
@@ -52,6 +52,32 @@ function fakeEl(): { el: HTMLElement; classes: Set<string> } {
 }
 
 const stats = { hp: 7, maxHp: 10, mp: 2, maxMp: 5, };
+
+const localeHost = globalThis as unknown as { __localeStrings?: unknown };
+const originalLocale = localeHost.__localeStrings;
+const EN = {
+  effects: {
+    conditions: {
+      combat: "Combat",
+      danger: "Danger",
+      magic: "Magic",
+      night: "Night",
+      fire: "Fire",
+      romance: "Romance",
+      warning: "Warning",
+      music: "Music",
+    },
+    location: "Location: {location}",
+  },
+};
+
+beforeEach(() => {
+  localeHost.__localeStrings = EN;
+},);
+
+afterEach(() => {
+  localeHost.__localeStrings = originalLocale;
+},);
 
 describe("emotionFx", () => {
   it("maps each shipped emotion to its core effect", () => {

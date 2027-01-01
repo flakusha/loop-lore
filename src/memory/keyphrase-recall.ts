@@ -11,9 +11,11 @@
  *
  * Matching is a case-insensitive substring test — reliable recall beats
  * precision here (the ticket's own guidance: use unique, non-generic
- * keyphrases). Cooldown state is process-local: one injection per
- * (chat, memory) within the TTL, so a repeated mention cannot flood the
- * prompt with the same entry on every turn.
+ * keyphrases). Cooldown state is a process-local cache over the durable
+ * memory audit log: one injection per (chat, memory) within the TTL, so a
+ * repeated mention cannot flood the prompt with the same entry on every
+ * turn. The ledger is seeded from audit rows at assembly time, so a restart
+ * does not reset it.
  */
 
 /** Max keyphrase-triggered recalls injected for one message (ticket default). */
@@ -30,7 +32,7 @@ export interface KeyphraseCandidate {
 
 /** Options for {@link findKeyphraseMatches}. */
 export interface FindKeyphraseMatchesOpts {
-  /** Lower-cased once — the message text to scan. */
+  /** Message text to scan (lower-cased once inside the scan). */
   text: string;
   entries: readonly KeyphraseCandidate[];
   /** Cap on matches for this message. Defaults to 3; <= 0 returns []. */
@@ -64,15 +66,23 @@ function cooldownKey(opts: KeyphraseCooldownOpts,): string {
 }
 
 /**
+ * Needle-only match against text already lower-cased by the caller.
+ * @param lowerText
+ * @param phrase
+ */
+function containsKeyphrase(lowerText: string, phrase: string,): boolean {
+  const needle = phrase.trim().toLowerCase();
+  return needle !== "" && lowerText.includes(needle,);
+}
+
+/**
  * Case-insensitive substring match of one keyphrase in the message text.
  * @param text - raw message text (any case)
  * @param phrase - the keyphrase (trimmed; empty never matches)
  * @returns whether the keyphrase appears in the text
  */
 export function matchesKeyphrase(text: string, phrase: string,): boolean {
-  const needle = phrase.trim().toLowerCase();
-  if (needle === "") { return false; }
-  return text.toLowerCase().includes(needle,);
+  return containsKeyphrase(text.toLowerCase(), phrase,);
 }
 
 /**
@@ -85,9 +95,10 @@ export function findKeyphraseMatches(opts: FindKeyphraseMatchesOpts,): Keyphrase
   const max = opts.maxMatches ?? DEFAULT_MAX_KEYPHRASE_RECALLS;
   if (max <= 0) { return []; }
   const out: KeyphraseCandidate[] = [];
+  const lowerText = opts.text.toLowerCase();
   for (const entry of opts.entries) {
     if (out.length >= max) { break; }
-    if (entry.keywords.some((kw,) => matchesKeyphrase(opts.text, kw,))) {
+    if (entry.keywords.some((kw,) => containsKeyphrase(lowerText, kw,))) {
       out.push(entry,);
     }
   }
@@ -122,6 +133,22 @@ export function recordKeyphraseRecall(opts: KeyphraseCooldownOpts,): void {
   }
 
   cooldowns.set(cooldownKey(opts,), opts.now ?? Date.now(),);
+}
+
+/**
+ * Seed the cooldown ledger from persisted history (the audit log is the
+ * durable store; this Map is only a per-process cache). The newest timestamp
+ * wins, so seeding never shortens an existing cooldown.
+ * @param entries - one entry per (chat, memory) with its last injection time
+ */
+export function seedKeyphraseRecallCooldowns(
+  entries: Iterable<{ chatId: string; memoryId: string; at: number }>,
+): void {
+  for (const entry of entries) {
+    const key = cooldownKey(entry,);
+    const previous = cooldowns.get(key,);
+    if (previous === undefined || entry.at > previous) { cooldowns.set(key, entry.at,); }
+  }
 }
 
 /** Clear all cooldown state (tests; also safe on config reload). */

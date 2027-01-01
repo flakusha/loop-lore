@@ -30,6 +30,7 @@ export interface UpdateRelationshipOpts {
   standing?: number;
   trust?: number;
   familiarity?: number;
+  isBidirectional?: boolean;
   metadata?: Record<string, unknown>;
 }
 

@@ -101,6 +101,32 @@ describe("stat allocation routes", () => {
     expect(res.status,).toBe(422,);
   });
 
+  test("PUT rejects (400) when world does not require stats and writes nothing", async () => {
+    const noStatsWorld = await insertWorlds(db, userId, "No Stats Route World", {
+      requires_stats: 0,
+      stat_point_budget: 27,
+      stat_min: 8,
+      stat_max: 15,
+    },);
+
+    const res = await makeAllocationApp(db, userId,).handle(
+      new Request(`http://localhost/api/rpg/stat-allocation/${otherActorId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ worldId: noStatsWorld, stats: STATS, traitIds: [], },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(await res.text(),).toContain("stats_not_required",);
+
+    const get = await makeAllocationApp(db, userId,).handle(
+      new Request(`http://localhost/api/rpg/stat-allocation/${otherActorId}`,),
+    );
+
+    expect(get.status,).toBe(404,);
+  });
+
   test("routes require auth (401)", async () => {
     const res = await makeAllocationApp(db,).handle(
       new Request(`http://localhost/api/rpg/stat-allocation/${actorId}`,),

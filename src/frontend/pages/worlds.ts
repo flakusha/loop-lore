@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Worlds page: search, create ──────────────────────────────
+import { safeResponseJson, } from "../../utils";
+import { t, } from "../alpine/i18n";
 import { jsonBody, } from "../alpine/json";
 import { locationEditActions, } from "../alpine/location-edit-actions";
 import { log as rootLog, } from "../alpine/logger";
@@ -39,16 +41,24 @@ globalThis.createWorld = async function(event: Event,) {
 
     pageLog.debug("createWorld response", { status: res.status, },);
     if (res.ok) {
-      const responseData = await res.json();
+      const responseData = await safeResponseJson(res,) as Record<string, any>;
+      if (responseData === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       document.querySelector("#create-world-modal",)?.classList.remove("open",);
-      showToast("success", "World created",);
+      showToast("success", t("toasts.worldCreated",),);
       location.assign(`/worlds/${encodeURIComponent(responseData.id,)}/edit`,);
     } else {
-      const err = await res.json();
-      showToast("error", err.error || "Failed to create world",);
+      const err = await safeResponseJson(res,) as Record<string, any>;
+      if (err === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      showToast("error", err.error || t("worlds.wizardFailed",),);
     }
   } catch {
-    showToast("error", "Network error",);
+    showToast("error", t("toasts.networkError",),);
   }
 };
 
@@ -81,7 +91,11 @@ globalThis.worldDetail = function(initial: {
         try {
           const res = await feFetch("/api/v1/chat-setup-templates",);
           if (res.ok) {
-            const list = (await res.json()) as ChatTemplateMeta[];
+            const list = (await safeResponseJson(res,)) as ChatTemplateMeta[];
+            if (list === null) {
+              throw new Error("Malformed JSON response",);
+            }
+
             if (Array.isArray(list,)) { this.templates = list; }
           }
         } catch {
@@ -127,7 +141,11 @@ globalThis.worldDetail = function(initial: {
         },);
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.locations.push({
             id: data.id,
             name: this.newLocationName.trim(),
@@ -138,13 +156,17 @@ globalThis.worldDetail = function(initial: {
           this.showCreateLocation = false;
           this.newLocationName = "";
           this.newLocationDesc = "";
-          showToast("success", "Location created",);
+          showToast("success", t("toasts.locationCreated",),);
         } else {
-          const err = await res.json();
-          showToast("error", err.message || "Failed to create location",);
+          const err = await safeResponseJson(res,) as Record<string, any>;
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          showToast("error", err.message || t("toasts.failedAddLocation",),);
         }
       } catch {
-        showToast("error", "Network error",);
+        showToast("error", t("toasts.networkError",),);
       }
     },
 
@@ -162,13 +184,17 @@ globalThis.worldDetail = function(initial: {
           }
 
           this.locations = remaining;
-          showToast("success", "Location deleted",);
+          showToast("success", t("toasts.locationDeleted",),);
         } else {
-          const err = await res.json();
-          showToast("error", err.message || "Failed",);
+          const err = await safeResponseJson(res,) as Record<string, any>;
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          showToast("error", err.message || t("toasts.failed",),);
         }
       } catch {
-        showToast("error", "Network error",);
+        showToast("error", t("toasts.networkError",),);
       }
     },
 
@@ -179,16 +205,23 @@ globalThis.worldDetail = function(initial: {
       try {
         const res = await feFetch(`/api/v1/worlds/${this.worldId}/initialize-states`, { method: "POST", },);
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           showToast(
             "success",
-            `Initialized ${data.locations_initialized} locations, ${data.npcs_initialized} NPCs`,
+            t("toasts.statesInitialized", {
+              locations: data.locations_initialized,
+              npcs: data.npcs_initialized,
+            },),
           );
         } else {
-          showToast("error", "Failed to initialize states",);
+          showToast("error", t("toasts.failedInitializeStates",),);
         }
       } catch {
-        showToast("error", "Network error",);
+        showToast("error", t("toasts.networkError",),);
       }
     },
   };

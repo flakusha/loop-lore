@@ -3,6 +3,7 @@
 
 import { type DiceRollResult, } from "../dice.js";
 import { type StatBlock, } from "../stats.js";
+import { type GameplayTrait, } from "../traits/catalog.js";
 
 // ── Types ────────────────────────────────────────────────
 
@@ -38,6 +39,8 @@ export interface Combatant {
   reactions: number;
   /** Conditions (e.g. "stunned", "frightened") */
   conditions: string[];
+  /** Optional gameplay traits stacked onto combat attack and save rolls */
+  traits?: readonly GameplayTrait[];
 }
 
 /** Action types in combat */

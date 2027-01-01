@@ -26,6 +26,7 @@ const USER_KEY = "test-encryption-secret-hex";
 /** Valid 64-char hex secret — `isUsableEncryptionSecret` rejects anything else. */
 const HEX_KEY = "a".repeat(64,);
 const PLAINTEXT = "tavern song about dragons";
+const ORIGINAL_ENABLE_TOKEN_INDEXING = process.env.ENABLE_TOKEN_INDEXING;
 
 beforeAll(async () => {
   ({ db, sqlite, } = await createTestDb());
@@ -72,6 +73,38 @@ describe("search/token-store (encrypted rows)", () => {
     expect(await matchMessageIdsByTokens(db, query, userId,),).toHaveLength(1,);
     await deleteMessageTokens(db, messageId,);
     expect(matchMessageIdsByTokens(db, query, userId,),).resolves.toEqual([],);
+  });
+
+  test("a failed reindex insert rolls back the delete (old tokens survive)", async () => {
+    await reindexMessageTokens(db, messageId, PLAINTEXT, USER_KEY, userId,);
+    const before = await db
+      .selectFrom("message_search_tokens",)
+      .select("term",)
+      .where("message_id", "=", messageId,)
+      .execute();
+
+    expect(before.length,).toBeGreaterThan(0,);
+
+    sqlite.query(
+      `CREATE TRIGGER token_reindex_fail BEFORE INSERT ON message_search_tokens
+       BEGIN SELECT RAISE(ABORT, 'induced reindex failure'); END`,
+    ).run();
+
+    try {
+      await expect(
+        reindexMessageTokens(db, messageId, "completely different words here", USER_KEY, userId,),
+      ).rejects.toThrow("induced reindex failure",);
+    } finally {
+      sqlite.query("DROP TRIGGER IF EXISTS token_reindex_fail",).run();
+    }
+
+    const after = await db
+      .selectFrom("message_search_tokens",)
+      .select("term",)
+      .where("message_id", "=", messageId,)
+      .execute();
+
+    expect(after.map((r,) => r.term).sort(),).toEqual(before.map((r,) => r.term).sort(),);
   });
 
   test("empty token query short-circuits", () => {
@@ -129,7 +162,8 @@ describe("search/token-store (indexMessageSearchTokens)", () => {
   },);
 
   afterEach(() => {
-    delete process.env.ENABLE_TOKEN_INDEXING;
+    if (ORIGINAL_ENABLE_TOKEN_INDEXING === undefined) { delete process.env.ENABLE_TOKEN_INDEXING; }
+    else { process.env.ENABLE_TOKEN_INDEXING = ORIGINAL_ENABLE_TOKEN_INDEXING; }
   },);
 
   async function tokenRowsFor(messageId: string,): Promise<{ term: string; scope: string }[]> {

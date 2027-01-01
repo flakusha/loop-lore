@@ -424,7 +424,38 @@ describe("updateRoutes coverage", () => {
     );
 
     expect(ok.status,).toBe(200,);
+    expect(await ok.json(),).toMatchObject({ ok: true, },);
     const row = await db.selectFrom("messages",).select("status",).where("id", "=", id,).executeTakeFirst();
     expect(row?.status,).toBe("failed",);
+  });
+
+  test("status update 404 for missing message and keeps admin gate first", async () => {
+    const missingId = uid();
+    const adminApp = makeApp(db, owner, "admin",);
+    const missing = await adminApp.handle(
+      new Request(`http://localhost/api/messages/${missingId}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ status: "failed", },),
+      },),
+    );
+
+    expect(missing.status,).toBe(404,);
+    expect((await missing.json()) as { error: string; code: string },).toMatchObject({
+      error: "Message not found",
+      code: "NOT_FOUND",
+    },);
+
+    // Auth gate runs before the row lookup: non-admins still get 403.
+    const userApp = makeApp(db, owner, "user",);
+    const denied = await userApp.handle(
+      new Request(`http://localhost/api/messages/${missingId}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ status: "failed", },),
+      },),
+    );
+
+    expect(denied.status,).toBe(403,);
   });
 });

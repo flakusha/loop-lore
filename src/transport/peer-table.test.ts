@@ -80,6 +80,15 @@ describe("PeerTable — heartbeat + replay protection", () => {
     expect(table.recordHeartbeat("http://a:3000", 5,),).toBe(false,);
   });
 
+  test("recordHeartbeat rejects non-finite seq without poisoning lastSeq", () => {
+    const table = new PeerTable({ seeds: ["http://a:3000",], now: () => clock, },);
+    expect(table.recordHeartbeat("http://a:3000", Number.NaN,),).toBe(false,);
+    expect(table.recordHeartbeat("http://a:3000", Number.POSITIVE_INFINITY,),).toBe(false,);
+    expect(table.recordHeartbeat("http://a:3000", Number.NEGATIVE_INFINITY,),).toBe(false,);
+    expect(table.getPeer("http://a:3000",)?.lastSeq,).toBe(-1,);
+    expect(table.recordHeartbeat("http://a:3000", 1,),).toBe(true,);
+  });
+
   test("recordHeartbeat rejects equal seq (duplicate)", () => {
     const table = new PeerTable({ seeds: ["http://a:3000",], now: () => clock, },);
     table.recordHeartbeat("http://a:3000", 3,);

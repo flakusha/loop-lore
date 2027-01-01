@@ -85,7 +85,9 @@ describeOrSkip("messageTools.forwardMessage", () => {
     const ctx = buildCtx();
     const orig = globalThis.prompt;
     (globalThis as Record<string, unknown>).prompt = () => "chat-2";
-    handler = async () => Response.json({ message: "empty", }, { status: 400, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 400",), { status: 400, body: { message: "empty", }, },),);
+
     try {
       await messageTools.forwardMessage!.call(ctx as never, "m1",);
     } finally {
@@ -115,7 +117,9 @@ describeOrSkip("messageTools.runMessageAiAction", () => {
 
   test("503 surfaces the unavailable notice", async () => {
     const ctx = buildCtx();
-    handler = async () => Response.json({ message: "no model", }, { status: 503, },);
+    handler = async () =>
+      Promise.reject(Object.assign(new Error("HTTP 503",), { status: 503, body: { message: "no model", }, },),);
+
     await messageTools.runMessageAiAction!.call(ctx as never, "m1", "explain",);
     expect(ctx.toasts[0]?.type,).toBe("info",);
   });

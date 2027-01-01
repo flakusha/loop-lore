@@ -14,8 +14,11 @@ import { Elysia, t, } from "elysia";
 import { callAux, } from "../../aux-pipeline/runner";
 import { ErrorResponse, MessageAiActionBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
+import { checkChatMembership, } from "../chat-membership-guard";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import type { HttpStatusCode, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { serviceErrorToResponse, } from "./helpers";
 import { loadSourcePlaintext, } from "./source-message";
 import type { HandlerOpts, } from "./types";
 
@@ -70,7 +73,8 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-ai-action", },)
     .post(
       `${prefix}/chats/:id/messages/:messageId/ai-action`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: chatId, messageId, } = ctx.params as { id: string; messageId: string };
@@ -80,10 +84,16 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
           chatId,
           messageId,
           actorId,
-          userRole: ctx.userRole as string | null,
+          userRole: reqAuth.userRole,
         },);
 
         if (!loaded.ok) { return loaded.response; }
+
+        // AI actions spend auxiliary-model budget scoped to the chat: apply
+        // the shared write membership gate (readers of a public chat pay
+        // nothing).
+        const membership = await checkChatMembership(database, chatId, actorId, reqAuth.userRole,);
+        if (!membership.ok) { return serviceErrorToResponse(membership.error,); }
 
         if (body.action === "translate" && !body.language) {
           return jsonResponse(
@@ -115,6 +125,7 @@ export function aiActionRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: {
           200: t.Object({ action: t.String(), result: t.String(), },),
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
           503: ErrorResponse,

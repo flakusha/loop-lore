@@ -25,9 +25,11 @@ import {
   notFoundResponse,
 } from "../http-utils";
 
+// `listStorages` returns raw `location_storage` rows (snake_case), whose
+// `location_id` is a non-null text column — no camelCase `locationId` exists.
 export const StorageSummary = t.Object({
   id: t.String(),
-  locationId: t.Union([t.String(), t.Null(),],),
+  location_id: t.String(),
   name: t.String(),
   capacity: t.Integer(),
   security: t.Integer(),

@@ -53,6 +53,14 @@ async function makeLocation(worldId: string, name: string,) {
   return locationId;
 }
 
+/** Seed the stored connection graph used by the movement tick. */
+async function connectLocations(fromId: string, toIds: string[],): Promise<void> {
+  await db.updateTable("locations",)
+    .set({ connections: JSON.stringify(toIds,), },)
+    .where("id", "=", fromId,)
+    .execute();
+}
+
 async function makeNpc(
   worldId: string,
   locationId: string,
@@ -99,6 +107,7 @@ describe("runNpcMovementTick", () => {
     const chatId = await makeChat(worldId, ownerId,);
     const locA = await makeLocation(worldId, "a",);
     const locB = await makeLocation(worldId, "b",);
+    await connectLocations(locA, [locB,],);
     const actorId = await makeNpc(worldId, locA, {
       movementPattern: MovementPattern.Patrol,
       patrolRoute: [locA, locB,],
@@ -256,6 +265,8 @@ describe("runNpcMovementTick", () => {
     const chatId = await makeChat(worldId, ownerId,);
     const locA = await makeLocation(worldId, "a",);
     const locB = await makeLocation(worldId, "b",);
+    await connectLocations(locA, [locB,],);
+    await connectLocations(locB, [locA,],);
     const actorId = await makeNpc(worldId, locA, {
       movementPattern: MovementPattern.Patrol,
       patrolRoute: [locA, locB,],

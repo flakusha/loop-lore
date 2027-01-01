@@ -14,6 +14,7 @@
  * has no room for a datetime input; free-form scheduling lives in the
  * composer picker.
  */
+import { safeResponseJson, } from "../../../utils";
 import { toDate, } from "../../../utils/date";
 import { requireActiveChat, } from "../chat-guards";
 import type { ReminderState, } from "../chat-types/reminder-state";
@@ -53,11 +54,21 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
   _scheduled: [],
   _scheduling: false,
   _reminderFor: null,
+  _reminderOffsets: REMINDER_OFFSET_MINUTES,
   _reminders: [],
 
   /** @returns {void} */
   toggleSchedulePicker() {
-    this._scheduleOpen = !this._scheduleOpen;
+    if (this._scheduleOpen) {
+      this._scheduleOpen = false;
+
+      return;
+    }
+
+    // Mutually exclusive composer popovers: opening one closes the others.
+    this.closeEmojiPicker();
+    this.closeGifPicker();
+    this._scheduleOpen = true;
   },
 
   /** @returns {void} */
@@ -126,13 +137,21 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
 
   /** @returns {Promise<void>} */
   async loadScheduled() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/scheduled`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/scheduled`,);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._scheduled = (body.data as ScheduledState["_scheduled"]) ?? [];
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("loadScheduled failed", { error: String(error,), },);
     }
   },
@@ -189,7 +208,11 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
     try {
       const res = await apiFetch("/api/v1/reminders",);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this._reminders = (body.data as ReminderState["_reminders"]) ?? [];
     } catch (error) {
       log.warn("loadReminders failed", { error: String(error,), },);

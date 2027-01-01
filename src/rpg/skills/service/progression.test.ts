@@ -167,6 +167,54 @@ describe("addXp", () => {
     expect(result.proficiencyChanged,).toBe(true,);
     expect((await getSkill(db, id,))!.proficiency,).toBe(ProficiencyLevel.Grandmaster,);
   });
+
+  test("applies two different-key grants (no lost xp/level)", async () => {
+    const id = await seedSkill({ xp: 10, },);
+
+    const first = await addXp(db, id, 10,);
+    const second = await addXp(db, id, 20,);
+
+    expect(first.totalXp,).toBe(20,);
+    expect(second.totalXp,).toBe(40,);
+    expect(second.xpGained,).toBe(20,);
+
+    const after = await getSkill(db, id,);
+    expect(after!.xp,).toBe(40,);
+    expect(after!.level,).toBe(1,);
+
+    const ledger = await db
+      .selectFrom("xp_ledger",)
+      .selectAll()
+      .where("actor_id", "=", "actor-1",)
+      .execute();
+
+    expect(ledger,).toHaveLength(2,);
+  });
+
+  test("same-key grant replays without double-applying xp", async () => {
+    const id = await seedSkill({ xp: 10, },);
+
+    const first = await addXp(db, id, 15,);
+    const replay = await addXp(db, id, 15,);
+
+    expect(first.xpGained,).toBe(15,);
+    expect(first.totalXp,).toBe(25,);
+    expect(replay.xpGained,).toBe(0,);
+    expect(replay.totalXp,).toBe(25,);
+    expect(replay.leveledUp,).toBe(false,);
+    expect(replay.proficiencyChanged,).toBe(false,);
+
+    const after = await getSkill(db, id,);
+    expect(after!.xp,).toBe(25,);
+
+    const ledger = await db
+      .selectFrom("xp_ledger",)
+      .selectAll()
+      .where("actor_id", "=", "actor-1",)
+      .execute();
+
+    expect(ledger,).toHaveLength(1,);
+  });
 });
 
 describe("specializeSkill", () => {

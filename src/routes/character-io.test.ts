@@ -16,7 +16,7 @@ import type { CharacterSystemsExport, } from "../characters/exporters/character-
 import { TraitsService, } from "../characters/services/traits-service";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertCharacterWorldSetup, insertWorlds, } from "../test-utils/insert-helpers";
+import { insertAssets, insertCharacterWorldSetup, insertWorlds, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { characterIoRoutes, } from "./character-io";
 
@@ -26,7 +26,7 @@ import { characterIoRoutes, } from "./character-io";
  */
 function createIoApp(db: TestDb["db"], userId: string | null,): Elysia {
   return new Elysia({ name: "test-character-io", },)
-    .derive(() => ({ userId, }))
+    .derive(() => ({ userId, userRole: userId ? "user" : null, }))
     // The URL-import guard resolves DNS before fetching, so the tests need a
     // resolver seam: a real lookup would fail closed in the sandbox.
     .use(
@@ -469,6 +469,247 @@ describe("characterIoRoutes", () => {
         .executeTakeFirst();
 
       expect(worldTrait?.trait_name,).toBe("realm",);
+    });
+
+    test("rejects a bundle targeting another user's world and writes no world-scoped rows", async () => {
+      const aUserId = uid();
+      const bUserId = uid();
+      const bActorId = uid();
+      const bTargetActorId = uid();
+      const aWorldId = uid();
+      await seedUser(db, aUserId,);
+      await seedUser(db, bUserId,);
+      await insertWorlds(db, aUserId, "A's World", { id: aWorldId, } as never,);
+      await seedActor(db, bActorId, bUserId,);
+      await seedActor(db, bTargetActorId, bUserId,);
+
+      const payload = {
+        version: "1.0",
+        exportedAt: new Date().toISOString(),
+        characterId: bActorId,
+        traits: {
+          permanent: [],
+          world: [{ name: "realm", value: "Ashen", category: "world", },],
+          location: [],
+        },
+        mood: {
+          happiness: 55,
+          baseMood: "calm",
+          currentMood: "calm",
+          moodStability: 0.5,
+          expressionModifiers: {},
+        },
+        relationships: [{
+          targetActorId: bTargetActorId,
+          relationshipType: "friend",
+          standing: 5,
+          trust: 3,
+          familiarity: 2,
+          isBidirectional: true,
+          metadata: {},
+        },],
+        worldSetup: {
+          worldId: aWorldId,
+          startingInventory: [],
+          loreEntries: [],
+          backstory: "Sneaky",
+          scenarioOverride: "Taken over",
+          systemPromptOverride: null,
+          initialState: {},
+        },
+        worldId: aWorldId,
+      };
+
+      const app = createIoApp(db, bUserId,);
+      const res = await app.handle(
+        new Request(`http://localhost/api/actors/${bActorId}/systems/import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(payload,),
+        },),
+      );
+
+      expect(res.status,).toBe(403,);
+
+      const traits = await db
+        .selectFrom("character_world_traits",)
+        .where("world_id", "=", aWorldId,)
+        .selectAll()
+        .execute();
+
+      const setups = await db
+        .selectFrom("character_world_setup",)
+        .where("world_id", "=", aWorldId,)
+        .selectAll()
+        .execute();
+
+      const moods = await db
+        .selectFrom("character_mood",)
+        .where("world_id", "=", aWorldId,)
+        .selectAll()
+        .execute();
+
+      const relationships = await db
+        .selectFrom("character_relationships",)
+        .where("world_id", "=", aWorldId,)
+        .selectAll()
+        .execute();
+
+      expect(traits,).toHaveLength(0,);
+      expect(setups,).toHaveLength(0,);
+      expect(moods,).toHaveLength(0,);
+      expect(relationships,).toHaveLength(0,);
+    });
+
+    test("rejects an avatar asset owned by another user without writing rows", async () => {
+      const aUserId = uid();
+      const bUserId = uid();
+      const bActorId = uid();
+      const foreignAssetId = uid();
+      await seedUser(db, aUserId,);
+      await seedUser(db, bUserId,);
+      await seedActor(db, bActorId, bUserId,);
+      await insertAssets(db, aUserId, "foreign.png", "image/png", "image", 1024, "/assets/foreign.png", {
+        id: foreignAssetId,
+      },);
+
+      const payload: CharacterSystemsExport = {
+        version: "1.0",
+        exportedAt: new Date().toISOString(),
+        characterId: bActorId,
+        avatars: {
+          avatars: [{ assetId: foreignAssetId, label: "default", },],
+        },
+      };
+
+      const app = createIoApp(db, bUserId,);
+      const res = await app.handle(
+        new Request(`http://localhost/api/actors/${bActorId}/systems/import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(payload,),
+        },),
+      );
+
+      expect(res.status,).toBe(404,);
+
+      const avatars = await db
+        .selectFrom("character_avatars",)
+        .where("actor_id", "=", bActorId,)
+        .selectAll()
+        .execute();
+
+      const links = await db
+        .selectFrom("asset_links",)
+        .where("asset_id", "=", foreignAssetId,)
+        .selectAll()
+        .execute();
+
+      expect(avatars,).toHaveLength(0,);
+      expect(links,).toHaveLength(0,);
+    });
+
+    test("owner-scoped import succeeds and writes world-scoped and avatar rows", async () => {
+      const worldId = uid();
+      const targetActorId = uid();
+      const targetActor2 = uid();
+      const assetId = uid();
+      await insertWorlds(db, ownerId, "Owner World", { id: worldId, } as never,);
+      await seedActor(db, targetActorId, ownerId,);
+      await seedActor(db, targetActor2, ownerId,);
+      await insertAssets(db, ownerId, "own.png", "image/png", "image", 1024, "/assets/own.png", { id: assetId, },);
+
+      const payload = {
+        version: "1.0",
+        exportedAt: new Date().toISOString(),
+        characterId: targetActorId,
+        traits: {
+          permanent: [],
+          world: [{ name: "realm", value: "Ashen", category: "world", },],
+          location: [],
+        },
+        mood: {
+          happiness: 70,
+          baseMood: "calm",
+          currentMood: "happy",
+          moodStability: 0.5,
+          expressionModifiers: {},
+        },
+        relationships: [{
+          targetActorId: targetActor2,
+          relationshipType: "friend",
+          standing: 5,
+          trust: 3,
+          familiarity: 2,
+          isBidirectional: true,
+          metadata: {},
+        },],
+        avatars: { avatars: [{ assetId, label: "default", },], },
+        worldSetup: {
+          worldId,
+          startingInventory: [],
+          loreEntries: [],
+          backstory: "Owner",
+          scenarioOverride: null,
+          systemPromptOverride: null,
+          initialState: {},
+        },
+        worldId,
+      };
+
+      const app = createIoApp(db, ownerId,);
+      const res = await app.handle(
+        new Request(`http://localhost/api/actors/${targetActorId}/systems/import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(payload,),
+        },),
+      );
+
+      expect(res.status,).toBe(201,);
+      const body = (await res.json()) as {
+        success: boolean;
+        imported: Record<string, number | boolean>;
+      };
+
+      expect(body.success,).toBe(true,);
+      expect(body.imported.traits,).toBe(1,);
+      expect(body.imported.mood,).toBe(true,);
+      expect(body.imported.relationships,).toBe(1,);
+      expect(body.imported.avatars,).toBe(1,);
+      expect(body.imported.worldSetup,).toBe(true,);
+
+      const worldTrait = await db
+        .selectFrom("character_world_traits",)
+        .where("actor_id", "=", targetActorId,)
+        .where("world_id", "=", worldId,)
+        .selectAll()
+        .executeTakeFirst();
+
+      const worldSetup = await db
+        .selectFrom("character_world_setup",)
+        .where("actor_id", "=", targetActorId,)
+        .where("world_id", "=", worldId,)
+        .selectAll()
+        .executeTakeFirst();
+
+      const avatar = await db
+        .selectFrom("character_avatars",)
+        .where("actor_id", "=", targetActorId,)
+        .selectAll()
+        .executeTakeFirst();
+
+      const link = await db
+        .selectFrom("asset_links",)
+        .where("asset_id", "=", assetId,)
+        .where("entity_id", "=", targetActorId,)
+        .selectAll()
+        .executeTakeFirst();
+
+      expect(worldTrait?.trait_name,).toBe("realm",);
+      expect(worldSetup?.backstory,).toBe("Owner",);
+      expect(avatar?.asset_id,).toBe(assetId,);
+      expect(link,).toBeDefined();
     });
   });
 

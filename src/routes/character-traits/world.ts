@@ -8,7 +8,6 @@ import { Elysia, t, } from "elysia";
 import { TraitsService, } from "../../characters/services/traits-service";
 import {
   ErrorResponse,
-  SuccessResponse,
   TraitResponse,
   WorldTraitCreateBody,
 } from "../../validation/schemas";
@@ -34,6 +33,15 @@ const ActorIdWorldTraitParams = t.Object({
 export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
   const traitsService = TraitsService(database,);
+  const worldExists = async (worldId: string,): Promise<boolean> => {
+    const world = await database
+      .selectFrom("worlds",)
+      .select("id",)
+      .where("id", "=", worldId,)
+      .executeTakeFirst();
+
+    return Boolean(world,);
+  };
 
   return new Elysia({ name: "character-traits-world", },)
     .get(`${prefix}/actors/:actorId/traits/world/:worldId`, async (ctx,) => {
@@ -41,8 +49,12 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, worldId, } = ctx.params as { actorId: string; worldId: string };
+      if (!(await worldExists(worldId,))) {
+        return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
+      }
+
       const traits = await traitsService.getWorldTraits(actorId, worldId,);
-      return jsonResponse(traits,);
+      return jsonResponse(traits.map((row,) => ({ ...row, value: row.trait_value, })),);
     }, {
       params: ActorIdWorldParams,
       response: { 200: t.Array(TraitResponse,), 401: ErrorResponse, 404: ErrorResponse, },
@@ -57,17 +69,16 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, worldId, } = ctx.params as { actorId: string; worldId: string };
-      const { trait_category, trait_name, value, } = (ctx.body ?? {}) as Record<string, unknown>;
-
-      if (!trait_name || !trait_category) {
-        return jsonError({ message: "trait_category and trait_name are required", status: HttpStatus.BadRequest, },);
+      if (!(await worldExists(worldId,))) {
+        return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
       }
 
+      const { trait_category, trait_name, value, } = ctx.body;
       const id = await traitsService.createWorldTrait({
         actorId,
         worldId,
-        category: trait_category as string,
-        name: trait_name as string,
+        category: trait_category,
+        name: trait_name,
         value: (value as string) ?? "",
       },);
 
@@ -75,7 +86,7 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
     }, {
       params: ActorIdWorldParams,
       body: WorldTraitCreateBody,
-      response: { 201: t.Object({ id: t.String(), },), 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Create world trait",
         description: "Create a world-scoped trait for an actor.",
@@ -87,11 +98,15 @@ export function worldTraitRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (userId instanceof Response) { return userId; }
 
       const { actorId, worldId, traitName, } = ctx.params as { actorId: string; worldId: string; traitName: string };
+      if (!(await worldExists(worldId,))) {
+        return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
+      }
+
       await traitsService.deleteWorldTrait(actorId, worldId, traitName,);
       return jsonNoContent();
     }, {
       params: ActorIdWorldTraitParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete world trait",
         description: "Delete a world-scoped trait from an actor.",

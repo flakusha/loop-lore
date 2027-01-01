@@ -41,6 +41,24 @@
             x-text="turnDetail.quest_progress"
           ></span></span>
       </div>
+      <div class="gm-turn-detail-actions" x-show="turnDetail.status === 'escalated'">
+        <button
+          class="btn btn-primary btn-sm"
+          :disabled="turnResolving"
+          @click="resolveEscalatedTurn('accept')"
+          data-testid="gm-turn-detail-accept"
+        >
+          {{{t("textTools.accept")}}}
+        </button>
+        <button
+          class="btn btn-ghost btn-sm"
+          :disabled="turnResolving"
+          @click="resolveEscalatedTurn('discard')"
+          data-testid="gm-turn-detail-discard"
+        >
+          {{{t("chats.outboxDiscard")}}}
+        </button>
+      </div>
     </div>
   </template>
 </div>

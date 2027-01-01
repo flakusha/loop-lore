@@ -4,6 +4,7 @@
 /** World-scoped item placement and location lookup. */
 import { ItemCategory, ItemRarity, ItemVisibility, StackableState, } from "../../db/enums";
 import { safeJsonStringify, uid, } from "../../utils";
+import { encodeProperties, } from "./instance-state";
 import type { DurabilityOverride, ItemState, } from "./types";
 import { ItemWorldMismatchError, UniqueItemAlreadyExistsError, } from "./types";
 
@@ -33,6 +34,25 @@ async function requireUniqueSlot(state: ItemState, itemId: string, worldId: stri
   if (existing) { throw new UniqueItemAlreadyExistsError(existing.id,); }
 }
 
+/**
+ * Units of `quantity` that may still be merged into an existing row.
+ * `unique` definitions never stack; a `max_stack` that is null/absent or
+ * <= 0 means unlimited.
+ * @param {number} existingQty
+ * @param {number | null | undefined} maxStack
+ * @param {StackableState} [stackable]
+ * @returns {number}
+ */
+export function stackHeadroom(
+  existingQty: number,
+  maxStack: number | null | undefined,
+  stackable?: StackableState,
+): number {
+  if (stackable === StackableState.Unique) { return 0; }
+  if (maxStack == null || maxStack <= 0) { return Number.POSITIVE_INFINITY; }
+  return Math.max(0, maxStack - Math.max(0, existingQty,),);
+}
+
 function durabilityValues(
   definition: { category: ItemCategory; stackable: StackableState },
   override?: DurabilityOverride,
@@ -46,11 +66,6 @@ function durabilityValues(
   const requestedCurrent = override?.current ?? max;
   const current = Number.isFinite(requestedCurrent,) ? Math.min(Math.max(0, requestedCurrent,), max,) : max;
   return { current, max, };
-}
-
-function encodeProperties(properties: Record<string, unknown>,): string {
-  const result = safeJsonStringify(properties,);
-  return result.ok ? result.value : "{}";
 }
 
 /**
@@ -123,6 +138,7 @@ export async function placeInLocation(
   const id = uid();
   const durabilityState = durabilityValues(definition, durability,);
   const isActive = durabilityState.current === 0 ? 0 : 1;
+  const spawnConditionJson = spawnCondition ? encodeProperties(spawnCondition,) : null;
   if (!isItemInstanceStateConsistent(definition, durabilityState, isActive,)) {
     const detail = safeJsonStringify({
       category: definition.category,
@@ -132,6 +148,46 @@ export async function placeInLocation(
     },);
 
     throw new Error(`world_items instance violates the 016 invariant: ${detail.ok ? detail.value : "{}"}`,);
+  }
+
+  // Stack into an existing row that would otherwise be indistinguishable
+  // from the row about to be inserted (same item, location and identity
+  // columns). Rows that differ — durability drift, per-instance
+  // properties, visibility — stay separate; `unique` never merges.
+  if (definition.stackable !== StackableState.Unique) {
+    const existing = await state.db
+      .selectFrom("world_items",)
+      .selectAll()
+      .where("item_id", "=", itemId,)
+      .where("location_id", "=", locationId,)
+      .where("world_id", "=", worldId,)
+      .where("visibility", "=", hidden ? ItemVisibility.Hidden : ItemVisibility.Visible,)
+      .where("respawnable", "=", respawnable ? 1 : 0,)
+      .where("spawn_condition", "is", spawnConditionJson,)
+      .where("properties", "=", "{}",)
+      .where("max_durability", "is", durabilityState.max,)
+      .where("current_durability", "is", durabilityState.current,)
+      .where("is_active", "=", isActive,)
+      .executeTakeFirst();
+
+    if (existing) {
+      const headroom = stackHeadroom(existing.quantity, definition.max_stack, definition.stackable,);
+      const merged = Math.min(quantity, headroom,);
+      if (merged > 0) {
+        const res = await state.db
+          .updateTable("world_items",)
+          .set({ quantity: existing.quantity + merged, },)
+          .where("id", "=", existing.id,)
+          .where("world_id", "=", worldId,)
+          .executeTakeFirst();
+
+        if (Number(res.numUpdatedRows ?? 0,) > 0) {
+          const remaining = quantity - merged;
+          if (remaining <= 0) { return existing.id; }
+          quantity = remaining;
+        }
+      }
+    }
   }
 
   await state.db
@@ -144,7 +200,7 @@ export async function placeInLocation(
       quantity,
       visibility: hidden ? ItemVisibility.Hidden : ItemVisibility.Visible,
       respawnable: respawnable ? 1 : 0,
-      spawn_condition: spawnCondition ? encodeProperties(spawnCondition,) : null,
+      spawn_condition: spawnConditionJson,
       properties: "{}",
       max_durability: durabilityState.max,
       current_durability: durabilityState.current,

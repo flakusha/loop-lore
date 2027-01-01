@@ -20,14 +20,17 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { jsonParseOr, } from "../../utils";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
+import { inspectCharacterChecks, } from "./review-checks";
 import { formatReviewReport, type ReviewIssue, } from "./review-format";
+import { reviewIssue, } from "./review-i18n";
 
 registerCommand("review", async (args, ctx,): Promise<CommandResult> => {
   const target = (args[0] || "character").toLowerCase();
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Review unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.review.noDatabase",);
   }
 
   const worldId = ctx.activeChat?.worldId ?? "default";
@@ -48,10 +51,7 @@ registerCommand("review", async (args, ctx,): Promise<CommandResult> => {
     }
 
     default: {
-      return {
-        systemMessage: "Usage: /review <character|world|location>",
-        handled: true,
-      };
+      return sys("assistant.review.usage",);
     }
   }
 }, { capabilities: ["read-character", "read-world",], },);
@@ -71,10 +71,7 @@ async function reviewCharacter(db: Kysely<DB>, userId: string,): Promise<Command
     .executeTakeFirst();
 
   if (!actor?.id) {
-    return {
-      systemMessage: "No character found to review. Create a character first with /create char.",
-      handled: true,
-    };
+    return sys("assistant.review.noCharacter",);
   }
 
   const character = await db
@@ -84,48 +81,48 @@ async function reviewCharacter(db: Kysely<DB>, userId: string,): Promise<Command
     .executeTakeFirst();
 
   if (!character) {
-    return { systemMessage: "Character not found.", handled: true, };
+    return sys("assistant.review.characterNotFound",);
   }
 
   const issues: ReviewIssue[] = [];
   if (!character.description) {
-    issues.push({ field: "description", issue: "Missing description", severity: "error", },);
+    issues.push(reviewIssue("error", "description", "assistant.review.missingDescription",),);
   }
 
   if (!character.personality) {
-    issues.push({ field: "personality", issue: "Missing personality traits", severity: "warning", },);
+    issues.push(reviewIssue("warning", "personality", "assistant.review.missingPersonality",),);
   }
 
   if (!character.scenario) {
-    issues.push({ field: "scenario", issue: "Missing scenario context", severity: "warning", },);
+    issues.push(reviewIssue("warning", "scenario", "assistant.review.missingScenario",),);
   }
 
   if (!character.system_prompt) {
-    issues.push({ field: "system_prompt", issue: "No custom system prompt", severity: "info", },);
+    issues.push(reviewIssue("info", "system_prompt", "assistant.review.noSystemPrompt",),);
   }
 
   if (!character.mes_example) {
-    issues.push({ field: "mes_example", issue: "No example messages", severity: "info", },);
+    issues.push(reviewIssue("info", "mes_example", "assistant.review.noExampleMessages",),);
   }
 
   if (!character.welcome_message) {
-    issues.push({ field: "welcome_message", issue: "No welcome message", severity: "info", },);
+    issues.push(reviewIssue("info", "welcome_message", "assistant.review.noWelcomeMessage",),);
   }
 
   if (character.display_name.length < 2) {
-    issues.push({ field: "display_name", issue: "Name too short", severity: "warning", },);
+    issues.push(reviewIssue("warning", "display_name", "assistant.review.nameTooShort",),);
   }
 
   if (character.description && character.description.length < 50) {
-    issues.push({ field: "description", issue: "Description is very brief (under 50 chars)", severity: "info", },);
+    issues.push(reviewIssue("info", "description", "assistant.review.briefCharacterDescription",),);
   }
 
-  return {
-    systemMessage: formatReviewReport("Character", character.display_name, issues,),
-    action: "review-entity",
-    actionPayload: { target: "character", issues, },
-    handled: true,
-  };
+  inspectCharacterChecks(character, issues,);
+
+  return sys(
+    formatReviewReport(msg("assistant.review.labelCharacter",), character.display_name, issues,),
+    { action: "review-entity", actionPayload: { target: "character", issues, }, },
+  );
 }
 
 /**
@@ -142,20 +139,20 @@ async function reviewWorld(db: Kysely<DB>, worldId: string,): Promise<CommandRes
     .executeTakeFirst();
 
   if (!world) {
-    return { systemMessage: "No world found. Create one first with /create world.", handled: true, };
+    return sys("assistant.review.noWorld",);
   }
 
   const issues: ReviewIssue[] = [];
   if (!world.description) {
-    issues.push({ field: "description", issue: "Missing world description", severity: "error", },);
+    issues.push(reviewIssue("error", "description", "assistant.review.missingWorldDescription",),);
   }
 
   if (!world.lore) {
-    issues.push({ field: "lore", issue: "Missing lore/backstory", severity: "warning", },);
+    issues.push(reviewIssue("warning", "lore", "assistant.review.missingLore",),);
   }
 
   if (world.description && world.description.length < 100) {
-    issues.push({ field: "description", issue: "Description is brief (under 100 chars)", severity: "info", },);
+    issues.push(reviewIssue("info", "description", "assistant.review.briefWorldDescription",),);
   }
 
   const locationCount = await db
@@ -166,17 +163,15 @@ async function reviewWorld(db: Kysely<DB>, worldId: string,): Promise<CommandRes
 
   const count = Number(locationCount?.count ?? 0,);
   if (count === 0) {
-    issues.push({ field: "locations", issue: "No locations defined", severity: "warning", },);
+    issues.push(reviewIssue("warning", "locations", "assistant.review.noLocations",),);
   } else if (count < 3) {
-    issues.push({ field: "locations", issue: `Only ${count} location(s) defined`, severity: "info", },);
+    issues.push(reviewIssue("info", "locations", "assistant.review.fewLocations", { count, },),);
   }
 
-  return {
-    systemMessage: formatReviewReport("World", world.name, issues,),
-    action: "review-entity",
-    actionPayload: { target: "world", issues, },
-    handled: true,
-  };
+  return sys(
+    formatReviewReport(msg("assistant.review.labelWorld",), world.name, issues,),
+    { action: "review-entity", actionPayload: { target: "world", issues, }, },
+  );
 }
 
 /**
@@ -194,27 +189,25 @@ async function reviewLocation(db: Kysely<DB>, worldId: string,): Promise<Command
     .executeTakeFirst();
 
   if (!location) {
-    return { systemMessage: "No location found. Create one first with /create loc.", handled: true, };
+    return sys("assistant.review.noLocation",);
   }
 
   const issues: ReviewIssue[] = [];
   if (!location.description) {
-    issues.push({ field: "description", issue: "Missing location description", severity: "error", },);
+    issues.push(reviewIssue("error", "description", "assistant.review.missingLocationDescription",),);
   }
 
   if (location.description && location.description.length < 50) {
-    issues.push({ field: "description", issue: "Description is brief (under 50 chars)", severity: "info", },);
+    issues.push(reviewIssue("info", "description", "assistant.review.briefLocationDescription",),);
   }
 
   const connections = jsonParseOr(location.connections, [],);
   if (connections.length === 0) {
-    issues.push({ field: "connections", issue: "No connections to other locations", severity: "warning", },);
+    issues.push(reviewIssue("warning", "connections", "assistant.review.noConnections",),);
   }
 
-  return {
-    systemMessage: formatReviewReport("Location", location.name, issues,),
-    action: "review-entity",
-    actionPayload: { target: "location", issues, },
-    handled: true,
-  };
+  return sys(
+    formatReviewReport(msg("assistant.review.labelLocation",), location.name, issues,),
+    { action: "review-entity", actionPayload: { target: "location", issues, }, },
+  );
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import "./i18n.test-helper";
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import {
@@ -18,9 +19,19 @@ let handler: ApiFetchMock = async () => Response.json([],);
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
-    apiFetch: ((url: string, opts?: RequestInit,) => {
+    apiFetch: (async (url: string, opts?: RequestInit,) => {
       calls.push({ url, opts: opts ?? {}, },);
-      return handler(url, opts,);
+      const res = await handler(url, opts,);
+      if (res.ok) { return res; }
+      const text = await res.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text,);
+      } catch {
+        // plain-text error body
+      }
+
+      throw Object.assign(new Error(`HTTP ${res.status}`,), { status: res.status, body, },);
     }) satisfies ApiFetchMock,
   }),);
 }
@@ -105,6 +116,31 @@ describeOrSkip("actorTraits.loadTraits", () => {
     ctx._trActorId = "actor-1";
     await ctx.loadTraits();
     expect(ctx.traitsError,).toBeTruthy();
+  });
+
+  test("stale A response does not clobber B after mid-flight switch", async () => {
+    let resolveA!: (res: Response,) => void;
+    let resolveB!: (res: Response,) => void;
+    handler = async (url,) =>
+      new Promise<Response>((resolve,) => {
+        if (url.includes("actor-1",)) { resolveA = resolve; }
+        else { resolveB = resolve; }
+      },);
+
+    const ctx = baseCtx();
+    ctx._trActorId = "actor-1";
+    const stale = ctx.loadTraits();
+    ctx.setActorId("actor-2",);
+    const fresh = ctx.loadTraits();
+    resolveA(Response.json([sampleTrait(),],),);
+    await stale;
+    expect(ctx.traits,).toEqual([],);
+    expect(ctx.traitsLoading,).toBe(true,);
+    resolveB(Response.json([sampleTrait({ actor_id: "actor-2", trait_name: "wise", },),],),);
+    await fresh;
+    expect(ctx.traits.map((t,) => t.trait_name),).toEqual(["wise",],);
+    expect(ctx.traitsLoading,).toBe(false,);
+    expect(ctx.traitsError,).toBe("",);
   });
 },);
 
@@ -281,7 +317,15 @@ describeOrSkip("actorTraits.remove", () => {
     const ctx = baseCtx();
     ctx._trActorId = "actor-1";
     await ctx.remove("brave",);
-    expect(ctx.error,).toBeTruthy();
+    expect(ctx.error,).toBe("Failed to delete traits",);
+  });
+
+  test("surfaces the server's own delete error message", async () => {
+    handler = async () => Response.json({ message: "trait in use", }, { status: 400, },);
+    const ctx = baseCtx();
+    ctx._trActorId = "actor-1";
+    await ctx.remove("brave",);
+    expect(ctx.error,).toBe("trait in use",);
   });
 },);
 

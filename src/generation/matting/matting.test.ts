@@ -12,6 +12,7 @@ import type { Kysely, } from "kysely";
 import { mkdtempSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { setConfig, } from "../../admin/config";
 import { initialAlphaStatus, } from "../../assets/service/alpha-status";
 import { createAsset, } from "../../assets/service/create";
 import { getAssetLinks, } from "../../assets/service/links";
@@ -21,6 +22,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { describePristine, } from "../../test-utils/pristine";
+import { GENERATION_PAUSED_KEY, } from "../global-hold";
 import { MattingService, } from "./service";
 import type { MattingProvider, } from "./types";
 
@@ -197,5 +199,36 @@ describeReal("matting job lifecycle", () => {
     const service = makeService(db, okProvider,);
     const result = await service.startMatting({ assetId, ownerId: ownerB, },);
     expect(result,).toEqual({ ok: false, error: "forbidden", },);
+  });
+
+  test("the global hold never masks an asset refusal and only refuses a valid start", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "p owner", "P Owner",);
+    await insertUsers(db, "p other", "P Other",);
+    const ownerId = await ownerIdFor(db, "p owner",);
+    const otherId = await ownerIdFor(db, "p other",);
+    const assetId = await seedAsset(db, ownerId, makeMinimalPng(2, 1,),);
+    const nativeId = await seedAsset(db, ownerId, makeMinimalPngWithAlpha(2, 1,),);
+
+    await setConfig(db, GENERATION_PAUSED_KEY, "true", "test pause",);
+    const service = makeService(db, okProvider,);
+
+    expect(await service.startMatting({ assetId: "missing", ownerId, },),).toEqual({
+      ok: false,
+      error: "asset_not_found",
+    },);
+
+    expect(await service.startMatting({ assetId, ownerId: otherId, },),).toEqual({ ok: false, error: "forbidden", },);
+    expect(await service.startMatting({ assetId: nativeId, ownerId, },),).toEqual({
+      ok: false,
+      error: "not_eligible",
+    },);
+
+    expect(await makeService(db, null,).startMatting({ assetId, ownerId, },),).toEqual({
+      ok: false,
+      error: "not_eligible",
+    },);
+
+    expect(await service.startMatting({ assetId, ownerId, },),).toEqual({ ok: false, error: "generation_paused", },);
   });
 },);

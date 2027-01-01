@@ -9,14 +9,14 @@
  * non-trivial orchestration: timing check → in-thread anchor → auto-gen
  * trigger → notification → recordSent.
  */
-import type { Context, } from "elysia";
 import { ProactiveMessagingService, } from "../../chat/proactive";
 import type { ProactiveConfigInput, } from "../../chat/proactive/types";
 import { NotificationType, } from "../../db/enums-core";
 import { triggerAutoGeneration, } from "../../generation/auto-gen";
 import { NotificationService, } from "../../notifications/service";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
-import type { Ctx, } from "./auth";
+import { requestAuth, } from "../http-utils/handler-context";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
 import { authorizeProactiveTarget, } from "./auth";
 import { logErr, } from "./schemas";
 import type { ProactiveRouteOpts, } from "./schemas";
@@ -31,16 +31,37 @@ import type { ProactiveRouteOpts, } from "./schemas";
  * @param ctx
  * @returns {Promise<Response>}
  */
+/** Minimal structural context: the narrowed response map on the /send route
+ * makes Elysias inferred context unassignable to the generic Elysia Context. */
+type SendHandlerCtx = {
+  query: { chatId: string; actorId: string };
+  requestId?: unknown;
+};
+
 export async function sendProactiveHandler(
   opts: ProactiveRouteOpts,
-  ctx: Context,
+  ctx: SendHandlerCtx,
 ): Promise<Response> {
   const { database, config, } = opts;
   const { chatId, actorId, } = ctx.query as { chatId: string; actorId: string };
 
-  const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+  const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
   if (typeof auth !== "string") { return auth; }
   const userId = auth;
+
+  const ageRejection = await enforceAgeGate(database, userId,);
+  if (ageRejection) { return ageRejection; }
+
+  const consentRejection = await enforceNsfwConsentGate({
+    database,
+    config,
+    userId,
+    chatId,
+    actorId,
+    surface: "send",
+  },);
+
+  if (consentRejection) { return consentRejection; }
 
   const svc = () => new ProactiveMessagingService(database,);
   try {
@@ -69,7 +90,7 @@ export async function sendProactiveHandler(
       parentMessageId: lastMsg?.id ?? null,
       userId,
       _cascadeActorId: actorId,
-      requestId: ctx.request.headers.get("x-request-id",) ?? undefined,
+      requestId: "requestId" in ctx && typeof ctx.requestId === "string" ? ctx.requestId : undefined,
     },);
 
     await svc().recordSent(chatId, actorId,);

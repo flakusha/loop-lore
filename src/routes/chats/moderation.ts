@@ -23,15 +23,17 @@ import {
   applyMute,
 } from "../../chat/moderation";
 import { checkChatSettingsAccess, } from "../../chat/service";
+import { ErrorResponse, } from "../../validation/schemas";
 import {
   badRequestResponse,
   forbiddenResponse,
-  HttpStatus,
-  jsonError,
+  internalError,
   jsonResponse,
   requireUserId,
   unauthorizedResponse,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -86,10 +88,10 @@ export function moderationRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-moderation", },)
     .post(
       `${prefix}/chats/:id/moderate`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole;
         const chatId = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof ChatModerateBody.static;
 
@@ -150,13 +152,18 @@ export function moderationRoutes(opts: HandlerOpts, prefix = "/api",) {
             }
           }
         } catch (err) {
-          return jsonError(
-            err instanceof Error ? err.message : "Moderation action failed",
-            HttpStatus.InternalServerError,
-            "moderation_error" as never,
-          );
+          return internalError(log(), "Moderation action failed", err,);
         }
       },
-      { body: ChatModerateBody, },
+      {
+        body: ChatModerateBody,
+        response: {
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          422: ErrorResponse,
+          500: ErrorResponse,
+        },
+      },
     );
 }

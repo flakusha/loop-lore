@@ -22,16 +22,15 @@
  * in the Bun-bundled driver).
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { Config, } from "../config/schema";
-import type { DB, } from "../db/schema";
 import {
   createRateLimiter,
   type RateLimiter,
   rateLimitHeaders,
 } from "../middleware/rate-limit";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, parsePaginationParams, } from "../routes/http-utils";
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 import {
   isFrontendTelemetryEnabled,
@@ -41,15 +40,14 @@ import {
 import { can, } from "../users/permissions";
 import {
   ErrorResponse,
-  SuccessResponse,
   TelemetryAnalyticsErrorsRow,
   TelemetryEventBody,
 } from "../validation/schemas";
 import { getClientIp, } from "./auth/shared";
+import { llmUsageRoutes, } from "./telemetry-llm-usage";
 import { purgeTelemetryEvents, } from "./telemetry-purge";
 
-interface HandleOpts {
-  database: Kysely<DB>;
+interface HandleOpts extends HandlerOpts {
   /** Server config; when omitted (tests) the IP key falls back to peer-only. */
   config?: Config;
   /** Test seam: override the per-IP event limiter (defaults to a fresh one). */
@@ -65,6 +63,30 @@ interface HandleOpts {
  * legit page-session far enough above headroom to never see a 429.
  */
 const EVENT_RATE_LIMIT = { windowMs: 60_000, maxRequests: 30, } as const;
+
+/**
+ * Gate an admin analytics handler on admin role and telemetry enablement.
+ * @param ctx - Elysia handler context
+ * @returns forbidden/disabled error response, or null when allowed
+ */
+function adminTelemetryGate(ctx: unknown,): Response | null {
+  if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
+    return jsonError({
+      message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
+      status: HttpStatus.Forbidden,
+      code: ErrorCode.Forbidden,
+    },);
+  }
+
+  if (!isTelemetryEnabled()) {
+    return jsonError({
+      message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+      status: HttpStatus.NotFound,
+    },);
+  }
+
+  return null;
+}
 
 /**
  * @param root0
@@ -85,9 +107,17 @@ export function telemetryRoutes(
   const trustConfig = config ?? ({ server: {}, } as Config);
 
   return new Elysia({ name: "telemetry", },)
-    .post(`${prefix}/telemetry/event`, async (ctx: any,) => {
+    .use(llmUsageRoutes({ database, }, prefix,),)
+    .post(`${prefix}/telemetry/event`, async (ctx,) => {
+      // Both sinks gate real storage: the event sink (record() no-ops without
+      // it) and the frontend sink. Checking both BEFORE the rate limiter keeps
+      // a disabled sink from consuming per-IP budget and answering ok.
       if (!isFrontendTelemetryEnabled()) {
         return jsonResponse({ ok: true, dropped: "frontend telemetry disabled", },);
+      }
+
+      if (!isTelemetryEnabled()) {
+        return jsonResponse({ ok: true, dropped: "telemetry disabled", },);
       }
 
       // Per-IP gate BEFORE record(): anonymous flood stops growing
@@ -108,11 +138,12 @@ export function telemetryRoutes(
         },);
       }
 
+      const auth = requestAuth(ctx,);
       await record(database, {
         eventType: ctx.body.type,
-        sessionId: ctx.sessionId ?? null,
-        userId: ctx.userId ?? null,
-        chatId: ctx.chatId ?? null,
+        sessionId: auth.sessionId,
+        userId: auth.userId,
+        chatId: (ctx as { chatId?: string | null }).chatId ?? null,
         data: ctx.body.data ?? {},
         source: "frontend",
       },);
@@ -120,59 +151,53 @@ export function telemetryRoutes(
       return jsonResponse({ ok: true, },);
     }, {
       body: TelemetryEventBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 429: ErrorResponse, },
+      response: {
+        200: t.Object({ ok: t.Boolean(), dropped: t.Optional(t.String(),), },),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        422: ErrorResponse,
+        429: ErrorResponse,
+      },
       detail: {
         summary: "Record telemetry event",
         description: "Record a frontend telemetry event (requires telemetry to be enabled).",
         tags: ["Telemetry",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/summary`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
-        return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+    .get(`${prefix}/telemetry/analytics/summary`, async (ctx,) => {
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const row = await database
         .selectFrom("telemetry_events",)
-        .select((eb,) => eb.fn.count<number>("id",).as("total",))
+        .select((eb,) => [
+          eb.fn.count<number>("id",).as("total",),
+          eb.fn.count<number>("session_id",).distinct().as("distinct_sessions",),
+          eb.fn.count<number>("user_id",).distinct().as("distinct_users",),
+        ])
         .where("source", "=", "server",)
         .executeTakeFirst();
 
-      return jsonResponse({ total: row?.total ?? 0, },);
+      return jsonResponse({
+        total: row?.total ?? 0,
+        distinct_sessions: row?.distinct_sessions ?? 0,
+        distinct_users: row?.distinct_users ?? 0,
+      },);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Object({ total: t.Number(), distinct_sessions: t.Number(), distinct_users: t.Number(), },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Get summary analytics",
         description: "Get total telemetry events count (server-only). Admin only.",
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/models`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
-        return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+    .get(`${prefix}/telemetry/analytics/models`, async (ctx,) => {
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const rows = await database
         .selectFrom("telemetry_events",)
@@ -185,28 +210,20 @@ export function telemetryRoutes(
 
       return jsonResponse(rows,);
     }, {
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Array(t.Object({ event_type: t.String(), count: t.Number(), },),),
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Get model analytics",
         description: "Get generation event counts by type (started, completed, failed). Admin only.",
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/errors`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
-        return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+    .get(`${prefix}/telemetry/analytics/errors`, async (ctx,) => {
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const rows = await database
         .selectFrom("telemetry_events",)
@@ -230,21 +247,9 @@ export function telemetryRoutes(
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/daily`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
-        return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+    .get(`${prefix}/telemetry/analytics/daily`, async (ctx,) => {
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const pagination = parsePaginationParams({ size: ctx.query.limit, }, { defaultPageSize: 7, },);
       if (pagination instanceof Response) { return pagination; }
@@ -255,6 +260,7 @@ export function telemetryRoutes(
           sql<string>`substr(${eb.ref("telemetry_events.created_at",)}, 1, 10)`.as("date",),
         ])
         .select((eb,) => eb.fn.count<number>("id",).as("count",))
+        .select((eb,) => eb.fn.count<number>("user_id",).distinct().as("active_users",))
         .where("source", "=", "server",)
         .groupBy("date",)
         .orderBy("date", "desc",)
@@ -263,18 +269,23 @@ export function telemetryRoutes(
 
       return jsonResponse(rows,);
     }, {
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: t.Array(t.Object({ date: t.String(), count: t.Number(), active_users: t.Number(), },),),
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Get daily analytics",
         description: "Get telemetry event counts grouped by day. Admin only.",
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .delete(`${prefix}/telemetry/analytics/purge`, async (ctx: any,) =>
+    .delete(`${prefix}/telemetry/analytics/purge`, async (ctx,) =>
       // BUG-telemetry-purge-unbounded-days — handler lives in ./telemetry-purge
       purgeTelemetryEvents(database, ctx,), {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ ok: t.Boolean(), purged: t.Boolean(), count: t.Number(), },),
         400: ErrorResponse,
         401: ErrorResponse,
         403: ErrorResponse,

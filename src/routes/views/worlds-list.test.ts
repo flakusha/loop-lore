@@ -10,14 +10,23 @@ import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertLocations,
   insertLocationStates,
+  insertWorldLicenses,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import {
+  defaultTranslator,
   formatRelativeAge,
   loadWorldListCards,
   renderWorldCard,
 } from "./worlds-list";
+
+describe("defaultTranslator", () => {
+  test("renders the English catalogue for a known key and echoes an unknown one", () => {
+    expect(defaultTranslator("common.save",),).toBe("Save",);
+    expect(defaultTranslator("no.such.key",),).toBe("no.such.key",);
+  });
+});
 
 describe("loadWorldListCards", () => {
   let db: Kysely<DB>;
@@ -67,6 +76,18 @@ describe("loadWorldListCards", () => {
       updated_at: "2026-01-02T00:00:00.000Z",
     },);
 
+    await insertWorldLicenses(db, worldId, {
+      spdx_or_custom: "spdx",
+      spdx_id: "CC-BY-4.0",
+      attribution: JSON.stringify({
+        author: "Ada Lovelace",
+        url: "https://example.test/world",
+        notice: "Credit required",
+      },),
+      allowed_use: JSON.stringify(["view", "share",],),
+      prohibited_use: JSON.stringify(["commercial",],),
+    },);
+
     emptyWorldId = uid();
     await insertWorlds(db, ownerId, "Empty World", { id: emptyWorldId, } as never,);
   },);
@@ -84,6 +105,16 @@ describe("loadWorldListCards", () => {
     expect(preview?.timeOfDay,).toBe("night",);
     expect(preview?.weather,).toBe("storm",);
     expect(preview?.description,).toBe("A world with previews",);
+    expect(preview?.license,).toEqual({
+      kind: "spdx",
+      spdxId: "CC-BY-4.0",
+      licenseText: null,
+      attributionAuthor: "Ada Lovelace",
+      attributionUrl: "https://example.test/world",
+      attributionNotice: "Credit required",
+      allowedUse: ["view", "share",],
+      prohibitedUse: ["commercial",],
+    },);
   });
 
   test("a world without locations or states gets zeroed previews", async () => {
@@ -99,6 +130,7 @@ describe("loadWorldListCards", () => {
     expect(cards[0]?.npcCount,).toBe(0,);
     expect(cards[0]?.timeOfDay,).toBeNull();
     expect(cards[0]?.weather,).toBeNull();
+    expect(cards[0]?.license,).toBeNull();
   });
 
   test("empty input short-circuits to an empty list", async () => {
@@ -121,6 +153,23 @@ describe("formatRelativeAge", () => {
     expect(formatRelativeAge(null, NOW,),).toBe("never",);
     expect(formatRelativeAge("not-a-date", NOW,),).toBe("never",);
   });
+
+  test("localizes relative age labels through the translator", () => {
+    const translate = (key: string, params?: Record<string, string | number>,) =>
+      ({
+        "worlds.ageNever": "jamais",
+        "worlds.ageJustNow": "à l\x27instant",
+        "worlds.ageMinutes": "{count} min",
+        "worlds.ageHours": "{count} h",
+        "worlds.ageDays": "{count} j",
+      }[key] ?? key).replaceAll(/\{(\w+)\}/g, (m, name,) => String(params?.[name] ?? m,),);
+
+    expect(formatRelativeAge(null, NOW, translate,),).toBe("jamais",);
+    expect(formatRelativeAge("2026-01-05T11:59:40.000Z", NOW, translate,),).toBe("à l\x27instant",);
+    expect(formatRelativeAge("2026-01-05T11:55:00.000Z", NOW, translate,),).toBe("5 min",);
+    expect(formatRelativeAge("2026-01-05T09:00:00.000Z", NOW, translate,),).toBe("3 h",);
+    expect(formatRelativeAge("2026-01-03T12:00:00.000Z", NOW, translate,),).toBe("2 j",);
+  });
 });
 
 describe("renderWorldCard", () => {
@@ -134,6 +183,7 @@ describe("renderWorldCard", () => {
       npcCount: 2,
       timeOfDay: "night",
       weather: "storm",
+      license: null,
     }, Date.parse("2026-01-05T12:00:00.000Z",),);
 
     expect(html,).toContain('data-testid="world-card-w1"',);
@@ -157,9 +207,112 @@ describe("renderWorldCard", () => {
       npcCount: 0,
       timeOfDay: null,
       weather: null,
+      license: null,
     }, 0,);
 
     expect(html,).not.toContain("world-conditions",);
     expect(html,).toContain("never",);
+    expect(html,).not.toContain("world-license-summary",);
+  });
+
+  test("renders SPDX or custom license summary with attribution and use flags", () => {
+    const html = renderWorldCard({
+      id: "w3",
+      name: "Licensed",
+      description: null,
+      updatedAt: null,
+      locationCount: 0,
+      npcCount: 0,
+      timeOfDay: null,
+      weather: null,
+      license: {
+        kind: "custom",
+        spdxId: null,
+        licenseText: "<b>Custom</b> terms",
+        attributionAuthor: "Eve <script>",
+        attributionUrl: null,
+        attributionNotice: "Keep notice",
+        allowedUse: ["view",],
+        prohibitedUse: ["commercial",],
+      },
+    }, 0,);
+
+    expect(html,).toContain('data-testid="world-license-summary"',);
+    expect(html,).toContain("⚖ Custom license &lt;b&gt;Custom&lt;/b&gt; terms",);
+    expect(html,).toContain("© Eve &lt;script&gt; · Keep notice",);
+    expect(html,).toContain("✓ View/read",);
+    expect(html,).toContain("✗ Commercial",);
+    expect(html,).not.toContain("<b>Custom</b>",);
+    expect(html,).not.toContain("<script>",);
+  });
+
+  test("localizes license labels and humanizes unknown flags", () => {
+    const translate = (key: string,) =>
+      key === "worlds.license.kindCustom"
+        ? "Licence personnalisée"
+        : key === "worlds.license.useFlags.share"
+        ? "Partager"
+        : key;
+
+    const html = renderWorldCard(
+      {
+        id: "w4",
+        name: "Translated",
+        description: null,
+        updatedAt: null,
+        locationCount: 0,
+        npcCount: 0,
+        timeOfDay: null,
+        weather: null,
+        license: {
+          kind: "custom",
+          spdxId: null,
+          licenseText: "Terms",
+          attributionAuthor: null,
+          attributionUrl: null,
+          attributionNotice: null,
+          allowedUse: ["share", "unknown_flag",],
+          prohibitedUse: ["unmapped_flag",],
+        },
+      },
+      0,
+      translate,
+    );
+
+    expect(html,).toContain("⚖ Licence personnalisée Terms",);
+    expect(html,).toContain("✓ Partager",);
+    expect(html,).toContain("✓ unknown flag",);
+    expect(html,).toContain("✗ unmapped flag",);
+  });
+
+  test("localizes card id, count and age labels through the translator", () => {
+    const translate = (key: string, params?: Record<string, string | number>,) =>
+      ({
+        "worlds.cardId": "ID : {id}",
+        "worlds.cardLocations": "{count} lieux",
+        "worlds.cardNpcs": "{count} PNJ",
+        "worlds.ageMinutes": "il y a {count} min",
+      }[key] ?? key).replaceAll(/\{(\w+)\}/g, (m, name,) => String(params?.[name] ?? m,),);
+
+    const html = renderWorldCard(
+      {
+        id: "w5",
+        name: "Localized",
+        description: null,
+        updatedAt: "2026-01-05T11:55:00.000Z",
+        locationCount: 4,
+        npcCount: 3,
+        timeOfDay: null,
+        weather: null,
+        license: null,
+      },
+      Date.parse("2026-01-05T12:00:00.000Z",),
+      translate,
+    );
+
+    expect(html,).toContain("ID : w5",);
+    expect(html,).toContain("📍 4 lieux",);
+    expect(html,).toContain("👤 3 PNJ",);
+    expect(html,).toContain("il y a 5 min",);
   });
 });

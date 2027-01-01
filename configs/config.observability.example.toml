@@ -1,0 +1,12 @@
+# Observability configuration example
+# Domain: observability — health probes, metrics, telemetry
+
+[observability.health]
+liveness = false # GET /health/live
+readiness = false # GET /health/ready
+
+[observability.metrics]
+enabled = false # Prometheus text-format GET /metrics
+
+[observability.telemetry]
+# piiSecret = "" # env-only: TELEMETRY_PII_SECRET (required in production)

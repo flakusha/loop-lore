@@ -7,20 +7,9 @@
  * keys the chat settings modal persists (`chat-settings.ts`).
  */
 
-/** Turn priority level a GM assigns to a participant for the next round. */
-export type GmTurnPriority = "high" | "medium" | "low";
+import type { GmGuidance, GmTurnPriority, } from "../../../chat/types/config";
 
-/** Narrative guidance a human Game Master applies to a story chat. */
-export interface GmGuidance {
-  /** Free-form narrative constraints for the next turn (in-character, topic, tone). */
-  constraints: string[];
-  /** Character the GM wants to respond next. */
-  targetCharacter?: string;
-  /** Scene description broadcast to all participants. */
-  sceneDescription?: string;
-  /** Per-participant turn priority for the next round. */
-  turnPriority: Record<string, GmTurnPriority>;
-}
+export type { GmGuidance, GmTurnPriority, };
 
 /** A participant in a GM-guided story, from the user-GM's perspective. */
 export interface GmParticipant {
@@ -67,6 +56,8 @@ export interface GmConfig {
   vnPortraitSize?: number;
   /** VN portrait:text split ratio (split layout). */
   vnSplitRatio?: number;
+  /** Avatar-to-bubble spacing in px (0..32; absent = 12). */
+  vnAvatarBubbleGap?: number;
   /** Story-mode flag enabling the human-GM guided-story UX. */
   storyMode?: boolean;
   /**
@@ -101,6 +92,10 @@ export interface GmConfig {
    * Per-actor model overrides for multi-LLM story mode. Keyed by actor id.
    * Mirrors `GameMasterConfig.actorModels` from `src/story/types.ts`.
    */
+  /** Per-chat generation pin (top-level gm_config.provider); absent/empty = Auto routing. */
+  provider?: string | null;
+  /** Per-chat pinned generation model id (top-level gm_config.model); absent/empty = Auto. */
+  model?: string | null;
   actorModels?: Record<string, { model: string; provider: string }>;
   /** Response length preset: short, medium, long, or custom. */
   responseLengthPreset?: "short" | "medium" | "long" | "custom";
@@ -121,5 +116,7 @@ export interface GmConfig {
       | "western";
     customInstruction?: string;
     intensity?: number;
+    pov?: "first" | "third" | "second" | "narrator";
+    verbosity?: "terse" | "balanced" | "lush";
   } | null;
 }

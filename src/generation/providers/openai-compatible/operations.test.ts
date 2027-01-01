@@ -70,6 +70,44 @@ describe("listModelsDispatch", () => {
     expect(models[1]?.id,).toBe("embed-v1",);
   });
 
+  it("keeps kindless and llm entries but drops non-LLM catalog kinds", async () => {
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        data: [
+          { id: "sd-only", kind: "sd", },
+          { id: "chat-llm", kind: "llm", },
+          { id: "generic", },
+        ],
+      },)) as unknown as typeof fetch;
+
+    const models = await listModelsDispatch(makeState({},),);
+    expect(models.map((m,) => m.id),).toEqual(["chat-llm", "generic",],);
+  });
+
+  it("filters by labels when present: non-chat excluded, chat kept, label-less unchanged", async () => {
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        data: [
+          { id: "embed-only", labels: ["embeddings",], },
+          { id: "image-only", labels: ["image",], },
+          { id: "chatty", labels: ["chat", "vision", "tool-calling", "reasoning",], modalities: ["text",], },
+          { id: "explicit-no-tools", labels: ["chat", "tool-calling",], tool_calling: false, },
+          { id: "generic", },
+          { id: "chat-llm", kind: "llm", labels: ["chat",], },
+          { id: "sd-labelled", kind: "sd", labels: ["chat",], },
+        ],
+      },)) as unknown as typeof fetch;
+
+    const models = await listModelsDispatch(makeState({},),);
+    expect(models.map((m,) => m.id),).toEqual(["chatty", "explicit-no-tools", "generic", "chat-llm",],);
+    const chatty = models.find((m,) => m.id === "chatty");
+    expect(chatty?.toolCalling,).toBe(true,);
+    expect(chatty?.thinking,).toBe(true,);
+    expect(chatty?.modalities,).toEqual(["text", "vision",],);
+    // Explicit tool_calling:false is never overridden by the label.
+    expect(models.find((m,) => m.id === "explicit-no-tools")?.toolCalling,).toBe(false,);
+  });
+
   it("returns an empty list when the payload has no data field", async () => {
     globalThis.fetch = (async () => jsonResponse({},)) as unknown as typeof fetch;
     expect(await listModelsDispatch(makeState({},),),).toEqual([],);
@@ -105,6 +143,17 @@ describe("healthCheckDispatch", () => {
 
   it("reports degraded when no models are returned", async () => {
     globalThis.fetch = (async () => jsonResponse({ data: [], },)) as unknown as typeof fetch;
+
+    const health = await healthCheckDispatch(makeState({},),);
+    expect(health.status,).toBe("degraded",);
+    expect(health.model,).toBeUndefined();
+  });
+
+  it("reports degraded when the catalog has no LLM entries", async () => {
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        data: [{ id: "sd-only", kind: "sd", },],
+      },)) as unknown as typeof fetch;
 
     const health = await healthCheckDispatch(makeState({},),);
     expect(health.status,).toBe("degraded",);

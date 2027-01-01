@@ -10,6 +10,7 @@
  */
 export { applyImageTemplate, applySimpleTemplate, } from "./apply";
 export type { CreateTemplateInput, } from "./crud";
+export { TemplateValidationError, } from "./crud";
 export {
   createTemplate,
   deleteTemplate,

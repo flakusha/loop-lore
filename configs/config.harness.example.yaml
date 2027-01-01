@@ -1,0 +1,56 @@
+# Harness configuration example (YAML)
+# Domain: harness — external ACP harness profiles, repo access, transcript import, turn queue
+# Twin of config.harness.example.toml
+
+harness:
+  acp:
+    enabled: false # opt-in; disabled profiles are never probed or selected
+    profiles: []
+    # Example profile (credentials stay inside the harness CLI; command is its ACP spawn argv):
+    # profiles:
+    #   - name: "gemini-cli"
+    #     harness: "gemini-cli" # omp | opencode | codex | claude-code | hermes | openclaw | antigravity | gemini-cli | cline | cursor | goose | kiro
+    #     command: ["gemini", "--acp"]
+    #     sandboxRoot: "/absolute/workspace" # required for fs-capable profiles
+    #     tiers:
+    #       good:
+    #         model: "gemini/gemini-2.5-pro" # concrete provider/id model id
+    #         capabilities: ["tools", "thinking"]
+  repoAccess:
+    enabled: false # dangerous capability: RSI repo-root access tier; keep off unless intended
+  transcripts:
+    enabled: false
+    maxBytes: 1048576 # per-file max bytes (hard ceiling 16777216)
+    maxTurns: 200
+    redaction:
+      mode: "strict" # only strict accepted
+      redactSecrets: true
+      redactAbsoluteHomePaths: true
+    sources: [] # { kind, enabled, roots } external transcript source roots
+  queue:
+    maxConcurrent: 2 # hard ceiling 32
+    rateLimit:
+      urgent:
+        enabled: true
+        maxAttempts: 3
+        baseDelayMs: 500
+        maxDelayMs: 5000
+        jitterRatio: 0.2
+        respectResetAt: true
+        maxTotalWaitMs: 15000
+      normal:
+        enabled: true
+        maxAttempts: 3
+        baseDelayMs: 1000
+        maxDelayMs: 30000
+        jitterRatio: 0.2
+        respectResetAt: true
+        maxTotalWaitMs: 120000
+      background:
+        enabled: true
+        maxAttempts: 4
+        baseDelayMs: 2000
+        maxDelayMs: 120000
+        jitterRatio: 0.2
+        respectResetAt: true
+        maxTotalWaitMs: 600000

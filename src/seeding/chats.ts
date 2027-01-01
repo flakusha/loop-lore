@@ -91,29 +91,29 @@ export async function seedChats(
       },)
       .execute();
 
-    for (const actorId of participantIds) {
+    if (participantIds.length > 0) {
       await database
         .insertInto("chat_participants",)
-        .values({
+        .values(participantIds.map((actorId,) => ({
           chat_id: chatId,
           actor_id: actorId,
           role_in_chat: "member",
-        },)
+        })),)
         .execute();
     }
 
     // Initial system messages (e.g. scene-setting narration), in order.
     const initialMessages = chat.initialMessages ?? [];
-    for (const content of initialMessages) {
+    if (initialMessages.length > 0) {
       await database
         .insertInto("messages",)
-        .values({
+        .values(initialMessages.map((content,) => ({
           id: uid(),
           chat_id: chatId,
           actor_id: createdBy,
           role: MessageRole.System,
           content,
-        },)
+        })),)
         .execute();
     }
 

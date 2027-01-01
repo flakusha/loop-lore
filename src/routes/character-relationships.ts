@@ -9,6 +9,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { RelationshipsService, } from "../characters/services/relationships-service";
+import { RelationshipNotFoundError, } from "../characters/services/relationships-service/write";
 import { can, } from "../users/permissions";
 import {
   ActorIdParams,
@@ -22,6 +23,18 @@ import {
 } from "../validation/schemas";
 import { type HandlerOpts, requireActorAccess, } from "./actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonNoContent, jsonResponse, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
+
+/**
+ * @param ctx
+ * @returns the 404 JSON response naming a missing relationship
+ */
+function relationshipNotFoundResponse(ctx: unknown,): Response {
+  return jsonError({
+    message: requestAuth(ctx,).t?.("characters.relationshipNotFound",) ?? "Relationship not found",
+    status: HttpStatus.NotFound,
+  },);
+}
 
 /**
  * @param opts
@@ -33,7 +46,7 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
   const relationshipsService = RelationshipsService(database,);
 
   return new Elysia({ name: "character-relationships", },)
-    .get(`${prefix}/actors/:actorId/relationships`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/relationships`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -55,7 +68,7 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         tags: ["Character Relationships",],
       },
     },)
-    .get(`${prefix}/actors/:actorId/relationships/:targetActorId`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/relationships/:targetActorId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -64,10 +77,7 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
 
       const relationship = await relationshipsService.getRelationship(actorId, targetActorId, worldId,);
       if (!relationship) {
-        return jsonError({
-          message: ctx.t?.("characters.relationshipNotFound",) ?? "Relationship not found",
-          status: HttpStatus.NotFound,
-        },);
+        return relationshipNotFoundResponse(ctx,);
       }
 
       return jsonResponse(relationship,);
@@ -84,7 +94,7 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         tags: ["Character Relationships",],
       },
     },)
-    .post(`${prefix}/actors/:actorId/relationships`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/relationships`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -125,9 +135,9 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         .where("id", "=", target_actor_id,)
         .executeTakeFirst();
 
-      if (!target || (target.owner_id !== userId && !can(ctx.userRole as string | null, "admin.character",))) {
+      if (!target || (target.owner_id !== userId && !can(requestAuth(ctx,).userRole, "admin.character",))) {
         return jsonError({
-          message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+          message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
           status: HttpStatus.NotFound,
         },);
       }
@@ -136,7 +146,9 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         actorId,
         targetActorId: target_actor_id,
         worldId: world_id ?? ctx.query.worldId,
-        relationshipType: relationship_type,
+        relationshipType: relationship_type as Parameters<
+          typeof relationshipsService.createRelationship
+        >[0]["relationshipType"],
         standing: standing ?? 0,
         trust: trust ?? 0,
         familiarity: familiarity ?? 50,
@@ -150,6 +162,7 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
       body: RelationshipCreateBody,
       response: {
         201: t.Object({ id: t.String(), },),
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
       },
@@ -159,22 +172,30 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         tags: ["Character Relationships",],
       },
     },)
-    .put(`${prefix}/actors/:actorId/relationships/:targetActorId`, async (ctx: any,) => {
+    .put(`${prefix}/actors/:actorId/relationships/:targetActorId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
       const { actorId, targetActorId, } = ctx.params;
       const { world_id, relationship_type, standing, trust, familiarity, metadata, } = ctx.body;
 
-      await relationshipsService.updateRelationship(actorId, targetActorId, world_id ?? ctx.query.worldId, {
-        relationshipType: relationship_type,
-        standing,
-        trust,
-        familiarity,
-        metadata,
-      },);
+      try {
+        await relationshipsService.updateRelationship(actorId, targetActorId, world_id ?? ctx.query.worldId, {
+          relationshipType: relationship_type as Parameters<
+            typeof relationshipsService.createRelationship
+          >[0]["relationshipType"],
+          standing,
+          trust,
+          familiarity,
+          metadata,
+        },);
 
-      return jsonResponse({ ok: true, },);
+        return jsonResponse({ ok: true, },);
+      } catch (error) {
+        if (error instanceof RelationshipNotFoundError) { return relationshipNotFoundResponse(ctx,); }
+
+        throw error;
+      }
     }, {
       params: ActorTargetParams,
       body: RelationshipUpdateBody,
@@ -189,15 +210,21 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         tags: ["Character Relationships",],
       },
     },)
-    .delete(`${prefix}/actors/:actorId/relationships/:targetActorId`, async (ctx: any,) => {
+    .delete(`${prefix}/actors/:actorId/relationships/:targetActorId`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
       const { actorId, targetActorId, } = ctx.params;
       const worldId = ctx.query.worldId;
 
-      await relationshipsService.deleteRelationship(actorId, targetActorId, worldId,);
-      return jsonNoContent();
+      try {
+        await relationshipsService.deleteRelationship(actorId, targetActorId, worldId,);
+        return jsonNoContent();
+      } catch (error) {
+        if (error instanceof RelationshipNotFoundError) { return relationshipNotFoundResponse(ctx,); }
+
+        throw error;
+      }
     }, {
       params: ActorTargetParams,
       response: {
@@ -211,7 +238,7 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         tags: ["Character Relationships",],
       },
     },)
-    .post(`${prefix}/actors/:actorId/relationships/events`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/relationships/events`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -223,23 +250,30 @@ export function characterRelationshipsRoutes(opts: HandlerOpts, prefix = "/api",
         return jsonError({ message: "target_actor_id and event_type are required", status: HttpStatus.BadRequest, },);
       }
 
-      await relationshipsService.logEvent({
-        actorId,
-        targetActorId: target_actor_id,
-        worldId: world_id ?? ctx.query.worldId,
-        eventType: event_type,
-        standingDelta: standing_delta ?? 0,
-        trustDelta: trust_delta ?? 0,
-        familiarityDelta: familiarity_delta ?? 0,
-        metadata,
-      },);
+      try {
+        await relationshipsService.logEvent({
+          actorId,
+          targetActorId: target_actor_id,
+          worldId: world_id ?? ctx.query.worldId,
+          eventType: event_type as Parameters<typeof relationshipsService.logEvent>[0]["eventType"],
+          standingDelta: standing_delta ?? 0,
+          trustDelta: trust_delta ?? 0,
+          familiarityDelta: familiarity_delta ?? 0,
+          metadata,
+        },);
 
-      return jsonResponse({ ok: true, },);
+        return jsonResponse({ ok: true, },);
+      } catch (error) {
+        if (error instanceof RelationshipNotFoundError) { return relationshipNotFoundResponse(ctx,); }
+
+        throw error;
+      }
     }, {
       params: ActorIdParams,
       body: RelationshipEventBody,
       response: {
         200: SuccessResponse,
+        400: ErrorResponse,
         401: ErrorResponse,
         404: ErrorResponse,
       },

@@ -20,6 +20,7 @@
 import { type Kysely, sql, } from "kysely";
 import { isUsableEncryptionSecret, } from "../crypto/user-secret";
 import type { DB, } from "../db/schema";
+import { withTransaction, } from "../db/transaction";
 import { getChildLogger, type Logger, } from "../logger";
 import { deriveSearchTokens, } from "./encrypted-tokens";
 import { isTokenIndexingEnabled, } from "./token-store";
@@ -90,15 +91,20 @@ export async function reindexLoreTokens(
   userKey: string | Uint8Array,
   scope: string,
 ): Promise<number> {
-  await db.deleteFrom(table,).where("entry_id", "=", entryId,).execute();
+  // Derive outside the transaction, then swap atomically (mirrors
+  // reindexMessageTokens): a failed insert rolls the delete back instead
+  // of leaving the entry with zero tokens.
   const tokens = await deriveSearchTokens(plaintext, userKey,);
-  if (tokens.length === 0) { return 0; }
-  await db
-    .insertInto(table,)
-    .values(tokens.map((term,) => ({ entry_id: entryId, term, scope, })),)
-    .execute();
+  return await withTransaction(db, async (trx,) => {
+    await trx.deleteFrom(table,).where("entry_id", "=", entryId,).execute();
+    if (tokens.length === 0) { return 0; }
+    await trx
+      .insertInto(table,)
+      .values(tokens.map((term,) => ({ entry_id: entryId, term, scope, })),)
+      .execute();
 
-  return tokens.length;
+    return tokens.length;
+  },);
 }
 
 /**

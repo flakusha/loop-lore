@@ -113,6 +113,37 @@ describe("loadCharacterJourney", () => {
     expect(journey.innerHTML,).toContain("character-journey",);
   });
 
+  test("arc endpoint 500 with empty JSON shows the unavailable state", async () => {
+    routes = {
+      "/api/v1/character-growth/arc": () => new Response("{}", { status: 500, },),
+    };
+
+    const journey = { innerHTML: "", };
+
+    await loadCharacterJourney(modalWithJourney(journey,), "a1",);
+
+    expect(journey.innerHTML,).toContain("Journey unavailable.",);
+    expect(journey.innerHTML,).not.toContain("No growth recorded yet.",);
+  });
+
+  test("growth-log endpoint 500 shows the unavailable state", async () => {
+    routes = {
+      "/api/v1/character-growth/arc": () =>
+        new Response(
+          JSON.stringify({ arc: { currentStage: "crisis", stageDescription: null, }, },),
+          { status: 200, },
+        ),
+      "/api/v1/character-growth/growth-log": () => new Response("{}", { status: 500, },),
+    };
+
+    const journey = { innerHTML: "", };
+
+    await loadCharacterJourney(modalWithJourney(journey,), "a1",);
+
+    expect(journey.innerHTML,).toContain("Journey unavailable.",);
+    expect(journey.innerHTML,).not.toContain("crisis",);
+  });
+
   test("fetch failure shows the unavailable state", async () => {
     initJourney(async () => {
       throw new Error("net",);

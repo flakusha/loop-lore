@@ -3,8 +3,14 @@
  */
 import { beforeAll, describe, expect, it, } from "bun:test";
 import { createLogger, } from "../../logger";
+import { createI18nContext, } from "../../middleware/i18n";
+import { renderMessage, } from "./i18n/system-message";
 import { getCommand, } from "./registry";
-import { formatStats, } from "./stats";
+import { statsReport, } from "./stats";
+
+const en = createI18nContext("en",).t;
+/** Render the report descriptor in English, as the handler contract does. */
+const formatStats = (name: string, s: typeof sampleStats,): string => renderMessage(statsReport(name, s,), en,);
 
 beforeAll(() => {
   createLogger({ level: "error", },);

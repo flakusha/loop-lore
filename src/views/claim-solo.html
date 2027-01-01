@@ -1,0 +1,78 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-logo">loop-lore</div>
+    <h1 class="login-title">Claim local solo account</h1>
+    <p class="login-hint">
+      Convert the bootstrap solo/demo account into a normal credentialed account. This only works from localhost and
+      only while an unclaimed solo account exists. No data is moved.
+    </p>
+
+    <div id="claim-solo-error" class="login-error" data-testid="claim-solo-error"></div>
+
+    <form
+      method="post"
+      action="/api/auth/claim-solo"
+      class="login-form"
+      data-testid="claim-solo-form"
+    >
+      <label class="form-label" for="claim-username">Username</label>
+      <input
+        id="claim-username"
+        name="username"
+        class="form-input"
+        autocomplete="username"
+        minlength="3"
+        maxlength="32"
+        pattern="[a-zA-Z0-9._\-]{3,32}"
+        required
+        data-testid="claim-username"
+      />
+
+      <label class="form-label" for="claim-display-name">Display name (optional)</label>
+      <input
+        id="claim-display-name"
+        name="display_name"
+        class="form-input"
+        autocomplete="nickname"
+        maxlength="64"
+        data-testid="claim-display-name"
+      />
+
+      <label class="form-label" for="claim-password">New password</label>
+      <input
+        id="claim-password"
+        name="password"
+        type="password"
+        class="form-input"
+        autocomplete="new-password"
+        minlength="8"
+        required
+        data-testid="claim-password"
+      />
+
+      <button id="claim-solo-submit" type="submit" class="btn btn-primary login-btn" data-testid="claim-solo-submit">
+        Claim account
+      </button>
+    </form>
+
+    <div class="login-divider"></div>
+
+    <p class="login-hint">
+      After claiming, sign in with the new password. Existing solo sessions and user API keys are revoked.
+    </p>
+    <a href="/views/login" class="login-signup-link" data-testid="claim-solo-back-login">Back to sign in</a>
+  </div>
+</div>
+<script>
+(() => {
+  const err = new URLSearchParams(location.search,).get("error",);
+  if (!err) { return; }
+  const el = document.getElementById("claim-solo-error",);
+  if (!el) { return; }
+  el.textContent = err;
+  el.style.display = "block";
+})();
+</script>

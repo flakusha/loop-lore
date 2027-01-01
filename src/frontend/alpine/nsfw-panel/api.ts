@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── NSFW Panel — read-only API helpers ──────────────────────
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 
 /**
@@ -37,7 +38,20 @@ export interface NsfwBodyProfileRow {
 }
 
 /**
- * Classify a response into the panel's outcome vocabulary.
+ * Classify a thrown fetch failure into the panel's outcome vocabulary.
+ *
+ * `apiFetch` rejects on non-2xx and carries the HTTP status on the error, so
+ * the denied/failed distinction is read here rather than from a Response.
+ * @param error - the error the fetch threw
+ * @returns {NsfwFetchResult<T>}
+ */
+export function classifyFetchError<T,>(error: unknown,): NsfwFetchResult<T> {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 403 ? { status: "denied", } : { status: "failed", };
+}
+
+/**
+ * Parse a successful response into the panel's outcome vocabulary.
  *
  * Shared with `src/frontend/alpine/nsfw-body` (the body-state widget), which
  * consumes the same denied/failed/ok contract for its own endpoints.
@@ -45,10 +59,10 @@ export interface NsfwBodyProfileRow {
  * @returns {Promise<NsfwFetchResult<T>>}
  */
 export async function toResult<T,>(res: Response,): Promise<NsfwFetchResult<T>> {
-  if (res.status === 403) { return { status: "denied", }; }
-  if (!res.ok) { return { status: "failed", }; }
   try {
-    return { status: "ok", data: await res.json(), };
+    const parsedJson: unknown = await safeResponseJson(res,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    return { status: "ok", data: parsedJson as T, };
   } catch {
     return { status: "failed", };
   }
@@ -73,8 +87,8 @@ export async function fetchIntimacyPairs(
     const result = await toResult<NsfwIntimacyPairRow[]>(res,);
     if (result.status !== "ok") { return result; }
     return { status: "ok", data: Array.isArray(result.data,) ? result.data : [], };
-  } catch {
-    return { status: "failed", };
+  } catch (error) {
+    return classifyFetchError<NsfwIntimacyPairRow[]>(error,);
   }
 }
 
@@ -89,7 +103,7 @@ export async function fetchBodyProfile(
   try {
     const res = await apiFetch(`/api/v1/nsfw/body/${actorId}`,);
     return await toResult<NsfwBodyProfileRow>(res,);
-  } catch {
-    return { status: "failed", };
+  } catch (error) {
+    return classifyFetchError<NsfwBodyProfileRow>(error,);
   }
 }

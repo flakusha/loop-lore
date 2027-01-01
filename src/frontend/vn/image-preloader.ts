@@ -23,55 +23,61 @@ export interface PreloadStats {
 // ── Image Cache ────────────────────────────────────────────
 
 const imageCache = new Map<string, HTMLImageElement>();
-const preloadQueue = new Set<string>();
+interface InFlightPreload {
+  promise: Promise<PreloadResult>;
+  cancel: () => void;
+}
+const inFlight = new Map<string, InFlightPreload>();
 const MAX_CACHE_SIZE = 50;
+/** Hung loads fail after this; callers may pass a shorter/longer per-request timeout. */
+const LOAD_TIMEOUT_MS = 10_000;
 
 // ── Core Preload Function ──────────────────────────────────
 
-export function preloadImage(url: string,): Promise<PreloadResult> {
+export function preloadImage(
+  url: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<PreloadResult> {
   // Check cache first
   if (imageCache.has(url,)) {
     return Promise.resolve({ url, loaded: true, },);
   }
 
-  // Check if already queued
-  if (preloadQueue.has(url,)) {
-    return new Promise((resolve,) => {
-      const check = setInterval(() => {
-        if (preloadQueue.has(url,)) {
-          return;
-        }
+  const existing = inFlight.get(url,);
+  if (existing) { return existing.promise; }
 
-        clearInterval(check,);
-        const cached = imageCache.has(url,);
-        resolve({ url, loaded: cached, },);
-      }, 100,);
-    },);
+  const { promise, resolve, } = Promise.withResolvers<PreloadResult>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let settled = false;
+  const finish = (result: PreloadResult, cacheImage?: HTMLImageElement,): void => {
+    if (settled) { return; }
+    settled = true;
+    clearTimeout(timer,);
+    inFlight.delete(url,);
+    if (cacheImage) {
+      imageCache.set(url, cacheImage,);
+      manageCacheSize();
+    }
+
+    resolve(result,);
+  };
+
+  inFlight.set(url, {
+    promise,
+    cancel: () => finish({ url, loaded: false, error: `Failed to load: ${url}`, },),
+  },);
+
+  try {
+    const img = new Image();
+    img.addEventListener("load", () => finish({ url, loaded: true, }, img,),);
+    img.addEventListener("error", () => finish({ url, loaded: false, error: `Failed to load: ${url}`, },),);
+    timer = setTimeout(() => finish({ url, loaded: false, error: `Timed out loading: ${url}`, },), timeoutMs,);
+    img.src = url;
+  } catch {
+    finish({ url, loaded: false, error: `Failed to load: ${url}`, },);
   }
 
-  preloadQueue.add(url,);
-
-  return new Promise((resolve,) => {
-    const img = new Image();
-
-    img.addEventListener("load", () => {
-      imageCache.set(url, img,);
-      preloadQueue.delete(url,);
-      manageCacheSize();
-      resolve({ url, loaded: true, },);
-    },);
-
-    img.addEventListener("error", () => {
-      preloadQueue.delete(url,);
-      resolve({
-        url,
-        loaded: false,
-        error: `Failed to load: ${url}`,
-      },);
-    },);
-
-    img.src = url;
-  },);
+  return promise;
 }
 
 // ── Batch Preloading ───────────────────────────────────────
@@ -171,6 +177,8 @@ function manageCacheSize(): void {
 
 export function clearCache(): void {
   imageCache.clear();
+  for (const entry of [...inFlight.values(),]) { entry.cancel(); }
+  inFlight.clear();
 }
 
 export function getCacheSize(): number {

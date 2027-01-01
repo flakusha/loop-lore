@@ -18,6 +18,7 @@ import type { DB, } from "../../db/schema";
 import { assertValidWrite, } from "../../db/validators/enforce";
 import { getLogger, } from "../../logger";
 import { NotificationService, } from "../../notifications/service/service";
+import { can, } from "../../users/permissions";
 import { checkChatSettingsAccess, } from "./access";
 import { deleteChat, } from "./crud/delete";
 import type { ServiceError, } from "./types";
@@ -69,9 +70,10 @@ export type HardDeleteChatResult = { ok: true; chatId: string } | ServiceError;
  * This is the canonical single-chat hard delete called from the HTTP
  * route layer; `routes/chats/manage.ts` delegates here.
  *
- * Authorization: creator / `role_in_chat = "owner"` / `can("admin.chat")`.
- * Outsiders (members, blocked users, banned users) get `ServiceError.code =
- * "forbidden"` instead of a 404 — the caller maps that to HTTP 403.
+ * Authorization: requires `chat.delete` (or `admin.chat` bypass) AND the
+ * settings-access/ownership fact (creator / `role_in_chat = "owner"` / GM /
+ * `admin.chat`). Outsiders (members, blocked users, banned users) get
+ * `ServiceError.code = "forbidden"` — the caller maps that to HTTP 403.
  * @param database
  * @param chatId
  * @param requesterId
@@ -86,6 +88,9 @@ export async function hardDeleteChat(
 ): Promise<HardDeleteChatResult> {
   const access = await checkChatSettingsAccess(database, chatId, requesterId, userRole,);
   if (!access.ok) { return access.error; }
+  if (!can(userRole, "chat.delete",) && !can(userRole, "admin.chat",)) {
+    return { code: "forbidden", message: "Insufficient permissions", };
+  }
 
   // Capture participants BEFORE the cascade deletes chat_participants rows.
   // FEAT-chat-archive-purge-notifications uses this list to fan out a

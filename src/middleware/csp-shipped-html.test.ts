@@ -51,6 +51,9 @@ function walk(dir: string,): string[] {
     if (s.isDirectory()) {
       out.push(...walk(p,),);
     } else if (/\.(ts|tsx|js|jsx|html)$/.test(name,)) {
+      // Hostile fixture strings in *.test.ts files are not shipped HTML —
+      // scanning them trips the sweep on `onerror="alert(1)` test literals.
+      if (/\.test\.(ts|tsx|js|jsx)$/.test(name,)) { continue; }
       out.push(p,);
     }
   }

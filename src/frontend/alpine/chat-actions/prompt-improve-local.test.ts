@@ -147,7 +147,7 @@ describe("improvePrompt guards + server errors", () => {
   test("server error surfaces message + resets flag", async () => {
     globals.apiFetch = (url,) => {
       fetchCalls.push(url,);
-      return Promise.resolve(new Response(JSON.stringify({ message: "bad", },), { status: 500, },),);
+      return Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: { message: "bad", }, },),);
     };
 
     const ctx = buildCtx("hello",);

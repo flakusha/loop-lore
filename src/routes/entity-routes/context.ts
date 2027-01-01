@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { Db, } from "../../db";
 import { can, } from "../../users/permissions";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import type { EntityConfig, } from "./types";
 
 /** */
@@ -30,10 +31,8 @@ export type EntityDb = Kysely<Record<string, EntityRow>>;
  * @returns The database seen through the config-driven entity table boundary.
  */
 export function entityDb(database: Db,): EntityDb {
-  // The one cast for config-driven tables: the entity table name comes from
-  // config, so it is not part of the static schema and Kysely needs the
-  // widened table map to resolve it at runtime.
-  return database as unknown as EntityDb;
+  // Config-driven table name is not in the static schema, so widen the table map.
+  return database as EntityDb;
 }
 
 /** Auth fields the app-level derive attaches to the request context. */
@@ -128,4 +127,41 @@ export async function checkOwnership(
     const value = owner[column];
     return typeof value === "string" && value === userId;
   },);
+}
+
+/** Resolved ids/auth for one owned entity request. */
+export interface ResolvedEntityRequest {
+  db: EntityDb;
+  parentId: string;
+  entityId: string;
+  userId: string | null;
+  userRole: string | null;
+}
+
+/**
+ * Parse route params/auth and verify parent ownership.
+ * @param config - Entity route config.
+ * @param opts - Handler opts carrying db/config.
+ * @param ctx - Raw Elysia context.
+ * @param parentParam - Parent route param name.
+ * @returns Resolved request data, or null when missing/not owned.
+ */
+export async function resolveEntityRequest(
+  config: EntityConfig,
+  opts: ConfigHandlerOpts,
+  ctx: unknown,
+  parentParam: string,
+): Promise<ResolvedEntityRequest | null> {
+  const source = (ctx ?? {}) as Record<string, unknown>;
+  const db = entityDb(opts.database,);
+  const params = readEntityParams(source.params,);
+  const parentId = params[parentParam];
+  const entityId = params.entityId;
+  const { userId, userRole, } = readEntityAuth(ctx,);
+  if (!parentId || !entityId) { return null; }
+
+  const ownershipOk = await checkOwnership(opts.database, config, parentId, userId, userRole,);
+  if (!ownershipOk) { return null; }
+
+  return { db, parentId, entityId, userId, userRole, };
 }

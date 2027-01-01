@@ -52,7 +52,7 @@ describe("checkAndPruneContext — persists pruning decisions", () => {
         },);
       }
 
-      const pruned = await checkAndPruneContext(db, chat.id, "test-request",);
+      const pruned = await checkAndPruneContext({ database: db, chatId: chat.id, requestId: "test-request", },);
 
       // Pruning must have been triggered (critical threshold).
       expect(pruned,).toBe(true,);
@@ -91,7 +91,7 @@ describe("checkAndPruneContext — persists pruning decisions", () => {
         token_count_total: 100,
       },);
 
-      const pruned = await checkAndPruneContext(db, chat2.id,);
+      const pruned = await checkAndPruneContext({ database: db, chatId: chat2.id, },);
       expect(pruned,).toBe(false,);
     } finally {
       sqlite.close();

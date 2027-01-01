@@ -7,6 +7,7 @@
  * Pure/data helpers for the rpgStats panel.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx.js";
 import { jsonParseOr, } from "./json.js";
 import type { EquipmentSlot, StatusEffect, } from "./types.js";
@@ -83,7 +84,11 @@ export async function resolveChatActorId(activeChat: string | null,): Promise<st
   try {
     const res = await apiFetch(`/api/v1/chats/${encodeURIComponent(activeChat,)}`,);
     if (!res.ok) { return null; }
-    const chat = await res.json() as { character_id?: string | null };
+    const chat = await safeResponseJson(res,) as { character_id?: string | null };
+    if (chat === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return chat.character_id ?? null;
   } catch {
     return null;
@@ -166,7 +171,7 @@ export async function loadEquipmentSlots(actorId: string,): Promise<EquipmentSlo
     if (!res.ok) { return defaultEquipmentSlots(); }
     // res.json() rejects on non-JSON 200 bodies; the .catch folds that
     // into the same keep-defaults path as malformed rows.
-    const body = await res.json().catch(() => null) as
+    const body = await safeResponseJson(res,) as
       | Array<{ id?: unknown; name?: unknown; item_type?: unknown }>
       | { data?: Array<{ id?: unknown; name?: unknown; item_type?: unknown }> }
       | null;

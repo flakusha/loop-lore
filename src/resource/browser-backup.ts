@@ -84,7 +84,10 @@ export function createBackup(input: CreateBackupInput,): BackupRecord {
   };
 }
 
-/** Persist a record; resolves to its storage key. */
+/**
+ * Persist a record; resolves to its storage key.
+ * @throws {Error} when the store rejects the write
+ */
 export async function exportBackup(store: KeyValueStore, record: BackupRecord,): Promise<string> {
   await store.setItem(record.id, jsonStringifyOr(record,),);
   return record.id;

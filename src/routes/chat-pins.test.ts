@@ -65,6 +65,11 @@ describe("chat-pins routes", () => {
     await insertChatParticipants(db, "chat-1", "member",);
     await insertMessages(db, "chat-1", "member", "user", "hello", { id: "msg-1" as never, },);
     await insertMessages(db, "chat-1", "owner", "assistant", "hi there", { id: "msg-2" as never, },);
+    await insertChats(db, "Public Chat", "owner", { id: "chat-public" as never, visibility: "public", },);
+    await insertChatParticipants(db, "chat-public", "owner",);
+    await insertChatParticipants(db, "chat-public", "member",);
+    await insertMessages(db, "chat-public", "owner", "assistant", "public hello", { id: "msg-public" as never, },);
+    await insertMessages(db, "chat-public", "member", "user", "public reply", { id: "msg-public-2" as never, },);
   },);
 
   afterAll(async () => {
@@ -102,6 +107,15 @@ describe("chat-pins routes", () => {
       const app = makeApp(db, "outsider", "user",);
       const res = await app.handle(new Request("http://localhost/api/chats/chat-1/pins",),);
       expect(res.status,).toBe(404,);
+    });
+
+    test("allows public-chat reader to list pins", async () => {
+      const app = makeApp(db, "outsider", "user",);
+      const res = await app.handle(new Request("http://localhost/api/chats/chat-public/pins",),);
+      expect(res.status,).toBe(200,);
+
+      const body = await res.json() as PinResponse;
+      expect(Array.isArray(body.data,),).toBe(true,);
     });
   });
 
@@ -182,6 +196,48 @@ describe("chat-pins routes", () => {
       const body = await listRes.json() as PinResponse;
       const leaked = (body.data ?? []).some((p,) => p.content === "SECRET-CONTENT");
       expect(leaked,).toBe(false,);
+    });
+
+    test("404 for public-chat outsider and inserts no pin", async () => {
+      const app = makeApp(db, "outsider", "user",);
+      const res = await app.handle(
+        new Request("http://localhost/api/chats/chat-public/pins", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ messageId: "msg-public", },),
+        },),
+      );
+
+      expect(res.status,).toBe(404,);
+
+      const body = await res.json() as PinResponse;
+      expect(body.error,).toBe("Chat not found",);
+      expect(body.code,).toBe("NOT_FOUND",);
+
+      const rows = await db
+        .selectFrom("chat_pins",)
+        .select("id",)
+        .where("chat_id", "=", "chat-public",)
+        .where("message_id", "=", "msg-public",)
+        .execute();
+
+      expect(rows,).toHaveLength(0,);
+    });
+
+    test("participant pins a message in a public chat", async () => {
+      const app = makeApp(db, "member", "user",);
+      const res = await app.handle(
+        new Request("http://localhost/api/chats/chat-public/pins", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ messageId: "msg-public-2", },),
+        },),
+      );
+
+      const body = await res.json() as PinResponse;
+      expect(body.ok,).toBe(true,);
+      expect(body.id,).toBeDefined();
+      expect(body.already,).toBeUndefined();
     });
   });
 

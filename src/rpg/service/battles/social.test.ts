@@ -290,6 +290,24 @@ describe("performSocialAction", () => {
     expect(check.success,).toBe(result.success,);
     expect(check.criticalSuccess,).toBe(check.natural === 20,);
     expect(check.criticalFailure,).toBe(check.natural === 1,);
+
+    // Failed-check consequence producer: only a failed negotiate check
+    // records an open immersion_failed_checks row for the acting combatant.
+    const rows = await db
+      .selectFrom("immersion_failed_checks",)
+      .selectAll()
+      .execute();
+
+    if (check.success) {
+      expect(rows,).toEqual([],);
+    } else {
+      expect(rows,).toHaveLength(1,);
+      expect(rows[0]?.chat_id,).toBe(reloaded!.chatId,);
+      expect(rows[0]?.actor_id,).toBe("alice",);
+      expect(rows[0]?.blocked_action,).toBe("negotiate",);
+      expect(rows[0]?.source,).toBe("battle",);
+      expect(rows[0]?.resolved_at,).toBeNull();
+    }
   });
 
   test("intimidate persists narration only — deterministic margin math rolls no dice", async () => {

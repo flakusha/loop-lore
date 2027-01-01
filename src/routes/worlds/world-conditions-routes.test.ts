@@ -19,15 +19,15 @@ const WORLD_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "user-owner";
 
 let db: Kysely<DB>;
-let app: Elysia;
+let app: { handle: (request: Request,) => Response | Promise<Response> };
 
 beforeAll(async () => {
   ({ db, } = await createTestDb());
   await insertUsers(db, "owner", "Owner", { id: OWNER_ID, },);
   await insertWorlds(db, OWNER_ID, "Test World", { id: WORLD_ID, },);
   app = new Elysia({ name: "test-conditions-routes", },)
-    .derive(() => ({ userId: OWNER_ID, userRole: "owner", }))
-    .use(worldConditionsRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .derive(() => ({ userId: OWNER_ID, userRole: "user", }))
+    .use(worldConditionsRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 },);
 
 afterAll(async () => {

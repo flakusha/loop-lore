@@ -105,7 +105,7 @@ function worldOwnerCheck(db: Kysely<DB>, worldId: string,): (userId: string,) =>
 export function craftingStationDefsRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new StationsService(database,);
   return new Elysia({ name: "crafting-station-defs", },)
-    .post(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx: any,) => {
+    .post(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const body = ctx.body as Record<string, unknown>;
         if (typeof body.name !== "string" || body.name.length === 0) {
@@ -140,6 +140,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         401: ErrorResponse,
         403: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Create crafting station definition",
@@ -147,7 +148,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const defs = await svc().listStationDefs(
           ctx.params.worldId,
@@ -159,29 +160,41 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
     }, {
       params: t.Object({ worldId: Id, },),
       query: t.Object({ type: t.Optional(t.String(),), },),
-      response: { 200: listDefsResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: listDefsResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List crafting station definitions",
         description: "List station definitions for a world, optionally filtered by type.",
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
-        const def = await svc().getStationDef(ctx.params.stationDefId,);
+        const def = await svc().getStationDef(ctx.params.stationDefId, ctx.params.worldId,);
         if (!def) { return notFoundResponse("Station definition",); }
         return jsonResponse(def,);
       },);
     }, {
       params: t.Object({ worldId: Id, stationDefId: Id, },),
-      response: { 200: stationDefSchema, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: stationDefSchema,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Get crafting station definition",
         description: "Get a single station definition by ID.",
         tags: ["Crafting",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx: any,) => {
+    .put(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const body = ctx.body as Record<string, unknown>;
         const ok = await svc().updateStationDef(ctx.params.stationDefId, {
@@ -194,7 +207,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
           successBonus: body.successBonus as number | undefined,
           materialSavingChance: body.materialSavingChance as number | undefined,
           maxDurability: body.maxDurability as number | undefined,
-        },);
+        }, ctx.params.worldId,);
 
         if (!ok) { return notFoundResponse("Station definition",); }
         return jsonResponse({ ok: true, },);
@@ -202,22 +215,29 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
     }, {
       params: t.Object({ worldId: Id, stationDefId: Id, },),
       body: updateStationDefBody,
-      response: { 200: okResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: okResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Update crafting station definition",
         description: "Update a station definition's properties.",
         tags: ["Crafting",],
       },
     },)
-    .delete(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx: any,) => {
+    .delete(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
-        const ok = await svc().deleteStationDef(ctx.params.stationDefId,);
+        const ok = await svc().deleteStationDef(ctx.params.stationDefId, ctx.params.worldId,);
         if (!ok) { return notFoundResponse("Station definition",); }
         return jsonResponse({ ok: true, },);
       },);
     }, {
       params: t.Object({ worldId: Id, stationDefId: Id, },),
-      response: { 200: okResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: okResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Delete crafting station definition",
         description: "Delete a station definition.",

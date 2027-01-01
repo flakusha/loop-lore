@@ -21,18 +21,20 @@ import { Elysia, t, } from "elysia";
 import { getConfigValue, } from "../../admin/config";
 import { checkChatAccess, updateMessageVisibility, } from "../../chat/service";
 import type { ContentEncoding, } from "../../db/enums";
-import { containsProfanity, filter as filterProfanity, } from "../../profanity/service";
+import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import { uid, } from "../../utils";
 import { ErrorResponse, MessageForwardBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
-import { badRequestResponse, jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
-import type { HttpStatusCode, } from "../http-utils";
-import { attachAttachmentsOrForbidden, enforceAgeGate, } from "./guards";
+import { checkChatMembership, } from "../chat-membership-guard";
+import { badRequestResponse, jsonCreated, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
+import { enforceAgeGate, enforceNsfwConsentGate, verifyAttachmentsOrForbidden, } from "./guards";
 import { serviceErrorToResponse, } from "./helpers";
+import { insertUserMessageRow, } from "./insert-message";
 import { flagNsfwUserMessage, } from "./nsfw-user-flag";
 import { prepareContentStorage, } from "./post";
 import { loadSourcePlaintext, } from "./source-message";
-import { findByIdempotencyKey, insertUserMessageWithRetry, SwipeInsertExhaustedError, } from "./swipe-race-insert";
+import { findByIdempotencyKey, } from "./swipe-race-insert";
 import type { HandlerOpts, } from "./types";
 
 const ForwardParams = t.Object({
@@ -52,7 +54,8 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-forward", },)
     .post(
       `${prefix}/chats/:id/messages/:messageId/forward`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: sourceChatId, messageId, } = ctx.params as { id: string; messageId: string };
@@ -64,19 +67,42 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           chatId: sourceChatId,
           messageId,
           actorId,
-          userRole: ctx.userRole as string | null,
+          userRole: reqAuth.userRole,
         },);
 
         if (!loaded.ok) { return loaded.response; }
         const { plaintext, senderName, } = loaded;
 
-        const targetAccess = await checkChatAccess(database, targetChatId, actorId, ctx.userRole as string | null,);
+        const targetAccess = await checkChatAccess(database, targetChatId, actorId, reqAuth.userRole,);
         if (!targetAccess.ok) { return serviceErrorToResponse(targetAccess.error,); }
+
+        // Forwarding writes a message into the target chat: readers of a
+        // public target chat must not insert rows there.
+        const targetMembership = await checkChatMembership(
+          database,
+          targetChatId,
+          actorId,
+          reqAuth.userRole,
+        );
+
+        if (!targetMembership.ok) { return serviceErrorToResponse(targetMembership.error,); }
 
         // Send-time age gate (theme-5 AC6): a forward writes a user-attributed
         // message into the target chat, so it gates like a fresh send.
         const ageRejection = await enforceAgeGate(database, actorId,);
         if (ageRejection) { return ageRejection; }
+
+        // Same verdict as a direct send, scoped to the target chat.
+        const consentRejection = await enforceNsfwConsentGate({
+          database,
+          config,
+          userId: actorId,
+          chatId: targetChatId,
+          actorId,
+          surface: "forward",
+        },);
+
+        if (consentRejection) { return consentRejection; }
 
         // Empty string is "no key": storing "" would collide on the unique index.
         const idempotencyKey = body.idempotencyKey ? body.idempotencyKey : null;
@@ -84,13 +110,13 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           ? await findByIdempotencyKey(database, targetChatId, idempotencyKey,)
           : null;
 
-        if (existingId) {
-          return jsonCreated({ id: existingId, droppedAttachments: 0, },);
-        }
+        // Replay is returned after attachment accounting so droppedAttachments stays stable.
 
-        const filteredContent = filterProfanity(plaintext,);
-        const hasProfanity = containsProfanity(plaintext,);
-        await flagNsfwUserMessage(database, actorId, targetChatId, plaintext,);
+        const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
+        const { text: filteredContent, hasProfanity, } = applyProfanityWritePolicy(
+          profanityEnabled,
+          plaintext,
+        );
 
         const links = await database
           .selectFrom("asset_links",)
@@ -119,6 +145,15 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         const droppedAttachments = links.length - forwardable.length;
 
+        if (existingId) {
+          return jsonCreated({ id: existingId, droppedAttachments, },);
+        }
+
+        const attachmentRejection = await verifyAttachmentsOrForbidden(database, forwardable, actorId,);
+        if (attachmentRejection) { return attachmentRejection; }
+
+        await flagNsfwUserMessage(database, actorId, targetChatId, plaintext,);
+
         if (filteredContent.trim().length === 0 && forwardable.length === 0) {
           return badRequestResponse("Nothing to forward: empty content and no owned attachments.",);
         }
@@ -134,46 +169,32 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
         );
 
         const id = uid();
-        try {
-          const inserted = await insertUserMessageWithRetry(database, {
-            id,
-            chatId: targetChatId,
-            actorId,
-            parentId: null,
-            storedContent,
-            storedKeyId,
-            storedPlaintext,
-            contentEncoding: contentEncoding as ContentEncoding,
-            idempotencyKey,
-          },);
+        const inserted = await insertUserMessageRow({
+          database,
+          chatId: targetChatId,
+          actorId,
+          id,
+          parentId: null,
+          storedContent,
+          storedKeyId,
+          storedPlaintext,
+          contentEncoding: contentEncoding as ContentEncoding,
+          idempotencyKey,
+          attachments: forwardable,
+          attachmentOwnerId: actorId,
+        },);
 
-          // Idempotency race replay: a concurrent forward with the same key
-          // committed first. Respond with the winner before ANY post-insert
-          // side effect (moderation, attachments) can double-fire.
-          if (inserted.replayedId) {
-            return jsonCreated({ id: inserted.replayedId, droppedAttachments: 0, },);
-          }
-        } catch (err) {
-          if (err instanceof SwipeInsertExhaustedError) {
-            return jsonResponse(
-              { error: "service_busy", message: err.message, },
-              503 as HttpStatusCode,
-            );
-          }
+        if (!inserted.ok) { return inserted.response; }
 
-          throw err;
+        // Idempotency race replay: a concurrent forward with the same key
+        // committed first. Respond with the winner before ANY post-insert
+        // side effect (moderation) can double-fire.
+        if (inserted.replayedId) {
+          return jsonCreated({ id: inserted.replayedId, droppedAttachments, },);
         }
 
-        if (hasProfanity) {
-          const profanityFilter = (await getConfigValue(database, "profanity_filter",)) === "true";
-          if (profanityFilter) {
-            await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
-          }
-        }
-
-        if (forwardable.length > 0) {
-          const attachmentRejection = await attachAttachmentsOrForbidden(database, id, forwardable, actorId,);
-          if (attachmentRejection) { return attachmentRejection; }
+        if (hasProfanity && profanityEnabled) {
+          await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
         }
 
         return jsonCreated({ id, droppedAttachments, },);

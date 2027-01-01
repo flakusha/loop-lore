@@ -2,9 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeJsonStringify, } from "../../utils";
+import { symbol, } from "../../utils/symbols";
+import { truncateWithEllipsis, } from "../../utils/text";
 import { escapeMarkup, } from "../markup";
-import type { PendingPermission, } from "./api";
-import type { HarnessResult, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
+import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, } from "./api";
+import type {
+  HarnessResult,
+  HarnessRunDetail,
+  HarnessRunSummary,
+  HarnessStats,
+} from "./types";
 
 const MAX_TASK_LEN = 48;
 /** Longest raw-input preview kept on one pending-ask line. */
@@ -32,18 +39,19 @@ export function formatDuration(ms: number,): string {
  * @returns the task, shortened with a trailing ellipsis when too long.
  */
 export function truncateTask(task: string,): string {
-  if (task.length <= MAX_TASK_LEN) { return task; }
-  return `${task.slice(0, MAX_TASK_LEN - 1,)}…`;
+  return truncateWithEllipsis(task, MAX_TASK_LEN,);
 }
 
 /**
- * Result marker character: ✔ for success, ✘ for failure.
+ * Result marker glyph: the active set failure glyph for errors, success glyph otherwise.
  * @param summary
  * @param summary.result
  * @returns the green or red blessed marker for that result.
  */
 export function resultMarker(summary: { result: HarnessResult },): string {
-  return summary.result !== "ok" ? "{red-fg}✘{/red-fg}" : "{green-fg}✔{/green-fg}";
+  return summary.result !== "ok"
+    ? `{red-fg}${symbol("runFail",)}{/red-fg}`
+    : `{green-fg}${symbol("runOk",)}{/green-fg}`;
 }
 
 /**
@@ -180,4 +188,52 @@ export function formatStats(stats: HarnessStats,): string {
   }
 
   return lines.join("\n",);
+}
+
+export {
+  formatSettingRow,
+  formatSettingsProfile,
+  formatSettingsSummary,
+  formatUsage,
+} from "./display-settings";
+
+/**
+ * Format one queued turn. The prompt is deliberately omitted: it is
+ * operator-supplied text and can carry secrets.
+ * @param turn - a listed turn
+ * @returns one blessed markup line
+ */
+export function formatQueueTurn(turn: QueuedTurn,): string {
+  return `${escapeMarkup(turn.profile,)}  {blue-fg}${escapeMarkup(turn.status,)}{/blue-fg}  prio ${turn.priority}  ${
+    escapeMarkup(turn.chatId,)
+  }  ${escapeMarkup(turn.id.slice(0, 8,),)}`;
+}
+
+/**
+ * Format one pending escalation. Rationale is shortened with the same
+ * single-line preview the permission rows use.
+ * @param item - a parked repo-access request
+ * @returns one blessed markup line
+ */
+export function formatEscalation(item: Escalation,): string {
+  return `${escapeMarkup(item.kind,)}  ${escapeMarkup(item.subjectId,)}  ${escapeMarkup(item.targetPath,)}  {gray-fg}${
+    escapeMarkup(formatPermissionInput(item.rationale,),)
+  }{/gray-fg}`;
+}
+
+/**
+ * Format one level of a run's sandbox listing. Names and paths are escaped;
+ * file contents are never fetched by this surface.
+ * @param files - the decoded listing
+ * @returns blessed markup lines for the files pane
+ */
+export function formatRunFiles(files: SandboxFiles,): string {
+  return [
+    `{bold}Run files{/bold} /${escapeMarkup(files.path,)}`,
+    ...files.entries.map((entry,) =>
+      `${entry.type === "dir" ? "/" : " "} ${escapeMarkup(entry.name,)}  ${
+        entry.type === "file" ? `${entry.size}b` : "dir"
+      }`
+    ),
+  ].join("\n",);
 }

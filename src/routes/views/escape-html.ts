@@ -2,22 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Minimal HTML escaping for server-rendered markup.
+ * HTML escaping for server-rendered markup.
+ *
+ * Re-exports the canonical pure helper from `../../utils/html-escape` (the
+ * same code the browser bundle uses), so server and client escaping cannot
+ * drift. Escapes `& < > " '` to entities.
  *
  * Lives in its own leaf module (rather than `layout.ts`) so modules that
  * `layout` renders can escape without importing `layout` back — avoids a
  * `layout <-> consumer` import cycle.
- *
- * @param str - raw text to escape
- * @returns text with `&`, `<`, `>`, and `"` replaced by HTML entities.
  */
-export function escapeHtml(str: string,): string {
-  return str
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
-}
+export { escapeHtml, } from "../../utils/html-escape";
 
 /**
  * Escape a JSON string for interpolation into an inline `<script>` block.
@@ -41,4 +36,33 @@ export function escapeJsonForScript(json: string,): string {
     .replaceAll("&", "\\u0026",)
     .replaceAll("\u2028", "\\u2028",)
     .replaceAll("\u2029", "\\u2029",);
+}
+
+/**
+ * Escape a value that is interpolated into a quoted HTML attribute and also
+ * read back as a JS single-quoted string body (Alpine `x-data="fn('{{id}}')"`).
+ *
+ * HTML entities are decoded before the JS expression runs, so entity-only
+ * escaping is not enough: `&#39;` becomes a real quote inside the JS string.
+ * Backslash escapes survive HTML parsing and round-trip in both contexts.
+ *
+ * @param value - raw untrusted value
+ * @returns text safe in `attr="...'VALUE'..."` and plain `attr="VALUE"`
+ */
+export function escapeHtmlAndJsString(value: string,): string {
+  // Kept hand-rolled on purpose: this is the DUAL-context (HTML attribute AND
+  // single-quoted JS string body) escaper. `Bun.escapeHTML` covers only the
+  // HTML half — it does not escape backslashes, newlines or U+2028/9, which
+  // the Alpine `x-data="fn('VALUE')"` interpolation relies on.
+  return value
+    .replaceAll("\\", "\\\\",)
+    .replaceAll("'", "\\u0027",)
+    .replaceAll("\n", "\\n",)
+    .replaceAll("\r", "\\r",)
+    .replaceAll("\u2028", "\\u2028",)
+    .replaceAll("\u2029", "\\u2029",)
+    .replaceAll("&", "&amp;",)
+    .replaceAll("<", "&lt;",)
+    .replaceAll(">", "&gt;",)
+    .replaceAll('"', "&quot;",);
 }

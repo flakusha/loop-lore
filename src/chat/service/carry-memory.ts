@@ -10,6 +10,9 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 
+/** Rows per multi-row insert; matches the repo's 500-row batch policy. */
+const CARRY_INSERT_CHUNK = 500;
+
 // ── Carry memory ───────────────────────────────────────────────
 
 /**
@@ -30,24 +33,43 @@ export async function carryMemory(
     .where("source_chat_id", "=", sourceChatId,)
     .execute();
 
-  for (const m of memories) {
+  const memoryRows = memories.map((m,) => ({
+    id: crypto.randomUUID(),
+    actor_id: m.actor_id,
+    source_chat_id: newChatId,
+    content: m.content,
+    memory_type: m.memory_type,
+    confidence: m.confidence,
+    importance: m.importance,
+    keywords: m.keywords,
+    created_at: m.created_at,
+    updated_at: m.updated_at,
+    expires_at: m.expires_at,
+    decay_rate: m.decay_rate,
+    strength: m.strength,
+    last_accessed_at: m.last_accessed_at,
+    source_message_id: m.source_message_id,
+    context: m.context,
+    world_id: m.world_id,
+    user_id: m.user_id,
+    scope: m.scope,
+    pinned: m.pinned,
+    privacy: m.privacy,
+    review_status: m.review_status,
+    shareability: m.shareability,
+    source_message_ids: m.source_message_ids,
+    source_chat_ids: m.source_chat_ids,
+    extraction_kind: m.extraction_kind,
+    context_window_start: m.context_window_start,
+    context_window_end: m.context_window_end,
+    emotion_impact: m.emotion_impact,
+    timeline_id: m.timeline_id,
+  }));
+
+  for (let i = 0; i < memoryRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("actor_memories",)
-      .values({
-        id: crypto.randomUUID(),
-        actor_id: m.actor_id,
-        source_chat_id: newChatId,
-        memory_type: m.memory_type,
-        content: m.content,
-        importance: m.importance,
-        emotion_impact: m.emotion_impact,
-        last_accessed_at: m.last_accessed_at,
-        created_at: m.created_at,
-        source_message_id: m.source_message_id,
-        context: m.context,
-        world_id: m.world_id,
-        user_id: m.user_id,
-      },)
+      .values(memoryRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 }

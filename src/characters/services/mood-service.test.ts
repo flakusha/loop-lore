@@ -87,6 +87,21 @@ describe("MoodService", () => {
       expect(mood?.expressionModifiers.tone ?? 0,).toBeGreaterThan(0.79,);
       expect(mood?.expressionModifiers.tone ?? 0,).toBeLessThan(0.81,);
     });
+
+    it("updates only the row it read when worldId is omitted", async () => {
+      const { actorId, } = await createTestActors(db, "test-actor-mood-multiworld-001",);
+      const worldId = await createTestWorld(db, "test-world-mood-multiworld-001",);
+      await moodService.createMood({ actorId, },);
+      await moodService.createMood({ actorId, worldId, },);
+
+      await moodService.updateMood(actorId, undefined, { happiness: 10, },);
+
+      const rows = await db.selectFrom("character_mood",).select("happiness",)
+        .where("actor_id", "=", actorId,).execute();
+
+      // Exactly one row (the one getMood read) changes; the other world keeps 50.
+      expect(rows.map((r,) => r.happiness).sort(),).toEqual([10, 50,],);
+    });
   });
 
   describe("applyHappinessDelta", () => {

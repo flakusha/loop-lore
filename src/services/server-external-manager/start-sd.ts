@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { spawn, } from "bun";
 import { homedir, } from "node:os";
 import { resolve, } from "node:path";
 import {
+  binaryResolutionHint,
   findBinary,
   isPortFree,
   waitForPort,
 } from "../external-server-utils";
+import { spawnLogged, } from "./spawn-logged";
 import type { SdCppOptions, ServerExternalHost, ServerInstance, } from "./types";
 
 // ── Helper: expand ~ to home directory ─────────────────────
 /**
  * @param path
  */
-function expandPath(path: string,): string {
-  if (path.startsWith("~",)) {
+export function expandPath(path: string,): string {
+  if (path === "~") {
+    return homedir();
+  }
+
+  if (path.startsWith("~/",)) {
     return `${homedir()}${path.slice(1,)}`;
   }
 
@@ -119,9 +124,12 @@ export async function startSdCpp(
   host: ServerExternalHost,
   opts: SdCppOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("sd-cpp",);
+  const binary = findBinary("sd-cpp", { binaryPath: opts.binaryPath, },);
   if (!binary) {
-    host.log.warn("sd-server not found in PATH — skipping auto-start",);
+    host.log.warn("sd-server not found in PATH — skipping auto-start", {
+      hint: binaryResolutionHint("sd-cpp",),
+    },);
+
     return null;
   }
 
@@ -142,10 +150,10 @@ export async function startSdCpp(
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
   host.log.info("Starting sd-server", { binary, port: opts.port, modelType, model: opts.modelPath, },);
-  const proc = spawn({
+  const proc = spawnLogged({
     cmd: args,
-    stdout: "pipe",
-    stderr: "pipe",
+    name: "sd-server",
+    host,
   },);
 
   // sd-server: no liveliness probe. Use TCP port + stdout detection.
@@ -162,6 +170,7 @@ export async function startSdCpp(
     port: opts.port,
     pid: proc.pid,
     startedAt: Date.now(),
+    launch: { kind: "sd-cpp", opts, },
   };
 
   host.instances.push(instance,);

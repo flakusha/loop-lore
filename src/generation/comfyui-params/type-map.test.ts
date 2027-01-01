@@ -113,6 +113,28 @@ describe("type mapping boundaries", () => {
     expect(ckpt?.optionSource,).toBe("runtime",);
   });
 
+  it("derives an empty-list combo as a plain string, like a bare tag", () => {
+    const workflow = boxWorkflow("[p] box",);
+    const [mark,] = collectMarked({ workflow, },);
+    if (mark === undefined) { throw new Error("expected a mark",); }
+    const base = { ...mark, inputName: "preset", socketType: "COMBO", defaultValue: "", label: "preset", };
+    const withSpec = (spec: readonly unknown[],): ObjectInfoSnapshot => {
+      return {
+        PromptBox: {
+          input: { required: { preset: spec, }, },
+          input_order: { required: ["preset",], },
+        },
+      };
+    };
+
+    const empty = mapSpecToParam({ marked: base, snapshot: withSpec([[],],), }, new Set<string>(),);
+    expect(empty?.parameter.type,).toBe("string",);
+    expect(empty?.optionSource,).toBe("runtime",);
+    const bare = mapSpecToParam({ marked: base, snapshot: withSpec(["COMBO",],), }, new Set<string>(),);
+    expect(bare?.parameter.type,).toBe("string",);
+    expect(bare?.optionSource,).toBe("runtime",);
+  });
+
   it("maps IMAGE sockets to image params riding the upload path", () => {
     const workflow: UiWorkflow = {
       nodes: [

@@ -10,14 +10,14 @@
 
 **Summary:**
 
-game-canvas click (src/frontend/alpine/game-canvas/index.ts onCanvasClick) hit-tests tokens then only sets selected + redraws — no transition emitted, while POST .../locations/:locId/travel (location-edges.ts:322) and POST vn select (vn-choices.ts) already exist. Epic: epic-display-transitions (task 5). Research: .tmp/research/2d-canvas-3d-world/transitions.md sections T3/T5.5. Acceptance: zone click resolves zone-at then POSTs validated travel (edge-hop semantics, server rejects invalid); actor/choice click POSTs VN select via the canvas-click-to-VN payload contract (TASK-2d-world-review-canvas-click-to-vn-choice-card-payload-contr); invalid clicks toast, never silent. Related: TASK-2d-world-review-canvas-click-to-vn-choice-card-payload-contr (contract), FEAT-2d-world-click-to-move-prediction-reconcile-proximity-to-cha (prediction/reconcile), FEAT-2d-world-view-only-canvas-map-custom-canvas-zones-sprites-at (zone render prereq). Caveats: clicks outside htmx swaps must not kill render ctx (same rule as egui-canvas mount); server is authoritative — client never fabricates positions.
+game-canvas click (`src/frontend/alpine/game-canvas/index.ts:133-160`) hit-tests tokens then only sets `selected` and redraws; no travel, zone-at or VN-select call exists. The validated edge-hop POST is `src/routes/worlds/location-edges.ts:331-378` (`src/locations/edge-travel.ts:184-250`); VN select is `src/routes/chats/vn-choices.ts:193-230`. Zone ids must come from the existing `zone-at` route (`src/routes/worlds/map-zone-routes.ts:186`; `src/worlds/maps.ts:151-187`), never from client coordinates. 2026-12-05 re-verification: `.tmp/research/inchat-canvas-chat-vn-inventory-2026-12-05.md` §4 G1 and §5.1. Acceptance unchanged: invalid clicks toast, never silently no-op; server stays authoritative.
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+The canvas is shipped and read-only (15 s visibility-gated poll, click = selection); the travel and VN-select endpoints are shipped but disconnected from it. This ticket wires the click, not a new canvas or backend. Zone overlay rendering is tracked separately in `.plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md`; the shared click payload contract remains `TASK-2d-world-review-canvas-click-to-vn-choice-card-payload-contr`.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] A click on a zone rect resolves `zone-at` and POSTs the anchored location to the validated travel endpoint; a server-rejected hop shows a toast.
+- [ ] A click on an actor/choice emits the shared payload contract and POSTs VN select; invalid clicks show a toast.
+- [ ] Targeted canvas tests and typecheck:frontend pass; no canvas context loss after htmx swaps.

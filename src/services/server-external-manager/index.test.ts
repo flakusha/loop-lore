@@ -45,13 +45,14 @@ function makeFakeSubprocess(): unknown {
 //
 // `mock.module` must export every named export the downstream `import` uses
 // (findBinary, isPortFree, waitForHealth, waitForPort, isHuggingFaceRef,
-// BINARY_CANDIDATES) or bun throws "Export named '…' not found in module".
+// BINARY_CANDIDATES, binaryResolutionHint) or bun throws "Export named '…' not found in module".
 const mockUtils = {
   BINARY_CANDIDATES: {
     "llama-cpp": ["llama-server", "llama-server-vk",],
     "llama-swap": ["llama-swap",],
     "sd-cpp": ["sd-server",],
   },
+  binaryResolutionHint: mock((type: string,) => `hint:${type}`),
   findBinary: mock((type: string,) => type ? `/usr/bin/${type}` : null),
   isHuggingFaceRef: mock((path: string,) => /^[\w-]+\/[\w.-]+:\w+$/i.test(path,)),
   isPortFree: mock(async (_port: number,) => true),
@@ -69,6 +70,7 @@ if (process.env.npm_lifecycle_event === "test:unit") {
 }
 
 beforeEach(() => {
+  mockUtils.binaryResolutionHint.mockClear();
   mockUtils.findBinary.mockClear();
   mockUtils.isHuggingFaceRef.mockClear();
   mockUtils.isPortFree.mockClear();

@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 389
+// size-allow: 415
+// Cohesive crafting-process module; the definition-linked grant path (merged
+// with its max_stack capping) raised the measured count to 407 code lines.
 
 import type { Kysely, Selectable, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import { triggerItemOutfitChange, } from "../../characters/services/wardrobe/item-trigger";
 import { CraftingAttemptStatus, DiscoveryMethod, EquipState, } from "../../db/enums";
-import type { ItemCategory, } from "../../db/enums";
+import type { ItemCategory, StackableState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { CraftingRecipeMaterials, } from "../../db/schema-crafting";
+import { withTransaction, } from "../../db/transaction";
+import { stackHeadroom, } from "../../story/items/placement";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { emitRecipeDiscovered, hasDiscovery, insertDiscovery, } from "./discovery";
+import { CraftValidationError, } from "./errors";
 import { craftXpForAttempt, LEVEL_XP, MAX_LEVEL, progressionBonuses, titleForLevel, } from "./professions";
 import type { ProfessionBonuses, ProfessionXpResult, } from "./professions";
 import type {
   CraftAttempt,
   CraftAttemptOpts,
   CraftResult,
-  ItemDef,
   MaterialRecord,
   RecipeDiscovery,
   StationBonuses,
@@ -34,38 +37,73 @@ export type {
 export { CRAFT_XP_MIN, CRAFT_XP_PER_TIER, } from "./professions";
 
 /**
- * Find or merge quantity into an actor's inventory.
+ * Definition fields the grant needs, mirroring the relevant `items` columns.
+ */
+interface GrantDef {
+  id: string;
+  name: string;
+  description: string | null;
+  category: ItemCategory;
+  value: number;
+  weight: number;
+  stackable: StackableState;
+  max_stack: number | null;
+}
+
+/**
+ * Grant a definition-keyed quantity into an actor's inventory, stacking only
+ * onto rows already linked to the same definition (`actor_items.item_id`) and
+ * only up to the definition's `max_stack` via `stackHeadroom`; overflow lands
+ * in additional rows of at most `max_stack` each. `unique` definitions never
+ * merge and a null/<= 0 cap is unlimited — the same semantics as
+ * `transferItems`. Pre-073 loose rows (no `item_id`) are never merged.
  * @param trx
  * @param actorId
- * @param item
+ * @param def the granting definition; `item_id` is the merge identity
  * @param qty
  */
-async function upsertActorItem(
+async function grantActorItem(
   trx: Kysely<DB>,
   actorId: string,
-  item: ItemDef,
+  def: GrantDef,
   qty: number,
 ): Promise<void> {
-  const ex = await trx.selectFrom("actor_items",)
+  const maxStack = def.max_stack ?? 0;
+  const existing = await trx.selectFrom("actor_items",)
     .select(["id", "quantity",],)
-    .where("actor_id", "=", actorId,).where("name", "=", item.name,)
+    .where("actor_id", "=", actorId,).where("item_id", "=", def.id,)
+    .orderBy("created_at", "asc",)
     .executeTakeFirst();
 
-  if (ex) {
-    await trx.updateTable("actor_items",)
-      .set({ quantity: ex.quantity + qty, },).where("id", "=", ex.id,).execute();
-  } else {
+  let toPlace = qty;
+  if (existing) {
+    const headroom = stackHeadroom(existing.quantity, maxStack, def.stackable,);
+    const merged = Math.min(toPlace, headroom,);
+    if (merged > 0) {
+      await trx.updateTable("actor_items",)
+        .set((eb,) => ({ quantity: eb("quantity", "+", merged,), }))
+        .where("id", "=", existing.id,).execute();
+
+      toPlace -= merged;
+    }
+  }
+
+  while (toPlace > 0) {
+    const rowQty = maxStack > 0 ? Math.min(toPlace, maxStack,) : toPlace;
     await trx.insertInto("actor_items",).values({
       id: uid(),
       actor_id: actorId,
-      name: item.name,
-      description: item.description,
-      item_type: item.category,
-      quantity: qty,
-      value: item.value,
-      weight: item.weight,
+      item_id: def.id,
+      name: def.name,
+      description: def.description,
+      item_type: def.category,
+      quantity: rowQty,
+      value: def.value,
+      weight: def.weight,
       equipped: EquipState.Unequipped,
     },).execute();
+
+    toPlace -= rowQty;
   }
 }
 
@@ -128,7 +166,7 @@ function toCraftAttempt(r: {
  * @param actorId whose inventory the materials are drawn from
  * @param matRows the recipe's material lines to satisfy
  * @param defMap item id to inventory name lookup
- * @throws {Error} when an item definition or the stocked quantity is missing
+ * @throws {CraftValidationError} when an item definition or the stocked quantity is missing
  * @returns what was taken, one record per material line
  */
 async function consumeRecipeMaterials(
@@ -140,14 +178,14 @@ async function consumeRecipeMaterials(
   const consumed: MaterialRecord[] = [];
   for (const mat of matRows) {
     const def = defMap.get(mat.item_id,);
-    if (!def) { throw new Error(`Item not found: ${mat.item_id}`,); }
+    if (!def) { throw new CraftValidationError(`Item not found: ${mat.item_id}`, 404,); }
     const ai = await trx.selectFrom("actor_items",)
       .select(["id", "quantity",],)
       .where("actor_id", "=", actorId,).where("name", "=", def.name,)
       .executeTakeFirst();
 
     if (!ai || ai.quantity < mat.quantity) {
-      throw new Error(`Insufficient ${def.name}: need ${mat.quantity}`,);
+      throw new CraftValidationError(`Insufficient ${def.name}: need ${mat.quantity}`, 400,);
     }
 
     const rem = ai.quantity - mat.quantity;
@@ -172,7 +210,7 @@ async function consumeRecipeMaterials(
  * @param opts the attempt being gated
  * @param recipe row whose `discovered_by_default` flag decides the gate
  * @returns true when this attempt experiments on an undiscovered recipe
- * @throws {Error} when the recipe is undiscovered and not an experiment
+ * @throws {CraftValidationError} when the recipe is undiscovered and not an experiment
  */
 async function requireDiscovery(
   db: Kysely<DB>,
@@ -182,7 +220,7 @@ async function requireDiscovery(
   if (recipe.discovered_by_default === 1) { return false; }
   const known = await hasDiscovery(db, opts.actorId, opts.recipeId,);
   if (known || opts.experiment === true) { return !known; }
-  throw new Error(`Recipe discovery required: ${opts.recipeId}`,);
+  throw new CraftValidationError(`Recipe discovery required: ${opts.recipeId}`, 400,);
 }
 
 /**
@@ -218,14 +256,15 @@ export class CraftingProcessService {
   }
   /**
    * @param opts
-   * @throws {Error} When the recipe, materials, or station are missing/invalid.
+   * @throws {CraftValidationError} When the recipe, materials, or station are missing/invalid.
    * @returns the recorded attempt, its quality and output, plus any recipe discovered by experimenting
    */
   async attemptCraft(opts: CraftAttemptOpts,): Promise<CraftResult> {
     const recipe = await this.db.selectFrom("crafting_recipes",).selectAll()
-      .where("id", "=", opts.recipeId,).executeTakeFirst();
+      .where("id", "=", opts.recipeId,).where("world_id", "=", opts.worldId,)
+      .executeTakeFirst();
 
-    if (!recipe) { throw new Error(`Recipe not found: ${opts.recipeId}`,); }
+    if (!recipe) { throw new CraftValidationError(`Recipe not found: ${opts.recipeId}`, 404,); }
 
     // EPIC-036 discovery gate (see requireDiscovery).
     const experimentingUndiscovered = await requireDiscovery(this.db, opts, recipe,);
@@ -235,21 +274,26 @@ export class CraftingProcessService {
 
     const itemIds: string[] = Array.from(matRows, m => m.item_id,);
     const defs = itemIds.length > 0
-      ? await this.db.selectFrom("items",).selectAll().where("id", "in", itemIds,).execute()
+      ? await this.db.selectFrom("items",).selectAll()
+        .where("id", "in", itemIds,)
+        .where("world_id", "=", opts.worldId,)
+        // Pending definitions cannot be consumed as crafting materials.
+        .where("approved_at", "is not", null,)
+        .execute()
       : [];
 
-    const defMap = new Map<
-      string,
-      { name: string; description: string | null; category: ItemCategory; value: number; weight: number }
-    >();
+    const defMap = new Map<string, GrantDef>();
 
     for (const d of defs) {
       defMap.set(d.id, {
+        id: d.id,
         name: d.name,
         description: d.description,
         category: d.category,
         value: d.value,
         weight: d.weight,
+        stackable: d.stackable,
+        max_stack: d.max_stack,
       },);
     }
 
@@ -257,7 +301,7 @@ export class CraftingProcessService {
     let station: StationBonuses | null = null;
     if (recipe.station_type_required) {
       if (!opts.stationInstanceId) {
-        throw new Error("Station required but none provided",);
+        throw new CraftValidationError("Station required but none provided", 400,);
       }
 
       const si = await this.db.selectFrom("crafting_station_instances",)
@@ -269,12 +313,13 @@ export class CraftingProcessService {
           "crafting_station_defs.station_type",
           "crafting_station_instances.is_active",
         ],).where("crafting_station_instances.id", "=", opts.stationInstanceId,)
+        .where("crafting_station_instances.world_id", "=", opts.worldId,)
         .executeTakeFirst();
 
-      if (!si) { throw new Error(`Station not found: ${opts.stationInstanceId}`,); }
-      if (si.is_active !== 1) { throw new Error("Station is not active",); }
+      if (!si) { throw new CraftValidationError(`Station not found: ${opts.stationInstanceId}`, 404,); }
+      if (si.is_active !== 1) { throw new CraftValidationError("Station is not active", 400,); }
       if (si.station_type !== recipe.station_type_required) {
-        throw new Error(`Station type mismatch: need ${recipe.station_type_required}`,);
+        throw new CraftValidationError(`Station type mismatch: need ${recipe.station_type_required}`, 400,);
       }
 
       station = {
@@ -328,18 +373,16 @@ export class CraftingProcessService {
           : CraftingAttemptStatus.Success;
 
         const outDef = await trx.selectFrom("items",).selectAll()
-          .where("id", "=", recipe.output_item_id,).executeTakeFirst();
+          .where("id", "=", recipe.output_item_id,).where("world_id", "=", opts.worldId,)
+          .executeTakeFirst();
 
         if (outDef) {
           outputItemId = outDef.id;
           outputQuantity = recipe.output_quantity;
-          await upsertActorItem(trx, opts.actorId, {
-            name: outDef.name,
-            description: outDef.description,
-            category: outDef.category,
-            value: outDef.value,
-            weight: outDef.weight,
-          }, outputQuantity,);
+          // Grants match loot writeback semantics: a pending definition
+          // (`approved_at IS NULL`) still grants — approval gates live on
+          // definition-creation surfaces only, never on grants.
+          await grantActorItem(trx, opts.actorId, outDef, outputQuantity,);
         }
       } else {
         const saveChance = Math.min(1, (station?.materialSavingChance ?? 0) + (prof?.materialSaving ?? 0),);
@@ -351,7 +394,7 @@ export class CraftingProcessService {
           const sq = Math.floor(mat.quantity / 2,);
           if (sq > 0) {
             saved.push({ itemId: mat.item_id, quantity: sq, },);
-            await upsertActorItem(trx, opts.actorId, defMap.get(mat.item_id,)!, sq,);
+            await grantActorItem(trx, opts.actorId, defMap.get(mat.item_id,)!, sq,);
           }
         }
       }

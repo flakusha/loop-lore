@@ -31,7 +31,8 @@ import {
   runQualityGates,
   validateRawLoreEntries,
 } from "../quality/entity-creation";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import { type CommandContext, type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 const KIND_LABELS: Record<EntityKind, string> = {
   character: "Character",
   npc: "NPC",
@@ -91,25 +92,16 @@ export async function runCreateGeneration(
   const description = args.slice(1,).join(" ",).trim();
 
   if (!token || !VALID_ENTITY_TOKENS.includes(token,)) {
-    return {
-      systemMessage: "Usage: /create <char|npc|loc|world|item> <description>",
-      handled: true,
-    };
+    return sys("assistant.create.usage",);
   }
 
   if (!description) {
-    return {
-      systemMessage: `Usage: /create ${token} <description>`,
-      handled: true,
-    };
+    return sys("assistant.create.usageKind", { kind: token, },);
   }
 
   const { config, db, } = ctx;
   if (!db || !config) {
-    return {
-      systemMessage: "**Entity creation unavailable:** command context missing database/config.",
-      handled: true,
-    };
+    return sys("assistant.create.unavailable",);
   }
 
   const kind = ENTITY_KIND_ALIASES[token] as EntityKind;
@@ -145,11 +137,7 @@ export async function runCreateGeneration(
       // systemMessage, including those who could not invoke this Owner-gated
       // command. Full output goes to server logs only.
       getLog().warn("create parse failure", { kind, rawOutput: content.slice(0, 2000,), },);
-      return {
-        systemMessage:
-          `**Failed to parse ${kind} data from the model response.** Nothing was saved — retry with a simpler description.`,
-        handled: true,
-      };
+      return sys("assistant.create.parseFailed", { kind, },);
     }
 
     // Pre-normalize validation of raw lore entries — catches invalid
@@ -159,10 +147,7 @@ export async function runCreateGeneration(
       const rawLoreErrors = validateRawLoreEntries(raw.lore,);
       if (rawLoreErrors.length > 0) {
         getLog().warn("create lore validation failure", { kind, errors: rawLoreErrors, },);
-        return {
-          systemMessage: `**Generation rejected — invalid lore entries:** ${rawLoreErrors.join("; ",)}`,
-          handled: true,
-        };
+        return sys("assistant.create.rejectedLore", { errors: rawLoreErrors.join("; ",), },);
       }
     }
 
@@ -180,10 +165,7 @@ export async function runCreateGeneration(
     );
 
     if (!report.schema.ok) {
-      return {
-        systemMessage: `**Generation rejected — invalid ${kind} data:** ${report.schema.message}`,
-        handled: true,
-      };
+      return sys(msg("assistant.create.rejectedData", { kind, message: report.schema.message ?? "", },),);
     }
 
     // Schema passed: return a preview for user confirmation. The entity is not
@@ -194,32 +176,34 @@ export async function runCreateGeneration(
       if (w) { warnings.push(w,); }
     }
 
-    const parts: string[] = [
-      `**${KIND_LABELS[kind]} preview** — review before saving:\n\n`,
-      `**Name:** ${entity.name}\n`,
+    const parts: SystemMessageParam[] = [
+      msg("assistant.create.previewHeader", { kind: KIND_LABELS[kind], },),
+      msg("assistant.create.nameLine", { name: entity.name, },),
     ];
 
-    if (entity.description) { parts.push(`**Description:** ${entity.description}\n`,); }
-    if (entity.personality) { parts.push(`**Personality:** ${entity.personality}\n`,); }
-    if (entity.scenario) { parts.push(`**Scenario:** ${entity.scenario}\n`,); }
+    if (entity.description) {
+      parts.push(msg("assistant.create.descriptionLine", { description: entity.description, },),);
+    }
+
+    if (entity.personality) {
+      parts.push(msg("assistant.create.personalityLine", { personality: entity.personality, },),);
+    }
+
+    if (entity.scenario) { parts.push(msg("assistant.create.scenarioLine", { scenario: entity.scenario, },),); }
     if (entity.lore) {
       if (Array.isArray(entity.lore,)) {
-        parts.push(`**Lore entries:**\n`,);
+        parts.push(msg("assistant.create.loreEntriesLine",),);
         for (const entry of entity.lore) {
-          parts.push(`  - **${entry.name}**: ${entry.content}\n`,);
+          parts.push(msg("assistant.create.loreEntryLine", { name: entry.name, content: entry.content, },),);
         }
-
-        parts.push(`\n`,);
       } else {
-        parts.push(`**Lore:** ${entity.lore}\n`,);
+        parts.push(msg("assistant.create.loreLine", { lore: entity.lore, },),);
       }
     }
 
-    if (warnings.length > 0) { parts.push(`\n⚠️ ${warnings.join(" ",)}`,); }
-    const summary = parts.join("",);
+    if (warnings.length > 0) { parts.push(msg("assistant.create.warningsLine", { warnings: warnings.join(" ",), },),); }
 
-    return {
-      systemMessage: summary,
+    return sys(msg("assistant.create.preview", { lines: parts, },), {
       action: "create-entity-preview",
       actionPayload: {
         kind,
@@ -229,8 +213,7 @@ export async function runCreateGeneration(
         userId: ctx.userId ?? null,
         warnings,
       },
-      handled: true,
-    };
+    },);
   } catch (error) {
     // Provider error text can carry prompt fragments or backend internals.
     // Keep the chat-visible message generic; log the detail server-side.
@@ -240,10 +223,7 @@ export async function runCreateGeneration(
       { kind, },
     );
 
-    return {
-      systemMessage: `**${KIND_LABELS[kind]} creation failed.** Nothing was saved — retry in a moment.`,
-      handled: true,
-    };
+    return sys("assistant.create.failed", { kind: KIND_LABELS[kind], },);
   }
 }
 

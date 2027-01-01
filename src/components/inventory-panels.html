@@ -78,6 +78,35 @@
   </div>
 
   <h5>{{{ t("worlds.inventoryItemsLabel") }}}</h5>
+  <div x-show="selectedIds.length > 0" class="form-row" data-testid="inventory-bulk-bar">
+    <span class="muted" x-text="`${selectedIds.length} ${t('chats.bulkSelected')}`"></span>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="selectAllVisibleItems()"
+      data-testid="inventory-bulk-select-all"
+      x-text="t('chats.bulkSelectAll')"
+    >
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="clearItemSelection()"
+      data-testid="inventory-bulk-clear"
+      x-text="t('chats.bulkClear')"
+    >
+    </button>
+    <button
+      type="button"
+      class="btn btn-danger btn-sm"
+      @click="bulkDeleteItems()"
+      :disabled="bulkDeleting"
+      data-testid="inventory-bulk-delete"
+      x-text="confirmBulkDelete ? t('common.confirm') : t('chats.bulkDelete')"
+    >
+    </button>
+  </div>
+  <div x-show="error" class="muted" role="alert" x-text="error"></div>
   <div x-show="loading" class="muted">{{{ t("common.loading") }}}</div>
   <!--
     ↑/↓ move the row selection (epic Phase 3 list navigation); the keys
@@ -93,6 +122,16 @@
   >
     <template x-for="item in visibleItems()" :key="item.id">
       <div class="trade-offer-row" role="listitem" :data-item-id="item.id">
+        <input
+          type="checkbox"
+          :checked="selectedIds.includes(item.id)"
+          @change="toggleItemSelection(item.id, $event.shiftKey)"
+          :aria-label="item.name"
+          :data-testid="'inventory-select-check-' + item.id"
+        />
+        <template x-if="item.imageUrl">
+          <img class="item-tile-thumb" :src="item.imageUrl" :alt="item.name" />
+        </template>
         <span x-text="item.name + (item.quantity ? ' × ' + item.quantity : '')"></span>
         <span class="tag" x-text="item.itemType"></span>
         <span class="muted" x-text="(item.value ?? 0) + ' Gold'"></span>

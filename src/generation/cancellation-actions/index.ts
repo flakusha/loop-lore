@@ -22,7 +22,7 @@ export type {
 } from "./cancel";
 
 // ── In-flight idempotency check ───────────────────────────
-export { hasInFlightGeneration, } from "./inflight";
+export { hasGenerationWithIdempotencyKey, hasInFlightGeneration, } from "./inflight";
 
 // ── Streaming chunk processing ────────────────────────────
 export { processStreamingChunk, } from "./streaming";

@@ -6,6 +6,13 @@
 > **Current divergence state**: see `docs/meta/pattern-divergence.md` for
 > quantified sweep of all violations against these rules. Audit conducted
 > per release cycle — update after each refactor pass.
+>
+> **Enforcement note (evidence-based):** some items are ESLint-enforced now
+> (e.g. `no-console` is `error` for server TS with configured exemptions;
+> frontend/tests have scoped exemptions; `no-empty` is enforced). Others remain
+> review conventions unless a matching lint/gate exists (e.g. no global ESLint
+> rule banning `any`/`.then()`/`I`-prefix across the whole codebase; no
+> switch-exhaustiveness rule configured).
 
 ## Boolean-flag columns for lifecycle state (`is_active`, `is_hidden`, `has_*`)
 
@@ -65,13 +72,13 @@ Rationale: Project uses hand-rolled pipeline composable, not Express.
 ## Silent catch blocks
 
 Violation: `catch (e) {}` or `catch { /* ignore */ }`.
-Fix: Log, rethrow, or return error response. At minimum `console.error`.
+Fix: Log, rethrow, or return error response. At minimum `getLogger().error(...)`.
 Rationale: Silent swallows hide bugs in production.
 
 ## AI SDK wrappers for LLM calls
 
 Violation: `import OpenAI from "openai"` or `import ai from "@ai-sdk/openai"`.
-Fix: Native `fetch()` to provider API + project's own retry/backoff.
+Fix: Native HTTP to the provider API via `safeFetch`/`safeFetchWithRetry` (bare `fetch` is ESLint-banned) + project's own retry/backoff.
 Rationale: No AI SDK dependency. Own abstraction layer in `src/generation/`.
 
 ## CSS-in-JS or JSX
@@ -91,7 +98,7 @@ Violation: `console.error(...)`, `console.warn(...)`, `console.log(...)` in rout
 Fix: Import and use `getLogger()` from `src/logger/index.ts`. Logger auto-tags module, supports structured fields, rotation, and transport layers.
 Rationale: `console.*` bypasses log level filtering, structured output, rotation, and transport. When a production issue occurs, `console.*` output may not reach the configured log sink.
 
-Exception: `console.error` in top-level entry points (`src/server.ts` startup, signal handlers) where logger may not be initialized yet. Document with comment.
+Exception: `console.error` in top-level entry points (`src/server/start.ts` / top-level server startup, signal handlers) where logger may not be initialized yet. Document with comment.
 
 ## Fire-and-forget `void` without `.catch()`
 
@@ -110,7 +117,7 @@ Rationale: Without ownership guard, any authenticated user can read/modify/delet
 ## `void promise.then(...)` without `.catch()`
 
 Violation: `void loadMessages().then(() => updateStatus("ok"))` without chained `.catch()`.
-Fix: Add `.catch((err) => console.error("...", err))` or `getLogger().error(...)`.
+Fix: Add `.catch((err) => getLogger().error("...", err))`.
 Rationale: Promise rejection in `.then()` chain crashes process if unhandled.
 
 ## Allocation-heavy chain methods in hot paths
@@ -121,25 +128,26 @@ Rationale: Each chain link allocates a full intermediate array (k·n memory). GC
 
 ## Migration anti-patterns
 
-- **Modifying a shipped migration / part** (`src/db/migrations/parts/`) to
-  change already-applied behavior. Fix: add a new forward migration that
-  alters the schema to the desired state (append-only policy). Exception: an
-  unshipped part still on an in-flight branch may be edited.
+- **Modifying a shipped migration** (or, historically, a shipped part under the
+  now-removed `src/db/migrations/parts/` layout) to change already-applied
+  behavior. Fix: add a new forward top-level migration that alters the schema to
+  the desired state (append-only policy). Exception: an unshipped HEAD migration
+  may be edited only while it has not shipped.
 - **Deleting, renaming, or renumbering a migration** — the filename is the
   identity in `kysely_migration`; deleting/renumbering orphans the row and
   trips `assertMigrationsNotStale` at startup. Fix: never touch a shipped
   name; add `NNN_*` with a fresh unique number.
 - **Hand-editing generated schema artifacts** (`src/db/schema-*.ts`,
   `src/db/schema.ts`, `src/db/schema-manifest.ts`, `src/test-utils/insert-helpers.ts`,
-  `src/validation/db-schemas.ts`). Fix: edit the migration part, then run
+  `src/validation/db-schemas.ts`). Fix: edit the migration, then run
   `bun run db:sync-types && bun run db:sync-manifest`.
 - **Skipping the regeneration/`schemas:check` gate after a migration change.**
   Fix: always run `bun run db:sync-types && bun run db:sync-manifest` then
   `bun run schemas:check` before declaring done.
-- **Hand-rolling boolean → enum conversion in a migration** instead of using
-  `boolToEnum`/`batchBoolToEnum` from `src/db/migration-helpers.ts`. Fix: use
-  the helpers — they wrap the conversion in a transaction and log non-0/1
-  values rather than silently coercing them.
+- **Hand-rolling boolean → enum conversion in a migration.** Fix: wrap the
+  conversion in a transaction and log values outside {0,1} instead of silently
+  coercing them (the former `boolToEnum`/`batchBoolToEnum` helpers were
+  deleted with `src/db/migration-helpers.ts`).
 - **Multiple `ADD COLUMN` / `DROP COLUMN` in one `alterTable` statement.**
   Fix: one schema alteration per statement — SQLite does not support
   multi-column ALTER TABLE.

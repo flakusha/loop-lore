@@ -12,6 +12,7 @@ import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
+import { escapeLike, } from "../../../search/query";
 import type { ItemsService, } from "../../items";
 import type { WorldEvent, } from "../../types";
 
@@ -42,6 +43,7 @@ export async function applyItemTransfer(
     .selectFrom("items",)
     .select(["id", "name",],)
     .where("world_id", "=", worldId,)
+    .where("approved_at", "is not", null,)
     .where(sql<boolean>`lower(name) = lower(${itemName})`,)
     .executeTakeFirst();
 
@@ -51,7 +53,8 @@ export async function applyItemTransfer(
       .selectFrom("items",)
       .select(["id", "name",],)
       .where("world_id", "=", worldId,)
-      .where("name", "like", `%${itemName}%`,)
+      .where("approved_at", "is not", null,)
+      .where(sql<boolean>`name like ${`%${escapeLike(itemName,)}%`} escape '\\'`,)
       .limit(2,)
       .execute();
 

@@ -47,7 +47,7 @@ async function gotoLogin(
 ) {
   await page.goto(`${ctx.url}/views/login`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
   await page.locator("[data-testid='login-submit']",).waitFor({ state: "visible", timeout: 30_000, },);
-  await page.waitForTimeout(300,);
+  // No settle sleep: fill/click auto-wait for actionable controls.
 }
 
 async function gotoRegister(
@@ -56,7 +56,7 @@ async function gotoRegister(
 ) {
   await page.goto(`${ctx.url}/views/register`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
   await page.locator("[data-testid='register-submit']",).waitFor({ state: "visible", timeout: 30_000, },);
-  await page.waitForTimeout(400,);
+  // No settle sleep: fill/click auto-wait for actionable controls.
 }
 
 // ── 1. Login → form fill observable, redirect observable ────
@@ -173,8 +173,12 @@ describe("Auth registration interaction (validation error)", () => {
       expect(await page.locator("[data-testid='password-input']",).inputValue(),).toBe("short",);
 
       await page.click("[data-testid='register-submit']",);
-      // Allow htmx swap + DOM settle.
-      await page.waitForTimeout(1000,);
+      // Poll the asserted condition: the htmx error swap landed non-empty HTML.
+      await page.waitForFunction(
+        () => (document.querySelector("[data-testid='register-error']",)?.innerHTML.length ?? 0) > 0,
+        null,
+        { polling: 100, timeout: 15_000, },
+      );
 
       // Observable side-effect #2: error element received a swap (innerHTML non-empty).
       const errHtml = await page.locator("[data-testid='register-error']",).innerHTML();

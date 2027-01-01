@@ -22,10 +22,10 @@ import {
 import type { GmConfig, } from "../chat/types/config";
 import { ChatMode, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { defaultTokenCount, } from "../generation/context-window-config";
+import { defaultTokenCount, isUsableContextBudget, resolveContextBudget, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { getLogger, } from "../logger";
-import { applyBudgetDrops, reorderPromptMessages, } from "./prompt-budget";
+import { applyBudgetDrops, reorderPromptMessages, trimHistoryToBudget, } from "./prompt-budget";
 import { withResolvedOutfit, } from "./prompt-outfit";
 import { withResolvedPersonality, } from "./prompt-personality";
 import { loadUserPromptPreferences, } from "./prompt-user-preferences";
@@ -33,6 +33,7 @@ import { parseJsonOr, } from "./prompt-utils";
 import { createAssemblyGate, } from "./prompt/carriage-isolation";
 import { PROMPT_SECTIONS, } from "./prompt/registry";
 import { isCarriageEnabled, } from "./prompt/sections/carriage";
+import { cacheBandForSection, } from "./prompt/types";
 import type {
   AssembleActor,
   AssembleChat,
@@ -43,6 +44,7 @@ import type {
   PromptSectionReport,
 } from "./prompt/types";
 
+import { appendPluginPromptFallback, } from "./prompt/sections/plugin-prompt";
 import { assembleWithTemplate, } from "./prompt/template-render";
 export type { AssembledPrompt, PromptParams, PromptSectionReport, } from "./prompt/types";
 
@@ -68,7 +70,9 @@ export class PromptAssembler {
     const templateOverrideId = chat.prompt_template_id ?? actorSettingsTemplateId(actor.settings,);
     if (templateOverrideId) {
       const fromTemplate = await assembleWithTemplate(this.db, ctx, templateOverrideId, params.userId ?? "",);
-      if (fromTemplate) { return fromTemplate; }
+      // Funnel-lite: a template that never references {{pluginPrompt}} must
+      // not silently skip every interceptor.
+      if (fromTemplate) { return appendPluginPromptFallback(ctx, fromTemplate,); }
     }
 
     const sections: PromptSectionReport[] = [];
@@ -81,7 +85,7 @@ export class PromptAssembler {
       for (const msg of built) {
         const tokens = defaultTokenCount(msg.content,);
         sections.push({ name: section.name, chars: msg.content.length, tokens, dropped: false, },);
-        messages.push(msg,);
+        messages.push({ ...msg, cacheBand: cacheBandForSection(section.name,), },);
         if (systemPrompt === undefined && section.name === "system") { systemPrompt = msg.content; }
       }
     }
@@ -90,13 +94,21 @@ export class PromptAssembler {
     for (const s of sections) { if (!s.dropped) { totalTokens += s.tokens; } }
 
     const drops = applyBudgetDrops(sections, ctx.tokenBudget, totalTokens,);
+    // Rank-0 sections are immune to the drop pass, so a long chat history can
+    // still exceed the budget; trim its oldest turns before reporting.
+    const trimmed = trimHistoryToBudget(messages, sections, drops.totalTokens, ctx.tokenBudget,);
     const compression: CompressionMetadata = {
       ...drops,
+      droppedTokens: drops.droppedTokens + trimmed.droppedTokens,
+      droppedSections: [...drops.droppedSections, ...trimmed.droppedSections,],
       compacted: false,
       compactedTokens: 0,
+      ...(trimmed.totalTokens > ctx.tokenBudget
+        ? { overBudgetTokens: trimmed.totalTokens - ctx.tokenBudget, }
+        : {}),
     };
 
-    totalTokens = drops.totalTokens;
+    totalTokens = trimmed.totalTokens;
 
     const finalMessages = reorderPromptMessages(messages, sections,);
 
@@ -110,6 +122,8 @@ export class PromptAssembler {
       compression,
       // Debug `?` provenance — only when the gate ran.
       ...(ctx.injectables ? { injectables: ctx.injectables.report(), } : {}),
+      // Lore scan trace — only when lore rows were scanned.
+      ...(ctx.loreTrace?.length ? { loreTrace: ctx.loreTrace, } : {}),
     };
   }
 
@@ -149,6 +163,7 @@ export class PromptAssembler {
           "actor_type",
           "display_name",
           "system_prompt",
+          "import_spec",
           "description",
           "personality",
           "appearance",
@@ -171,6 +186,7 @@ export class PromptAssembler {
           "current_location_id",
           "timeline_id",
           "prompt_override",
+          "author_note",
           "output_style_preset",
           "gm_config",
           "response_length_preset",
@@ -178,6 +194,7 @@ export class PromptAssembler {
           "custom_instructions",
           "prompt_template_id",
           "purpose",
+          "context_max_tokens",
         ],)
         .where("id", "=", params.chatId,)
         .executeTakeFirstOrThrow(),
@@ -241,6 +258,7 @@ export class PromptAssembler {
     // base actor setup; the base value is untouched.
     let effectiveActor = actor;
     let worldSystemPromptOverride: string | null = null;
+    let worldSystemPrompt: string | null = null;
     if (chat.world_id) {
       const setup = await this.db
         .selectFrom("character_world_setup",)
@@ -258,6 +276,16 @@ export class PromptAssembler {
 
         worldSystemPromptOverride = setup.system_prompt_override;
       }
+
+      // World-level global directive (migration 060): precedence below the
+      // chat override, above the per-(character,world) setup override.
+      const worldRow = await this.db
+        .selectFrom("worlds",)
+        .select(["system_prompt",],)
+        .where("id", "=", chat.world_id,)
+        .executeTakeFirst();
+
+      worldSystemPrompt = worldRow?.system_prompt ?? null;
     }
 
     // Per-chat prompt override — highest precedence, above world-setup and
@@ -271,14 +299,23 @@ export class PromptAssembler {
 
     const isStory = params.includeStoryContext ?? chat.mode === ChatMode.Story;
 
-    // Resolve token budget: explicit param > model capability registry > default 32K
-    let tokenBudget = params.tokenBudget;
-    if (tokenBudget === undefined && params.providerId) {
-      const registryBudget = await getContextWindowForModel(this.db, params.providerId, params.modelId,);
-      if (registryBudget !== null) { tokenBudget = registryBudget; }
+    // Resolve token budget: explicit param > chat setting > model capability
+    // registry > default 32K. The registry is only queried when neither the
+    // explicit override nor a usable chat setting already decides it.
+    const chatMaxTokens = chat.context_max_tokens;
+    let registryBudget: number | null = null;
+    if (
+      !isUsableContextBudget(params.tokenBudget,) && !isUsableContextBudget(chatMaxTokens,) &&
+      params.providerId
+    ) {
+      registryBudget = await getContextWindowForModel(this.db, params.providerId, params.modelId,);
     }
 
-    tokenBudget ??= 32_000;
+    const tokenBudget = resolveContextBudget({
+      explicit: params.tokenBudget,
+      chatMaxTokens,
+      registryMaxTokens: registryBudget,
+    },);
 
     // Wire the emotion prompt-injection loop: the emotionAvatar section fires
     // only when params.emotion (or emotionAvatar) is set. Every generation
@@ -312,6 +349,7 @@ export class PromptAssembler {
         ...chat,
         prompt_override: chat.prompt_override ?? null,
         world_system_prompt_override: worldSystemPromptOverride,
+        world_system_prompt: worldSystemPrompt,
       },
       params: efParams,
       tokenBudget,
@@ -325,6 +363,9 @@ export class PromptAssembler {
       userCustomInstructions,
       isStory,
       injectables,
+      randomFn: efParams.randomFn,
+      parentMessageId: efParams.parentMessageId ?? null,
+      loreTrace: [],
     };
 
     return { ctx, resolvedResponseLength, };

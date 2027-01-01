@@ -12,11 +12,17 @@
 
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
-import type { CompressionMetadata, } from "../../assistant/prompt/types";
+import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
+import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
+import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { dispatchPluginEvent, emitPluginEvent, } from "../../plugins/event-bus";
+import { registry, } from "../../plugins/registry";
 import { resolveSystemPrompt, } from "../../prompts";
-import { ContextCompactor, } from "../context-compactor";
+import { attachHistoryImages, resolveSupportsVision, } from "../attachment-images";
+import { emitPromptAssembled, } from "../prompt-events";
+import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenerateRequest, } from "./types";
 
@@ -73,12 +79,18 @@ export async function buildPrompt({
   systemPrompt: string | undefined;
   /** What budget drops + compaction removed (TASK-ctx-metrics). */
   compression: CompressionMetadata;
+  /** Per-section assembly report, empty for caller-supplied prompts. */
+  sections: PromptSectionReport[];
+  /** Max tokens implied by the resolved response-length preset, when assembled. */
+  responseLengthMaxTokens: number | undefined;
 }> {
   if (input.prompt && input.prompt.length > 0) {
     return {
       messages: input.prompt,
       systemPrompt: input.systemPrompt,
       compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
+      sections: [],
+      responseLengthMaxTokens: undefined,
     };
   }
 
@@ -98,31 +110,80 @@ export async function buildPrompt({
     config: cfg,
     groupParticipantIds,
     includeExamples: wantsExamples,
+    spoilerFree: input.spoilerFree,
+    parentMessageId: input.parentMessageId,
     task: "chat-reply",
   },);
 
+  await emitPromptAssembled(assembled, { chatId: input.chatId, actorId: input.actorId, task: "chat-reply", },);
+
   let messages = assembled.messages;
+  let sections = assembled.sections;
   const systemPrompt = assembled.systemPrompt;
   const compression: CompressionMetadata = assembled.compression ??
     { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, };
 
-  if (assembled.tokenCount > assembled.tokenBudget * 0.85) {
+  // TASK-harness-hook-contract: compact.before veto skips compaction (proceed
+  // with full context); compact.after is notify-only with { trigger, summary }.
+  const compactBefore = await dispatchPluginEvent(
+    registry.getAllEventHandlers(),
+    "compact.before",
+    {
+      trigger: "auto",
+      chatId: input.chatId,
+      tokenCount: assembled.tokenCount,
+      tokenBudget: assembled.tokenBudget,
+    },
+    { phase: "pre", stopOnVeto: true, },
+  );
+
+  const compactVeto = compactBefore.results.find((result,) => result.veto === true);
+
+  if (!compactVeto) {
     try {
-      const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
-      const { messages: compacted, compacted: didCompact, droppedTokens, } = await compactor.compact(
+      const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactWithCheckpoint({
+        database,
         messages,
-        assembled.tokenBudget,
-      );
+        tokenBudget: assembled.tokenBudget,
+        branchId: (await activeBranchId(database, input.chatId,)) ?? undefined,
+        config: cfg,
+      },);
 
       if (didCompact) {
+        sections = reconcileSectionsAfterCompaction(messages, sections, compacted,);
         messages = compacted;
         compression.compacted = true;
         compression.compactedTokens = droppedTokens;
+        if (summary !== undefined) { compression.summary = summary; }
       }
+
+      await emitPluginEvent(
+        registry.getAllEventHandlers(),
+        "compact.after",
+        { trigger: "auto", summary, },
+        { phase: "post", },
+      );
     } catch {
       /* compaction is best-effort; proceed with full context on failure */
     }
   }
 
-  return { messages, systemPrompt, compression, };
+  // Chat image attachments → provider inline `images` (vision models only;
+  // fail-closed per attachment — see attachment-images.ts).
+  messages = await attachHistoryImages({
+    database,
+    messages,
+    chatId: input.chatId,
+    uploadDir: cfg.assets.uploadDir,
+    supportsVision: await resolveSupportsVision(database, resolvedProviderName, resolvedModel,),
+    userId,
+  },);
+
+  return {
+    messages,
+    systemPrompt,
+    compression,
+    sections,
+    responseLengthMaxTokens: assembled.responseLength?.maxTokens,
+  };
 }

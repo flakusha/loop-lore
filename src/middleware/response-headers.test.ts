@@ -52,8 +52,8 @@ function makeConfig(overrides: Partial<HeadersConfig> = {},): HeadersConfig {
   return { ...base, ...overrides, };
 }
 
-function req(method: string, url: string,): Request {
-  return new Request(url, { method, },);
+function req(method: string, url: string, headers: Record<string, string> = {},): Request {
+  return new Request(url, { method, headers, },);
 }
 
 function res(status: number, headers: Record<string, string>, body: BodyInit | null = "",): Response {
@@ -365,6 +365,73 @@ describe("ResponseHeaderPolicy.apply — HSTS (BUG-hsts-header-missing-from-resp
       "max-age=63072000; includeSubDomains; preload",
     );
   });
+
+  const hstsConfig = () =>
+    makeConfig({
+      hsts: { enabled: true, maxAge: 31536000, includeSubDomains: true, preload: false, },
+    },);
+
+  test("emits HSTS on internal HTTP with x-forwarded-proto: https when trusted", async () => {
+    const policy = new ResponseHeaderPolicy(hstsConfig(), { trustProxy: true, },);
+    const response = res(200, { "content-type": "text/html", }, "<html></html>",);
+    const out = policy.apply({
+      request: req("GET", "http://x/", { "x-forwarded-proto": "https", },),
+      response,
+    },);
+
+    expect(out.headers.get("Strict-Transport-Security",),).toBe("max-age=31536000; includeSubDomains",);
+  });
+
+  test("omits HSTS on spoofed forwarded proto when trustProxy is false or absent", async () => {
+    const request = req("GET", "http://x/", { "x-forwarded-proto": "https", },);
+    const response = res(200, { "content-type": "text/html", }, "<html></html>",);
+    for (
+      const policy of [
+        new ResponseHeaderPolicy(hstsConfig(), { trustProxy: false, },),
+        new ResponseHeaderPolicy(hstsConfig(),),
+      ]
+    ) {
+      const out = policy.apply({ request, response, },);
+      expect(out.headers.get("Strict-Transport-Security",),).toBeNull();
+    }
+  });
+
+  test("uses the rightmost (proxy-appended) forwarded proto entry when trusted", async () => {
+    const policy = new ResponseHeaderPolicy(hstsConfig(), { trustProxy: true, },);
+    const response = res(200, { "content-type": "text/html", }, "<html></html>",);
+    for (const proto of ["http, https", " http , HTTPS ",]) {
+      const out = policy.apply({
+        request: req("GET", "http://x/", { "x-forwarded-proto": proto, },),
+        response,
+      },);
+
+      expect(out.headers.get("Strict-Transport-Security",),).toBe("max-age=31536000; includeSubDomains",);
+    }
+  });
+
+  test("client-prepended https does not force HSTS when proxy appends http", async () => {
+    const policy = new ResponseHeaderPolicy(hstsConfig(), { trustProxy: true, },);
+
+    const response = res(200, { "content-type": "text/html", }, "<html></html>",);
+
+    const out = policy.apply({
+      request: req("GET", "http://x/", { "x-forwarded-proto": "https, http", },),
+      response,
+    },);
+
+    expect(out.headers.get("Strict-Transport-Security",),).toBeNull();
+  });
+
+  test("omits HSTS on forwarded http even when trusted", async () => {
+    const policy = new ResponseHeaderPolicy(hstsConfig(), { trustProxy: true, },);
+    const response = res(200, { "content-type": "text/html", }, "<html></html>",);
+    const out = policy.apply({
+      request: req("GET", "http://x/", { "x-forwarded-proto": "http", },),
+      response,
+    },);
+
+    expect(out.headers.get("Strict-Transport-Security",),).toBeNull();
+  });
 });
 
 /** Coverage for TASK-headers-additional-useful-response-headers.
@@ -461,6 +528,16 @@ describe("ResponseHeaderPolicy — task additions (TASK-headers-additional-usefu
     expect(out.headers.get("Cache-Control",),).toBe("no-store",);
   });
 
+  test("bare /api path classifies as api (JSON no-store default applies)", () => {
+    const policy = new ResponseHeaderPolicy(makeConfig(),);
+
+    const response = res(200, { "content-type": "application/json", }, "{}",);
+
+    const out = policy.apply({ request: req("GET", "https://x/api",), response, },);
+
+    expect(out.headers.get("Cache-Control",),).toBe("no-store",);
+  });
+
   test("api application/json response keeps route-set Cache-Control (no clobber)", () => {
     const policy = new ResponseHeaderPolicy(makeConfig(),);
     const response = res(200, {
@@ -518,5 +595,19 @@ describe("normalizeHeaderKey — additional entries (TASK-headers-additional-use
     expect(normalizeHeaderKey("x-dns-prefetch-control",),).toBe(
       "X-DNS-Prefetch-Control",
     );
+  });
+});
+
+describe("ResponseHeaderPolicy — SSE gets headers without rewrapping", () => {
+  test("event-stream response keeps identity + stream, gains nosniff", async () => {
+    const policy = new ResponseHeaderPolicy(makeConfig(),);
+
+    const response = res(200, { "content-type": "text/event-stream", }, "data: hello\n\n",);
+
+    const out = policy.apply({ request: req("GET", "https://x/api/stream",), response, },);
+
+    expect(out,).toBe(response,);
+    expect(out.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(await out.text(),).toBe("data: hello\n\n",);
   });
 });

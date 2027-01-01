@@ -1,0 +1,17 @@
+# Federation configuration example
+# Domain: federation — mesh interconnect with peer instances (opt-in)
+
+[federation]
+enabled = false
+nodeRole = "instance" # instance (local executor) | relay (advertise/gossip only)
+seeds = [] # peer origins to bootstrap discovery from
+peers = [] # { origin, sharedTokenEnv?, trust?: { caBundle?, spkiPins? } }
+meshPsk = "" # env-only: MESH_PSK
+
+[federation.duplication]
+mode = "trusted" # trusted | listed | none
+peers = []
+# worlds = {} # per-world duplication overrides keyed by world id
+
+[federation.workloadOffload]
+classes = [] # workload classes this instance declares it accepts

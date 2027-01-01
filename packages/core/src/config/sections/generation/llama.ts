@@ -9,9 +9,10 @@ export const llamaCppMeta = {
     enabled: { type: "boolean", description: "Enable auto-start", },
     modelPath: {
       type: "string",
-      description: "GGUF path or HF ref (org/repo:quant)",
+      description: "GGUF path or HF ref (org/repo:quant); omit for router mode (no model loaded at startup)",
     },
     port: { type: "integer", description: "llama-server port", },
+    binaryPath: { type: "string", description: "Explicit path to llama-server; wins over PATH and must exist", },
     alias: { type: "string", description: "Model alias for API reference", },
     ctxSize: {
       type: "integer",
@@ -88,11 +89,15 @@ export const llamaCppMeta = {
       type: "boolean",
       description: "Enable Jinja templates (default enabled)",
     },
+    slotPersistence: {
+      type: "boolean",
+      description: "Persist KV slots via --slot-save-path under <instance state dir>/llama-slots (default off)",
+    },
     extraArgs: {
       type: "array",
       items: { type: "string", },
       description: "Extra CLI args",
     },
   },
-  required: ["enabled", "modelPath", "port",],
+  required: ["enabled", "port",],
 };

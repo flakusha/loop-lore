@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../../config/schema";
 import { MessageStatus, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
+import type { GenDeps, } from "../../../generation/auto-gen/deps";
+import { prepareGeneration, } from "../../../generation/auto-gen/prepare-generation";
 import { createTestDb, } from "../../../test-utils/create-test-db";
-import { insertActors, insertMessages, insertUsers, } from "../../../test-utils/insert-helpers";
+import { insertActors, insertMessages, insertPromptTemplates, insertUsers, } from "../../../test-utils/insert-helpers";
 import { createChat, } from "../chats";
 import { updateChat, } from "./update";
 
@@ -313,6 +316,62 @@ describe("updateChat renderingOverride merge (gm_config string-spread regression
   });
 });
 
+describe("updateChat story_state merged patch", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "SS Creator", "SS Creator", { id: "user-ss", } as never,);
+    await insertActors(
+      db,
+      "SS Creator",
+      { id: "user-ss", user_id: "user-ss", owner_id: "user-ss", } as never,
+    );
+
+    chatId = await createChat(db, {
+      name: "SS Chat",
+      type: "direct",
+      mode: "story",
+      createdBy: "user-ss",
+      participantIds: ["user-ss",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  it("keeps both isPaused and freezePanel when one PATCH sets both", async () => {
+    await db
+      .updateTable("chats",)
+      .set({ story_state: JSON.stringify({ existing: true, },), },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    const res = await updateChat(db, chatId, {
+      isPaused: true,
+      freezePanel: true,
+      userRole: "admin",
+    },);
+
+    expect(res,).toEqual({ ok: true, },);
+
+    const row = await db
+      .selectFrom("chats",)
+      .select("story_state",)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(JSON.parse(row.story_state ?? "{}",),).toEqual({
+      existing: true,
+      isPaused: true,
+      isPanelFrozen: true,
+    },);
+  });
+});
+
 describe("updateChat promptOverride (per-chat prompt override)", () => {
   let db: Kysely<DB>;
   let chatId: string;
@@ -371,6 +430,69 @@ describe("updateChat promptOverride (per-chat prompt override)", () => {
     await updateChat(db, chatId, { promptOverride: "persistent override", },);
     await updateChat(db, chatId, { name: "Renamed", },);
     expect(await promptOverrideOf(),).toBe("persistent override",);
+  });
+});
+
+describe("updateChat promptTemplateId (per-chat prompt template binding)", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+  let templateId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "tpl-creator", "Template Creator", { id: "user-tpl", } as never,);
+    await insertActors(
+      db,
+      "Template Creator",
+      { id: "user-tpl", user_id: "user-tpl", owner_id: "user-tpl", } as never,
+    );
+
+    templateId = await insertPromptTemplates(db, "user-tpl", "Bound Template", {
+      payload: JSON.stringify({ sections: [], },),
+    },);
+
+    chatId = await createChat(db, {
+      name: "Template Chat",
+      type: "direct",
+      mode: "story",
+      createdBy: "user-tpl",
+      participantIds: ["user-tpl",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  /** */
+  async function promptTemplateIdOf(): Promise<string | null> {
+    const row = await db
+      .selectFrom("chats",)
+      .select("prompt_template_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    return row?.prompt_template_id ?? null;
+  }
+
+  it("persists a template binding", async () => {
+    const res = await updateChat(db, chatId, { promptTemplateId: templateId, },);
+
+    expect(res,).toEqual({ ok: true, },);
+    expect(await promptTemplateIdOf(),).toBe(templateId,);
+  });
+
+  it("clears a template binding with null", async () => {
+    await updateChat(db, chatId, { promptTemplateId: templateId, },);
+    await updateChat(db, chatId, { promptTemplateId: null, },);
+    expect(await promptTemplateIdOf(),).toBeNull();
+  });
+
+  it("leaves the binding untouched when the field is omitted", async () => {
+    await updateChat(db, chatId, { promptTemplateId: templateId, },);
+    await updateChat(db, chatId, { name: "Renamed", },);
+    expect(await promptTemplateIdOf(),).toBe(templateId,);
   });
 });
 
@@ -568,5 +690,169 @@ describe("updateChat autonomyConfig (chat-level pacing override)", () => {
     const res = await updateChat(db, chatId, { name: "Renamed", },);
     expect(res,).toEqual({ ok: true, },);
     expect(JSON.parse((await autonomyConfigOf()) ?? "null",),).toEqual(cfg,);
+  });
+});
+
+describe("updateChat streaming writer (chats.streaming)", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "stream-creator", "Stream Creator", { id: "user-stream", } as never,);
+    await insertActors(
+      db,
+      "Stream Creator",
+      { id: "user-stream", user_id: "user-stream", owner_id: "user-stream", } as never,
+    );
+
+    chatId = await createChat(db, {
+      name: "Stream Story",
+      type: "group",
+      mode: "story",
+      createdBy: "user-stream",
+      participantIds: ["user-stream",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  async function streamingOf(): Promise<number | null | undefined> {
+    const row = await db.selectFrom("chats",).select("streaming",).where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    return row?.streaming;
+  }
+
+  it("round-trips the per-chat streaming toggle and null restores the server default", async () => {
+    expect(await streamingOf(),).toBeNull();
+    expect(await updateChat(db, chatId, { streaming: false, },),).toEqual({ ok: true, },);
+    expect(await streamingOf(),).toBe(0,);
+    expect(await updateChat(db, chatId, { streaming: true, },),).toEqual({ ok: true, },);
+    expect(await streamingOf(),).toBe(1,);
+    expect(await updateChat(db, chatId, { streaming: null, },),).toEqual({ ok: true, },);
+    expect(await streamingOf(),).toBeNull();
+  });
+
+  it("leaves the toggle untouched when the field is omitted", async () => {
+    await updateChat(db, chatId, { streaming: false, },);
+    await updateChat(db, chatId, { name: "Renamed", },);
+    expect(await streamingOf(),).toBe(0,);
+  });
+});
+
+describe("updateChat chatPin write path (autorouting pin write)", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "pin-creator", "Pin Creator", { id: "user-pin", } as never,);
+    await insertActors(
+      db,
+      "Pin Creator",
+      { id: "user-pin", user_id: "user-pin", owner_id: "user-pin", } as never,
+    );
+
+    chatId = await createChat(db, {
+      name: "Pin Story",
+      type: "direct",
+      mode: "story",
+      createdBy: "user-pin",
+      participantIds: ["user-pin",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  /** Minimal GenDeps: capture what prepareGeneration asks resolveProvider for. */
+  function makeDeps(seen: { provider?: string; model?: string; pinned?: boolean }[],): GenDeps {
+    return {
+      resolveProvider: async (opts: { provider?: string; model?: string; pinned?: boolean },) => {
+        seen.push(opts,);
+        return {
+          resolvedProviderName: opts.provider ?? "provider-a",
+          resolvedModel: opts.model ?? "default-model",
+          resolveApiKey: async () => undefined,
+          provider: { capabilities: { streaming: false, }, },
+        };
+      },
+      createPromptAssembler: () => ({
+        assemble: async () => ({
+          messages: [],
+          tokenBudget: 4096,
+          sections: [{ name: "system", chars: 3, tokens: 1, dropped: false, },],
+          compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
+        }),
+      }),
+      startGenerationTracking: async () => ({
+        attemptId: "attempt",
+        abortSignal: new AbortController().signal,
+      }),
+    } as unknown as GenDeps;
+  }
+
+  const pinConfig = {
+    generation: {
+      defaultProvider: "provider-a",
+      defaultModels: { "provider-a": "default-model", },
+    },
+  } as unknown as Config;
+
+  /** Run one prepare step (the next-turn seam) and return the resolve args. */
+  async function nextTurnResolveArgs() {
+    const seen: { provider?: string; model?: string; pinned?: boolean }[] = [];
+    await prepareGeneration({
+      d: makeDeps(seen,),
+      database: db,
+      config: pinConfig,
+      chatId,
+      parentMessageId: null,
+      userId: "user-pin",
+      actorId: "actor-unset",
+      isGroupChat: false,
+    },);
+
+    return seen[0];
+  }
+
+  it("chat pin written via settings seam is honored as strict pin on next turn; clearing pin restores auto routing", async () => {
+    // Write through the existing chat-settings seam (updateChat);
+    // values are trimmed before they land in gm_config.
+    expect(
+      await updateChat(db, chatId, { chatPin: { provider: " pin-p ", model: "pin-m", }, },),
+    ).toEqual({ ok: true, },);
+
+    const row = await db.selectFrom("chats",).select("gm_config",).where("id", "=", chatId,).executeTakeFirst();
+    const parsed = row?.gm_config ? JSON.parse(row.gm_config,) : null;
+    expect(parsed?.provider,).toBe("pin-p",);
+    expect(parsed?.model,).toBe("pin-m",);
+
+    // Next turn: the written pin is honored as a STRICT pin.
+    expect(await nextTurnResolveArgs(),).toMatchObject({
+      provider: "pin-p",
+      model: "pin-m",
+      pinned: true,
+    },);
+
+    // Clearing the pin (null fields) removes it and restores Auto.
+    expect(
+      await updateChat(db, chatId, { chatPin: { provider: null, model: null, }, },),
+    ).toEqual({ ok: true, },);
+
+    const cleared = await db.selectFrom("chats",).select("gm_config",).where("id", "=", chatId,).executeTakeFirst();
+    const clearedParsed = cleared?.gm_config ? JSON.parse(cleared.gm_config,) : null;
+    expect(clearedParsed?.provider,).toBeUndefined();
+    expect(clearedParsed?.model,).toBeUndefined();
+
+    const autoTurn = await nextTurnResolveArgs();
+    expect(autoTurn?.pinned,).toBe(false,);
+    expect(autoTurn?.provider,).toBe("provider-a",); // role-chain/default, unpinned
   });
 });

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { TemplateValidationError, updateTemplate, } from "../../generation/template-service/crud";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertPromptTemplates, insertUsers, } from "../../test-utils/insert-helpers";
@@ -243,6 +244,28 @@ describe("per-modality template routes", () => {
     expect(res.status,).toBe(500,);
   });
 
+  test("patch DB write failure surfaces as 500, not 400", async () => {
+    const app = makeApp(db, userId,);
+    const id = await createVideoId(app,);
+    const throwingDb = new Proxy(db, {
+      get(target, prop,) {
+        if (prop === "updateTable") {
+          return () => {
+            throw new Error("database is locked: UPDATE prompt_templates",);
+          };
+        }
+
+        const value = Reflect.get(target, prop,);
+        return typeof value === "function" ? value.bind(target,) : value;
+      },
+    },) as unknown as Kysely<DB>;
+
+    const res = await patch(makeApp(throwingDb, userId,), `/api/templates/video/${id}`, { name: "X", },);
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Internal server error",);
+  });
+
   test("patch missing row still 404s (BUG-modality-template-patch-classifies-db-read-failures-as-400-w)", async () => {
     const app = makeApp(db, userId,);
     const res = await patch(app, "/api/templates/video/does-not-exist", { name: "X", },);
@@ -324,5 +347,28 @@ describe("per-modality template routes", () => {
     const app = makeApp(db, userId,);
     const res = await app.handle(new Request("http://localhost/api/templates/video/nope",),);
     expect(res.status,).toBe(404,);
+  });
+
+  test("patch invalid payload raises TemplateValidationError and answers 400", async () => {
+    const app = makeApp(db, userId,);
+    const id = await createVideoId(app,);
+
+    let caught: unknown;
+    try {
+      await updateTemplate(db, id, userId, { payload: {}, },);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(TemplateValidationError,);
+    expect((caught as TemplateValidationError).name,).toBe(TemplateValidationError.name,);
+    expect((caught as TemplateValidationError).message,).toContain(
+      "payload does not match the video template shape",
+    );
+
+    const res = await patch(app, `/api/templates/video/${id}`, { payload: {}, },);
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as ErrorBody;
+    expect(body.error,).toContain("payload does not match the video template shape",);
   });
 });

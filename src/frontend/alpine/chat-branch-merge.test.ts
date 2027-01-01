@@ -162,11 +162,11 @@ describeOrSkip("chatBranchMerge — wizard step transitions", () => {
 
   test("initiateMerge toasts on failure and does not advance", async () => {
     const ctx = buildCtx({ mergeSources: SOURCES, },);
-    handler = async () => Response.json({ error: { message: "bad", }, }, { status: 400, },);
+    handler = async () => Response.json({ error: "bad", code: "validation_error", }, { status: 400, },);
     await chatBranchMerge.initiateMerge!.call(ctx as never, "combined",);
     expect(ctx.mergeStep,).toBe("sources",);
     expect(ctx.mergeId,).toBeNull();
-    expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
+    expect(ctx.toasts.some((t,) => t.type === "error" && t.message === "bad"),).toBe(true,);
   });
 
   test("initiateMerge requires at least 2 sources", async () => {
@@ -306,7 +306,7 @@ describeOrSkip("chatBranchMerge — confirm and continue", () => {
       mergeDraftEdits: [{ role: "assistant", content: "hi", },],
     },);
 
-    handler = async () => Response.json({ error: { message: "conflict", }, }, { status: 409, },);
+    handler = async () => Response.json({ error: "conflict", code: "merge_conflict", }, { status: 409, },);
     await chatBranchMerge.confirmMerge!.call(ctx as never, "Merged 2", true,);
     expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
   });
@@ -324,7 +324,7 @@ describeOrSkip("chatBranchMerge — confirm and continue", () => {
 
   test("continueFromMerge toasts on failure", async () => {
     const ctx = buildCtx({ mergeId: "mg-1", },);
-    handler = async () => Response.json({ error: { message: "not found", }, }, { status: 404, },);
+    handler = async () => Response.json({ error: "not found", code: "not_found", }, { status: 404, },);
     await chatBranchMerge.continueFromMerge!.call(ctx as never,);
     expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
   });
@@ -332,7 +332,7 @@ describeOrSkip("chatBranchMerge — confirm and continue", () => {
 
 describeOrSkip("merge helpers", () => {
   test("mergeErrorMessage extracts message from error response", async () => {
-    const res = Response.json({ error: { message: "bad merge", }, }, { status: 400, },);
+    const res = Response.json({ error: "bad merge", code: "validation_error", }, { status: 400, },);
     const msg = await mergeErrorMessage(res,);
     expect(msg,).toBe("bad merge",);
   });
@@ -383,10 +383,10 @@ describeOrSkip("merge API helpers", () => {
 
   test("initiateMergeApi returns null on failure", async () => {
     const ctx = buildCtx();
-    handler = async () => Response.json({ error: { message: "bad", }, }, { status: 400, },);
+    handler = async () => Response.json({ error: "bad", code: "validation_error", }, { status: 400, },);
     const result = await initiateMergeApi(ctx as never, { mode: "combined", sources: SOURCES, },);
     expect(result,).toBeNull();
-    expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
+    expect(ctx.toasts.some((t,) => t.type === "error" && t.message === "bad"),).toBe(true,);
   });
 
   test("initiateMergeApi returns null with fewer than 2 sources", async () => {
@@ -415,10 +415,10 @@ describeOrSkip("merge API helpers", () => {
 
   test("loadPreviewApi returns null on failure", async () => {
     const ctx = buildCtx();
-    handler = async () => Response.json({ error: { message: "bad", }, }, { status: 500, },);
+    handler = async () => Response.json({ error: "bad", code: "validation_error", }, { status: 500, },);
     const result = await loadPreviewApi(ctx as never, { mergeId: "mg-1", },);
     expect(result,).toBeNull();
-    expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
+    expect(ctx.toasts.some((t,) => t.type === "error" && t.message === "bad"),).toBe(true,);
   });
 
   test("confirmMergeApi returns result on success", async () => {
@@ -434,10 +434,10 @@ describeOrSkip("merge API helpers", () => {
 
   test("confirmMergeApi returns null on failure", async () => {
     const ctx = buildCtx();
-    handler = async () => Response.json({ error: { message: "conflict", }, }, { status: 409, },);
+    handler = async () => Response.json({ error: "conflict", code: "merge_conflict", }, { status: 409, },);
     const result = await confirmMergeApi(ctx as never, { mergeId: "mg-1", branchName: "Merged", activate: true, },);
     expect(result,).toBeNull();
-    expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
+    expect(ctx.toasts.some((t,) => t.type === "error" && t.message === "conflict"),).toBe(true,);
   });
 
   test("continueFromMergeApi returns result on success", async () => {
@@ -451,10 +451,10 @@ describeOrSkip("merge API helpers", () => {
 
   test("continueFromMergeApi returns null on failure", async () => {
     const ctx = buildCtx();
-    handler = async () => Response.json({ error: { message: "not found", }, }, { status: 404, },);
+    handler = async () => Response.json({ error: "not found", code: "not_found", }, { status: 404, },);
     const result = await continueFromMergeApi(ctx as never, { mergeId: "mg-1", },);
     expect(result,).toBeNull();
-    expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
+    expect(ctx.toasts.some((t,) => t.type === "error" && t.message === "not found"),).toBe(true,);
   });
 },);
 
@@ -481,7 +481,7 @@ describeOrSkip("chatBranchMerge — preview", () => {
 
   test("loadPreview toasts on failure", async () => {
     const ctx = buildCtx({ mergeId: "mg-1", },);
-    handler = async () => Response.json({ error: { message: "bad", }, }, { status: 500, },);
+    handler = async () => Response.json({ error: "bad", code: "validation_error", }, { status: 500, },);
     await chatBranchMerge.loadPreview!.call(ctx as never,);
     expect(ctx.toasts.some((t,) => t.type === "error"),).toBe(true,);
     expect(ctx.mergePreviewLoading,).toBe(false,);

@@ -7,6 +7,7 @@
  * validator both work off the spec tables in `entity-patch-spec.ts`.
  */
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { toNumberOr, } from "../../utils/parse-number";
 
 /** Value shapes a patch field may carry. */
 export type PatchFieldType = "string" | "number" | "boolean" | "json-array" | "json-object";
@@ -91,7 +92,7 @@ export function parseEntityPatch(input: string, spec: PatchSpec, label: string,)
     }
 
     if (field.type === "number") {
-      const num = Number(value,);
+      const num = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(num,)) {
         return { ok: false, error: `Field "${key}" expects a number, got "${value}".`, };
       }

@@ -1,0 +1,41 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Mood Editing (GM/Admin only) -->
+<template x-if="_moodCanEdit">
+  <div class="form-group">
+    <label
+      class="form-label"
+      for="mood-happiness-slider"
+      x-text="t('chatSettings.moodHappiness', { value: _mood?.happiness ?? 50 })"
+    >
+    </label>
+    <input
+      type="range"
+      id="mood-happiness-slider"
+      min="0"
+      max="100"
+      x-model.number="_moodSliderValue"
+      @input="updateMoodHappiness(_moodSliderValue)"
+      data-testid="mood-happiness-slider"
+    />
+    <div style="display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-secondary)">
+      <span x-text="t('chatSettings.moodMiserable')"></span>
+      <span x-text="t('chatSettings.moodNeutral')"></span>
+      <span x-text="t('chatSettings.moodEcstatic')"></span>
+    </div>
+    <!--
+      x-show still evaluates the bindings while _mood is null (no mood
+      record yet), so the reads must be null-safe.
+    -->
+    <div x-show="_mood" style="margin-top: var(--space-2)">
+      <span x-text="_getMoodEmoji(_mood?.currentMood ?? 'neutral')" style="font-size: 20px"></span>
+      <span x-text="_mood?.currentMood ?? ''" style="margin-left: var(--space-2)"></span>
+    </div>
+    <small
+      style="color: var(--text-secondary); display: block; margin-top: var(--space-2)"
+      x-text="t('chatSettings.moodHint')"
+    >
+    </small>
+  </div>
+</template>

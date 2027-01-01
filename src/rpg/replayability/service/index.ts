@@ -14,6 +14,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
+import type { ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { completePlaythrough as completePlaythroughDispatch, } from "./endings";
 import {
   getMetaProgression as getMetaProgressionDispatch,
@@ -75,10 +76,15 @@ export class ReplayabilityService {
    * Get all playthroughs for a player
    * @param playerId
    * @param worldId
+   * @param opts - Optional limit/offset window.
    * @returns the player's playthroughs, world-scoped when one is given
    */
-  async getPlayerPlaythroughs(playerId: string, worldId?: string,): Promise<Playthrough[]> {
-    return getPlayerPlaythroughsDispatch(this.db, playerId, worldId,);
+  async getPlayerPlaythroughs(
+    playerId: string,
+    worldId?: string,
+    opts?: ListWindowOpts,
+  ): Promise<Playthrough[]> {
+    return getPlayerPlaythroughsDispatch(this.db, playerId, worldId, opts,);
   }
 
   /**

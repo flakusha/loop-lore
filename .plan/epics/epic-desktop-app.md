@@ -6,8 +6,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** Not Started
-**Status Note:** Not Started
+**Status:** Wontfix
+**Status Note:** Wontfix — operator-approved D2 2026-12-13: closed with `epic-transport-expansion`; its WS/WT channel dependency is redirected to Bun.serve + SSE/poll. Reopen under a Bun.serve-native realtime design if still wanted.
 **Priority:** Low
 **Effort:** High
 **Type:** Feature Epic

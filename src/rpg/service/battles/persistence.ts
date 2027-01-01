@@ -12,6 +12,9 @@ import {
   BattleStatus,
   type BattleWithRoster,
 } from "./types.js";
+
+import { BATTLE_PROSE_BUDGET, } from "./summary.js";
+
 /**
  * @param deps
  * @param chatId
@@ -86,6 +89,7 @@ export async function requireActiveBattle(
  * @param combatants
  * @param logEntries
  * @param status
+ * @param readUpdatedAt - The `updated_at` of the battle row the action was computed from; a concurrent write since that read makes this update a no-op that throws.
  * @throws {Error} When roster/log serialization fails or the battle was concurrently modified.
  * @returns {Promise<void>}
  */
@@ -97,6 +101,7 @@ export async function persistBattle(
   combatants: Combatant[],
   logEntries: CombatAction[],
   status: BattleStatus,
+  readUpdatedAt: string,
 ): Promise<void> {
   const serializedRoster = safeJsonStringify(combatants,);
   if (!serializedRoster.ok) {
@@ -123,11 +128,41 @@ export async function persistBattle(
     },)
     .where("id", "=", battleId,)
     .where("status", "=", BattleStatus.Active,)
+    // Optimistic concurrency: the write must land on the same snapshot the
+    // action was computed from, not just on any still-active row.
+    .where("updated_at", "=", readUpdatedAt,)
     .executeTakeFirst();
 
   if (Number(result.numUpdatedRows ?? 0,) === 0) {
     throw new Error(`Battle ${battleId} is no longer active (concurrent modification)`,);
   }
+}
+
+/**
+ * Persist accepted prose on a battle so later reads serve it without a model
+ * call. Empty/whitespace prose is ignored; long prose is truncated to the
+ * prose budget.
+ * @param deps - Service dependencies
+ * @param battleId - Battle to attach the prose to
+ * @param prose - Raw prose from the model or a previous summary
+ */
+export async function persistBattleProse(
+  deps: RpgServiceDeps,
+  battleId: string,
+  prose: string | null | undefined,
+): Promise<void> {
+  const text = typeof prose === "string" ? prose.replaceAll("```", "",).trim() : "";
+  if (text === "") { return; }
+
+  const bounded = text.length > BATTLE_PROSE_BUDGET.maxProseChars
+    ? text.slice(0, BATTLE_PROSE_BUDGET.maxProseChars,).trimEnd()
+    : text;
+
+  await deps.database
+    .updateTable("battles",)
+    .set({ prose: bounded, },)
+    .where("id", "=", battleId,)
+    .execute();
 }
 
 /**
@@ -158,5 +193,6 @@ function materialize(row: BattleRow,): BattleWithRoster {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     endedAt: row.ended_at,
+    prose: row.prose ?? null,
   };
 }

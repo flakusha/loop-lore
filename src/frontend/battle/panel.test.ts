@@ -198,6 +198,47 @@ describe("mountBattlePanel", () => {
     expect(overlay.children[0]!.innerHTML,).toContain("Round 2",);
   });
 
+  const terminalLog = [
+    { type: "attack", damage: 8, critical: false, description: "Alice strikes the orc.", },
+    { type: "heal", damage: 3, critical: false, description: "Alice recovers.", },
+  ];
+
+  const terminalSummary = {
+    battleId: "b1",
+    over: true,
+    winner: "player" as const,
+    rounds: 2,
+    survivors: ["Alice",],
+    fallen: ["Orc Grunt",],
+    lines: ["**Combat over - the party win!**", "Rounds: 2",],
+  };
+
+  it("keeps the always-visible log while the battle is active", () => {
+    const { container, } = mountBattle(view({ log: terminalLog, },),);
+    const overlay = container.children[1]!;
+    expect(overlay.children.some((el,) => el.className === "battle-log"),).toBe(true,);
+    expect(overlay.children.some((el,) => el.className === "battle-end-card"),).toBe(false,);
+  });
+
+  it("folds the terminal log into the end card instead of repeating it", () => {
+    const { container, } = mountBattle(
+      view({ status: "completed", log: terminalLog, summary: terminalSummary, },),
+    );
+
+    const overlay = container.children[1]!;
+    expect(overlay.children.some((el,) => el.className === "battle-log"),).toBe(false,);
+    const card = overlay.children.find((el,) => el.className === "battle-end-card")!;
+    const details = card.children.find((el,) => el.className === "battle-end-card-log")!;
+    expect(details.children[0]!.textContent,).toBe("Battle log (2)",);
+    expect(details.children[1]!.children,).toHaveLength(2,);
+  });
+
+  it("keeps the log visible for a terminal battle without a summary", () => {
+    const { container, } = mountBattle(view({ status: "completed", log: terminalLog, },),);
+    const overlay = container.children[1]!;
+    expect(overlay.children.some((el,) => el.className === "battle-log"),).toBe(true,);
+  });
+
   it("omits the turn-order strip once the battle is no longer active", () => {
     const { container, } = mountBattle(view({ status: "completed", },),);
     const overlay = container.children[1]!;

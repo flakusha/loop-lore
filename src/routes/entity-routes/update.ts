@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
+import { Elysia, t, } from "elysia";
 import { notFound, } from "../../validation/middleware";
-import { EntityUpdateBody, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { EntityUpdateBody, ErrorResponse, } from "../../validation/schemas";
 import { jsonError, jsonResponse, } from "../http-utils";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
 import { buildUpdateValues, } from "./helpers";
 import type { EntityConfig, } from "./types";
@@ -19,7 +18,7 @@ import type { EntityConfig, } from "./types";
  * @param prefix
  * @returns Elysia plugin serving the entity update endpoint.
  */
-export function updateRoutes(config: EntityConfig, opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function updateRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const { withIdPath, parentParam, } = entityPaths(config, prefix,);
 
   return new Elysia({ name: `${config.entityPath}-update`, },)
@@ -79,9 +78,10 @@ export function updateRoutes(config: EntityConfig, opts: { database: Db; config:
       {
         body: EntityUpdateBody,
         response: {
-          200: SuccessResponse,
+          200: t.Any(),
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: `Update ${config.entityName}`,

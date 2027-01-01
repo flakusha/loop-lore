@@ -17,6 +17,7 @@ export const sdCppMeta = {
       description: "Path to .safetensors model",
     },
     port: { type: "integer", description: "sd-server port", },
+    binaryPath: { type: "string", description: "Explicit path to sd-server; wins over PATH and must exist", },
     llmPath: {
       type: "string",
       description: "LLM text encoder GGUF. Needed for most diffusion models.",

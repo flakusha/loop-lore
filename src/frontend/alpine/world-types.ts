@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 310
+// size-allow: 316
+// Cohesive world-feature wire types shared by the TUI/frontend contract.
 
 import type {
   PartyStatus,
@@ -87,16 +88,32 @@ export interface WorldEditState {
   }[];
   instancesLoaded: boolean;
   loadingInstances: boolean;
+  instancesError: string;
   placeLocationId: string;
   placeQuantity: string;
   worldId: string | null;
   invites: WorldInviteRow[];
   loadingInvites: boolean;
   invitesLoaded: boolean;
+  invitesError: string;
   newInviteMaxUses: string;
   showInviteForm: boolean;
   init(): void;
   saveWorld(): Promise<void>;
+  locationsError: string;
+  _locationsLoadToken: number;
+  selectedLocationIds: string[];
+  selectionAnchor: string | null;
+  confirmBulkDeleteLocations: boolean;
+  bulkDeleting: boolean;
+  bulkReparenting: boolean;
+  reparentTargetId: string;
+  toggleLocationSelection(locId: string, shiftKey?: boolean,): void;
+  selectAllLocations(): void;
+  clearLocationSelection(): void;
+  bulkLocationAction(path: string, payload: Record<string, unknown>, successMessage: string,): Promise<void>;
+  bulkDeleteLocations(): Promise<void>;
+  bulkReparentLocations(): Promise<void>;
   loadLocations(): Promise<void>;
   addLocation(): Promise<void>;
   deleteLocation(locId: string,): Promise<void>;
@@ -179,6 +196,15 @@ export interface WorldChatLite {
   name: string;
   current_location_id: string | null;
   location_name: string | null;
+}
+
+/** One node of GET /worlds/:worldId/locations/:locId/path (root-first, self last). */
+export interface LocationPathNode {
+  id: string;
+  parent_location_id: string | null;
+  path: string;
+  depth: number;
+  name?: string;
 }
 
 /** GET /worlds/:worldId/npcs-at/:locationId row. */
@@ -278,6 +304,8 @@ export interface WorldPageState {
   detailLoading: boolean;
   detailError: boolean;
   detailNpcs: NpcPresent[];
+  /** Ancestor names (root-first) from the /path feed; empty when unavailable. */
+  detailPath: string[];
   showItems: boolean;
   readonly detailHazards: string[];
   readonly detailItems: string[];
@@ -317,6 +345,7 @@ export interface WorldPageState {
   readonly loreGroups: { constant: WorldLoreEntry[]; enabled: WorldLoreEntry[]; disabled: WorldLoreEntry[] };
   selectLocation(id: string,): Promise<void>;
   loadLocationDetail(id: string,): Promise<void>;
+  loadLocationPath(id: string,): Promise<string[]>;
 
   // ── quick actions (location-actions.ts) ──
   worldChats: WorldChatLite[];

@@ -14,51 +14,23 @@
  * All routes are world-scoped and gated via `requireWorldOwner`.
  */
 import { Elysia, t, } from "elysia";
-import { MonsterAlignment, MonsterCategory, MonsterDifficulty, MonsterSize, } from "../../db/enums-story";
 import {
   despawnExpired,
   listMonstersAtLocation,
   listMonsterTemplates,
+  LocationWorldMismatchError,
   registerMonsterTemplate,
   rollMonsterLoot,
   spawnMonster,
 } from "../../rpg/bestiary";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
+import { bestiaryAdminRoutes, } from "./bestiary-admin";
+import { spawnBody, templateBody, worldParams, } from "./bestiary-schemas";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
-
-const lootEntrySchema = t.Object({
-  itemId: t.String(),
-  chance: t.Number({ minimum: 0, maximum: 1, },),
-  quantity: t.Optional(t.Integer({ minimum: 1, },),),
-},);
-
-const templateBody = t.Object({
-  name: t.String({ minLength: 1, },),
-  category: t.Enum(MonsterCategory,),
-  subcategory: t.Optional(t.Union([t.String(), t.Null(),],),),
-  size: t.Optional(t.Enum(MonsterSize,),),
-  alignment: t.Optional(t.Enum(MonsterAlignment,),),
-  difficulty: t.Optional(t.Enum(MonsterDifficulty,),),
-  stats: t.Optional(t.Record(t.String(), t.Number(),),),
-  lootTable: t.Optional(t.Array(lootEntrySchema,),),
-  territorial: t.Optional(t.Boolean(),),
-  nocturnal: t.Optional(t.Boolean(),),
-  packSize: t.Optional(t.Integer({ minimum: 1, },),),
-  behavior: t.Optional(t.Record(t.String(), t.Number(),),),
-},);
-
-const spawnBody = t.Object({
-  locationId: t.String(),
-  templateId: t.String(),
-  territory: t.Object({ centerX: t.Number(), centerY: t.Number(), radius: t.Number({ minimum: 0, },), },),
-  despawnAt: t.Optional(t.Union([t.String(), t.Null(),],),),
-  rngSeed: t.Optional(t.Integer(),),
-},);
-
-const worldParams = t.Object({ worldId: t.String(), },);
 
 /**
  * @param root0
@@ -66,25 +38,29 @@ const worldParams = t.Object({ worldId: t.String(), },);
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
+export function bestiaryRoutes({ database, config, }: HandlerOpts, prefix = "/api",): Elysia {
   const R = `${prefix}/rpg/bestiary`;
 
   return new Elysia({ name: "rpg-bestiary", },)
     // ── List the bestiary ──────────────────────────────────
-    .get(`${R}/worlds/:worldId/monsters`, async (ctx: any,) => {
+    .get(`${R}/worlds/:worldId/monsters`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse(await listMonsterTemplates({ db: database, worldId: ctx.params.worldId, },),);
       } catch (error) {
-        log().error("Failed to list monster templates", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to list monster templates", error,);
       }
     }, {
       params: worldParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List monster templates",
         description: "List a world's bestiary entries plus the global ones.",
@@ -92,10 +68,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Register a template ────────────────────────────────
-    .post(`${R}/worlds/:worldId/monsters`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/monsters`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const template = await registerMonsterTemplate({
@@ -109,13 +85,18 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
 
         return jsonResponse(template,);
       } catch (error) {
-        log().error("Failed to register monster template", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to register monster template", error,);
       }
     }, {
       params: worldParams,
       body: templateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Register a monster template",
         description: "Add a bestiary entry scoped to a world.",
@@ -123,10 +104,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Monsters at a location ────────────────────────────
-    .get(`${R}/worlds/:worldId/locations/:locationId/monsters`, async (ctx: any,) => {
+    .get(`${R}/worlds/:worldId/locations/:locationId/monsters`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse(
@@ -137,12 +118,16 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
           },),
         );
       } catch (error) {
-        log().error("Failed to list monsters at location", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to list monsters at location", error,);
       }
     }, {
       params: t.Object({ worldId: t.String(), locationId: t.String(), },),
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "List monsters at a location",
         description: "List the spawns standing at a location with their templates resolved.",
@@ -150,10 +135,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Spawn a monster ───────────────────────────────────
-    .post(`${R}/worlds/:worldId/spawns`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/spawns`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const body = ctx.body as {
@@ -192,13 +177,20 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
 
         return jsonResponse({ spawn, loot, },);
       } catch (error) {
-        log().error("Failed to spawn monster", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        if (error instanceof LocationWorldMismatchError) { return notFoundResponse("Location",); }
+
+        return internalError(log(), "Failed to spawn monster", error,);
       }
     }, {
       params: worldParams,
       body: spawnBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Spawn a monster",
         description: "Place a template at a location with a territorial radius; optionally roll its loot from a seed.",
@@ -206,24 +198,31 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Sweep expired spawns ──────────────────────────────
-    .post(`${R}/worlds/:worldId/despawn-expired`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/despawn-expired`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
-        return jsonResponse({ despawned: await despawnExpired({ db: database, now: new Date(), },), },);
+        return jsonResponse({
+          despawned: await despawnExpired({ db: database, worldId: ctx.params.worldId, now: new Date(), },),
+        },);
       } catch (error) {
-        log().error("Failed to despawn expired monsters", error instanceof Error ? error : undefined,);
-        return jsonError("Internal server error", 500,);
+        return internalError(log(), "Failed to despawn expired monsters", error,);
       }
     }, {
       params: worldParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        422: ErrorResponse,
+      },
       detail: {
         summary: "Despawn expired monsters",
         description: "Remove every spawn whose despawn time has passed.",
         tags: ["RPG", "Bestiary",],
       },
-    },);
+    },)
+    .use(bestiaryAdminRoutes({ database, config, }, prefix,),);
 }

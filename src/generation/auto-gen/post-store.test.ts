@@ -64,12 +64,12 @@ const { applyPostStoreEffects, } = await import("./post-store");
  * Build a GenDeps stub that records calls to the post-store finalize
  * pipeline (completeGeneration, buffer.append, buffer.signalDone,
  * scheduleBufferCleanup).
- * @param appendCalls captured `kind:payloadLen` entries
+ * @param appendCalls captured buffer append calls (kind, payload, text)
  * @param signalDone counter mutated on each call
  * @param scheduleCalls captured chatIds
  */
 function makeDeps(
-  appendCalls: string[],
+  appendCalls: { kind: string; payload: string; text?: string }[],
   signalDone: { count: number },
   scheduleCalls: string[],
 ): GenDeps {
@@ -78,8 +78,9 @@ function makeDeps(
       async (_opts: CompleteGenerationOpts,) => {/* noop */},
     ) as unknown as GenDeps["completeGeneration"],
     getOrCreateBuffer: () => ({
-      append: (kind: string, payload: string,) => {
-        appendCalls.push(`${kind}:${payload.length}`,);
+      append: (kind: string, payload: { html: string; text?: string },) => {
+        appendCalls.push({ kind, payload: payload.html, text: payload.text, },);
+        return appendCalls.length - 1;
       },
       signalDone: () => {
         signalDone.count += 1;
@@ -103,7 +104,7 @@ describeOrSkipStrict("applyPostStoreEffects — hallucination guard failure must
   test(
     "detectHallucinations throwing does NOT prevent completeGeneration / buffer append / signalDone",
     async () => {
-      const appendCalls: string[] = [];
+      const appendCalls: { kind: string; payload: string; text?: string }[] = [];
       const signalDone = { count: 0, };
       const scheduleCalls: string[] = [];
       const d = makeDeps(appendCalls, signalDone, scheduleCalls,);
@@ -148,9 +149,48 @@ describeOrSkipStrict("applyPostStoreEffects — hallucination guard failure must
   );
 
   test(
+    "final stream-update append carries the raw markdown text alongside html",
+    async () => {
+      const appendCalls: { kind: string; payload: string; text?: string }[] = [];
+      const signalDone = { count: 0, };
+      const scheduleCalls: string[] = [];
+      const d = makeDeps(appendCalls, signalDone, scheduleCalls,);
+
+      await applyPostStoreEffects({
+        d,
+        database: db,
+        config: {} as never,
+        chatId: "chat-test-md",
+        userId: "user-1",
+        actorId: "actor-1",
+        actorName: "Actor One",
+        characterId: "actor-1",
+        messageId: "msg-md",
+        content: "Raw **markdown** body.",
+        thinking: undefined,
+        tokenUsage: { promptTokens: 1, completionTokens: 2, totalTokens: 3, },
+        finishReason: "stop",
+        moodShiftDelta: undefined,
+        worldId: null,
+        attemptId: "attempt-md",
+        resolvedModel: "m",
+        resolvedProviderName: "p",
+        isGroupChat: false,
+        cascadeDepth: 0,
+      },);
+
+      const updates = appendCalls.filter((call,) => call.kind === "stream-update");
+      expect(updates.length,).toBeGreaterThan(0,);
+      expect(updates.at(-1,)?.text,).toBe("Raw **markdown** body.",);
+      expect(updates.at(-1,)?.payload,).toContain("Raw **markdown** body.",);
+    },
+    10000,
+  );
+
+  test(
     "moodShiftDelta failure also does not strand the message",
     async () => {
-      const appendCalls: string[] = [];
+      const appendCalls: { kind: string; payload: string; text?: string }[] = [];
       const signalDone = { count: 0, };
       const scheduleCalls: string[] = [];
       const d = makeDeps(appendCalls, signalDone, scheduleCalls,);

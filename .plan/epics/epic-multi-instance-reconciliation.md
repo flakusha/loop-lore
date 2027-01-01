@@ -225,6 +225,7 @@ process.on("SIGTERM", async () => {
 
 ## Related Epics
 
+- `epic-restart-recovery.md` — boot sweeps assume one writer; owner-scoping handover lives here
 - **Epic 25 (Deployment Topologies)** — this epic's migration-leadership / drift guards gate the multi-instance topologies D/E.
 - **Epic 27 (Data Integrity & ACID)** — backend-selection guards complement this epic; sequenced together after Epic 26 (order 26 → 27 → 25).
 - **Epic Testing & QA** — migration-leader + drift integration tests live under its QA umbrella.

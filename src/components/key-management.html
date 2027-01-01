@@ -47,9 +47,9 @@
           <div class="font-medium" x-text="key.name"></div>
           <div class="text-xs text-gray-500 space-x-3">
             <span x-text="'ID: ' + key.id.slice(0, 8) + '...'"></span>
-            <span x-text="'Created: ' + formatDate(key.createdAt)"></span>
+            <span x-text="t('keys.createdLabel') + formatDate(key.createdAt)"></span>
             <template x-if="key.expiresAt">
-              <span x-text="'Expires: ' + formatDate(key.expiresAt)"></span>
+              <span x-text="t('keys.expiresLabel') + formatDate(key.expiresAt)"></span>
             </template>
           </div>
         </div>

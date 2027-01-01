@@ -10,6 +10,7 @@
  * spreads these methods into the panel mixin.
  */
 import { LEVEL_XP, MAX_LEVEL, } from "../../rpg/crafting/professions/progression";
+import { clamp, } from "../../utils";
 
 import type { ProfessionView, } from "./types";
 
@@ -35,5 +36,5 @@ export function xpProgress(profession: Pick<ProfessionView, "level" | "experienc
     return 1;
   }
 
-  return Math.min(1, Math.max(0, (profession.experience % LEVEL_XP) / LEVEL_XP,),);
+  return clamp((profession.experience % LEVEL_XP) / LEVEL_XP, 0, 1,);
 }

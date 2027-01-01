@@ -9,6 +9,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { TurnStatus, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -132,6 +133,31 @@ describe("storyTurnsRoutes — pagination", () => {
     const res = await app.handle(new Request("http://localhost/api/chats/" + CHAT + "/story-turns",),);
 
     expect(res.status,).toBe(200,);
+  });
+
+  test("filters listed turns by status", async () => {
+    const escalatedId = crypto.randomUUID();
+    await insertStoryTurns(db, CHAT, 99, ACTOR, "narration", "escalated prompt", {
+      id: escalatedId,
+      status: TurnStatus.Escalated,
+    },);
+
+    const app = makeApp(USER,);
+
+    const escalated = await app.handle(
+      new Request("http://localhost/api/chats/" + CHAT + "/story-turns?status=escalated",),
+    );
+
+    expect(escalated.status,).toBe(200,);
+    const body = await escalated.json() as { data: { id: string }[]; pagination: { total: number } };
+    expect(body.data.map((row,) => row.id),).toEqual([escalatedId,],);
+    expect(body.pagination.total,).toBe(1,);
+
+    const invalid = await app.handle(
+      new Request("http://localhost/api/chats/" + CHAT + "/story-turns?status=bogus",),
+    );
+
+    expect(invalid.status,).toBe(400,);
   });
 
   test("unauthorized request gets a proper 404 envelope, not a handler TypeError", async () => {

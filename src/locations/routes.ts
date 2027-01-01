@@ -20,8 +20,32 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db";
 import type { TransportKind, } from "../db/enums-story/world";
+import { TaggedError, } from "../errors/tagged";
 import { jsonStringifyOr, } from "../utils";
 import type { TravelRouteStopRow, } from "../validation/schemas/travel-wire";
+
+/** Machine-readable reason for a travel-route-domain rejection. */
+export type TravelRouteErrorTag =
+  | "travel-route-not-found"
+  | "location-not-found"
+  | "cross-world-stop"
+  | "invalid-transport";
+
+/**
+ * Raised by {@link TravelRouteService} for expected business denials:
+ * `travel-route-not-found`/`location-not-found` map to HTTP 404,
+ * `cross-world-stop`/`invalid-transport` to 400.
+ */
+export class TravelRouteError extends TaggedError<TravelRouteErrorTag> {
+  /** @param tag - why the operation was rejected */
+  constructor(
+    public override readonly tag: TravelRouteErrorTag,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options,);
+  }
+}
 
 export interface CreateTravelRouteInput {
   worldId: string;
@@ -66,7 +90,7 @@ export class TravelRouteService {
   /**
    * @param input - the route, the location to stop at, and its order/dwell
    * @returns the new stop row's id
-   * @throws {Error} If the route or location is missing or cross-world.
+   * @throws {TravelRouteError} If the route or location is missing or cross-world.
    */
   async addStop(input: AddStopInput,): Promise<string> {
     // Validate route scope: the location must be in the same world as the route.
@@ -76,16 +100,16 @@ export class TravelRouteService {
       .select("world_id",)
       .executeTakeFirst();
 
-    if (!route) { throw new Error("travel route not found",); }
+    if (!route) { throw new TravelRouteError("travel-route-not-found", "travel route not found",); }
     const loc = await this.db
       .selectFrom("locations",)
       .where("id", "=", input.locationId,)
       .select("world_id",)
       .executeTakeFirst();
 
-    if (!loc) { throw new Error("location not found",); }
+    if (!loc) { throw new TravelRouteError("location-not-found", "location not found",); }
     if (loc.world_id !== route.world_id) {
-      throw new Error("cross-world stop rejected",);
+      throw new TravelRouteError("cross-world-stop", "cross-world stop rejected",);
     }
 
     const id = randomUUID();
@@ -118,7 +142,7 @@ export class TravelRouteService {
   /**
    * @param locationId - the transport to put on the route
    * @param routeId - the route it should follow
-   * @throws {Error} If the route/location is missing, cross-world, or the location is not a moving transport.
+   * @throws {TravelRouteError} If the route/location is missing, cross-world, or the location is not a moving transport.
    */
   async attachTransport(locationId: string, routeId: string,): Promise<void> {
     const route = await this.db
@@ -127,25 +151,41 @@ export class TravelRouteService {
       .select("world_id",)
       .executeTakeFirst();
 
-    if (!route) { throw new Error("travel route not found",); }
+    if (!route) { throw new TravelRouteError("travel-route-not-found", "travel route not found",); }
     const loc = await this.db
       .selectFrom("locations",)
       .where("id", "=", locationId,)
       .select(["world_id", "kind", "mobility_mode",],)
       .executeTakeFirst();
 
-    if (!loc) { throw new Error("location not found",); }
-    if (loc.world_id !== route.world_id) { throw new Error("cross-world attach rejected",); }
-    if (loc.kind !== "transport") { throw new Error("location kind must be 'transport' to attach",); }
-    if (loc.mobility_mode === "static") { throw new Error("transport must not be static",); }
+    if (!loc) { throw new TravelRouteError("location-not-found", "location not found",); }
+    if (loc.world_id !== route.world_id) {
+      throw new TravelRouteError("cross-world-stop", "cross-world attach rejected",);
+    }
+
+    if (loc.kind !== "transport") {
+      throw new TravelRouteError("invalid-transport", "location kind must be 'transport' to attach",);
+    }
+
+    if (loc.mobility_mode === "static") {
+      throw new TravelRouteError("invalid-transport", "transport must not be static",);
+    }
+
     await this.db.updateTable("locations",).where("id", "=", locationId,).set({
       current_route_id: routeId,
       travel_progress: 0,
     } as never,).execute();
   }
 
-  async detachTransport(locationId: string, _routeId?: string,): Promise<void> {
-    await this.db.updateTable("locations",).where("id", "=", locationId,).set({
+  async detachTransport(locationId: string, routeId?: string,): Promise<void> {
+    // Scoped detach: only clear when the location is actually on this route,
+    // so a route id from another context cannot clear an unrelated binding.
+    let query = this.db.updateTable("locations",).where("id", "=", locationId,);
+    if (routeId !== undefined) {
+      query = query.where("current_route_id", "=", routeId,);
+    }
+
+    await query.set({
       current_route_id: null,
       travel_progress: 0,
     } as never,).execute();

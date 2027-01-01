@@ -27,7 +27,7 @@ import {
 } from "../../chat/scheduled";
 import type { DB, } from "../../db/schema";
 import { notFound, } from "../../validation/middleware";
-import { ChatIdParams, } from "../../validation/schemas";
+import { ChatIdParams, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonResponse, } from "../http-utils";
 import { requireChatAccess, requireUser, respond, scheduledError, withChat, } from "./guards";
 
@@ -66,6 +66,12 @@ export function scheduledRoutes(opts: ScheduledRouteOpts, prefix = "/api",) {
       {
         params: ChatIdParams,
         body: t.Object({ body: t.String(), sendAt: t.String(), },),
+        response: {
+          201: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
         detail: {
           summary: "Schedule a message",
           description: "Park a message body for delivery at a future instant.",
@@ -81,6 +87,11 @@ export function scheduledRoutes(opts: ScheduledRouteOpts, prefix = "/api",) {
       },),
       {
         params: ChatIdParams,
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
         detail: {
           summary: "List scheduled messages",
           description: "List every parked message in a chat, soonest first.",
@@ -106,6 +117,11 @@ export function scheduledRoutes(opts: ScheduledRouteOpts, prefix = "/api",) {
       },),
       {
         params: cancelParams,
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
         detail: {
           summary: "Cancel a scheduled message",
           description: "Cancel a parked message in this chat. Only its author can cancel it.",
@@ -142,6 +158,12 @@ export function scheduledRoutes(opts: ScheduledRouteOpts, prefix = "/api",) {
       },
       {
         body: t.Object({ messageId: t.String(), remindAt: t.String(), },),
+        response: {
+          201: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
         detail: {
           summary: "Create a message reminder",
           description: "Arm a reminder that notifies the caller about a message at a future instant.",
@@ -158,6 +180,10 @@ export function scheduledRoutes(opts: ScheduledRouteOpts, prefix = "/api",) {
         return jsonResponse(await listReminders(database, auth.userId,),);
       },
       {
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+        },
         detail: {
           summary: "List message reminders",
           description: "List the authenticated user's pending reminders, soonest first.",
@@ -180,6 +206,11 @@ export function scheduledRoutes(opts: ScheduledRouteOpts, prefix = "/api",) {
       },
       {
         params: t.Object({ id: t.String(), },),
+        response: {
+          200: SuccessResponse,
+          401: ErrorResponse,
+          404: ErrorResponse,
+        },
         detail: {
           summary: "Cancel a message reminder",
           description: "Cancel one of the authenticated user's pending reminders.",

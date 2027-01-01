@@ -12,7 +12,7 @@ import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { cancelGenerationByChat, } from "../../generation/cancellation-manager";
-import { DEFAULT_CONTEXT_WINDOW, } from "../../generation/context-window-config";
+import { isUsableContextBudget, resolveContextBudget, } from "../../generation/context-window-config";
 import { isValidRegenStyle, type RegenStyle, } from "../../generation/smart-regen";
 import { getLogger, } from "../../logger";
 import { can, } from "../../users/permissions";
@@ -93,30 +93,34 @@ export async function handleGetContext(
     return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, code: ErrorCode.NotFound, },);
   }
 
-  // Resolve the context budget: per-chat override → model capability registry
-  // → default. The chat's active model is the provider/model recorded on its
-  // most recent generated message; the registry (auto-populated on provider
-  // rescan) supplies its context window size.
-  let maxTokens = chat.context_max_tokens ?? null;
-  const activeMessage = await database
-    .selectFrom("messages",)
-    .select(["provider", "model_id",],)
-    .where("chat_id", "=", chatId,)
-    .orderBy("created_at", "desc",)
-    .limit(1,)
-    .executeTakeFirst();
+  // Resolve the context budget through the same precedence generation uses
+  // (explicit > chat setting > model capability registry > default). The
+  // chat's active model is the provider/model recorded on its most recent
+  // generated message; the registry (auto-populated on provider rescan)
+  // supplies its context window size.
+  let registryBudget: number | null = null;
+  if (!isUsableContextBudget(chat.context_max_tokens,)) {
+    const activeMessage = await database
+      .selectFrom("messages",)
+      .select(["provider", "model_id",],)
+      .where("chat_id", "=", chatId,)
+      .orderBy("created_at", "desc",)
+      .limit(1,)
+      .executeTakeFirst();
 
-  if (maxTokens === null && activeMessage?.provider && activeMessage.model_id) {
-    maxTokens = await getContextWindowForModel(
-      database,
-      activeMessage.provider,
-      activeMessage.model_id,
-    );
+    if (activeMessage?.provider && activeMessage.model_id) {
+      registryBudget = await getContextWindowForModel(
+        database,
+        activeMessage.provider,
+        activeMessage.model_id,
+      );
+    }
   }
 
-  if (maxTokens === null || maxTokens <= 0) {
-    maxTokens = DEFAULT_CONTEXT_WINDOW.maxContextTokens;
-  }
+  const maxTokens = resolveContextBudget({
+    chatMaxTokens: chat.context_max_tokens,
+    registryMaxTokens: registryBudget,
+  },);
 
   // Derive the actor for prompt assembly: an actor participant that is not the
   // requesting user (the user is the persona/assistant side of the chat).

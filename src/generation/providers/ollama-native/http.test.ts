@@ -119,6 +119,17 @@ describe("buildBody", () => {
     expect(body.options,).toEqual({ temperature: 0.5, num_predict: 100, },);
   });
 
+  test("maps reasoningEffort to think and omits it when unset", () => {
+    const body = buildBody(
+      state,
+      req({ params: { reasoningEffort: "high", }, },),
+      false,
+    );
+
+    expect(body.think,).toBe("high",);
+    expect(buildBody(state, req(), false,).think,).toBeUndefined();
+  });
+
   test("sets stream flag", () => {
     const body = buildBody(state, req(), true,);
     expect(body.stream,).toBe(true,);

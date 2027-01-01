@@ -1,6 +1,9 @@
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { useRequestStatus, } from "./use-request-status";
+
+// Serial: tests share the module-level fetch log and the timer stub — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../fe-fetch (must precede importing ./use-request-status) ──
 type FeFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;

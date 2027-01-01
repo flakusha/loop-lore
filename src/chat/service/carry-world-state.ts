@@ -12,6 +12,9 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 
+/** Rows per multi-row insert; matches the repo's 500-row batch policy. */
+const CARRY_INSERT_CHUNK = 500;
+
 // ── Carry world/npc/location state snapshots ───────────────────
 
 /**
@@ -35,18 +38,20 @@ export async function carryWorldState(
     .where("world_id", "=", sourceWorldId,)
     .execute();
 
-  for (const s of states) {
+  const stateRows = states.map((s,) => ({
+    id: crypto.randomUUID(),
+    world_id: targetWorldId,
+    snapshot: s.snapshot,
+    trigger_message_id: s.trigger_message_id,
+    trigger_turn_id: s.trigger_turn_id,
+    description: s.description,
+    created_at: s.created_at,
+  }));
+
+  for (let i = 0; i < stateRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("world_states",)
-      .values({
-        id: crypto.randomUUID(),
-        world_id: targetWorldId,
-        snapshot: s.snapshot,
-        trigger_message_id: s.trigger_message_id,
-        trigger_turn_id: s.trigger_turn_id,
-        description: s.description,
-        created_at: s.created_at,
-      },)
+      .values(stateRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 
@@ -56,23 +61,25 @@ export async function carryWorldState(
     .where("world_id", "=", sourceWorldId,)
     .execute();
 
-  for (const n of npcStates) {
+  const npcRows = npcStates.map((n,) => ({
+    id: crypto.randomUUID(),
+    actor_id: n.actor_id,
+    world_id: targetWorldId,
+    location_id: n.location_id,
+    health: n.health,
+    mental_state: n.mental_state,
+    knowledge: n.knowledge,
+    relationships: n.relationships,
+    inventory: n.inventory,
+    schedule: n.schedule,
+    created_at: n.created_at,
+    updated_at: n.updated_at,
+  }));
+
+  for (let i = 0; i < npcRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("npc_states",)
-      .values({
-        id: crypto.randomUUID(),
-        actor_id: n.actor_id,
-        world_id: targetWorldId,
-        location_id: n.location_id,
-        health: n.health,
-        mental_state: n.mental_state,
-        knowledge: n.knowledge,
-        relationships: n.relationships,
-        inventory: n.inventory,
-        schedule: n.schedule,
-        created_at: n.created_at,
-        updated_at: n.updated_at,
-      },)
+      .values(npcRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 
@@ -82,23 +89,25 @@ export async function carryWorldState(
     .where("world_id", "=", sourceWorldId,)
     .execute();
 
-  for (const l of locationStates) {
+  const locationRows = locationStates.map((l,) => ({
+    id: crypto.randomUUID(),
+    location_id: l.location_id,
+    world_id: targetWorldId,
+    description_override: l.description_override,
+    atmosphere: l.atmosphere,
+    npcs_present: l.npcs_present,
+    items_available: l.items_available,
+    time_of_day: l.time_of_day,
+    weather: l.weather,
+    hazards: l.hazards,
+    created_at: l.created_at,
+    updated_at: l.updated_at,
+  }));
+
+  for (let i = 0; i < locationRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("location_states",)
-      .values({
-        id: crypto.randomUUID(),
-        location_id: l.location_id,
-        world_id: targetWorldId,
-        description_override: l.description_override,
-        atmosphere: l.atmosphere,
-        npcs_present: l.npcs_present,
-        items_available: l.items_available,
-        time_of_day: l.time_of_day,
-        weather: l.weather,
-        hazards: l.hazards,
-        created_at: l.created_at,
-        updated_at: l.updated_at,
-      },)
+      .values(locationRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 }

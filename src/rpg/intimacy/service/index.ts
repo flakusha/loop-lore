@@ -20,6 +20,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { assertNsfwConfigEnabled, } from "../../../nsfw/capability-gate";
+import type { ListWindowOpts, } from "../../shared/rpg-service-utils";
 import {
   applyAction as applyActionDispatch,
   decayAll as decayAllDispatch,
@@ -120,13 +121,15 @@ export class IntimacyService {
    * Get all intimacy pairs for an actor (optionally in a world).
    * @param actorId
    * @param worldId
+   * @param opts - Optional limit/offset window.
    * @returns every pair the actor is part of, world-scoped when one is given
    */
   async getActorPairs(
     actorId: string,
     worldId?: string | null,
+    opts?: ListWindowOpts,
   ): Promise<IntimacyPair[]> {
-    return getActorPairsDispatch(this.db, actorId, worldId,);
+    return getActorPairsDispatch(this.db, actorId, worldId, opts,);
   }
 
   /**

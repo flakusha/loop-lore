@@ -16,6 +16,7 @@
  * Template attribute: x-data="characterGrowthEditor({ ... })"
  */
 
+import { safeResponseJson, } from "../utils";
 import { autoResize as autoResizeImpl, } from "./alpine/auto-resize";
 import { jsonBody, } from "./alpine/json";
 import { log as rootLog, } from "./alpine/logger";
@@ -100,7 +101,7 @@ export function characterGrowthEditor(opts: CharacterGrowthEditorOptions,): Char
           },),
         },);
 
-        const data = await res.json().catch(() => null) as { contentVersion?: number } | null;
+        const data = (await safeResponseJson(res,) ?? null) as { contentVersion?: number } | null;
         if (typeof data?.contentVersion === "number") { this.contentVersion = data.contentVersion; }
         this.message = "Saved.";
       } catch (err) {

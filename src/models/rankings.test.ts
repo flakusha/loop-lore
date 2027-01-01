@@ -62,6 +62,43 @@ describe("model rankings store", () => {
     }
   });
 
+  it("pruneRankings with many rows keeps each subject's current reading", async () => {
+    // Batched prune (2 queries): stale rows superseded by a newer reading in
+    // the same slot are dropped, the newest stale row of a slot with no
+    // newer reading survives — same outcome as the per-row loop.
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const old = new Date(Date.now() - 200 * 86_400_000,).toISOString();
+      const older = new Date(Date.now() - 210 * 86_400_000,).toISOString();
+      // Subject A: superseded twice -> both dropped.
+      await recordRanking(db, rec({ basis: "measured", source: "loop-lore", observedAt: older, },),);
+      await recordRanking(db, rec({ basis: "measured", source: "loop-lore", observedAt: old, },),);
+      // Subject B: lone stale measured row with no newer reading -> kept.
+      await recordRanking(
+        db,
+        rec({
+          basis: "measured",
+          source: "loop-lore",
+          subjectKey: "hf:Test/B|q8|ctx8192",
+          observedAt: older,
+        },),
+      );
+
+      // Subject A current reading (fresh) -> kept.
+      await recordRanking(db, rec({ basis: "measured", source: "loop-lore", },),);
+
+      const deleted = await pruneRankings(db,);
+      expect(deleted,).toBe(2,);
+
+      const rows = await db.selectFrom("model_rankings",).selectAll().execute();
+      expect(rows.length,).toBe(2,);
+      const subjects = rows.map((row,) => row.subject_key).sort();
+      expect(subjects,).toEqual(["hf:Qwen/Qwen3-4B|q4_k_m|ctx8192", "hf:Test/B|q8|ctx8192",],);
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it("pruneRankings never touches imported rows", async () => {
     const { db, sqlite, } = await createTestDb();
     try {

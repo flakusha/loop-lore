@@ -43,6 +43,7 @@
  * Usage: `bun run scripts/check-file-size.ts [--strict] [--limit N]`
  */
 import { Glob, } from "bun";
+import { resolve, } from "node:path";
 import ts from "typescript";
 import {
   flag,
@@ -52,13 +53,23 @@ import {
   runScript,
   withDefault,
 } from "../src/cli/parser";
+import { parseIntOr, } from "../src/utils/parse-number";
 
+// The gate is a repo-root scanner. Without an explicit cwd, `glob.scan()`
+// follows the caller's cwd and silently scans zero files from a subdirectory.
+const REPO_ROOT = resolve(import.meta.dir, "..",);
 // src is the original scope; scripts/ and plugins/ joined when their drift was
-// called out (see BUG-size-strict-pre-existing-dev-drift). tests/ stays exempt:
-// flows and helpers are test specifications. scripts/worktree/ is the giwt fork
-// pending deletion (AGENTS.md "Related: loop-lore's fork") — splitting it is
-// wasted work, the canonical giwt files carry the fix now.
-const GLOBS = ["src/**/*.ts", "scripts/**/*.ts", "scripts/**/*.mjs", "plugins/**/*.ts",];
+// called out (see BUG-size-strict-pre-existing-dev-drift); packages/ joined when
+// the package cut moved the core sources out of src/ — a file that leaves the
+// scanned tree would otherwise escape the budget silently. tests/ stays exempt:
+// flows and helpers are test specifications.
+const GLOBS = [
+  "src/**/*.ts",
+  "scripts/**/*.ts",
+  "scripts/**/*.mjs",
+  "plugins/**/*.ts",
+  "packages/**/*.ts",
+];
 
 // Auto-generated files carry this banner (emitted by scripts/generate-db-types.ts
 // and scripts/generate-schema-manifest.ts). They are owned by their generator;
@@ -86,16 +97,15 @@ const SPACE = 32;
  * trailing comment costs nothing (`const x = 1; // note` is one CODE line), and
  * 500 lines of JSDoc above 30 lines of code counts as 30.
  *
- * Comment ranges come from `ts.createScanner`, NOT from a `//` string test: the
- * scanner knows when a `//` sits inside a string, template or regex, so URLs
- * and regex literals count as code. Its raw token stream mis-lexes a template
- * literal's tail (it never rescans template tokens), which can only leave a
- * comment UNrecognised there — that over-counts code, the safe direction for a
- * size gate.
+ * Comment ranges come from the TypeScript parser's leading/trailing trivia on
+ * AST nodes (including JSDoc), NOT from a `//` string test or raw scanner
+ * tokens: the raw `ts.createScanner` stream mis-lexes a template literal's
+ * `${...}` tail, where `/*` or `//` becomes a phantom comment token and masks
+ * real code (under-counting, the unsafe direction for a size gate).
  *
- * The scan classifies token KINDS; the tally below classifies CHARACTERS, so a
- * line holding only a closing brace (`}`, `);`, `},`) still counts as code — an
- * AST walk over node start positions misses those, and a `getChildren()` walk
+ * The ranges classify CHARACTERS; the tally below classifies LINES, so a line
+ * holding only a closing brace (`}`, `);`, `},`) still counts as code — an AST
+ * walk over node start positions misses those, and a `getChildren()` walk
  * re-counts JSDoc.
  *
  * @param text - full file contents
@@ -103,20 +113,18 @@ const SPACE = 32;
  */
 export function tallyLines(text: string,): { code: number; comment: number } {
   const isComment = new Uint8Array(text.length,);
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    false,
-    ts.LanguageVariant.Standard,
-    text,
-    () => {},
-  );
-  for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-    if (
-      kind === ts.SyntaxKind.SingleLineCommentTrivia || kind === ts.SyntaxKind.MultiLineCommentTrivia
-    ) {
-      isComment.fill(1, scanner.getTokenStart(), scanner.getTokenEnd(),);
-    }
-  }
+  const sourceFile = ts.createSourceFile("size.ts", text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS,);
+  const mark = (ranges: readonly ts.CommentRange[] | undefined,) => {
+    if (!ranges) { return; }
+    for (const range of ranges) { isComment.fill(1, range.pos, range.end,); }
+  };
+  const visit = (node: ts.Node,) => {
+    mark(ts.getLeadingCommentRanges(text, node.pos,),);
+    mark(ts.getTrailingCommentRanges(text, node.end,),);
+    ts.forEachChild(node, visit,);
+  };
+  visit(sourceFile,);
+  mark(ts.getLeadingCommentRanges(text, text.length,),);
 
   let code = 0;
   let comment = 0;
@@ -164,7 +172,7 @@ export function exceedsSizeAllow(code: number, limit: number,): boolean {
  */
 export function sizeAllowFor(text: string, limit: number,): number {
   const allowMatch = text.slice(0, HEADER_BYTES,).match(SIZE_ALLOW_RE,);
-  return allowMatch ? parseInt(allowMatch[1], 10,) : limit;
+  return allowMatch ? parseIntOr(allowMatch[1], limit,) : limit;
 }
 
 // CLI guard: only scan when executed directly, so the helpers above stay
@@ -186,11 +194,9 @@ if (import.meta.main) {
   let warnings = 0;
   for (const pattern of GLOBS) {
     const glob = new Glob(pattern,);
-    for await (const file of glob.scan()) {
-      if (
-        file.includes(".test.",) || file.includes("/migrations/",) || file.startsWith("scripts/worktree/",)
-      ) { continue; }
-      const text = await Bun.file(file,).text();
+    for await (const file of glob.scan({ cwd: REPO_ROOT, },)) {
+      if (file.includes(".test.",) || file.includes("/migrations/",)) { continue; }
+      const text = await Bun.file(resolve(REPO_ROOT, file,),).text();
       if (text.includes(GENERATED_MARKER,)) { continue; }
       const fileLimit = sizeAllowFor(text, LIMIT,);
       const { code, comment, } = tallyLines(text,);

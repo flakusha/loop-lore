@@ -1,0 +1,9 @@
+# Testing configuration example
+# Domain: testing — external-server e2e only (dev/test)
+
+[testing]
+llamaPort = 9011
+sdPort = 9010
+# llamaModel = "" # path to GGUF model for llama.cpp external-server e2e
+# sdModel = "" # path to safetensors model for sd-server external-server e2e
+# llamaSwapConfig = "" # llama-swap config yaml path for external-server e2e

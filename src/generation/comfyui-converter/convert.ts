@@ -4,8 +4,10 @@
 /**
  * UI→API conversion orchestrator: flatten → prune → widgets → links.
  *
- * Muted (`mode` 2/4) and bypassed (`mode` 8) nodes are excluded and their
- * consumers' dangling inputs pruned, matching frontend export. Markdown/Note
+ * Upstream `LGraphEventMode`: 0/1/3 execute, 2 = muted (drop + prune), 4 =
+ * bypass (drop; graph-level passthrough rewiring is a separate decision).
+ * Any other value — including the legacy repo-local mode 8 — is rejected.
+ * Markdown/Note
  * nodes never execute and are skipped. Every surviving node becomes
  * `{ inputs, class_type, _meta }` with pack identity (`cnr_id`/`ver` from UI
  * properties) for `missingRequiredNodes` reuse.
@@ -28,11 +30,13 @@ import type {
   UiWorkflow,
 } from "./types";
 import { ConverterError, } from "./types";
+import { collectVirtuals, convertPrimitiveNode, virtualKind, } from "./virtuals";
 import { emptyWireState, type LiveSet, wireNode, wireReport, } from "./wire";
 
-/** UI node modes excluded from export. */
-const MUTED_MODES = new Set([2, 4,],);
-const BYPASS_MODE = 8;
+/** Upstream node modes; 0/1/3 execute, 2 mutes, 4 bypasses. */
+const LIVE_MODES = new Set([0, 1, 3,],);
+const MUTE_MODE = 2;
+const BYPASS_MODE = 4;
 
 /** Non-executing annotation nodes, skipped silently (reported, not errors). */
 const NOTE_TYPES = new Set(["Note", "MarkdownNote",],);
@@ -47,7 +51,7 @@ function looksLikeDefinitionId(type: string,): boolean {
 
 /**
  * Drop muted/bypassed/note nodes; validate surviving classes.
- * @throws {ConverterError} On unknown classes or missing subgraph defs.
+ * @throws {ConverterError} On unknown modes/classes or missing subgraph defs.
  */
 function selectLiveNodes(
   nodes: readonly FlatNode[],
@@ -59,17 +63,25 @@ function selectLiveNodes(
   const byId = new Map<string, FlatNode>();
   const mutedDropped: string[] = [];
   const bypassedDropped: string[] = [];
+  const bypassedById = new Map<string, FlatNode>();
   const notesSkipped: string[] = [];
+  const virtuals = collectVirtuals(nodes,);
   for (const flat of nodes) {
     const mode = flat.node.mode ?? 0;
-    if (MUTED_MODES.has(mode,)) {
+    if (mode === MUTE_MODE) {
       mutedDropped.push(flat.flatId,);
       continue;
     }
 
     if (mode === BYPASS_MODE) {
+      // Not executed, but kept for passthrough rewiring in wire.ts.
       bypassedDropped.push(flat.flatId,);
+      bypassedById.set(flat.flatId, flat,);
       continue;
+    }
+
+    if (!LIVE_MODES.has(mode,)) {
+      throw new ConverterError({ kind: "unknown-mode", node: flat.flatId, mode, },);
     }
 
     if (NOTE_TYPES.has(flat.node.type,)) {
@@ -78,6 +90,30 @@ function selectLiveNodes(
     }
 
     if (BOUNDARY_TYPES.has(flat.node.type,)) { continue; }
+
+    // Reroute is a frontend-only passthrough: the server has no such
+    // class, so consumers rewire through its input link exactly like a
+    // mode-4 bypass (kept out of `bypassedDropped`, which lists modes).
+    if (flat.node.type === "Reroute") {
+      bypassedById.set(flat.flatId, flat,);
+      continue;
+    }
+
+    // Frontend-only virtuals: Get/Set register in `virtuals` (wire.ts
+    // rewires their consumers, never emits them); PrimitiveNode becomes
+    // its concrete server primitive when the snapshot carries that class.
+    const vkind = virtualKind(flat.node.type,);
+    if (vkind === "primitive") {
+      const converted = convertPrimitiveNode(flat, snapshot,);
+      if (converted !== null) {
+        live.push(converted,);
+        byId.set(flat.flatId, converted,);
+        continue;
+      }
+    } else if (vkind !== null) {
+      continue;
+    }
+
     if (lookupClass(snapshot, flat.node.type,) === undefined) {
       if (isSubgraphReference(flat.node.type, workflow, globals,) || looksLikeDefinitionId(flat.node.type,)) {
         throw new ConverterError({ kind: "missing-subgraph", node: flat.flatId, definition: flat.node.type, },);
@@ -90,7 +126,7 @@ function selectLiveNodes(
     byId.set(flat.flatId, flat,);
   }
 
-  return { nodes: live, byId, mutedDropped, bypassedDropped, notesSkipped, };
+  return { nodes: live, byId, mutedDropped, bypassedDropped, bypassedById, notesSkipped, virtuals, };
 }
 
 /** Promoted container values per flattened node: flat id → input → value. */

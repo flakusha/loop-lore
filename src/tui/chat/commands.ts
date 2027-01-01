@@ -15,11 +15,10 @@
  */
 import { getChildLogger, } from "../../logger";
 import type { CommandDescriptor, CommandListResult, } from "./api";
+import { filterArgCandidates, } from "./arg-candidates";
+import { formatCommandHint, } from "./command-hint";
 
 export type { CommandDescriptor, } from "./api";
-
-/** Matches rendered in the hint before the overflow counter takes over. */
-const MAX_MATCHES = 6;
 
 /** Trailing space so a committed command is ready for its arguments. */
 const COMMAND_SUFFIX = " ";
@@ -73,7 +72,7 @@ export function parseSettledCommand(text: string,): string | null {
  * on purpose — the TUI is a thin HTTP client and imports no engine code —
  * with parity against the backend pinned by chat/commands.test.ts.
  */
-export const REGEN_ACTIONS = ["try-again", "add-details", "more-concise",] as const;
+export const REGEN_ACTIONS = ["try-again", "add-details", "more-concise", "custom",] as const;
 
 /**
  * The named-argument usage line for a command: the advertised valve specs
@@ -101,12 +100,20 @@ export function valveUsageLine(descriptor: CommandDescriptor,): string | null {
   return null;
 }
 
+/** One argument completion candidate. */
+export interface ArgCandidate {
+  value: string;
+  label?: string;
+}
+
 /** Construction options for {@link CommandCompleter}. */
 export interface CommandCompleterOptions {
   /** Loads the live registry. Called at most once, on the first `/`. */
   loadRegistry: () => Promise<CommandListResult>;
   /** Invoked after every state change so the owner can repaint. */
   onChange: () => void;
+  /** Optional dynamic argument candidates for a settled command. Return null when unsupported. */
+  loadArgCandidates?: (command: string, prefix: string,) => Promise<readonly ArgCandidate[] | null>;
 }
 
 /**
@@ -134,6 +141,15 @@ export class CommandCompleter {
   private lastInput = "";
   private readonly loadRegistry: () => Promise<CommandListResult>;
   private readonly onChange: () => void;
+  private readonly loadArgCandidates?: (command: string, prefix: string,) => Promise<readonly ArgCandidate[] | null>;
+  private argMatches: ArgCandidate[] = [];
+  private argIndex = -1;
+  private argAll: ArgCandidate[] = [];
+  private argLoadedFor: string | null = null;
+  private argCommandName: string | null = null;
+  private argPrefix = "";
+  private argLoading = false;
+  private argLoadingFor: string | null = null;
 
   /**
    * @param options - the registry loader and the repaint callback
@@ -141,6 +157,7 @@ export class CommandCompleter {
   constructor(options: CommandCompleterOptions,) {
     this.loadRegistry = options.loadRegistry;
     this.onChange = options.onChange;
+    this.loadArgCandidates = options.loadArgCandidates;
   }
 
   /**
@@ -156,6 +173,7 @@ export class CommandCompleter {
       return;
     }
 
+    this.clearArgs();
     this.settledCommand = null;
     this.query = query;
     this.request();
@@ -167,6 +185,12 @@ export class CommandCompleter {
    * @returns whether anything was selectable — false leaves Tab to the caller
    */
   cycle(): boolean {
+    if (this.argMatches.length > 0) {
+      this.argIndex = this.argIndex + 1 >= this.argMatches.length ? 0 : this.argIndex + 1;
+      this.onChange();
+      return true;
+    }
+
     if (this.matches.length === 0) { return false; }
     this.index = this.index + 1 >= this.matches.length ? 0 : this.index + 1;
     this.onChange();
@@ -174,10 +198,18 @@ export class CommandCompleter {
   }
 
   /**
-   * Commit the selected command to the input box.
+   * Commit the selected command or argument to the input box.
    * @returns the command text to write, or null when nothing is selected
    */
   accept(): string | null {
+    const arg = this.argMatches[this.argIndex];
+    if (arg && this.argCommandName !== null) {
+      const committed = `/${this.argCommandName} ${arg.value}${COMMAND_SUFFIX}`;
+      this.reset();
+      this.onChange();
+      return committed;
+    }
+
     const chosen = this.matches[this.index];
     if (!chosen) { return null; }
     const committed = `/${chosen.name}${COMMAND_SUFFIX}`;
@@ -193,32 +225,16 @@ export class CommandCompleter {
 
   /** @returns the status-bar hint, or null when the input is not a command */
   hint(): string | null {
-    if (this.settledCommand !== null) {
-      const usage = valveUsageLine(this.settledCommand,);
-      return usage === null ? null : `{bold}/${this.settledCommand.name}{/bold}  |  ${usage}`;
-    }
-
-    if (this.query === null) { return null; }
-
-    if (this.matches.length === 0) {
-      return this.loading ? "/ …loading commands" : `/ no command matches "${this.query}"`;
-    }
-
-    const shown = this.matches
-      .slice(0, MAX_MATCHES,)
-      .map((entry, position,) => position === this.index ? `{bold}/${entry.name}{/bold}` : `/${entry.name}`);
-
-    const overflow = this.matches.length > MAX_MATCHES
-      ? ` +${this.matches.length - MAX_MATCHES} more`
-      : "";
-
-    const cursor = this.index >= 0 ? ` [${this.index + 1}/${this.matches.length}]` : "";
-
-    const single = this.matches.length === 1 ? this.matches[0] : undefined;
-    const usage = single === undefined ? null : valveUsageLine(single,);
-    const usagePart = usage === null ? "" : `  |  ${usage}`;
-
-    return `${shown.join("  ",)}${overflow}${cursor}${usagePart}  |  Tab: cycle | Enter: accept`;
+    return formatCommandHint({
+      argMatches: this.argMatches,
+      argIndex: this.argIndex,
+      argCommandName: this.argCommandName,
+      matches: this.matches,
+      index: this.index,
+      query: this.query,
+      settledCommand: this.settledCommand,
+      loading: this.loading,
+    }, valveUsageLine,);
   }
 
   /** Drop every trace of the query — used when the input stops being a command. */
@@ -227,7 +243,20 @@ export class CommandCompleter {
     this.matches = [];
     this.index = -1;
     this.settledCommand = null;
+    this.clearArgs();
     this.onChange();
+  }
+
+  /** Clear argument-completion state. */
+  private clearArgs(): void {
+    this.argMatches = [];
+    this.argIndex = -1;
+    this.argAll = [];
+    this.argLoadedFor = null;
+    this.argCommandName = null;
+    this.argPrefix = "";
+    this.argLoading = false;
+    this.argLoadingFor = null;
   }
 
   /**
@@ -248,6 +277,18 @@ export class CommandCompleter {
       : this.registry.find((entry,) => entry.name.toLowerCase() === needle);
 
     const next = descriptor !== undefined && valveUsageLine(descriptor,) !== null ? descriptor : null;
+
+    if (name !== null && this.loadArgCandidates) {
+      const prefix = text.slice(text.indexOf(" ",) + 1,);
+      this.query = null;
+      this.matches = [];
+      this.index = -1;
+      this.settledCommand = next;
+      void this.syncArgs(name, prefix, next,);
+      return;
+    }
+
+    this.clearArgs();
     if (next === this.settledCommand && this.query === null && this.matches.length === 0) {
       return; // Nothing changed — plain text or the same settled command.
     }
@@ -256,6 +297,67 @@ export class CommandCompleter {
     this.query = null;
     this.matches = [];
     this.index = -1;
+    this.onChange();
+  }
+
+  /** Load/filter arg candidates for a settled command. */
+  private async syncArgs(command: string, prefix: string, fallback: CommandDescriptor | null,): Promise<void> {
+    const key = command.toLowerCase();
+    this.argCommandName = key;
+    this.argPrefix = prefix;
+    if (this.argLoadedFor !== key) {
+      if (this.argLoading && this.argLoadingFor === key) { return; }
+      this.argLoading = true;
+      this.argLoadingFor = key;
+      const loadFor = key;
+      try {
+        const candidates = await this.loadArgCandidates!(command, prefix,);
+        if (this.argCommandName !== loadFor) { return; }
+        if (candidates === null) {
+          this.argAll = [];
+          this.argLoadedFor = null;
+          this.argCommandName = null;
+          this.argPrefix = "";
+          this.settledCommand = fallback;
+          this.onChange();
+          return;
+        }
+
+        this.argAll = [...candidates,];
+        this.argLoadedFor = loadFor;
+      } catch {
+        if (this.argCommandName !== loadFor) { return; }
+        this.argAll = [];
+        this.argLoadedFor = loadFor;
+      } finally {
+        if (this.argLoadingFor === loadFor) {
+          this.argLoading = false;
+          this.argLoadingFor = null;
+        }
+      }
+    }
+
+    if (this.argCommandName !== key) { return; }
+    this.refilterArgs(fallback,);
+  }
+
+  /** Recompute arg matches from loaded candidates and repaint. */
+  private refilterArgs(fallback: CommandDescriptor | null,): void {
+    this.argMatches = filterArgCandidates(this.argAll, this.argPrefix,);
+
+    this.argIndex = -1;
+
+    if (this.argMatches.length === 0) {
+      // Fall back to existing usage-hint behavior.
+      this.argCommandName = null;
+      this.argPrefix = "";
+      this.settledCommand = fallback;
+      this.onChange();
+      return;
+    }
+
+    // Arg candidates active: suppress usage hint.
+    this.settledCommand = null;
     this.onChange();
   }
 

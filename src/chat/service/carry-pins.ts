@@ -10,6 +10,9 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 
+/** Rows per multi-row insert; matches the repo's 500-row batch policy. */
+const CARRY_INSERT_CHUNK = 500;
+
 // ── Carry chat pins + VN choice history ────────────────────────
 
 /**
@@ -30,16 +33,18 @@ export async function carryPins(
     .where("chat_id", "=", sourceChatId,)
     .execute();
 
-  for (const p of pins) {
+  const pinRows = pins.map((p,) => ({
+    id: crypto.randomUUID(),
+    chat_id: newChatId,
+    message_id: p.message_id,
+    pinned_by: p.pinned_by,
+    pinned_at: p.pinned_at,
+  }));
+
+  for (let i = 0; i < pinRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("chat_pins",)
-      .values({
-        id: crypto.randomUUID(),
-        chat_id: newChatId,
-        message_id: p.message_id,
-        pinned_by: p.pinned_by,
-        pinned_at: p.pinned_at,
-      },)
+      .values(pinRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 
@@ -49,23 +54,25 @@ export async function carryPins(
     .where("chat_id", "=", sourceChatId,)
     .execute();
 
-  for (const c of choices) {
+  const choiceRows = choices.map((c,) => ({
+    id: crypto.randomUUID(),
+    chat_id: newChatId,
+    scene_index: c.scene_index,
+    label: c.label,
+    description: c.description,
+    consequences: c.consequences,
+    relationship_impact: c.relationship_impact,
+    mood_impact: c.mood_impact,
+    unlock_conditions: c.unlock_conditions,
+    status: c.status,
+    selected_at: c.selected_at,
+    created_at: c.created_at,
+  }));
+
+  for (let i = 0; i < choiceRows.length; i += CARRY_INSERT_CHUNK) {
     await database
       .insertInto("vn_choices",)
-      .values({
-        id: crypto.randomUUID(),
-        chat_id: newChatId,
-        scene_index: c.scene_index,
-        label: c.label,
-        description: c.description,
-        consequences: c.consequences,
-        relationship_impact: c.relationship_impact,
-        mood_impact: c.mood_impact,
-        unlock_conditions: c.unlock_conditions,
-        status: c.status,
-        selected_at: c.selected_at,
-        created_at: c.created_at,
-      },)
+      .values(choiceRows.slice(i, i + CARRY_INSERT_CHUNK,),)
       .execute();
   }
 }

@@ -9,6 +9,7 @@
 
 
 **Status:** Done
+**Status Note:** Premise corrected 2026-12-13 — `/ready` already ships; no work remains.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-api-telemetry
@@ -22,11 +23,7 @@ default and only exposed when an operator enables observability.
 
 ## Context
 
-Today `GET /api/health` (`src/routes/health.ts`) returns provider connectivity +
-uptime + timestamp, but there is no distinction between "process is up" (liveness)
-and "process is ready to serve" (readiness), and no per-endpoint opt-in. Load
-balancers and orchestrators (k8s, systemd, reverse proxies) expect these as
-separate cheap probes with no dependency on provider health.
+2026-12-13 premise correction: `/health/ready` already ships (landed on dev as `7c8cf4b`) alongside `/health/live`, with the opt-in `observability.health.enabled` gate. The original premise ("no readiness endpoint" / "no per-endpoint opt-in") was stale. This Done ticket records the correction; no new implementation is implied.
 
 ## Direction
 

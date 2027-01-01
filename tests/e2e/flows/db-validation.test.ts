@@ -6,6 +6,7 @@
  * no incorrect formats, no double/triple escaped characters.
  */
 
+import { decryptMessageContent, getSmk, } from "@/crypto";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type ApiClient, createClient, } from "../helpers/client";
 import { SEED, seedUsers, } from "../helpers/seed";
@@ -122,12 +123,22 @@ describe("DB Insertion Validation E2E", () => {
 
     const row = await server.db
       .selectFrom("messages",)
-      .select(["content",],)
+      .select(["content", "content_encoding", "key_id",],)
       .where("id", "=", msgRes.data!.id,)
       .executeTakeFirst();
 
-    expect(row?.content,).toBe(content,);
-    expect(row?.content,).not.toContain('\\"',);
+    // Message content is encrypted at rest (standard chat tier); the
+    // contract under test is that the decrypted round-trip is the literal
+    // plaintext, with no escaped-quote corruption.
+    const roundTripped = await decryptMessageContent(server.db, {
+      content: row!.content,
+      content_encoding: row!.content_encoding,
+      key_id: row!.key_id,
+      chat_id: chatRes.data!.id,
+    }, getSmk()!,);
+
+    expect(roundTripped,).toBe(content,);
+    expect(roundTripped,).not.toContain('\\"',);
   });
 
   // ── Date Format Correctness ───────────────────────────────────

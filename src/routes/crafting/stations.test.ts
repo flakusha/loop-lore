@@ -388,4 +388,189 @@ describe("craftingStationRoutes", () => {
     await db.destroy();
     sqlite.close();
   });
+
+  test("rejects a station def from another world on every by-id handler", async () => {
+    const { db, sqlite, } = await makeDb();
+    const otherWorldId = randomUUID();
+    const defId = randomUUID();
+    const now = new Date().toISOString();
+
+    await db.insertInto("users",).values({
+      id: TEST_USER,
+      username: "station-tester-foreign-def",
+      display_name: "Foreign Def Tester",
+      role: "user",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await db.insertInto("worlds",).values({
+      id: WORLD_ID,
+      owner_id: TEST_USER,
+      name: "World A",
+      description: null,
+    },).execute();
+
+    await db.insertInto("worlds",).values({
+      id: otherWorldId,
+      owner_id: TEST_USER,
+      name: "World B",
+      description: null,
+    },).execute();
+
+    await db.insertInto("crafting_station_defs",).values({
+      id: defId,
+      world_id: otherWorldId,
+      name: "Foreign Anvil",
+      description: null,
+      station_type: "anvil",
+      tier: 1,
+      speed_bonus: 0,
+      quality_bonus: 0,
+      success_bonus: 0,
+      material_saving_chance: 0,
+      max_durability: 100,
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    const app = makeApp(db,);
+    const url = `${BASE}/${defId}`;
+
+    expect((await app.handle(new Request(url,),)).status,).toBe(404,);
+
+    const putRes = await app.handle(
+      new Request(url, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Hijacked", },),
+      },),
+    );
+
+    expect(putRes.status,).toBe(404,);
+
+    expect((await app.handle(new Request(url, { method: "DELETE", },),)).status,).toBe(404,);
+
+    const placeRes = await app.handle(
+      new Request(`${url}/instances`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ currentDurability: 10, },),
+      },),
+    );
+
+    expect(placeRes.status,).toBe(404,);
+
+    const still = await db.selectFrom("crafting_station_defs",).select("name",)
+      .where("id", "=", defId,).executeTakeFirst();
+
+    expect(still?.name,).toBe("Foreign Anvil",);
+
+    await db.destroy();
+    sqlite.close();
+  });
+
+  test("scopes station instances to the path station definition", async () => {
+    const { db, sqlite, } = await makeDb();
+    const defA = randomUUID();
+    const defB = randomUUID();
+    const instId = randomUUID();
+    const instOtherId = randomUUID();
+    const now = new Date().toISOString();
+
+    await db.insertInto("users",).values({
+      id: TEST_USER,
+      username: "station-tester-def-scope",
+      display_name: "Def Scope Tester",
+      role: "user",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await db.insertInto("worlds",).values({
+      id: WORLD_ID,
+      owner_id: TEST_USER,
+      name: "Def Scope World",
+      description: null,
+    },).execute();
+
+    for (const [id, name,] of [[defA, "Anvil A",], [defB, "Anvil B",],] as const) {
+      await db.insertInto("crafting_station_defs",).values({
+        id,
+        world_id: WORLD_ID,
+        name,
+        description: null,
+        station_type: "anvil",
+        tier: 1,
+        speed_bonus: 0,
+        quality_bonus: 0,
+        success_bonus: 0,
+        material_saving_chance: 0,
+        max_durability: 100,
+        created_at: now,
+        updated_at: now,
+      },).execute();
+    }
+
+    await db.insertInto("crafting_station_instances",).values({
+      id: instId,
+      station_def_id: defA,
+      world_id: WORLD_ID,
+      location_id: null,
+      owner_actor_id: null,
+      current_durability: 100,
+      is_active: 1,
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    await db.insertInto("crafting_station_instances",).values({
+      id: instOtherId,
+      station_def_id: defB,
+      world_id: WORLD_ID,
+      location_id: null,
+      owner_actor_id: null,
+      current_durability: 75,
+      is_active: 1,
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    const app = makeApp(db,);
+
+    const listA = await app.handle(new Request(`${BASE}/${defA}/instances`,),);
+    expect(listA.status,).toBe(200,);
+    expect(
+      (await listA.json() as { instances: { id: string }[] }).instances.map((i,) => i.id),
+    ).toEqual([instId,],);
+
+    const listB = await app.handle(new Request(`${BASE}/${defB}/instances`,),);
+    expect(listB.status,).toBe(200,);
+    expect(
+      (await listB.json() as { instances: { id: string }[] }).instances.map((i,) => i.id),
+    ).toEqual([instOtherId,],);
+
+    const mismatched = `${BASE}/${defB}/instances/${instId}`;
+    expect((await app.handle(new Request(mismatched,),)).status,).toBe(404,);
+
+    const putRes = await app.handle(
+      new Request(mismatched, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ currentDurability: 1, },),
+      },),
+    );
+
+    expect(putRes.status,).toBe(404,);
+
+    expect((await app.handle(new Request(mismatched, { method: "DELETE", },),)).status,).toBe(404,);
+
+    const stillThere = await db.selectFrom("crafting_station_instances",).selectAll()
+      .where("id", "=", instId,).executeTakeFirst();
+
+    expect(stillThere?.current_durability,).toBe(100,);
+
+    await db.destroy();
+    sqlite.close();
+  });
 });

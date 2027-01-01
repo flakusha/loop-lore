@@ -17,6 +17,8 @@ import { PersonasService, } from "./service";
 
 const OWNER_ID = "handlers-owner-1";
 const PEER_ID = "handlers-peer-1";
+const OWNED_AVATAR_ID = "handlers-owner-avatar";
+const PEER_AVATAR_ID = "handlers-peer-avatar";
 
 interface ErrorBody {
   error: string;
@@ -83,6 +85,24 @@ beforeAll(async () => {
         role: "solo",
         status: "active",
         settings: "{}",
+      },)
+      .execute();
+  }
+
+  const avatarOwners: Array<[string, string,]> = [[OWNED_AVATAR_ID, OWNER_ID,], [PEER_AVATAR_ID, PEER_ID,],];
+  for (const [id, ownerId,] of avatarOwners) {
+    await db
+      .insertInto("assets",)
+      .values({
+        id,
+        owner_id: ownerId,
+        filename: `${id}.png`,
+        mime_type: "image/png",
+        asset_type: "image",
+        size_bytes: 1024,
+        storage_path: `/tmp/${id}.png`,
+        storage_backend: "local",
+        visibility: "private",
       },)
       .execute();
   }
@@ -211,6 +231,45 @@ describe("handleCreatePersona", () => {
     expect(stored?.temperature,).toBeNull();
     expect(stored?.max_tokens,).toBeNull();
     expect(stored?.model,).toBeNull();
+  });
+
+  test("rejects an unknown avatarAssetId with 400 and writes no persona", async () => {
+    const before = await db.selectFrom("personas",).select("id",).where("user_id", "=", OWNER_ID,).execute();
+    const res = await handleCreatePersona({
+      database: db,
+      body: { name: "Ghost avatar", avatarAssetId: "no-such-asset", },
+      context: ctxFor(OWNER_ID,),
+    },);
+
+    expect(res.status,).toBe(400,);
+    const after = await db.selectFrom("personas",).select("id",).where("user_id", "=", OWNER_ID,).execute();
+    expect(after.length,).toBe(before.length,);
+  });
+
+  test("rejects another user's private avatar with 403 and writes no persona", async () => {
+    const before = await db.selectFrom("personas",).select("id",).where("user_id", "=", OWNER_ID,).execute();
+    const res = await handleCreatePersona({
+      database: db,
+      body: { name: "Foreign avatar", avatarAssetId: PEER_AVATAR_ID, },
+      context: ctxFor(OWNER_ID,),
+    },);
+
+    expect(res.status,).toBe(403,);
+    const after = await db.selectFrom("personas",).select("id",).where("user_id", "=", OWNER_ID,).execute();
+    expect(after.length,).toBe(before.length,);
+  });
+
+  test("links an avatar asset the caller owns", async () => {
+    const res = await handleCreatePersona({
+      database: db,
+      body: { name: "Own avatar", avatarAssetId: OWNED_AVATAR_ID, },
+      context: ctxFor(OWNER_ID,),
+    },);
+
+    expect(res.status,).toBe(201,);
+    const { id, }: IdBody = await res.json();
+    const row = await db.selectFrom("personas",).select("avatar_asset_id",).where("id", "=", id,).executeTakeFirst();
+    expect(row?.avatar_asset_id,).toBe(OWNED_AVATAR_ID,);
   });
 });
 
@@ -386,6 +445,48 @@ describe("handleUpdatePersona", () => {
     },);
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("rejects an unknown avatarAssetId with 400 and leaves the row untouched", async () => {
+    const id = await service.create({ userId: OWNER_ID, name: "Avatar unknown", },);
+    const res = await handleUpdatePersona({
+      database: db,
+      personaId: id,
+      body: { avatarAssetId: "no-such-asset", },
+      context: ctxFor(OWNER_ID,),
+    },);
+
+    expect(res.status,).toBe(400,);
+    const row = await db.selectFrom("personas",).select("avatar_asset_id",).where("id", "=", id,).executeTakeFirst();
+    expect(row?.avatar_asset_id,).toBeNull();
+  });
+
+  test("rejects another user's private avatar with 403 and leaves the row untouched", async () => {
+    const id = await service.create({ userId: OWNER_ID, name: "Avatar foreign", },);
+    const res = await handleUpdatePersona({
+      database: db,
+      personaId: id,
+      body: { avatarAssetId: PEER_AVATAR_ID, },
+      context: ctxFor(OWNER_ID,),
+    },);
+
+    expect(res.status,).toBe(403,);
+    const row = await db.selectFrom("personas",).select("avatar_asset_id",).where("id", "=", id,).executeTakeFirst();
+    expect(row?.avatar_asset_id,).toBeNull();
+  });
+
+  test("links an avatar asset the caller owns", async () => {
+    const id = await service.create({ userId: OWNER_ID, name: "Avatar owned", },);
+    const res = await handleUpdatePersona({
+      database: db,
+      personaId: id,
+      body: { avatarAssetId: OWNED_AVATAR_ID, },
+      context: ctxFor(OWNER_ID,),
+    },);
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("personas",).select("avatar_asset_id",).where("id", "=", id,).executeTakeFirst();
+    expect(row?.avatar_asset_id,).toBe(OWNED_AVATAR_ID,);
   });
 });
 

@@ -6,6 +6,7 @@
  *
  *   POST /api/auth/login      — authenticate, create session, return JWT
  *   POST /api/demo-login      — solo/demo mode login (no password)
+ *   POST /api/auth/claim-solo — local-only solo account claim (no session minted)
  *   POST /api/auth/register   — create account + auto-login
  *   POST /api/auth/logout     — revoke session, clear cookie
  *   GET  /api/auth/me         — current user profile
@@ -15,34 +16,36 @@
  */
 
 import { Elysia, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
-import { ErrorResponse, SuccessResponse, VerifyFactorBody, } from "../../validation/schemas";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { requestAuth, } from "../http-utils/handler-context";
+import { accountCodeRoutes, } from "./account-code-routes";
+import { handleClaimSolo, } from "./claim-solo";
 import { handleDemoLogin, handleLogin, } from "./login";
 import { handleRegister, } from "./register";
-import { handleLogout, handleMe, } from "./session";
 import type { HandleOpts, } from "./types";
-import { handleVerifyFactor, } from "./verify";
 
+export { createClaimSoloLimiter, resetClaimSoloRateLimiter, } from "./claim-solo";
+export { authProtectedRoutes, type EnrollableKind, } from "./protected-routes";
 export {
+  createAccountMailLimiter,
+  createAccountTokenLimiter,
   createDemoLoginLimiter,
+  createEnrollLimiter,
   createLoginLimiter,
   createRegisterLimiter,
+  createVerifyLimiter,
   resetDemoLoginRateLimiter,
+  resetEnrollRateLimiter,
   resetLoginRateLimiter,
   resetRegisterRateLimiter,
+  resetVerifyRateLimiter,
 } from "./shared";
 
-// ── Public routes: auth runs but won't block ─────────────────
-
 /**
- * @param root0
- * @param root0.database
- * @param root0.config
- * @param root0.limiters
- * @param prefix
- * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
+ * Public auth routes: login, demo-login, register plus the account-code
+ * endpoints mounted from account-code-routes.
  */
-export function authPublicRoutes({ database, config, limiters, }: HandleOpts, prefix = "/api",): Elysia {
+export function authPublicRoutes({ database, config, bridge, limiters, }: HandleOpts, prefix = "/api",): Elysia {
   return new Elysia({ name: "auth-public", },)
     .post(
       `${prefix}/auth/login`,
@@ -51,17 +54,18 @@ export function authPublicRoutes({ database, config, limiters, }: HandleOpts, pr
           request,
           database,
           config,
-          (rest as any).t as TranslatorFn | undefined,
+          requestAuth(rest,).t,
           server?.requestIP(request,)?.address ?? null,
           limiters?.loginLimiter,
         ),
       {
-        // Form-encoded POST; Request-first handlers trigger sucrose
-        // JSON-body inference which rejects form submissions (415/400).
-        // Disable body parsing — handler uses parseCredentials(request).
         parse: "none",
         response: {
           200: SuccessResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Login",
@@ -77,7 +81,7 @@ export function authPublicRoutes({ database, config, limiters, }: HandleOpts, pr
           request,
           database,
           config,
-          (rest as any).t as TranslatorFn | undefined,
+          requestAuth(rest,).t,
           server?.requestIP(request,)?.address ?? null,
           limiters?.demoLoginLimiter,
         ),
@@ -85,10 +89,41 @@ export function authPublicRoutes({ database, config, limiters, }: HandleOpts, pr
         parse: "none",
         response: {
           200: SuccessResponse,
+          403: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Demo login",
           description: "Solo/demo mode login — no password required. Creates or reuses the demo user.",
+          tags: ["Auth",],
+        },
+      },
+    )
+    .post(
+      `${prefix}/auth/claim-solo`,
+      async ({ request, server, ...rest },) =>
+        handleClaimSolo(
+          request,
+          database,
+          config,
+          requestAuth(rest,).t,
+          server?.requestIP(request,)?.address ?? null,
+          limiters?.claimSoloLimiter,
+        ),
+      {
+        parse: "none",
+        response: {
+          200: SuccessResponse,
+          400: ErrorResponse,
+          403: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
+        },
+        detail: {
+          summary: "Claim solo account",
+          description:
+            "Local-only (loopback) one-time bootstrap: convert the active solo/demo user into a normal credentialed account in place. No session is minted.",
           tags: ["Auth",],
         },
       },
@@ -100,14 +135,21 @@ export function authPublicRoutes({ database, config, limiters, }: HandleOpts, pr
           request,
           database,
           config,
-          (rest as any).t as TranslatorFn | undefined,
+          requestAuth(rest,).t,
           server?.requestIP(request,)?.address ?? null,
           limiters?.registerLimiter,
+          bridge,
         ),
       {
         parse: "none",
         response: {
           200: SuccessResponse,
+          400: ErrorResponse,
+          403: ErrorResponse,
+          409: ErrorResponse,
+          422: ErrorResponse,
+          429: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Register",
@@ -115,112 +157,6 @@ export function authPublicRoutes({ database, config, limiters, }: HandleOpts, pr
           tags: ["Auth",],
         },
       },
-    );
-}
-
-// ── Protected routes: require auth ───────────────────────────
-
-/**
- * @param root0
- * @param root0.database
- * @param prefix
- * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
- */
-export function authProtectedRoutes({ database, config, }: HandleOpts, prefix = "/api",): Elysia {
-  return new Elysia({ name: "auth-protected", },)
-    .post(
-      `${prefix}/auth/logout`,
-      async ({ request, ...rest },) => {
-        const userId = "userId" in rest && typeof rest.userId === "string"
-          ? rest.userId
-          : null;
-
-        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string"
-          ? rest.sessionId
-          : null;
-
-        return handleLogout(request, database, userId, sessionId,);
-      },
-      {
-        response: {
-          200: SuccessResponse,
-          401: ErrorResponse,
-        },
-        detail: {
-          summary: "Logout",
-          description: "Revoke current session and clear authentication cookie.",
-          tags: ["Auth",],
-        },
-      },
     )
-    .get(
-      `${prefix}/auth/me`,
-      async ({ request, ...rest },) => {
-        const userId = "userId" in rest && typeof rest.userId === "string"
-          ? rest.userId
-          : null;
-
-        return handleMe(request, database, userId,);
-      },
-      {
-        response: {
-          200: SuccessResponse,
-          401: ErrorResponse,
-        },
-        detail: {
-          summary: "Current user",
-          description: "Get the authenticated user's profile.",
-          tags: ["Auth",],
-        },
-      },
-    )
-    .post(
-      `${prefix}/auth/factors/verify`,
-      async ({ request, body, ...rest },) => {
-        const userId = "userId" in rest && typeof rest.userId === "string"
-          ? rest.userId
-          : null;
-
-        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string"
-          ? rest.sessionId
-          : null;
-
-        const userRole = "userRole" in rest && typeof rest.userRole === "string"
-          ? rest.userRole
-          : null;
-
-        const { challengeId, code, purpose, } = body as {
-          challengeId: string;
-          code: string;
-          purpose:
-            (typeof import("../../db/enums").ChallengePurpose)[keyof typeof import("../../db/enums").ChallengePurpose];
-        };
-
-        return handleVerifyFactor({
-          database,
-          config,
-          userId,
-          sessionId,
-          userRole,
-          challengeId,
-          code,
-          purpose,
-        },);
-      },
-      {
-        body: VerifyFactorBody,
-        response: {
-          200: SuccessResponse,
-          401: ErrorResponse,
-          403: ErrorResponse,
-          404: ErrorResponse,
-          410: ErrorResponse,
-        },
-        detail: {
-          summary: "Verify MFA factor",
-          description: "Consume an MFA challenge and elevate the session with amr + auth_time claims.",
-          tags: ["Auth",],
-        },
-      },
-    );
+    .use(accountCodeRoutes({ database, config, bridge, limiters, }, prefix,),);
 }

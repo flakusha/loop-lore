@@ -23,12 +23,10 @@ import type {
 } from "./character-richer-fields";
 import type { CharacterRelationshipType, ContentRating, WorldModifierType, } from "./enums";
 import type { GrowthMode, } from "./growth";
-import type { LorebookData, } from "./lorebook";
+import type { ContentProvenance, LorebookData, } from "./lorebook";
 
 // ── Feature Flags ───────────────────────────────────
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // src/characters/spec/character.ts — Character-related types
 // size-allow: 400
 // Consolidated spec catalogue (was 4 sibling files; inlined to single export surface).
@@ -160,7 +158,7 @@ export type {
   Vital,
 };
 export type { CharacterAsset, } from "./character-asset";
-export type { LorebookData, LorebookEntry, } from "./lorebook";
+export type { ContentProvenance, LorebookData, LorebookEntry, } from "./lorebook";
 /** */
 export interface CharacterExtensions {
   stats?: Record<string, number>;
@@ -233,6 +231,8 @@ export interface CanonicalCharacter {
   lorebook?: LorebookData;
   assets?: CharacterAsset[];
   extensions?: CharacterExtensions;
+  /** Self-reported provenance when this character/card is shared. */
+  contentProvenance?: ContentProvenance;
 }
 
 // CharacterRecord lives in `./character-record.ts`; re-exported here.

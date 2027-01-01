@@ -6,14 +6,27 @@
  * (createRelationship, updateRelationship, deleteRelationship)
  */
 import { randomUUID, } from "node:crypto";
+import { withTransaction, } from "../../../db/transaction";
 import { jsonStringifyOr, } from "../../../utils";
-import { guardNotExists, withExplicitWorldScope, withTransaction, } from "../shared-service-utils";
+import { guardNotExists, withExplicitWorldScope, } from "../shared-service-utils";
 import { getRelationship, } from "./read";
 import type {
   CreateRelationshipOpts,
   RelationshipsContext,
   UpdateRelationshipOpts,
 } from "./types";
+
+/** Thrown when a relationship between the given pair does not exist. */
+export class RelationshipNotFoundError extends Error {
+  /**
+   * @param actorId
+   * @param targetActorId
+   */
+  constructor(actorId: string, targetActorId: string,) {
+    super(`Relationship not found between ${actorId} and ${targetActorId}`,);
+    this.name = "RelationshipNotFoundError";
+  }
+}
 
 /** Args for {@link createRelationship}. */
 export interface CreateRelationshipArgs {
@@ -120,7 +133,7 @@ export interface UpdateRelationshipArgs {
  * @param root0.worldId
  * @param root0.opts
  * @returns void
- * @throws {Error}
+ * @throws {RelationshipNotFoundError}
  */
 export async function updateRelationship(
   { thisL, actorId, targetActorId, worldId, opts, }: UpdateRelationshipArgs,
@@ -133,9 +146,7 @@ export async function updateRelationship(
   },);
 
   if (!existing) {
-    throw new Error(
-      `Relationship not found between ${actorId} and ${targetActorId}`,
-    );
+    throw new RelationshipNotFoundError(actorId, targetActorId,);
   }
 
   const now = new Date().toISOString();
@@ -157,6 +168,10 @@ export async function updateRelationship(
 
   if (opts.familiarity !== undefined) {
     updateData.familiarity = Math.max(0, Math.min(100, opts.familiarity,),);
+  }
+
+  if (opts.isBidirectional !== undefined) {
+    updateData.is_bidirectional = opts.isBidirectional ? 1 : 0;
   }
 
   if (opts.metadata !== undefined) {
@@ -201,7 +216,7 @@ export interface DeleteRelationshipArgs {
  * @param root0.targetActorId
  * @param root0.worldId
  * @returns void
- * @throws {Error}
+ * @throws {RelationshipNotFoundError}
  */
 export async function deleteRelationship(
   { thisL, actorId, targetActorId, worldId, }: DeleteRelationshipArgs,
@@ -214,9 +229,7 @@ export async function deleteRelationship(
   },);
 
   if (!existing) {
-    throw new Error(
-      `Relationship not found between ${actorId} and ${targetActorId}`,
-    );
+    throw new RelationshipNotFoundError(actorId, targetActorId,);
   }
 
   await withTransaction(thisL.db, async (trx,) => {

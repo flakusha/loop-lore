@@ -91,7 +91,7 @@ describe("decayMemories", () => {
     const low = await addMemory({ content: "trivial", importance: 10, },);
 
     clockMs += 3 * DAY_MS;
-    const result = await decayMemories(db, now(),);
+    const result = await decayMemories(db, now(), "w1",);
 
     expect(result.swept,).toBe(2,);
     const highAfter = await importanceOf(high.id,);
@@ -104,7 +104,7 @@ describe("decayMemories", () => {
     const kept = await addMemory({ content: "kept", importance: 40, shared: false, },);
 
     clockMs += 2 * DAY_MS;
-    await decayMemories(db, now(),);
+    await decayMemories(db, now(), "w1",);
 
     expect(await importanceOf(retold.id,),).toBeGreaterThan(await importanceOf(kept.id,),);
   });
@@ -117,7 +117,7 @@ describe("decayMemories", () => {
     await reinforceMemory(db, reinforced.id, now(),);
 
     clockMs += 2 * DAY_MS;
-    await decayMemories(db, now(),);
+    await decayMemories(db, now(), "w1",);
 
     // The reinforced memory restarted its clock at +2d, so it has only the
     // 0.01-day floor of decay on top of the +1 reinforcement bump.
@@ -130,7 +130,7 @@ describe("decayMemories", () => {
     await addMemory({ content: "kept", importance: 90, expiresAt: "2099-01-01T00:00:00.000Z", },);
 
     clockMs += 2 * DAY_MS;
-    const result = await decayMemories(db, now(),);
+    const result = await decayMemories(db, now(), "w1",);
 
     expect(result.expired,).toBe(1,);
     expect(result.swept,).toBe(1,);
@@ -143,20 +143,34 @@ describe("decayMemories", () => {
     await addMemory({ content: "stubborn", importance: 90, decayRate: 5, },);
 
     clockMs += DAY_MS;
-    const result = await decayMemories(db, now(),);
+    const result = await decayMemories(db, now(), "w1",);
 
+    expect(result.forgotten,).toBe(1,);
+    expect(await importanceOf(fragile.id,),).toBe(-1,);
+  });
+
+  test("a malformed last_reinforced_at decays fully in one sweep", async () => {
+    const fragile = await addMemory({ content: "corrupt", importance: 50, decayRate: 5, },);
+    await db.updateTable("npc_memories",).set({ last_reinforced_at: "not-a-timestamp", },)
+      .where("id", "=", fragile.id,).execute();
+
+    clockMs += DAY_MS;
+    const result = await decayMemories(db, now(), "w1",);
+
+    // Measured from the epoch, so the elapsed time is effectively infinite
+    // and the row is forgotten instead of pinned forever.
     expect(result.forgotten,).toBe(1,);
     expect(await importanceOf(fragile.id,),).toBe(-1,);
   });
 
   test("is idempotent when re-run at the same instant", async () => {
     await addMemory({ content: "stable", importance: 50, },);
-    await decayMemories(db, now(),);
+    await decayMemories(db, now(), "w1",);
     const first = await importanceOf(
       (await db.selectFrom("npc_memories",).select("id",).executeTakeFirstOrThrow()).id,
     );
 
-    await decayMemories(db, now(),);
+    await decayMemories(db, now(), "w1",);
     const second = await importanceOf(
       (await db.selectFrom("npc_memories",).select("id",).executeTakeFirstOrThrow()).id,
     );
@@ -165,5 +179,88 @@ describe("decayMemories", () => {
     // 0.01-day floor rather than a full day of loss.
     expect(second,).toBeLessThan(first,);
     expect(first - second,).toBeLessThan(0.001,);
+  });
+
+  test("scopes the sweep to one world and leaves other worlds byte-identical", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    await insertActors(db, "Other NPC", { id: "npc-2", },);
+
+    const aExpired = await addMemory({
+      content: "a expired",
+      importance: 90,
+      expiresAt: "2026-01-02T00:00:00.000Z",
+    },);
+
+    const aFragile = await addMemory({
+      content: "a fragile",
+      importance: 2,
+      decayRate: 5,
+    },);
+
+    const aSurvivor = await addMemory({
+      content: "a survivor",
+      importance: 90,
+    },);
+
+    await recordMemory({
+      db,
+      worldId: "w2",
+      npcId: "npc-2",
+      memory: {
+        content: "b expired",
+        importance: 90,
+        expiresAt: "2026-01-02T00:00:00.000Z",
+      },
+      now: now(),
+    },);
+
+    await recordMemory({
+      db,
+      worldId: "w2",
+      npcId: "npc-2",
+      memory: {
+        content: "b fragile",
+        importance: 2,
+        decayRate: 5,
+      },
+      now: now(),
+    },);
+
+    await recordMemory({
+      db,
+      worldId: "w2",
+      npcId: "npc-2",
+      memory: {
+        content: "b survivor",
+        importance: 90,
+      },
+      now: now(),
+    },);
+
+    const beforeB = await db
+      .selectFrom("npc_memories",)
+      .selectAll()
+      .where("world_id", "=", "w2",)
+      .orderBy("id",)
+      .execute();
+
+    clockMs += DAY_MS;
+    const result = await decayMemories(db, now(), "w1",);
+
+    expect(result,).toEqual({ swept: 2, forgotten: 1, expired: 1, },);
+    expect(await importanceOf(aExpired.id,),).toBe(-1,);
+    expect(await importanceOf(aFragile.id,),).toBe(-1,);
+    const survivorAfter = await importanceOf(aSurvivor.id,);
+    expect(survivorAfter,).toBeGreaterThan(0,);
+    expect(survivorAfter,).toBeLessThan(90,);
+
+    const afterB = await db
+      .selectFrom("npc_memories",)
+      .selectAll()
+      .where("world_id", "=", "w2",)
+      .orderBy("id",)
+      .execute();
+
+    expect(afterB,).toEqual(beforeB,);
   });
 });

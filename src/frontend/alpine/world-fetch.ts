@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch as htmxApiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
 
@@ -44,7 +45,9 @@ export async function fetchWorldJson<T,>(
     },);
 
     if (!res.ok) { return null; }
-    const body = (await res.json()) as T;
+    const parsed = await safeResponseJson(res,) as any;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    const body = parsed as T;
     return body;
   } catch (error) {
     log.warn(`GET ${path} failed`, { error: String(error,), },);

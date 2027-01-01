@@ -27,6 +27,9 @@ export interface RpgCreateFlags {
   rpg_combat: 0 | 1;
   rpg_xp: 0 | 1;
   rpg_loot: 0 | 1;
+  rpg_economy: 0 | 1;
+  rpg_trading: 0 | 1;
+  rpg_theft: 0 | 1;
   rpg_quests: 0 | 1;
   rpg_skills: 0 | 1;
 }
@@ -36,6 +39,7 @@ export interface RpgCreateFlags {
  *
  * Creation parity: per-mechanic flags default to the world's own opt-in
  * value, so an RPG world starts fully armed and a plain world stays off.
+ * Theft stays off by default unless explicitly opted in.
  * @param body - Raw request-body values (camelCase flag names).
  * @returns Snake_case columns ready to spread into the insert.
  */
@@ -48,6 +52,10 @@ export function rpgCreateFlags(body: Record<string, unknown>,): RpgCreateFlags {
     rpg_combat: toRpgFlag(body.rpgCombat,) ?? rpgEnabled,
     rpg_xp: toRpgFlag(body.rpgXp,) ?? rpgEnabled,
     rpg_loot: toRpgFlag(body.rpgLoot,) ?? rpgEnabled,
+    rpg_economy: toRpgFlag(body.rpgEconomy,) ?? rpgEnabled,
+    rpg_trading: toRpgFlag(body.rpgTrading,) ?? rpgEnabled,
+    // Theft is opt-in only; never auto-arm from master.
+    rpg_theft: toRpgFlag(body.rpgTheft,) ?? 0,
     rpg_quests: toRpgFlag(body.rpgQuests,) ?? rpgEnabled,
     rpg_skills: toRpgFlag(body.rpgSkills,) ?? rpgEnabled,
   };
@@ -71,6 +79,10 @@ export function applyRpgUpdates(body: Record<string, unknown>, updates: Record<s
     updates.rpg_combat = rpgEnabled;
     updates.rpg_xp = rpgEnabled;
     updates.rpg_loot = rpgEnabled;
+    updates.rpg_economy = rpgEnabled;
+    updates.rpg_trading = rpgEnabled;
+    // Theft is opt-in only; master toggle never arms it.
+    if (rpgEnabled === 0) { updates.rpg_theft = 0; }
     updates.rpg_quests = rpgEnabled;
     updates.rpg_skills = rpgEnabled;
   }
@@ -85,6 +97,12 @@ export function applyRpgUpdates(body: Record<string, unknown>, updates: Record<s
   if (xp != null) { updates.rpg_xp = xp; }
   const loot = toRpgFlag(body.rpgLoot,);
   if (loot != null) { updates.rpg_loot = loot; }
+  const economy = toRpgFlag(body.rpgEconomy,);
+  if (economy != null) { updates.rpg_economy = economy; }
+  const trading = toRpgFlag(body.rpgTrading,);
+  if (trading != null) { updates.rpg_trading = trading; }
+  const theft = toRpgFlag(body.rpgTheft,);
+  if (theft != null) { updates.rpg_theft = theft; }
   const quests = toRpgFlag(body.rpgQuests,);
   if (quests != null) { updates.rpg_quests = quests; }
   const skills = toRpgFlag(body.rpgSkills,);
@@ -93,6 +111,8 @@ export function applyRpgUpdates(body: Record<string, unknown>, updates: Record<s
   // a bare per-mechanic opt-in on a world whose master was not addressed
   // arms the master so stored state never drifts to off:on. An explicit
   // rpgEnabled in the body always wins.
-  const anyMechanicOn = [dice, checks, combat, xp, loot, quests, skills,].some((v,) => v === 1);
+  const anyMechanicOn = [dice, checks, combat, xp, loot, economy, trading, theft, quests, skills,].some((v,) =>
+    v === 1
+  );
   if (rpgEnabled == null && anyMechanicOn) { updates.rpg_enabled = 1; }
 }

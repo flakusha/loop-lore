@@ -277,4 +277,26 @@ describe("invitesRoutes coverage", () => {
 
     expect(gone.status,).toBe(410,);
   });
+
+  test("join requires the chat.join capability", async () => {
+    const ownerApp = makeApp(db, owner, "user",);
+    const invite = await createInvite(ownerApp,);
+    const restricted = uid();
+    await seedUser(db, restricted, "Restricted",);
+    const app = makeApp(db, restricted, "custom",);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/invites/${invite.code}/join`, { method: "POST", },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const membership = await db
+      .selectFrom("chat_participants",)
+      .select("actor_id",)
+      .where("chat_id", "=", chatId,)
+      .where("actor_id", "=", restricted,)
+      .executeTakeFirst();
+
+    expect(membership,).toBeUndefined();
+  });
 });

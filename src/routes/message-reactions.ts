@@ -13,12 +13,9 @@ import { checkChatAccess, } from "../chat/service";
 import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
 import { notFound, } from "../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { badRequestResponse, extractAuth, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 const MAX_REACTIONS_PER_MESSAGE = 8;
 const QUICK_EMOJIS = [
@@ -86,7 +83,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET /api/messages/:id/reactions — grouped reactions
       .get(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -123,6 +120,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
             200: t.Array(t.Object({ emoji: t.String(), count: t.Number(), userReacted: t.Boolean(), },),),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get grouped reactions for a message",
@@ -147,7 +145,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // POST /api/messages/:id/reactions — toggle reaction
       .post(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -185,10 +183,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
             .execute();
 
           if (uniqueCount.length >= MAX_REACTIONS_PER_MESSAGE) {
-            return Response.json(
-              { error: `Max ${MAX_REACTIONS_PER_MESSAGE} unique reactions per message`, },
-              { status: 400, },
-            );
+            return badRequestResponse(`Max ${MAX_REACTIONS_PER_MESSAGE} unique reactions per message`,);
           }
 
           // Add reaction. The UNIQUE index on (message_id, user_id, emoji)
@@ -208,9 +203,11 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           body: t.Object({ emoji: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ toggled: t.Boolean(), emoji: t.String(), },),
+            400: ErrorResponse,
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Toggle a reaction on a message",
@@ -223,7 +220,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // DELETE /api/messages/:id/reactions — remove user's all reactions
       .delete(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -243,9 +240,10 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
         {
           params: t.Object({ id: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Remove all user reactions from a message",

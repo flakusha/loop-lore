@@ -13,9 +13,16 @@ import { initSmk, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
+import { clearSmk, } from "../../test-utils/encryption";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { handleDemoLogin, handleLogin, } from "./login";
 import { createDemoLoginLimiter, createLoginLimiter, } from "./shared";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 let db: Kysely<DB>;
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
@@ -34,11 +41,12 @@ const USER_ID = "user-login-alice";
 /**
  * @param overrides
  * @param overrides.jwtSecret
+ * @param overrides.required
  */
-function makeConfig(overrides?: { jwtSecret?: string },): Config {
+function makeConfig(overrides?: { jwtSecret?: string; required?: boolean },): Config {
   return {
     auth: {
-      required: true,
+      required: overrides?.required ?? false,
       registrationOpen: true,
       sessionTimeoutHours: 24,
       maxSessionsPerUser: 10,
@@ -158,6 +166,50 @@ describe("handleLogin — credential validation", () => {
     expect(body,).toContain("Invalid username or password",);
   });
 
+  test("unknown user still runs a dummy password verify (timing equalisation)", async () => {
+    let calls = 0;
+    const seenHashes: string[] = [];
+    const countingVerify = async (_password: string, hash: string,): Promise<boolean> => {
+      calls++;
+      seenHashes.push(hash,);
+      return false;
+    };
+
+    const res = await handleLogin(
+      makeRequest(loginBody("nobody", "x",),),
+      db,
+      makeConfig(),
+      undefined,
+      null,
+      loginLimiter,
+      countingVerify,
+    );
+
+    expect(await res.text(),).toContain("Invalid username or password",);
+    expect(calls,).toBe(1,);
+    expect(seenHashes[0] && seenHashes[0] !== passwordHash,).toBe(true,);
+  });
+
+  test("disabled user still runs a dummy password verify (timing equalisation)", async () => {
+    let calls = 0;
+    const countingVerify = async (): Promise<boolean> => {
+      calls++;
+      return false;
+    };
+
+    await handleLogin(
+      makeRequest(loginBody("disabled-user", PASSWORD,),),
+      db,
+      makeConfig(),
+      undefined,
+      null,
+      loginLimiter,
+      countingVerify,
+    );
+
+    expect(calls,).toBe(1,);
+  });
+
   test("returns enumeration-safe identical message for disabled users", async () => {
     const res = await handleLogin(
       makeRequest(loginBody("disabled-user", PASSWORD,),),
@@ -270,6 +322,45 @@ describe("handleLogin — rate limiting", () => {
     expect(await blocked.text(),).toContain("Too many attempts",);
   });
 
+  test("rotating source IPs cannot renew the budget for one account", async () => {
+    for (let i = 0; i < 10; i++) {
+      const res = await handleLogin(
+        makeRequest(loginBody(USERNAME, "wrong",),),
+        db,
+        makeConfig(),
+        undefined,
+        `192.0.2.${i + 1}`,
+        loginLimiter,
+      );
+
+      expect(res.status,).toBe(200,);
+    }
+
+    const blocked = await handleLogin(
+      makeRequest(loginBody(USERNAME, "wrong",),),
+      db,
+      makeConfig(),
+      undefined,
+      "192.0.2.99",
+      loginLimiter,
+    );
+
+    expect(blocked.status,).toBe(429,);
+    expect(await blocked.text(),).toContain("Too many attempts for this account",);
+
+    // A different account on a fresh IP still has its own budget.
+    const other = await handleLogin(
+      makeRequest(loginBody("disabled-user", "wrong",),),
+      db,
+      makeConfig(),
+      undefined,
+      "192.0.2.100",
+      loginLimiter,
+    );
+
+    expect(other.status,).toBe(200,);
+  });
+
   // BUG-429-responses-omit-retry-after-and-x-ratelimit-headers
   test("429 response carries Retry-After and X-RateLimit-* headers", async () => {
     for (let i = 0; i < 10; i++) {
@@ -359,6 +450,36 @@ describe("handleLogin — rate limiting", () => {
   });
 });
 
+describe("handleLogin — locale cookie", () => {
+  async function loginAndReadCookies(): Promise<string> {
+    const res = await handleLogin(
+      makeRequest(loginBody(USERNAME, PASSWORD,),),
+      db,
+      makeConfig(),
+      undefined,
+      null,
+      loginLimiter,
+    );
+
+    expect(res.status,).toBe(200,);
+    return res.headers.get("Set-Cookie",) ?? "";
+  }
+
+  test("pins ll_locale to the stored explicit locale", async () => {
+    await db.updateTable("users",).set({ settings: JSON.stringify({ locale: "ja", },), },)
+      .where("id", "=", USER_ID,).execute();
+
+    expect(await loginAndReadCookies(),).toContain("ll_locale=ja",);
+  });
+
+  test("clears ll_locale when the stored locale is auto or absent", async () => {
+    await db.updateTable("users",).set({ settings: JSON.stringify({ locale: "auto", },), },)
+      .where("id", "=", USER_ID,).execute();
+
+    expect(await loginAndReadCookies(),).toContain("ll_locale=; Path=/; Max-Age=0",);
+  });
+});
+
 describe("handleDemoLogin", () => {
   test("creates the solo user and returns a session cookie", async () => {
     const res = await handleDemoLogin(makeRequest(), db, makeConfig(), undefined, null, demoLimiter,);
@@ -372,7 +493,8 @@ describe("handleDemoLogin", () => {
     expect(soloUser?.username,).toBe("demo",);
   });
 
-  test("returns 500 when the JWT secret is missing", async () => {
+  test("redirects without a session when the JWT secret is missing", async () => {
+    const before = await db.selectFrom("sessions",).select("id",).execute();
     const res = await handleDemoLogin(
       makeRequest(),
       db,
@@ -382,7 +504,11 @@ describe("handleDemoLogin", () => {
       demoLimiter,
     );
 
-    expect(res.status,).toBe(500,);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("HX-Redirect",),).toBe("/views/chat",);
+    expect(res.headers.get("Set-Cookie",),).toBeNull();
+    const after = await db.selectFrom("sessions",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
   });
 
   // BUG-demo-login-endpoint-bypasses-rate-limiter
@@ -409,6 +535,27 @@ describe("handleDemoLogin", () => {
     // A different peer keeps its own budget
     const ok = await handleDemoLogin(makeRequest(), db, makeConfig(), undefined, "10.0.0.2", demoLimiter,);
     expect(ok.status,).toBe(200,);
+  });
+
+  // RA-15: required mode must never mint an admin-equivalent solo session.
+  test("refuses demo-login with 403 when auth.required is true", async () => {
+    const before = await db.selectFrom("sessions",).select("id",).execute();
+
+    const res = await handleDemoLogin(
+      makeRequest(),
+      db,
+      makeConfig({ required: true, },),
+      undefined,
+      null,
+      demoLimiter,
+    );
+
+    expect(res.status,).toBe(403,);
+    expect(res.headers.get("Set-Cookie",),).toBeNull();
+    expect(res.headers.get("HX-Redirect",),).toBeNull();
+    expect(demoLimiter.peek("unknown",).remaining,).toBe(5,);
+    const after = await db.selectFrom("sessions",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
   });
 });
 

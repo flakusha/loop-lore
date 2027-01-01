@@ -27,7 +27,9 @@ const ICONS = [
 ] as const;
 
 const SRC_DIR = join(import.meta.dir, "../../node_modules/@tabler/icons/icons/outline",);
-const DEST_DIR = join(import.meta.dir, "../../dist/public/icons/tabler",);
+const DEST_DIR = process.env.LOOP_LORE_ASSET_OUTPUT_DIR
+  ? join(process.env.LOOP_LORE_ASSET_OUTPUT_DIR, "public", "icons", "tabler",)
+  : join(import.meta.dir, "../../dist/public/icons/tabler",);
 
 /** */
 function main() {

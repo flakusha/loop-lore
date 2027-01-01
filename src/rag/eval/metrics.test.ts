@@ -2,7 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { citationClickThrough, mrr, ndcgAtK, precisionAtK, recallAtK, } from "./metrics";
+import {
+  answerRelevance,
+  citationClickThrough,
+  faithfulness,
+  firstRelevantRank,
+  hitAtK,
+  mrr,
+  ndcgAtK,
+  precisionAtK,
+  recallAtK,
+} from "./metrics";
 
 describe("citationClickThrough", () => {
   test("half clicked", () => expect(citationClickThrough([{ id: "a", }, { id: "b", },], ["a",],),).toBe(0.5,));
@@ -58,4 +68,58 @@ describe("precisionAtK", () => {
   test("empty list", () => expect(precisionAtK([], ["a",], 3,),).toBe(0,));
   test("k = 0 has no prefix to score", () => expect(precisionAtK(["a",], ["a",], 0,),).toBe(0,));
   test("none of the top k is relevant", () => expect(precisionAtK(["x", "y",], ["a",], 2,),).toBe(0,));
+});
+
+describe("firstRelevantRank", () => {
+  test("returns a 1-based rank", () => expect(firstRelevantRank(["x", "a",], ["a",],),).toBe(2,));
+  test("returns null when nothing matches", () => expect(firstRelevantRank(["x",], ["a",],),).toBeNull());
+  test("empty list", () => expect(firstRelevantRank([], ["a",],),).toBeNull());
+});
+
+describe("hitAtK", () => {
+  test("hit at rank 1 and 3", () => {
+    expect(hitAtK(["a", "x", "y",], ["a",], 1,),).toBe(1,);
+    expect(hitAtK(["x", "y", "a",], ["a",], 3,),).toBe(1,);
+    expect(hitAtK(["x", "y", "z", "a",], ["a",], 3,),).toBe(0,);
+  });
+
+  test("empty expected or non-positive k misses", () => {
+    expect(hitAtK(["a",], [], 3,),).toBe(0,);
+    expect(hitAtK(["a",], ["a",], 0,),).toBe(0,);
+  });
+});
+
+describe("faithfulness", () => {
+  test("fully grounded answer scores 1", () =>
+    expect(faithfulness("The sky is blue.", ["The sky is blue today.",],),).toBe(1,));
+
+  test("half-supported answer scores 0.5", () =>
+    expect(faithfulness("The sky is blue. Cats bark.", ["The sky is blue today.",],),).toBe(0.5,));
+
+  test("empty answer scores 0", () => expect(faithfulness("", ["context",],),).toBe(0,));
+
+  test("no contexts leaves every sentence unsupported", () => expect(faithfulness("The sky is blue.", [],),).toBe(0,));
+
+  test("punctuation-only answer has no scorable sentences", () =>
+    expect(faithfulness("!!!", ["any context",],),).toBe(0,));
+
+  test("injected judge replaces the lexical default", () =>
+    expect(faithfulness("Anything at all.", [], { isSupported: () => true, },),).toBe(1,));
+});
+
+describe("answerRelevance", () => {
+  test("measures query-term coverage", () =>
+    expect(answerRelevance("Paris is the capital of France.", "What is the capital of France?",),).toBeCloseTo(
+      5 / 6,
+      4,
+    ));
+
+  test("empty answer scores 0", () => expect(answerRelevance("", "query",),).toBe(0,));
+  test("empty query scores 0", () => expect(answerRelevance("answer", "",),).toBe(0,));
+
+  test("injected judge is clamped to [0, 1]", () => {
+    expect(answerRelevance("a", "q", { score: () => 4, },),).toBe(1,);
+    expect(answerRelevance("a", "q", { score: () => -2, },),).toBe(0,);
+    expect(answerRelevance("a", "q", { score: () => Number.NaN, },),).toBe(0,);
+  });
 });

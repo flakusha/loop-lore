@@ -13,15 +13,18 @@ import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../../admin/config";
 import type { AsyncStore, } from "../../async/store";
 import { computeContextStats, } from "../../chat";
+import { ProactiveMessagingService, } from "../../chat/proactive";
 import { updateMessageVisibility, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { ContentEncoding, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { TranslatorFn, } from "../../i18n/types";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { uid, } from "../../utils";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { jsonCreated, } from "../http-utils";
 import { createResponse, } from "./create-response";
-import { attachAttachmentsOrForbidden, } from "./guards";
+import { verifyAttachmentsOrForbidden, } from "./guards";
 import { persistInitiative, } from "./initiative";
 import { insertUserMessageRow, } from "./insert-message";
 import { persistMentions, prepareContentStorage, } from "./post";
@@ -41,11 +44,17 @@ export interface SendMessageParams {
   chatId: string;
   /** Route-validated body (MessageCreateBody.static); trimmed in-pipeline. */
   body: typeof MessageCreateBody.static;
+  /** Server-issued principal for worktree-scoped tools; absent = no tools. */
+  principal?: RepoAccessPrincipal;
+  /** The requester's translator; command system messages persist and answer in its locale. */
+  t?: TranslatorFn;
   /**
-   * The caller's request — `maybeAutoReply` reads `x-request-id` off its
-   * headers. The facade supplies a synthetic POST; route callers pass theirs.
+   * The caller's request — `maybeAutoReply` uses its method for async
+   * tracking. The facade supplies a synthetic POST; route callers pass theirs.
    */
   request: Request;
+  /** Elysia-derived request id; threaded into auto-reply tracking/status. */
+  requestId?: string;
 }
 
 /**
@@ -60,9 +69,31 @@ export interface SendMessageParams {
  * @returns the route's Response (201 created, replay, or a mapped error)
  */
 export async function sendUserMessage(params: SendMessageParams,): Promise<Response> {
-  const { database, config, asyncStore, userId: actorId, userRole, chatId, body, request, } = params;
+  const {
+    database,
+    config,
+    asyncStore,
+    userId: actorId,
+    userRole,
+    chatId,
+    body,
+    principal,
+    t,
+    request,
+    requestId,
+  } = params;
 
-  const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, },);
+  const intake = await prepareUserMessage({
+    database,
+    config,
+    userId: actorId,
+    userRole,
+    chatId,
+    body,
+    principal,
+    t,
+  },);
+
   if (!intake.ok) { return intake.response; }
   const {
     effectiveBody,
@@ -75,6 +106,16 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
   } = intake.prepared;
 
   void effectiveBody;
+
+  const explicitAttachments = body.attachments ?? [];
+  const mentionedAttachments = assetMentionIds
+    .filter((assetId,) => !explicitAttachments.some((a,) => a.assetId === assetId))
+    .map((assetId,) => ({ assetId, }));
+
+  const attachments = [...explicitAttachments, ...mentionedAttachments,];
+
+  const attachmentRejection = await verifyAttachmentsOrForbidden(database, attachments, actorId,);
+  if (attachmentRejection) { return attachmentRejection; }
 
   const { storedContent, contentEncoding, storedKeyId, storedPlaintext, } = await prepareContentStorage(
     database,
@@ -97,6 +138,8 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     storedPlaintext,
     contentEncoding: contentEncoding as ContentEncoding,
     idempotencyKey: body.idempotencyKey ? body.idempotencyKey : null,
+    attachments,
+    attachmentOwnerId: actorId,
   },);
 
   if (!inserted.ok) { return inserted.response; }
@@ -110,12 +153,19 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     return jsonCreated({ id: inserted.replayedId, context: {}, },);
   }
 
-  const explicitAttachments = body.attachments ?? [];
-  const mentionedAttachments = assetMentionIds
-    .filter((assetId,) => !explicitAttachments.some((a,) => a.assetId === assetId))
-    .map((assetId,) => ({ assetId, }));
-
-  const attachments = [...explicitAttachments, ...mentionedAttachments,];
+  // ── Proactive-messaging backoff reset ────────────────────────
+  // BUG-send-intake-side-effects-before-row: this runs AFTER the insert +
+  // attachment transaction committed (and NOT on a race replay, where the
+  // winning request already reset the backoff), so a rejected insert
+  // (foreign parentId → 403, swipe exhaustion → 503) or rejected/rolled-back
+  // attachment leaves the anti-spam backoff untouched. When the user
+  // responds, reset the backoff for every character with proactive messaging
+  // enabled in this chat.
+  const proactive = new ProactiveMessagingService(database,);
+  const proactiveConfigs = await proactive.getChatConfigs(chatId,);
+  for (const pc of proactiveConfigs) {
+    if (pc.enabled) { await proactive.resetBackoff(chatId, pc.actorId,); }
+  }
 
   // ── Profanity moderation gate ─────────────────────────
   if (hasProfanity) {
@@ -123,11 +173,6 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     if (profanityFilter) {
       await updateMessageVisibility(database, id, "hidden_by_moderator", "profanity",);
     }
-  }
-
-  if (attachments && attachments.length > 0) {
-    const attachmentRejection = await attachAttachmentsOrForbidden(database, id, attachments, actorId,);
-    if (attachmentRejection) { return attachmentRejection; }
   }
 
   // ── Persist initiative claim ────────────────────────────────
@@ -169,6 +214,7 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     effectiveContent,
     request,
     asyncStore,
+    requestId,
   );
 
   return await createResponse(reply, id, context,);

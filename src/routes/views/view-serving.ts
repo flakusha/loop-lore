@@ -3,18 +3,24 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import { ALLOWED_VIEWS, } from "./constants";
+import { escapeHtmlAndJsString, } from "./escape-html";
 import { loadView, notFoundView, respond, } from "./layout";
+import { jsonViewModelResponse, wantsJsonViewModel, } from "./negotiate";
+import {
+  buildCharacterChatListViewModel,
+  buildCharacterChatViewModel,
+  buildCharacterEditViewModel,
+} from "./view-models/character-pages";
+import { buildStaticPageViewModel, } from "./view-models/static-page";
+import { buildWorldDetailViewModel, buildWorldEditViewModel, } from "./view-models/world-pages";
 
-/**
- * @param viewName
- * @param isHtmx
- * @param userId
- * @param sessionId
- * @param request
- * @param t
- * @returns the rendered view, or null when the view is not allow-listed or missing
- */
+/** @param request - the incoming request, when the caller has one */
+function wantsJson(request?: Request | null,): boolean {
+  return request ? wantsJsonViewModel({ accept: request.headers.get("Accept",), },) : false;
+}
+
 function serveView(
   viewName: string,
   isHtmx = false,
@@ -29,8 +35,10 @@ function serveView(
   const content = loadView(viewName,);
   if (!content) { return null; }
 
-  const title = viewName === "index" ? undefined : viewName.charAt(0,).toUpperCase() + viewName.slice(1,);
-  return respond(content, isHtmx, title, userId, sessionId, request, t,);
+  const model = buildStaticPageViewModel({ viewName, },);
+  if (wantsJson(request,)) { return jsonViewModelResponse(model,); }
+
+  return respond(content, isHtmx, model.title ?? undefined, userId, sessionId, request, t,);
 }
 
 /**
@@ -53,13 +61,20 @@ function serveCharacterChatList(
   let content = loadView("character-chat-list",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{characterSlug}}", () => slug,);
-  return respond(content, isHtmx, `${slug} — Chats`, userId, sessionId, request, t,);
+  const model = buildCharacterChatListViewModel({ slug, },);
+  if (wantsJson(request,)) { return jsonViewModelResponse(model,); }
+
+  // The same placeholder fills two attribute positions and a URL path segment.
+  // Encode first so the path stays one segment, then escape for the HTML attrs.
+  const safeSlug = escapeHtmlAndJsString(encodeURIComponent(model.slug,),);
+  content = content.replaceAll("{{characterSlug}}", () => safeSlug,);
+  // Titles are escaped centrally in wrapWithLayout (HTML text context).
+  return respond(content, isHtmx, model.title, userId, sessionId, request, t,);
 }
 
 /**
  * @param slug
- * @param _chatId
+ * @param chatId
  * @param isHtmx
  * @param userId
  * @param sessionId
@@ -67,9 +82,10 @@ function serveCharacterChatList(
  * @param t
  * @returns the rendered chat view for the character, or null when the view is missing
  */
+
 function serveCharacterChat(
   slug: string,
-  _chatId: string,
+  chatId: string,
   isHtmx = false,
   userId?: string | null,
   sessionId?: string | null,
@@ -79,7 +95,10 @@ function serveCharacterChat(
   const content = loadView("chat",);
   if (!content) { return null; }
 
-  return respond(content, isHtmx, `${slug} — Chat`, userId, sessionId, request, t,);
+  const model = buildCharacterChatViewModel({ slug, chatId, },);
+  if (wantsJson(request,)) { return jsonViewModelResponse(model,); }
+
+  return respond(content, isHtmx, model.title, userId, sessionId, request, t,);
 }
 
 /**
@@ -108,6 +127,7 @@ function serveWorldsList(
  * @param sessionId
  * @param request
  * @param t
+ * @param userRole
  * @returns the rendered world detail view, not-found page when no such world exists
  */
 async function serveWorldDetail(
@@ -118,15 +138,35 @@ async function serveWorldDetail(
   sessionId?: string | null,
   request?: Request | null,
   t?: (key: string,) => string,
+  userRole?: string | null,
 ): Promise<Response | null> {
-  const world = await database.selectFrom("worlds",).select("id",).where("id", "=", worldId,).executeTakeFirst();
-  if (!world) { return notFoundView("World not found", isHtmx, "World not found", userId, sessionId, request,); }
+  // Same rule as the world-detail data fragment: no shell for a world the
+  // caller may not view, so an outsider cannot probe ids for existence.
+  if (await requireWorldAccess(database, worldId, userId ?? null, userRole ?? null,)) {
+    return notFoundView("World not found", isHtmx, "World not found", userId, sessionId, request,);
+  }
 
   let content = loadView("world-detail",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{worldId}}", () => worldId,);
-  return respond(content, isHtmx, "World — Details", userId, sessionId, request, t,);
+  // License controls mirror the license routes: GET is gated by
+  // requireWorldAccess (just checked), PUT by requireWorldOwner. Show them
+  // only to a viewer who could both read and write the license.
+  const model = buildWorldDetailViewModel({
+    worldId,
+    canEditLicense: (await requireWorldOwner(
+      database,
+      worldId,
+      userId ?? null,
+      userRole ?? null,
+    )) == null,
+  },);
+
+  if (wantsJson(request,)) { return jsonViewModelResponse(model,); }
+
+  content = content.replaceAll("{{worldId}}", () => escapeHtmlAndJsString(model.worldId,),);
+  content = content.replaceAll("{{worldCanEdit}}", () => String(model.canEditLicense,),);
+  return respond(content, isHtmx, model.title, userId, sessionId, request, t,);
 }
 
 /**
@@ -154,8 +194,11 @@ async function serveWorldEdit(
   let content = loadView("world-edit",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{worldId}}", () => worldId,);
-  return respond(content, isHtmx, "Edit World", userId, sessionId, request, t,);
+  const model = buildWorldEditViewModel({ worldId, },);
+  if (wantsJson(request,)) { return jsonViewModelResponse(model,); }
+
+  content = content.replaceAll("{{worldId}}", () => escapeHtmlAndJsString(model.worldId,),);
+  return respond(content, isHtmx, model.title, userId, sessionId, request, t,);
 }
 
 /**
@@ -197,8 +240,17 @@ async function serveCharacterEdit(
   let content = loadView("character-edit",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{characterId}}", () => characterId,);
-  return respond(content, isHtmx, "Edit Character", userId, sessionId, request, t,);
+  // Same contract as the slug/worldId sinks above: the id lands in an HTML
+  // attribute AND an htmx URL path, so encode the path segment and escape.
+  const model = buildCharacterEditViewModel({ characterId, },);
+  if (wantsJson(request,)) { return jsonViewModelResponse(model,); }
+
+  content = content.replaceAll(
+    "{{characterId}}",
+    () => escapeHtmlAndJsString(encodeURIComponent(model.characterId,),),
+  );
+
+  return respond(content, isHtmx, model.title, userId, sessionId, request, t,);
 }
 
 export {

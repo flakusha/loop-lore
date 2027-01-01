@@ -12,6 +12,7 @@
  * `fallback: true` so callers and telemetry can observe the degraded turn.
  */
 import { PromptAssembler, } from "../../../assistant/prompt-assembler";
+import { compactMessagesBestEffort, } from "../../../generation/summary-checkpoint";
 import { getLogger, } from "../../../logger";
 import { GM_SYSTEM_PROMPT, } from "../../../prompts";
 
@@ -33,6 +34,7 @@ export const llmDecision: GmDecisionStrategy = async (deps, context, actorId,) =
       actorId,
       chatId: deps.chatId,
       modelId: resolvedModel ?? "default",
+      providerId: resolvedProvider,
       systemPromptOverride: systemPrompt,
       includeStoryContext: true,
       includeExamples: false,
@@ -50,6 +52,13 @@ export const llmDecision: GmDecisionStrategy = async (deps, context, actorId,) =
     const fallback = await hardcodedDecision(deps, context, actorId,);
     return { ...fallback, fallback: true, };
   }
+
+  assembled.messages = await compactMessagesBestEffort(
+    deps.db,
+    deps.appConfig,
+    assembled.messages,
+    assembled.tokenBudget,
+  );
 
   const location = context.world.currentLocation;
   const instructions = [

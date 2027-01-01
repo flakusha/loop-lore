@@ -9,6 +9,7 @@
 
 
 **Status:** Done
+**Status Note:** 2026-12-26 overlap note (dev @af2cc666a): uploads-wave-1226g `2118a908f` shipped the adjacent composer leg — drag-drop/paste upload listeners (`src/frontend/alpine/chat-editing.ts:210-275`, `initComposerUploads`), chat attachment images to LLM, import size cap. This ticket Improve/Attach scope already Done (2026-10-01 verification below) and unchanged; uploads scope has no dedicated ticket (file candidate in FIXED-plan-sweep-1226 evidence).
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-chat-product-features

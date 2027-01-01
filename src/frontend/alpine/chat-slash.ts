@@ -87,6 +87,23 @@ export async function interceptSlashSend(
     return true;
   }
 
+  if (name === "search") {
+    // `/search <query>` opens the omni-search page pre-scoped to this chat;
+    // it never sends a chat turn. Read the active chat now, not at send time.
+    input.value = "";
+    const q = args.join(" ",);
+    const params = [
+      q ? `q=${encodeURIComponent(q,)}` : "",
+      // Surface and chat scoping only make sense with an active chat.
+      ctx.activeChat ? "in=messages" : "",
+      ctx.activeChat ? `chatId=${encodeURIComponent(ctx.activeChat,)}` : "",
+    ].filter(Boolean,).join("&",);
+
+    globalThis.location.assign(params === "" ? "/views/search" : `/views/search?${params}`,);
+
+    return true;
+  }
+
   if (registry.length > 0 && !registry.map((entry,) => entry.toLowerCase()).includes(name,)) {
     const suggestion = didYouMeanCandidate(registry, name,);
     ctx.$dispatch?.("show-toast", {

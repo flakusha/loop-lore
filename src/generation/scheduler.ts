@@ -93,7 +93,15 @@ export async function scheduledCallWithFailover(opts: ScheduledDispatchOpts,): P
     id,
     provider: primary,
     priority,
-    run: () => call(failoverList, req, handler,),
+    run: (signal,) => {
+      // Forward the scheduler abort signal (cancel/timeout/forgetProvider)
+      // into the provider request, combined with any caller cancel signal.
+      const request = req.signal
+        ? { ...req, signal: AbortSignal.any([req.signal, signal,],), }
+        : { ...req, signal, };
+
+      return call(failoverList, request, handler,);
+    },
   },);
 
   const signal = req.signal;

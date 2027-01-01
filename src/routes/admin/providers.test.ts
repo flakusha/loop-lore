@@ -8,10 +8,12 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import { resetHealthCache, scanAllProviders, } from "../../admin/provider-health";
+import { getWatchdogHealth, resetHealthCache, scanAllProviders, } from "../../admin/provider-health";
+import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { LLMProvider, } from "../../generation/providers/types";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { describeOrSkip, } from "../../test-utils/isolate-only";
 // The rescan test must work with an empty registry; registry-mutating suites
@@ -38,6 +40,20 @@ function makeAppWithRole(database: Kysely<DB>, userRole: string | null,) {
   }));
 
   return app.use(providersRoutes({ database, },),);
+}
+
+/**
+ * @param database
+ * @param config
+ */
+function makeAppWithConfig(database: Kysely<DB>, config: Config, userRole: string | null = "user",) {
+  const app = new Elysia({ name: "test-providers-config", },);
+  app.derive((): { userId: string | null; userRole: string | null } => ({
+    userId: userRole ? `test-user-${userRole}` : null,
+    userRole,
+  }));
+
+  return app.use(providersRoutes({ database, config, },),);
 }
 
 /** */
@@ -131,6 +147,89 @@ describe("providers routes", () => {
     });
   });
 
+  describe("GET /api/providers/:name/restriction", () => {
+    const profileCfg = {
+      generation: { providers: { openaiCompatible: [], }, defaultProvider: "", defaultModels: {}, },
+      harness: {
+        acp: {
+          enabled: true,
+          profiles: [
+            { name: "codex-api", harness: "codex", authMode: "api-key", },
+            { name: "codex-sub", harness: "codex", },
+          ],
+        },
+      },
+    } as unknown as Config;
+
+    test("known restricted flavor resolves coding-plan-restricted for a non-admin user", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/codex/restriction",),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(await res.json(),).toMatchObject({ name: "codex", restriction: "coding-plan-restricted", },);
+    });
+
+    test("harness profile names resolve by authMode proof", async () => {
+      const app = makeAppWithConfig(db, profileCfg,);
+      const sub = await app.handle(new Request("http://localhost/api/providers/codex-sub/restriction",),);
+      expect(await sub.json(),).toMatchObject({ name: "codex-sub", restriction: "coding-plan-restricted", },);
+      const api = await app.handle(new Request("http://localhost/api/providers/codex-api/restriction",),);
+      expect(await api.json(),).toMatchObject({ name: "codex-api", restriction: "unrestricted-api", },);
+    });
+
+    test("unknown names return a null restriction without config leakage", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/no-such-provider/restriction",),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as Record<string, unknown>;
+      expect(body,).toMatchObject({ name: "no-such-provider", restriction: null, },);
+      expect(Object.keys(body,).sort(),).toEqual([
+        "entitlement",
+        "matrixVersion",
+        "meta",
+        "name",
+        "restriction",
+        "uses",
+      ],);
+    });
+
+    test("per-use query returns verdicts and ack booleans without config leakage", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/codex-sub/restriction?use=chat&use=agentic-tool-use",),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        uses: { use: string; verdict: string; acknowledged: boolean; ackRequired: boolean }[];
+      };
+
+      expect(body.uses.map((row,) => row.use),).toEqual(["chat", "agentic-tool-use",],);
+      expect(body.uses[0],).toMatchObject({ verdict: "unknown", acknowledged: false, ackRequired: true, },);
+      expect(body.uses[1],).toMatchObject({ verdict: "allowed", ackRequired: false, },);
+      expect(JSON.stringify(body,),).not.toContain("baseUrl",);
+      expect(JSON.stringify(body,),).not.toContain("apiKey",);
+    });
+
+    test("an unknown use query is a 400", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/codex/restriction?use=not-a-use",),
+      );
+
+      expect(res.status,).toBe(400,);
+    });
+
+    test("anonymous callers are refused", async () => {
+      const res = await makeAppWithConfig(db, profileCfg, null,).handle(
+        new Request("http://localhost/api/providers/codex/restriction",),
+      );
+
+      expect(res.status,).toBe(401,);
+    });
+  });
+
   describe("GET /api/admin/providers (admin only)", () => {
     test("returns 401 for anonymous", async () => {
       const app = makeAppWithRole(db, null,);
@@ -176,6 +275,33 @@ describe("providers routes", () => {
 
       const withCaps = body.providers.filter((p,) => p.capabilities !== null && typeof p.capabilities === "object");
       expect(withCaps.length,).toBe(body.providers.length,);
+    });
+
+    test("includes an admin-only watchdog row with no reason text", async () => {
+      await db.insertInto("watchdog_events",).values({
+        event_kind: "probe",
+        decision_kind: "kill",
+        at_ms: Date.now(),
+        reason: "secret-upstream-detail",
+        misses: null,
+        crashes: null,
+      },).execute();
+
+      const direct = await getWatchdogHealth(db,);
+      expect(direct?.name,).toBe("watchdog",);
+      expect(direct?.lastDecision,).toBe("kill",);
+      expect(direct,).not.toHaveProperty("reason",);
+
+      const app = makeAppWithRole(db, "admin",);
+      const res = await app.handle(new Request("http://localhost/api/admin/providers",),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        watchdog: { name: string; status: string; lastDecision: string | null } | null;
+      };
+
+      expect(body.watchdog?.name,).toBe("watchdog",);
+      expect(body.watchdog?.lastDecision,).toBe("kill",);
+      expect(body.watchdog,).not.toHaveProperty("reason",);
     });
   });
 
@@ -359,5 +485,37 @@ describeOrSkip("providers routes — populated registry + health cache", () => {
     expect(body.label,).toBe("Coverage Provider",);
     expect(body.models.map((m,) => m.id),).toEqual(["cov-model-1", "cov-model-2",],);
     expect(body.status,).toBe("healthy",);
+  });
+
+  test("admin models dashboard receives the same board ranking as chat messages", async () => {
+    await recordRanking(db, {
+      scope: "global",
+      scopeKey: "",
+      subjectKey: "hf:org/cov-model-1",
+      metric: "quality_score",
+      value: 55.5,
+      unit: "score",
+      basis: "imported",
+      source: "ugi",
+      observedAt: "2025-09-06T00:00:00.000Z",
+    },);
+
+    await scanAllProviders();
+    const app = makeAppWithRole(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/admin/providers/${COV_PROVIDER}/models`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      models: { id: string; globalScore?: { value: number; source: string } | null }[];
+    };
+
+    expect(body.models.find((m,) => m.id === "cov-model-1")?.globalScore,).toMatchObject({
+      value: 55.5,
+      source: "ugi",
+    },);
+
+    expect(body.models.find((m,) => m.id === "cov-model-2")?.globalScore,).toBeNull();
   });
 },);

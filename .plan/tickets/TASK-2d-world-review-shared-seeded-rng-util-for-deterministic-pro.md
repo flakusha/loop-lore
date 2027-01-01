@@ -13,10 +13,10 @@
 
 ## Summary
 
-Epic epic-2d-sprite-world assumes a seeded deterministic pass for procgen, but no seeded RNG exists in src (no mulberry32/splitmix/xorshift/LCG; src/chat/random-events.ts uses Math.random at lines 125,191). Add a small shared util (e.g. src/utils/seeded-rng.ts, mulberry32 + string-seed hash) with tests. Acceptance: same seed reproduces sequence; random-events accepts optional injected RNG; FEAT-2d-world-seeded-procgen consumes it. Note: TASK-replayability-session-seeded-random-tables is session tables (migration 035), not a code util - no overlap.
+2026-12-05 correction: the premise "no seeded RNG exists in src" is false — `src/autonomy/rng.ts:23-32,68-73` already ships `mulberry32`/`hashSeed`/`deriveTickRng`. The real residual is consolidation and opt-in determinism: `src/worlds/resource-core.ts:80` duplicates `mulberry32`, `src/chat/random-events.ts:125,192` still calls `Math.random`, and all shipped presets use `seed: null` (`src/autonomy/config/presets.ts:31,38,45,55`). Do not create a second RNG util; canonical slice is `.plan/tickets/TASK-consolidate-triple-mulberry32-copies-and-remove-math-random-.md`. `TASK-replayability-session-seeded-random-tables` is session tables (migration 035), not a code util — no overlap.
 
 ## Acceptance Criteria
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] No new RNG util is added; this ticket is satisfied by the consolidation ticket above.
+- [ ] Same seed reproduces a worldgen run via an opt-in preset; default `seed: null` behaviour is unchanged.
+- [ ] Targeted RNG/resource-core tests pass.

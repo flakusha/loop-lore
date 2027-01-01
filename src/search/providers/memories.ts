@@ -125,6 +125,9 @@ export function createMemoryProviders(
     if (scope.kind !== "memories") { return []; }
     const topK = query.topK ?? 20;
     const minScore = query.minScore ?? 0.3;
+    // No SQL-side cap: downstream (getStoredVectors / semanticRecall)
+    // truncates in fetch order and emits the truncation warning with the
+    // true arrived count; pre-limiting here would hide that signal.
     const candidates = await db
       .selectFrom("actor_memories",)
       .select("id",)
@@ -133,6 +136,7 @@ export function createMemoryProviders(
 
     const candidateIds = candidates.map((c,) => c.id);
     if (candidateIds.length === 0) { return []; }
+
     if (opts?.embedQuery !== undefined) {
       return rankWithCustomEmbed(db, candidateIds, query.q, opts.embedQuery, topK, minScore,);
     }

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Mood Panel — Alpine component factory ──
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
@@ -28,7 +29,11 @@ export function createMoodPanelState(): MoodPanelState {
     async loadMood(actorId: string,) {
       try {
         const res = await apiFetch(`/api/v1/actors/${actorId}/mood`,);
-        if (res.ok) { this.mood = await res.json(); }
+        if (res.ok) {
+          const payload = await safeResponseJson(res,) as any;
+          if (payload === null) { throw new Error("Malformed JSON response",); }
+          this.mood = payload;
+        }
       } catch (error) {
         // 404 is the documented answer for "actor has no mood record yet"
         // (src/routes/character-mood/state.ts); only real failures are logged.
@@ -44,7 +49,11 @@ export function createMoodPanelState(): MoodPanelState {
     async loadEmotions(actorId: string,) {
       try {
         const res = await apiFetch(`/api/v1/actors/${actorId}/emotions`,);
-        if (res.ok) { this.emotions = await res.json(); }
+        if (res.ok) {
+          const payload = await safeResponseJson(res,) as any;
+          if (payload === null) { throw new Error("Malformed JSON response",); }
+          this.emotions = payload;
+        }
       } catch {
         log.error("Failed to load emotions", undefined, { actorId, },);
       }
@@ -56,7 +65,11 @@ export function createMoodPanelState(): MoodPanelState {
     async loadEmotionDefs() {
       try {
         const res = await apiFetch("/api/v1/emotions",);
-        if (res.ok) { this.emotionDefs = await res.json(); }
+        if (res.ok) {
+          const payload = await safeResponseJson(res,) as any;
+          if (payload === null) { throw new Error("Malformed JSON response",); }
+          this.emotionDefs = payload;
+        }
       } catch {
         log.error("Failed to load emotion definitions",);
       }
@@ -76,7 +89,8 @@ export function createMoodPanelState(): MoodPanelState {
         },);
 
         if (res.ok) {
-          const newHappiness = await res.json();
+          const newHappiness = await safeResponseJson(res,) as any;
+          if (newHappiness === null) { throw new Error("Malformed JSON response",); }
           if (this.mood) {
             this.mood.happiness = newHappiness;
             this.mood.currentMood = this.happinessToMood(newHappiness,);

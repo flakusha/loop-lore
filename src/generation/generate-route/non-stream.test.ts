@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it, mock, } from "bun:test";
 import type { CompressionMetadata, } from "../../assistant/prompt/types";
 import { describeOrSkipStrict, STRICTLY_ISOLATED, } from "../../test-utils/isolate-only";
+import { cachedInputTokensFor, clearCachedInputTokens, } from "../routing/router";
 import type { GenerationMessage, } from "../types";
 
 // Telemetry calls are fire-and-forget (void record(...)).
@@ -239,6 +240,48 @@ describeSelf("runNonStreaming — generation.completed latencyMs", () => {
     expect(genEvent!.data.provider,).toBe("test-provider",);
 
     sqlite.close();
+  });
+
+  it("interactive success notes measured cache hint, else the 1-token cascade floor", async () => {
+    const { createTestDb, } = await import("../../test-utils/create-test-db");
+    clearCachedInputTokens();
+    const usage = fakeResponse.usage as {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      cachedInputTokens?: number;
+    };
+
+    const run = async (attemptId: string, providerName: string, modelId: string,): Promise<void> => {
+      const { db, sqlite, } = await createTestDb();
+      try {
+        await runNonStreaming({
+          input: mockInput,
+          database: db,
+          messages: [{ role: "user", content: "hello", },],
+          cfg: mockConfig,
+          userId: "user-1",
+          attemptId,
+          modelId,
+          providerName,
+          providerReq: { model: modelId, messages: [], params: {}, },
+          failoverList: [{ name: providerName, provider: {} as never, },],
+        },);
+      } finally {
+        sqlite.close();
+      }
+    };
+
+    // Measured hint wins over the floor.
+    usage.cachedInputTokens = 42;
+    await run("attempt-cache-measured", "cache-measured-provider", "cache-model",);
+    expect(cachedInputTokensFor("cache-measured-provider", "cache-model",),).toBe(42,);
+
+    // Unmeasured clean turn leaves 1-token cascade affinity.
+    delete usage.cachedInputTokens;
+    await run("attempt-cache-floor", "cache-floor-provider", "cache-model",);
+    expect(cachedInputTokensFor("cache-floor-provider", "cache-model",),).toBe(1,);
+    clearCachedInputTokens();
   });
 },);
 

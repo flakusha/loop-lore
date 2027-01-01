@@ -16,26 +16,12 @@
  * auth shape + 401/404 logic lives here so the route handler bodies stay
  * focused on the service call.
  */
-import type { Context, } from "elysia";
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
 import { checkActorOwnership, } from "../actor-auth";
 import { HttpStatus, jsonError, requireUserId, } from "../http-utils";
-
-/**
- * Shape of the auth-guard context that the global elysia-app derive populates
- * (`userId`, `userRole`). Tests inject the same shape via `.derive(...)`.
- * Defined as a named interface so route handlers stay narrowly typed without
- * the `any` banned-pattern.
- */
-export interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
-
-/** Route handler context — augments Elysia's auto context with auth fields. */
-export type Ctx = Context & AuthContext;
+import type { AuthFields, } from "../http-utils/handler-context";
 
 /**
  * Verify the authenticated user owns `actorId` AND has access to `chatId`.
@@ -52,13 +38,13 @@ export type Ctx = Context & AuthContext;
  */
 export async function authorizeProactiveTarget(
   database: Kysely<DB>,
-  ctx: Ctx,
+  auth: AuthFields,
   chatId: string,
   actorId: string,
 ): Promise<string | Response> {
-  const userId = requireUserId(ctx,);
+  const userId = requireUserId(auth,);
   if (typeof userId !== "string") { return userId; }
-  const userRole = ctx.userRole;
+  const userRole = auth.userRole;
 
   if (!(await checkActorOwnership(database, actorId, userId, userRole,))) {
     return jsonError({

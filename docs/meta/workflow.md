@@ -190,6 +190,48 @@ git merge --ff-only dev
 #    Done by a human after release testing.
 ```
 
+## Merge coordination (concerns protocol)
+
+Parallel worktrees record shared-surface conflicts in a scratch concerns file
+that is read before finalize and deleted before merge.
+
+### Header contract
+
+`.tmp/concerns-<workstream>/CONCERNS.md` opens with a header that records:
+
+| Field     | Meaning                                                         |
+| --------- | --------------------------------------------------------------- |
+| Scope     | What the workstream touches (files, migrations, artifacts)      |
+| Branches  | Branch names and tips involved                                  |
+| Dev HEAD  | The `dev` commit the concerns were collected against            |
+| Timestamp | ISO-8601 UTC when the file was written                         |
+
+### Footer contract
+
+When a concern is resolved, append a footer entry naming the resolved concern
+and the fix commit SHA:
+
+```md
+## Resolved
+
+- <concern summary> — fix: <commit SHA>
+```
+
+### Rules
+
+- Finalize must read its branch's `CONCERNS.md` first and log the read
+  (`finalize <branch> :: read concerns-<ws>`); unresolved concerns block the
+  finalize until recorded as resolved. This read rule is enforced by the
+  external `giwt` fork (`node_modules/giwt`); until that lands, finalize
+  operators check the file manually.
+- `.tmp/concerns-*/` directories are scratch: delete them before merge per the
+  `.tmp/` discipline.
+- Migration-prefix collisions are resolved mechanically: the later-landing
+  branch renumbers its unlanded migrations preserving order (file name, header
+  comment, `src/db/migrations/registry.ts`), then regenerates artifacts.
+  `bun run scripts/check-migration-ordering.ts` reports duplicate prefixes,
+  gaps, and the next free slot; never renumber a shipped migration.
+
 ## Generation scheduler seam
 
 One shared `ResourceManager` will be injected at the `callWithFailover` sites

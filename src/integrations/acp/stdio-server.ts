@@ -18,11 +18,15 @@ import type { Kysely, } from "kysely";
 import { createInterface, } from "node:readline";
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
+import { type StateEnv, } from "../../config/state-dir";
 import { getDatabase, } from "../../db/index";
 import type { DB, } from "../../db/schema";
 import { createLogger, getLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { buildInboundFacadeContext, } from "../inbound/principal";
+import { runStdioEntrypoint, } from "../inbound/stdio-boot";
+import { parseProxyAddr, } from "../inbound/stdio-proxy";
+import { runStdioProxyMain, } from "../inbound/stdio-proxy-main";
 import { getFacadeRegistry, } from "../loop-lore-facade/instance";
 import { createAcpAgentHandler, } from "./agent-server";
 
@@ -61,11 +65,32 @@ export function connectInboundAcpServer(
 }
 
 /**
+ * `--proxy [addr]` entrypoint: own stdio, relay bytes to the running
+ * server's local-only listener, and exit when the relay ends. The database
+ * is never opened here — ops run (and are audited) server-side. stdio
+ * EOF/close ends only this relay; the server keeps running.
+ * @param addrArg - the `--proxy` address arg ("" reads the addr file)
+ * @param opts - stdio/env/config seams (default: this process + loaded config); tests pass fakes
+ */
+export async function mainProxy(
+  addrArg: string,
+  opts?: { input?: NodeJS.ReadableStream; output?: NodeJS.WritableStream; env?: StateEnv; config?: Config },
+): Promise<void> {
+  await runStdioProxyMain(addrArg, { ...opts, protocol: "acp", label: "ACP", module: "acp-inbound", },);
+}
+
+/**
  * Production entrypoint: load config, open the database, serve ACP v1 over
  * stdin/stdout NDJSON. Exits 1 with a stderr diagnostic when the inbound
  * gate refuses (deny-by-default).
  */
 export async function main(): Promise<void> {
+  const proxyArg = parseProxyAddr(process.argv,);
+  if (proxyArg !== undefined) {
+    await mainProxy(proxyArg,);
+    return;
+  }
+
   createLogger();
   const config = loadConfig();
   const logger = getLogger();
@@ -101,5 +126,5 @@ export async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void main();
+  void runStdioEntrypoint(main(), { module: "acp-inbound", },);
 }

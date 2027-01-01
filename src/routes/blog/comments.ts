@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { can, } from "../../users/permissions";
 import {
@@ -11,7 +10,6 @@ import {
   ErrorResponse,
   Id,
   ListResponse,
-  SuccessResponse,
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import {
@@ -22,7 +20,8 @@ import {
   parsePaginationParams,
   requireUserId,
 } from "../http-utils.js";
-import { isReadablePost, } from "./post-read-policy.js";
+import { requestAuth, } from "../http-utils/handler-context";
+import { loadReadablePost, } from "./post-read-policy.js";
 export const BlogCommentListResponse = ListResponse(BlogCommentResponse,);
 
 /**
@@ -35,21 +34,17 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = new BlogService(database,);
 
   return new Elysia({ name: "blog-comments", },)
-    .post(`${prefix}/blog/posts/:id/comments`, async (ctx: any,) => {
+    .post(`${prefix}/blog/posts/:id/comments`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);
-      const t = ctx.t as TranslatorFn | undefined;
+      const t = requestAuth(ctx,).t;
 
-      const post = await svc.getPost(ctx.params.id,);
       // Same row-level read policy as GET /api/blog/posts/:id
       // (BUG-blog-comments-post-accepts-non-public-posts): the 404 must be
       // indistinguishable from a missing post so non-public posts are
       // neither commentable nor enumerable.
-      if (
-        post === undefined ||
-        !isReadablePost(post, userId, can(userRole, "admin.settings",),)
-      ) {
+      if (await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),) === undefined) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, t, },);
       }
 
@@ -65,9 +60,10 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       params: t.Object({ id: Id, },),
       body: BlogCommentCreateBody,
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), comment: t.Any(), },),
         401: ErrorResponse,
         404: ErrorResponse,
+        422: ErrorResponse,
       },
       detail: {
         summary: "Add comment to post",
@@ -75,17 +71,13 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .get(`${prefix}/blog/posts/:id/comments`, async (ctx: any,) => {
+    .get(`${prefix}/blog/posts/:id/comments`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);
       // Same post-level read policy as the rest of the blog surface: the
       // comment thread must not reveal a non-public post's existence.
-      const post = await svc.getPost(ctx.params.id,);
-      if (
-        post === undefined ||
-        !isReadablePost(post, userId, can(userRole, "admin.settings",),)
-      ) {
+      if (await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),) === undefined) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
       }
 
@@ -103,7 +95,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonResponse({ success: true, comments, count: comments.length, },);
     }, {
       response: {
-        200: BlogCommentListResponse,
+        200: t.Object({ success: t.Boolean(), comments: t.Array(t.Any(),), count: t.Number(), },),
         400: ErrorResponse,
         404: ErrorResponse,
       },
@@ -113,17 +105,13 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .get(`${prefix}/blog/posts/:id/comments/:commentId`, async (ctx: any,) => {
+    .get(`${prefix}/blog/posts/:id/comments/:commentId`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);
       // Gate on the parent post first (same read policy) so a comment id
       // cannot be used to probe a non-public post's existence.
-      const post = await svc.getPost(ctx.params.id,);
-      if (
-        post === undefined ||
-        !isReadablePost(post, userId, can(userRole, "admin.settings",),)
-      ) {
+      if (await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),) === undefined) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
       }
 
@@ -135,7 +123,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       return jsonResponse({ success: true, comment, },);
     }, {
       response: {
-        200: SuccessResponse,
+        200: t.Object({ success: t.Boolean(), comment: t.Any(), },),
         404: ErrorResponse,
       },
       detail: {

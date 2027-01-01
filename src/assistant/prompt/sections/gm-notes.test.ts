@@ -209,15 +209,40 @@ describe("gmNotesSection", () => {
     expect(content,).toContain("Hidden two.",);
   });
 
-  test("does not render shadow notes for non-GM chats", async () => {
+  test("does not render hidden (gm_only) shadow notes for non-GM chats", async () => {
     const { db, } = await createTestDb();
     await insertUsers(db, "user1", "User 1", { id: "user-1", } as any,);
     await insertWorlds(db, "user-1", "Test World", { id: "world-1", } as any,);
     await insertChats(db, "Test Chat", "user-1", { id: "chat-1", world_id: "world-1", } as any,);
-    await insertShadowNotes(db, "chat-1", ShadowNoteType.WorldSecret, "The king is a lich.", "2026-08-01T00:00:00Z",);
+    await insertShadowNotes(db, "chat-1", ShadowNoteType.WorldSecret, "The king is a lich.", "2026-08-01T00:00:00Z", {
+      visibility: "hidden" as never,
+    },);
 
     const messages = await gmNotesSection.build(makeCtx(db, "chat-1", false,),);
     expect(messages,).toHaveLength(0,);
+  });
+
+  test("renders user_visible (shared) shadow notes for non-GM chats but not hidden ones", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "user1", "User 1", { id: "user-1", } as any,);
+    await insertWorlds(db, "user-1", "Test World", { id: "world-1", } as any,);
+    await insertChats(db, "Test Chat", "user-1", { id: "chat-1", world_id: "world-1", } as any,);
+    await insertShadowNotes(db, "chat-1", ShadowNoteType.WorldSecret, "Shared secret.", "2026-08-01T00:00:00Z", {
+      visibility: "user_visible" as never,
+    },);
+
+    await insertShadowNotes(db, "chat-1", ShadowNoteType.WorldSecret, "GM only secret.", "2026-08-01T00:00:00Z", {
+      visibility: "hidden" as never,
+    },);
+
+    const messages = await gmNotesSection.build(makeCtx(db, "chat-1", false,),);
+    const content = messages[0]?.content ?? "";
+    expect(content,).toContain("Shared secret.",);
+    expect(content,).not.toContain("GM only secret.",);
+
+    const gmMessages = await gmNotesSection.build(makeCtx(db, "chat-1", true,),);
+    const gmContent = gmMessages[0]?.content ?? "";
+    expect(gmContent,).toContain("GM only secret.",);
   });
 
   test("returns empty when no notes exist (and other chats are isolated)", async () => {
@@ -318,7 +343,7 @@ describe("gmNoteEntries", () => {
   test("player-class whitenotes first, then gm-class shadow notes", () => {
     const entries = gmNoteEntries(
       [{ type: "direction", content: "Keep the ruin ominous.", priority: 5, scope: "scene", message_id: null, },],
-      [{ type: "foreshadowing", content: "The First Elder never sleeps.", trigger: null, },],
+      [{ type: "foreshadowing", content: "The First Elder never sleeps.", trigger: null, visibility: "hidden", },],
     );
 
     expect(entries,).toEqual([

@@ -131,6 +131,8 @@ export interface MergeBranchParams {
   /** The branch being consumed. */
   branchId: string;
   actorId: string;
+  /** Session role for the `admin.chat` bypass; null when absent. */
+  userRole?: string | null;
   /** Destination; defaults to the chat's displayed branch. */
   intoBranchId?: string;
 }
@@ -246,5 +248,5 @@ export async function mergeBranch(
       movedMessageIds: moved,
       deletedSourceBranchId: branchId,
     };
-  },);
+  }, { requireMembership: true, },);
 }

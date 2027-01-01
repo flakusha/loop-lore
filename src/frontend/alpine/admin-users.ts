@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { AdminPaginatedEnvelope, AdminUserRow, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -11,6 +12,8 @@ const log = rootLog.child({ module: "admin-users", },);
 
 type UserRow = AdminUserRow;
 
+let usersSeq = 0;
+
 const EMPTY_ADMIN_USERS = { data: [], total: 0, page: 1, pageSize: 50, };
 
 export const adminUsers = {
@@ -18,6 +21,7 @@ export const adminUsers = {
   userPage: 1,
   userTotal: 0,
   loadingUsers: false,
+  usersError: "",
   confirmDeleteUser: "",
   editRoleUserId: "",
   editRoleValue: "",
@@ -29,7 +33,9 @@ export const adminUsers = {
    * @returns {Promise<void>}
    */
   async loadUsers() {
+    const seq = ++usersSeq;
     this.loadingUsers = true;
+    this.usersError = "";
     try {
       const self = this as any;
       let url = `/api/v1/admin/users?page=${self.userPage}&pageSize=${self.pageSize}`;
@@ -37,15 +43,25 @@ export const adminUsers = {
       if (self.userRoleFilter) { url += `&role=${self.userRoleFilter}`; }
       if (self.userStatusFilter) { url += `&status=${self.userStatusFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
-      if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await res.json(), EMPTY_ADMIN_USERS,);
-        this.users = data.data;
-        this.userTotal = data.total;
+      if (seq !== usersSeq) { return; }
+      if (!res.ok) {
+        this.usersError = t("errors.loadFailed",);
+        return;
       }
-    } catch {
+
+      const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await safeResponseJson(res,), EMPTY_ADMIN_USERS,);
+      if (seq !== usersSeq) { return; }
+      this.users = data.data;
+      this.userTotal = data.total;
+    } catch (error) {
+      if (seq !== usersSeq) { return; }
+      const status = (error as { status?: number }).status;
       log.warn("Network error loading users",);
+      this.usersError = typeof status === "number" && error instanceof Error && error.message
+        ? error.message
+        : t("errors.loadFailed",);
     } finally {
-      this.loadingUsers = false;
+      if (seq === usersSeq) { this.loadingUsers = false; }
     }
   },
   get userPages(): number {
@@ -91,11 +107,18 @@ export const adminUsers = {
         this.cancelEditRole();
         await this.loadUsers();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**
@@ -112,11 +135,18 @@ export const adminUsers = {
         await this.loadUsers();
         await (this as any).loadOverview();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
-    } catch {
-      showToast("error", t("toasts.networkError",),);
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      showToast(
+        "error",
+        typeof status === "number" && error instanceof Error && error.message
+          ? error.message
+          : t("toasts.networkError",),
+      );
     }
   },
   /**

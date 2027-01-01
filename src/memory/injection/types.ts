@@ -63,6 +63,16 @@ export const DEFAULT_COMFORT: MemoryComfort = {
   traumaResistance: 0.5,
 };
 
+/** Owner-scoped gate inputs derived for one memory owner. */
+export interface OwnerInjectionInputs {
+  /** Viewer intimacy with the memory owner (0-100). */
+  averageIntimacy: number;
+  /** Owner's current mood modifier (-1 to +1). */
+  moodModifier: number;
+  /** Owner's character comfort settings affecting memory sharing. */
+  comfort: MemoryComfort;
+}
+
 /** Record of a memory injection attempt. */
 export interface MemoryInjectionEvent {
   memoryId: string;
@@ -96,6 +106,8 @@ export interface InjectionContext {
   averageIntimacy: number;
   /** Owner's current mood modifier (-1 to +1). */
   moodModifier: number;
+  /** Per-owner derived gate inputs keyed by memory owner actor id. */
+  ownerInputs?: ReadonlyMap<string, OwnerInjectionInputs>;
   /** Random function for deterministic testing. */
   randomFn?: () => number;
   /** Known semantic cosine scores (memoryId → score). Absent score = no gate. */

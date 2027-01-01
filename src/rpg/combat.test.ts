@@ -24,8 +24,37 @@ import {
   sortByInitiative,
 } from "./combat.js";
 import type { StatBlock, } from "./stats.js";
+import type { GameplayTrait, } from "./traits/catalog.js";
 
 const testStats: StatBlock = { str: 16, dex: 14, con: 12, int: 10, wis: 8, cha: 6, };
+
+const strBonusTrait: GameplayTrait = {
+  id: "test_str_bonus",
+  label: "Test Str Bonus",
+  worldIdScope: "*",
+  effects: [{ kind: "ability_bonus", ability: "str", bonus: 2, },],
+};
+
+const conBonusTrait: GameplayTrait = {
+  id: "test_con_bonus",
+  label: "Test Con Bonus",
+  worldIdScope: "*",
+  effects: [{ kind: "ability_bonus", ability: "con", bonus: 2, },],
+};
+
+const attackFloorTrait: GameplayTrait = {
+  id: "test_attack_floor",
+  label: "Test Attack Floor",
+  worldIdScope: "*",
+  effects: [{ kind: "roll_floor", context: "attack", floor: 20, },],
+};
+
+const saveFloorTrait: GameplayTrait = {
+  id: "test_save_floor",
+  label: "Test Save Floor",
+  worldIdScope: "*",
+  effects: [{ kind: "roll_floor", context: "save", floor: 20, },],
+};
 
 /**
  * @param overrides
@@ -227,6 +256,60 @@ describe("makeAttackRoll", () => {
       }
     }
   });
+
+  it("trait-less combatant preserves d20 + ability mod + proficiency", () => {
+    const plain = makeTestCombatant({ id: "plain", level: 5, },);
+    for (let i = 0; i < 100; i++) {
+      const result = makeAttackRoll(plain, target, "str", 2, 6,);
+      // STR 16 -> +3, level 5 -> proficiency +3
+      expect(result.roll.modifier,).toBe(6,);
+      expect(result.total,).toBe(result.roll.rawTotal + 6,);
+      expect(result.roll.total,).toBe(result.total,);
+      expect(result.hit,).toBe(
+        result.criticalHit || (!result.criticalMiss && result.total >= target.ac),
+      );
+
+      if (result.damage) {
+        expect(result.damage.abilityMod,).toBe(3,);
+      }
+    }
+  });
+
+  it("stacks ability-bonus trait on top of ability mod for attack and damage", () => {
+    const buffed = makeTestCombatant({ id: "buffed", level: 5, traits: [strBonusTrait,], },);
+    // STR 16 -> +3 base, +2 trait, level 5 -> +3 prof
+    expect(makeAttackRoll(buffed, target, "str", 2, 6,).roll.modifier,).toBe(8,);
+    let sawHit = false;
+    for (let i = 0; i < 200; i++) {
+      const result = makeAttackRoll(buffed, target, "str", 2, 6,);
+      expect(result.roll.modifier,).toBe(8,);
+      expect(result.total,).toBe(result.roll.rawTotal + 8,);
+      expect(result.total,).toBeGreaterThanOrEqual(9,);
+      expect(result.total,).toBeLessThanOrEqual(28,);
+      if (result.damage) {
+        sawHit = true;
+        expect(result.damage.abilityMod,).toBe(5,);
+      }
+    }
+
+    expect(sawHit,).toBe(true,);
+  });
+
+  it("stacks attack roll_floor with ability bonus and proficiency", () => {
+    const floored = makeTestCombatant({
+      id: "floored",
+      level: 5,
+      traits: [strBonusTrait, attackFloorTrait,],
+    },);
+
+    for (let i = 0; i < 100; i++) {
+      const result = makeAttackRoll(floored, target, "str", 2, 6,);
+      // Floor lifts raw d20 to 20; STR 16 (+3) + trait (+2) + prof (+3) = +8
+      expect(result.roll.rawTotal,).toBe(20,);
+      expect(result.roll.modifier,).toBe(8,);
+      expect(result.total,).toBe(28,);
+    }
+  });
 });
 
 describe("makeSavingThrow", () => {
@@ -244,6 +327,48 @@ describe("makeSavingThrow", () => {
     // CON mod = 1, prof = +3 at level 5
     expect(result.total,).toBeGreaterThanOrEqual(4,); // 1 + 1 + 2 (min roll)
     expect(result.total,).toBeLessThanOrEqual(24,); // 20 + 1 + 3
+  });
+
+  it("trait-less combatant preserves d20 + ability mod + proficiency", () => {
+    for (let i = 0; i < 100; i++) {
+      const result = makeSavingThrow(combatant, "con", 13,);
+      // CON 12 -> +1, level 5 -> proficiency +3
+      expect(result.abilityMod,).toBe(1,);
+      expect(result.roll.modifier,).toBe(4,);
+      expect(result.total,).toBe(result.roll.rawTotal + 4,);
+      expect(result.success,).toBe(result.total >= 13,);
+    }
+  });
+
+  it("stacks ability-bonus trait on top of ability mod for saves", () => {
+    const buffed = makeTestCombatant({ level: 5, traits: [conBonusTrait,], },);
+    for (let i = 0; i < 100; i++) {
+      const result = makeSavingThrow(buffed, "con", 15,);
+      // CON 12 -> +1 base, +2 trait, level 5 -> +3 prof
+      expect(result.abilityMod,).toBe(3,);
+      expect(result.roll.modifier,).toBe(6,);
+      expect(result.total,).toBe(result.roll.rawTotal + 6,);
+      expect(result.total,).toBeGreaterThanOrEqual(7,);
+      expect(result.total,).toBeLessThanOrEqual(26,);
+      expect(result.success,).toBe(result.total >= 15,);
+    }
+  });
+
+  it("stacks save roll_floor with ability bonus and proficiency", () => {
+    const floored = makeTestCombatant({
+      level: 5,
+      traits: [conBonusTrait, saveFloorTrait,],
+    },);
+
+    for (let i = 0; i < 100; i++) {
+      const result = makeSavingThrow(floored, "con", 20,);
+      // Floor lifts raw d20 to 20; CON 12 (+1) + trait (+2) + prof (+3) = +6
+      expect(result.abilityMod,).toBe(3,);
+      expect(result.roll.rawTotal,).toBe(20,);
+      expect(result.roll.modifier,).toBe(6,);
+      expect(result.total,).toBe(26,);
+      expect(result.success,).toBe(true,);
+    }
   });
 });
 

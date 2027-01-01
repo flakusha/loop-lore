@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
+import { SettingsUpdateAllowedKeys, } from "../../validation/schemas/settings";
 import {
   cleanupDraftLocally,
   detectLocalInferenceSupport,
@@ -60,6 +61,12 @@ afterAll(() => {
 },);
 
 describe("local-inference opt-in gating", () => {
+  test("opt-in is browser-local, never a server settings key", () => {
+    expect(LOCAL_INFERENCE_OPTIN_KEY,).toBe("local-inference-optin",);
+    expect(SettingsUpdateAllowedKeys,).not.toContain(LOCAL_INFERENCE_OPTIN_KEY,);
+    expect(SettingsUpdateAllowedKeys,).not.toContain("localInferenceOptIn",);
+  });
+
   test("defaults to off and never offloads while off", () => {
     expect(isLocalInferenceOptedIn(),).toBe(false,);
     expect(shouldOffloadTask("prompt-improve", { optedIn: false, support: webgpu, },),).toBe(false,);

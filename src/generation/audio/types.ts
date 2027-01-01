@@ -6,6 +6,18 @@
  * Mirrors the image engine outcome shape so routes treat them alike.
  */
 
+/** Optional voice direction for TTS-style providers. */
+export interface AudioVoice {
+  /** Voice id or speaker name; the only field today's TTS wire honours. */
+  speaker?: string;
+  /** Delivery emotion. Carried on the contract; providers may ignore it. */
+  emotion?: string;
+  /** Vocal tone. Carried on the contract; providers may ignore it. */
+  tone?: string;
+  /** Speaking pace. Carried on the contract; providers may ignore it. */
+  pace?: string;
+}
+
 /** One audio generation request. */
 export interface AudioGenRequest {
   /** Provider prompt — natural language for model-backed providers. */
@@ -16,6 +28,8 @@ export interface AudioGenRequest {
   seed?: number;
   /** Procedural texture id — consumed by the local provider only. */
   texture?: string;
+  /** Optional voice direction (TTS providers map `speaker` to their voice id). */
+  voice?: AudioVoice;
 }
 
 /** Success carries the generated track bytes. */

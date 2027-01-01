@@ -22,6 +22,7 @@
  * being the owner.
  */
 import { Elysia, t, } from "elysia";
+import { getLocationItemView, } from "../../story/items/location-view";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   createStorage,
@@ -32,7 +33,7 @@ import {
   storageUsage,
   withdrawItem,
 } from "../../worlds/storage";
-import { extractAuth, jsonCreated, jsonError, jsonResponse, } from "../http-utils";
+import { extractAuth, jsonCreated, jsonError, jsonResponse, routeDetail, routeNotFoundError, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import {
   requireActingActor,
@@ -45,29 +46,67 @@ import {
 } from "./storage-route-support";
 import type { HandleOpts, } from "./types";
 
+/** A loose (world_items) row as exposed by the additive `locationItems` field. */
+const LooseLocationItemBody = t.Object({
+  world_item_id: t.String(),
+  item_id: t.String(),
+  quantity: t.Number(),
+  visibility: t.String(),
+  location_id: t.Union([t.String(), t.Null(),],),
+  owner_actor_id: t.Union([t.String(), t.Null(),],),
+  world_id: t.String(),
+  instance_properties: t.String(),
+  current_durability: t.Union([t.Number(), t.Null(),],),
+  max_durability: t.Union([t.Number(), t.Null(),],),
+  is_active: t.Number(),
+  name: t.String(),
+  description: t.Union([t.String(), t.Null(),],),
+  category: t.String(),
+  rarity: t.String(),
+  properties: t.String(),
+  value: t.Number(),
+  weight: t.Number(),
+},);
+
 export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
   const { database, } = opts;
 
   return new Elysia({ name: "worlds-storage", },)
     .get(
       `${prefix}/worlds/:worldId/storage`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
 
         const list = await listStorages(database, ctx.params.worldId, ctx.query.locationId,);
-        return jsonResponse({ data: list, },);
+
+        // ADDITIVE: with ?locationId= the response also carries the loose
+        // (world_items) view of that location, from the shared read-side
+        // union in src/story/items/location-view.ts. Absent without the
+        // query param; existing `data` shape unchanged.
+        const locationItems = ctx.query.locationId === undefined
+          ? undefined
+          : (await getLocationItemView(database, ctx.params.worldId, ctx.query.locationId,)).loose;
+
+        return jsonResponse(locationItems === undefined ? { data: list, } : { data: list, locationItems, },);
       },
       {
         query: t.Object({ locationId: t.Optional(t.String(),), },),
-        response: { 200: t.Object({ data: t.Array(StorageSummary,), },), 404: ErrorResponse, },
-        detail: { summary: "List storage containers", tags: ["Worlds",], },
+        response: {
+          200: t.Object({
+            data: t.Array(StorageSummary,),
+            locationItems: t.Optional(t.Array(LooseLocationItemBody,),),
+          },),
+          ...routeNotFoundError(),
+          422: ErrorResponse,
+        },
+        ...routeDetail({ summary: "List storage containers", tags: ["Worlds",], },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/storage`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -75,7 +114,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
         try {
           const created = await createStorage(database, {
             worldId: ctx.params.worldId,
-            locationId: ctx.body.locationId,
+            locationId: ctx.body.locationId as Parameters<typeof createStorage>[1]["locationId"],
             name: ctx.body.name,
             capacity: ctx.body.capacity,
             security: ctx.body.security,
@@ -103,13 +142,19 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
             requireSecurity: t.Optional(t.Integer({ minimum: 0, maximum: 100, },),),
           },),),
         },),
-        response: { 201: t.Object({ id: t.String(), },), 400: ErrorResponse, 404: ErrorResponse, },
-        detail: { summary: "Create a storage container", tags: ["Worlds",], },
+        response: {
+          201: t.Object({ id: t.String(), },),
+          400: ErrorResponse,
+          403: ErrorResponse,
+          ...routeNotFoundError(),
+          422: ErrorResponse,
+        },
+        ...routeDetail({ summary: "Create a storage container", tags: ["Worlds",], },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId/storage/:storageId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -119,13 +164,13 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
         return await respond(() => storageUsage(database, ctx.params.worldId, ctx.params.storageId,));
       },
       {
-        response: { 200: t.Object({ data: StorageUsageBody, },), 404: ErrorResponse, },
-        detail: { summary: "Read a container's usage", tags: ["Worlds",], },
+        response: { 200: t.Object({ data: StorageUsageBody, },), ...routeNotFoundError(), },
+        ...routeDetail({ summary: "Read a container's usage", tags: ["Worlds",], },),
       },
     )
     .get(
       `${prefix}/worlds/:worldId/storage/:storageId/contents`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -148,14 +193,14 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
           200: t.Object({ data: t.Array(StorageContentBody,), },),
           400: ErrorResponse,
           403: ErrorResponse,
-          404: ErrorResponse,
+          ...routeNotFoundError(),
         },
-        detail: { summary: "List a container's contents", tags: ["Worlds",], },
+        ...routeDetail({ summary: "List a container's contents", tags: ["Worlds",], },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/storage/:storageId/deposit`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -179,15 +224,16 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
           200: t.Object({ data: StorageUsageBody, },),
           400: ErrorResponse,
           403: ErrorResponse,
-          404: ErrorResponse,
+          ...routeNotFoundError(),
           409: ErrorResponse,
+          422: ErrorResponse,
         },
-        detail: { summary: "Deposit items into a container", tags: ["Worlds",], },
+        ...routeDetail({ summary: "Deposit items into a container", tags: ["Worlds",], },),
       },
     )
     .post(
       `${prefix}/worlds/:worldId/storage/:storageId/withdraw`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -211,9 +257,10 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
           200: t.Object({ data: StorageUsageBody, },),
           400: ErrorResponse,
           403: ErrorResponse,
-          404: ErrorResponse,
+          ...routeNotFoundError(),
+          422: ErrorResponse,
         },
-        detail: { summary: "Withdraw items from a container", tags: ["Worlds",], },
+        ...routeDetail({ summary: "Withdraw items from a container", tags: ["Worlds",], },),
       },
     );
 }

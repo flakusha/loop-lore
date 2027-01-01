@@ -13,7 +13,6 @@
  */
 import { Elysia, } from "elysia";
 import { checkChatAccess, } from "../chat/service";
-import type { Config, } from "../config/schema";
 import {
   deriveChatKeyForChat,
   getChatEncryptionLevel,
@@ -21,11 +20,11 @@ import {
   isAnonymousModeEnabled,
   isEncryptionEnabled,
 } from "../crypto";
-import type { Db, } from "../db";
 import { getLogger, type Logger, } from "../logger";
 import { notFound, } from "../validation/middleware";
-import { SuccessResponse, } from "../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -39,13 +38,13 @@ function log(): Logger {
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function messageEncryptionRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return new Elysia()
     .get(`${prefix}/chats/:id/encryption-key`, async (req,) => {
       const userId = requireUserId(req,);
       if (typeof userId !== "string") { return userId; }
-      const { userRole, } = extractAuth(req,);
-      const { params, ...rest } = req as unknown as { params: { id: string } };
+      const { userRole, t: tFn, } = requestAuth(req,);
+      const params = req.params as { id: string }; // Elysia route param :id
       const chatId = params.id;
 
       const access = await checkChatAccess(opts.database, chatId, userId, userRole,);
@@ -62,7 +61,7 @@ export function messageEncryptionRoutes(opts: { database: Db; config: Config }, 
 
       if (!isEncryptionEnabled()) {
         return jsonError({
-          message: (rest as any).t?.("crypto.encryptionNotEnabled",) ?? "Encryption not enabled on this server",
+          message: tFn?.("crypto.encryptionNotEnabled",) ?? "Encryption not enabled on this server",
           status: HttpStatus.NotImplemented,
         },);
       }
@@ -70,7 +69,7 @@ export function messageEncryptionRoutes(opts: { database: Db; config: Config }, 
       const smk = getSmk();
       if (!smk) {
         return jsonError({
-          message: (rest as any).t?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
+          message: tFn?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
           status: HttpStatus.InternalServerError,
         },);
       }
@@ -88,13 +87,17 @@ export function messageEncryptionRoutes(opts: { database: Db; config: Config }, 
       } catch (error) {
         log().error(`Failed to derive chat key for ${chatId}: ${String(error,)}`,);
         return jsonError({
-          message: (rest as any).t?.("crypto.encryptionKeyNotFound",) ?? "Failed to get encryption key",
+          message: tFn?.("crypto.encryptionKeyNotFound",) ?? "Failed to get encryption key",
           status: HttpStatus.InternalServerError,
         },);
       }
     }, {
       response: {
         200: SuccessResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+        501: ErrorResponse,
       },
       detail: {
         summary: "Get chat encryption key",

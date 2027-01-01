@@ -13,6 +13,7 @@ export {
   hasDiscovery,
   insertDiscovery,
 } from "./discovery";
+export { CraftValidationError, } from "./errors";
 export { CraftingProcessService, } from "./process";
 export {
   getProgression,

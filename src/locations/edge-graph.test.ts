@@ -26,6 +26,7 @@ import {
 import { forceDiscover, freeJumpOnCooldown, latchDiscovered, recordHop, worldGraph, } from "./edge-discovery";
 import { LocationEdgeService, } from "./edge-graph";
 import { EdgeTravelService, } from "./edge-travel";
+import { assertReachableHop, } from "./hop-validation";
 
 let testDb: TestDb;
 
@@ -421,5 +422,105 @@ describe("EdgeTravelService.travel", () => {
     },);
 
     expect(outcome.goldCharged,).toBeNull();
+  });
+});
+
+describe("assertReachableHop", () => {
+  test("rejects an unknown destination and a cross-world one", async () => {
+    const worldId = await makeWorld();
+    const otherWorldId = await makeWorld();
+    const a = await makeLoc(worldId, "A",);
+    const foreign = await makeLoc(otherWorldId, "Foreign",);
+    const actorId = await makePlayerActor();
+
+    const unknown = await rejectionFrom(assertReachableHop(testDb.db, {
+      worldId,
+      fromId: a,
+      toId: randomUUID(),
+      actorId,
+      bypassDiscovery: false,
+    },),);
+
+    const crossWorld = await rejectionFrom(assertReachableHop(testDb.db, {
+      worldId,
+      fromId: a,
+      toId: foreign,
+      actorId,
+      bypassDiscovery: false,
+    },),);
+
+    expect(unknown.code,).toBe("not-found",);
+    expect(crossWorld.code,).toBe("cross-world",);
+  });
+
+  test("needs an edge or a stored connection; placement and re-set need neither", async () => {
+    const worldId = await makeWorld();
+    const a = await makeLoc(worldId, "A",);
+    const b = await makeLoc(worldId, "B",);
+    const c = await makeLoc(worldId, "C",);
+    const d = await makeLoc(worldId, "D",);
+    const actorId = await makePlayerActor();
+    const edgeId = await insertLocationEdges(testDb.db, worldId, a, b, { mode: "walk", },);
+    await testDb.db
+      .updateTable("locations",)
+      .set({ connections: JSON.stringify([c,],), },)
+      .where("id", "=", a,)
+      .execute();
+
+    const base = { worldId, fromId: a, actorId, bypassDiscovery: false, };
+    expect((await assertReachableHop(testDb.db, { ...base, toId: b, },))?.id,).toBe(edgeId,);
+    expect(await assertReachableHop(testDb.db, { ...base, toId: c, },),).toBeUndefined();
+
+    const detached = await rejectionFrom(assertReachableHop(testDb.db, { ...base, toId: d, },),);
+    expect(detached.code,).toBe("not-found",);
+
+    expect(
+      await assertReachableHop(testDb.db, { worldId, fromId: null, toId: d, actorId, bypassDiscovery: false, },),
+    ).toBeUndefined();
+
+    expect(
+      await assertReachableHop(testDb.db, { worldId, fromId: d, toId: d, actorId, bypassDiscovery: false, },),
+    ).toBeUndefined();
+  });
+
+  test("a mode-narrowed hop never falls back to the stored connections", async () => {
+    const worldId = await makeWorld();
+    const a = await makeLoc(worldId, "A",);
+    const b = await makeLoc(worldId, "B",);
+    const actorId = await makePlayerActor();
+    await testDb.db
+      .updateTable("locations",)
+      .set({ connections: JSON.stringify([b,],), },)
+      .where("id", "=", a,)
+      .execute();
+
+    const refused = await rejectionFrom(assertReachableHop(testDb.db, {
+      worldId,
+      fromId: a,
+      toId: b,
+      actorId,
+      mode: "walk",
+      bypassDiscovery: false,
+    },),);
+
+    expect(refused.code,).toBe("not-found",);
+  });
+
+  test("a discovery-gated edge needs both latches unless bypassed", async () => {
+    const worldId = await makeWorld();
+    const a = await makeLoc(worldId, "A",);
+    const b = await makeLoc(worldId, "B",);
+    const actorId = await makePlayerActor();
+    await insertLocationEdges(testDb.db, worldId, a, b, { mode: "walk", requires_discovery: 1, },);
+    const base = { worldId, fromId: a, toId: b, actorId, };
+
+    const locked = await rejectionFrom(assertReachableHop(testDb.db, { ...base, bypassDiscovery: false, },),);
+    expect(locked.code,).toBe("not-yet-discovered",);
+
+    expect(await assertReachableHop(testDb.db, { ...base, bypassDiscovery: true, },),).toBeDefined();
+
+    await latchDiscovered(testDb.db, worldId, a, actorId,);
+    await latchDiscovered(testDb.db, worldId, b, actorId,);
+    expect(await assertReachableHop(testDb.db, { ...base, bypassDiscovery: false, },),).toBeDefined();
   });
 });

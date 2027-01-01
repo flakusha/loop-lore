@@ -35,6 +35,8 @@ export interface BattleWithRoster {
   createdAt: string;
   updatedAt: string;
   endedAt: string | null;
+  /** Persisted LLM prose summary; absent when none was generated (D4-B). */
+  prose?: string | null;
 }
 
 /** Battle start parameters. `ambush` skips the prep beat. */
@@ -218,4 +220,5 @@ export interface BattleRow {
   created_at: string;
   updated_at: string;
   ended_at: string | null;
+  prose?: string | null;
 }

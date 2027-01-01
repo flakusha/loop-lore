@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/routes/messages/list-page.ts — the GET /chats/:id/messages handler body
 // as a callable service.
 //
@@ -8,16 +7,20 @@
 // HTTP route and the loop-lore-facade `chat.history` op share ONE pipeline:
 // access check -> listMessages -> enrichment -> avatar resolution -> read-time
 // translation negotiation -> jsonPaginated envelope.
-
 import type { Kysely, } from "kysely";
 import { attachMessageAvatars, } from "../../characters/services/wardrobe/message-avatar";
 import { checkChatAccess, listMessages, } from "../../chat/service";
+import { attachVnCast, } from "../../chat/vn-cast-projection";
 import type { Config, RegexTransform, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
 import { detectLocale, } from "../../middleware/i18n";
+import { globalScoresForModels, } from "../../models/global-score";
 import { notFound, } from "../../validation/middleware";
+import { formatMessagesMarkdown, } from "../chat-export/format";
+import type { MessageData, } from "../chat-export/types";
 import { jsonPaginated, } from "../http-utils";
+import { markdownResponse, wantsMarkdown, } from "../http-utils/markdown-negotiation";
 import { enrichMessageForList, } from "./helpers";
 import { attachRequestedTranslations, } from "./list-translations";
 
@@ -27,6 +30,10 @@ export interface MessageListQuery {
   pageSize?: number;
   parentId?: string;
   translateLocale?: string;
+  /** Explicit representation selector (`?format=markdown`); beats Accept. */
+  format?: string;
+  /** Explicit spoiler-free branch scoping (XG-36); default off. */
+  spoilerFree?: boolean;
 }
 
 /** Everything the list pipeline needs; identity arrives pre-extracted. */
@@ -64,14 +71,15 @@ export async function listChatMessagesPage(
     return notFound(translator?.("messages.chatNotFound",) ?? "Chat not found",);
   }
 
-  const page = query.page ?? 1;
-  const pageSize = query.pageSize ?? 20;
+  const page = Math.max(1, Math.floor(query.page ?? 1,),);
+  const pageSize = Math.min(Math.max(1, Math.floor(query.pageSize ?? 20,),), 200,);
 
   const { data: messages, total, } = await listMessages(database, {
     chatId,
     page,
     pageSize,
     parentId: query.parentId,
+    spoilerFree: query.spoilerFree,
   },);
 
   const enrichResults = await Promise.allSettled(
@@ -100,6 +108,37 @@ export async function listChatMessagesPage(
     );
   }
 
+  // VN cast: only chat participants named in gm_config.cast are projected.
+  // attachVnCast degrades to no field on any failure, so the client keeps its
+  // single-speaker fallback and a stale cast member never breaks the page.
+  await attachVnCast({ database, chatId, messages: enriched, },);
+
+  // Reuse the admin providers' global-score lookup so a board verdict is
+  // reachable on assistant messages too. A lookup failure leaves scores
+  // absent; it never costs the reader their message page.
+  try {
+    const modelIds = [
+      ...new Set(
+        enriched
+          .map((row,) => row.model_id)
+          .filter((id,): id is string => typeof id === "string" && id !== ""),
+      ),
+    ];
+
+    if (modelIds.length > 0) {
+      const scores = await globalScoresForModels(database, modelIds,);
+      for (const row of enriched) {
+        if (typeof row.model_id === "string") { row.globalScore = scores.get(row.model_id,) ?? null; }
+      }
+    }
+  } catch (error) {
+    getChildLogger("routes.messages.read",)?.error(
+      "Failed to attach model ranking scores",
+      error instanceof Error ? error : undefined,
+      { chatId, },
+    );
+  }
+
   // Read-time translation negotiation (FEAT-language-selection-three-level):
   // opt-in `?translateLocale=<locale|auto>` attaches the matching
   // message_translations row per message (ONE inArray select). Default
@@ -111,6 +150,24 @@ export async function listChatMessagesPage(
     uiLocale: detectLocale(request,),
     requestedLocale: query.translateLocale,
   },);
+
+  // Markdown negotiation: same access/enrichment pipeline, markdown
+  // serialization of the returned page (export formatter body). The
+  // facade chat.history op shares this service; its requests carry no
+  // markdown Accept/format, so its JSON envelope is unchanged.
+  if (wantsMarkdown(request, query.format,)) {
+    const mdMessages: MessageData[] = enriched.map((row,) => ({
+      id: String(row.id ?? "",),
+      content: String(row.content ?? "",),
+      role: String(row.role ?? "",),
+      created_at: String(row.created_at ?? "",),
+      display_name: typeof row.display_name === "string" ? row.display_name : null,
+      model_id: null,
+      token_count_total: null,
+    }));
+
+    return markdownResponse(formatMessagesMarkdown(mdMessages,), { request, },);
+  }
 
   return jsonPaginated({ data: enriched, total, page, pageSize, },);
 }

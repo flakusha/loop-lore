@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, describe, expect, it, mock, test, } from "bun:test";
+import "./i18n.test-helper";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
-import { groupLoreEntries, isValidRevealCondition, parseLoreKeys, worldLore, } from "./world-lore";
+import { finiteOr, groupLoreEntries, isValidRevealCondition, parseLoreKeys, worldLore, } from "./world-lore";
 import type { WorldLoreEntry, WorldPageState, } from "./world-types";
 
 // ── Mock ../htmx (must precede importing side effects) ──
@@ -126,7 +127,7 @@ describeOrSkip("worldLore.loadLore", () => {
   });
 
   test("flags the error on non-2xx", async () => {
-    handler = async () => Response.json({}, { status: 500, },);
+    handler = async () => Promise.reject(Object.assign(new Error("HTTP 500",), { status: 500, body: {}, },),);
     const ctx = loreCtx();
     await worldLore.loadLore!.call(ctx,);
     expect(ctx.loreError,).toBe(true,);
@@ -293,3 +294,16 @@ describeOrSkip("worldLore.deleteLore", () => {
     expect(ctx.loreMessage,).toBe("",);
   });
 },);
+
+describe("world-lore priority coercion", () => {
+  it("keeps an explicit 0 instead of the default", () => {
+    expect(finiteOr("0", 100,),).toBe(0,);
+    expect(finiteOr(0, 100,),).toBe(0,);
+  });
+
+  it("falls back on blank and non-numeric input", () => {
+    expect(finiteOr("", 100,),).toBe(100,);
+    expect(finiteOr("abc", 100,),).toBe(100,);
+    expect(finiteOr("7", 100,),).toBe(7,);
+  });
+});

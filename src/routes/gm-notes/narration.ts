@@ -4,8 +4,9 @@
 /**
  * GM Notes — shadow-note reveal narration.
  */
+import type { Kysely, Transaction, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import { assertChatKeyAvailable, encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
 import {
   ContentEncoding,
   MessageContentFormat,
@@ -14,8 +15,8 @@ import {
   MessageStatus,
   MessageVisibility,
 } from "../../db/enums";
+import type { DB, } from "../../db/schema";
 import { indexMessageSearchTokens, } from "../../search";
-import type { HandlerOpts, } from "./types";
 
 /**
  * Inject a narrator system message into the chat when a shadow note is revealed.
@@ -30,7 +31,7 @@ import type { HandlerOpts, } from "./types";
  * reveal route intentionally does not swallow it)
  */
 export async function injectShadowRevealNarration(
-  database: HandlerOpts["database"],
+  database: Kysely<DB> | Transaction<DB>,
   chatId: string,
   content: string,
 ): Promise<void> {
@@ -48,6 +49,7 @@ export async function injectShadowRevealNarration(
   const narrationId = randomUUID() as string;
   let storedContent = text;
   let storedKeyId: string | null = null;
+  await assertChatKeyAvailable(database, chatId,);
   if (isEncryptionEnabled()) {
     const smk = getSmk()!;
     const enc = await encryptMessageContent({

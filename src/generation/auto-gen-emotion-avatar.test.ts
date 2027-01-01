@@ -47,7 +47,7 @@ function makeConfig(): Record<string, unknown> {
       enableNsfwHooks: false,
       enableModerationHooks: false,
     },
-    nsfw: { allowNsfw: false, nsfwMinAge: 0, defaultNsfwScope: "chat", consentRequired: true, auditLogging: true, },
+    nsfw: { allowNsfw: false, nsfwMinAge: 0, consentRequired: true, },
   };
 }
 
@@ -267,8 +267,9 @@ describe("emotion avatar content hooks in auto-gen", () => {
     const aiActorId = await createAiActor(db, "Narrator",);
     const chatId = await createDirectChat(db, userId, aiActorId,);
 
-    // Seed a mood row at happiness 50 with zero stability so the +5 delta
-    // from the "positive" dominant mood is applied in full. Insert-helper opts
+    // Seed a mood row at happiness 50 with zero stability so the +6 delta
+    // from the "positive" dominant mood (happy + joy: 2 indicators, intensity
+    // 2) is applied in full. Insert-helper opts
     // type generated columns as Generated<T>; cast through `unknown` (repo
     // convention — plain literals are rejected by the branded type).
     const now = new Date().toISOString();
@@ -298,7 +299,7 @@ describe("emotion avatar content hooks in auto-gen", () => {
     },);
 
     const mood = await MoodService(db,).getMood(aiActorId,);
-    expect(mood?.happiness,).toBe(55,);
+    expect(mood?.happiness,).toBe(56,);
     expect(mood?.currentMood,).toBe("neutral",);
   });
 

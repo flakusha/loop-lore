@@ -10,6 +10,7 @@
  * the standard `show-toast` channel: 409 (refused_beat), 429 (rate limit),
  * and network failures are status-coded via the rejection thrown by apiFetch.
  */
+import { safeResponseJson, } from "../../../utils";
 import { requireActiveChat, } from "../chat-guards";
 import type { TurnSkipMode, TurnSkipState, } from "../chat-types/turn-skip-state";
 import { apiFetch, } from "../htmx";
@@ -68,7 +69,7 @@ export const turnSkipActions: Partial<TurnSkipState> & ThisType<TurnSkipCtx> = {
       );
 
       // apiFetch resolves only 2xx — non-2xx reject into the catch below.
-      const data = await res.json().catch(() => null) as { deduped?: boolean } | null;
+      const data = (await safeResponseJson(res,) ?? null) as { deduped?: boolean } | null;
       log.info("turn-skip recorded", { mode, deduped: data?.deduped === true, },);
       this.$dispatch?.("show-toast", {
         type: "success",

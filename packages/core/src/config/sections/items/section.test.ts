@@ -40,6 +40,7 @@ describe("itemsMeta", () => {
         expect(RARITIES,).toContain(template.rarity,);
       }
     }
+
     // Required template keys present on every default
     const requiredKeys = itemsMeta.properties.templates.items.required as string[];
     for (const template of ITEMS_DEFAULTS.templates) {

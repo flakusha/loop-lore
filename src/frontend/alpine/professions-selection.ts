@@ -7,6 +7,8 @@
  * Split from `professions.ts` for the 250-line size ceiling; spread into
  * the panel mixin like the progression mirror.
  */
+import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -25,22 +27,18 @@ export async function selectProfession(this: ChatState, id: string,): Promise<vo
   this.selectedProfessionId = id;
   this.selectedProfessionSpecs = null;
   try {
-    const res = await apiFetch(`/api/rpg/professions/${encodeURIComponent(id,)}`,);
-    if (res.status === 404) {
-      // Not visible (missing/not-owned) — drop the selection quietly.
+    const res = await apiFetch(`/api/v1/rpg/professions/${encodeURIComponent(id,)}`,);
+    const parsed = await safeResponseJson(res,) as { specializations?: ChatState["selectedProfessionSpecs"] } | null;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    this.selectedProfessionSpecs = Array.isArray(parsed.specializations,) ? parsed.specializations : [];
+  } catch (error) {
+    // feFetch throws for non-2xx; 404 is "not visible" — drop the selection quietly.
+    if ((error as { status?: number } | null)?.status === 404) {
       this.selectedProfessionId = null;
       return;
     }
 
-    if (!res.ok) {
-      this.professionsError = t("rpg.professions.loadFailed",);
-      return;
-    }
-
-    const data = (await res.json()) as { specializations?: ChatState["selectedProfessionSpecs"] };
-    this.selectedProfessionSpecs = Array.isArray(data.specializations,) ? data.specializations : [];
-  } catch (error) {
     log.error("Failed to load profession details", error instanceof Error ? error : undefined,);
-    this.professionsError = t("rpg.professions.loadFailed",);
+    this.professionsError = getThrownErrorMessage(error, t("rpg.professions.loadFailed",),);
   }
 }

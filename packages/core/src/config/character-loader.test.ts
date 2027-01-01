@@ -6,17 +6,17 @@ import { tmpdir, } from "node:os";
 import path from "node:path";
 import { loadCharacterFiles, } from "./character-loader";
 
-const TEST_DIR = mkdtempSync(path.join(tmpdir(), "character-loader-test-",),);
+let TEST_DIR: string;
 
 // ── Helpers ─────────────────────────────────────────────────
 
 /** */
 function setupTestDir(): void {
-  if (existsSync(TEST_DIR,)) {
+  if (TEST_DIR !== undefined && existsSync(TEST_DIR,)) {
     rmSync(TEST_DIR, { recursive: true, },);
   }
 
-  mkdirSync(TEST_DIR, { recursive: true, },);
+  TEST_DIR = mkdtempSync(path.join(tmpdir(), "character-loader-test-",),);
   mkdirSync(path.join(TEST_DIR, "configs", "characters",), { recursive: true, },);
 }
 
@@ -325,6 +325,41 @@ loadouts:
     expect(c.loadouts?.[0]?.slot,).toBe("chest",);
     expect(c.loadouts?.[0]?.item_match,).toBe("vestments",);
     expect(c.loadouts?.[0]?.outfit,).toBe("robes",);
+
+    teardownTestDir();
+  });
+
+  test("passes through canonical card fields and identity fields", () => {
+    setupTestDir();
+
+    writeCharacterFile(
+      "canonical-character.yaml",
+      `name: "Canonical Test"
+description: "loader pass-through check"
+alternate_greetings:
+  - "Hello from the road."
+  - "You found me."
+post_history_instructions: "Keep replies in character."
+creator_notes: "Author notes."
+character_version: "1.2"
+growth_mode: "static"
+llm_assist_enabled: true
+species: "Elf"
+`,
+    );
+
+    const characters = loadCharacterFiles(TEST_DIR,);
+
+    expect(characters.length,).toBe(1,);
+    const c = characters[0];
+    if (!c) { throw new Error("character not loaded",); }
+    expect(c.alternate_greetings,).toEqual(["Hello from the road.", "You found me.",],);
+    expect(c.post_history_instructions,).toBe("Keep replies in character.",);
+    expect(c.creator_notes,).toBe("Author notes.",);
+    expect(c.character_version,).toBe("1.2",);
+    expect(c.growth_mode,).toBe("static",);
+    expect(c.llm_assist_enabled,).toBe(true,);
+    expect(c.species,).toBe("Elf",);
 
     teardownTestDir();
   });

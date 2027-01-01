@@ -63,8 +63,15 @@ export interface ActorEmotionAvatarsState {
   _pollHandle: ReturnType<typeof setTimeout> | null;
   /** Internal handle for the polling interval (private). */
   _pollInterval: ReturnType<typeof setInterval> | null;
+  /** Set once the panel teardown ran; makes late fetches and polling inert (private). */
+  _destroyed: boolean;
+  _initGeneration: number;
   /** Internal map of open per-job SSE streams (private). */
   _eaStreams: Map<string, EventSource>;
+  /** Per-asset avatar_circle object-position cache for the variant grid. */
+  _avatarCircleStyles: Record<string, string>;
+  /** CSS object-position for a variant thumbnail (explicit avatar_circle row only). */
+  avatarCircleStyle(assetId: string,): string;
   setActorId(actorId: string,): void;
   listJobs(): Promise<void>;
   /** Refresh the panel's server state: the job list and the emotion variants. */
@@ -83,6 +90,8 @@ export interface ActorEmotionAvatarsState {
   refreshJob(jobId: string,): Promise<void>;
   /** Start background polling for any non-terminal job. */
   startPolling(): void;
+  /** Alpine lifecycle: load state and return the panel teardown cleanup. */
+  init(): () => void;
   /** Stop the polling loop. */
   stopPolling(): void;
   /** Open (or replace) the SSE progress stream for a job. */
@@ -93,4 +102,6 @@ export interface ActorEmotionAvatarsState {
   _connectActiveJobStreams(): void;
   /** True when the job has not reached a terminal state. */
   isJobActive(job: EmotionAvatarJob,): boolean;
+  /** True when a failed/cancelled job can be regenerated from its emotion set. */
+  isJobRegenerable(job: EmotionAvatarJob,): boolean;
 }

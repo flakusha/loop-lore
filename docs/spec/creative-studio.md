@@ -26,6 +26,9 @@ search.
 ## Integration Points
 
 - `src/assistant/workflow-runner.ts` — multi-step generation workflow state machine.
+- `src/assistant/commands/workflow.ts` — slash commands for active workflow sessions:
+  `/workflow status|cancel|confirm`, plus top-level `/confirm`, `/cancel`, and
+  `/refine <step> <value>` aliases.
 - `src/config/sections/templates-workflow.ts` — assistant workflow template config.
 
 ## Related Epics

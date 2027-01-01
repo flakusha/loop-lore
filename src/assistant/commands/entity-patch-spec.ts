@@ -104,4 +104,5 @@ export const CHARACTER_MODIFY_SPEC: PatchSpec = {
   description: { type: "string", },
   personality: { type: "string", },
   appearance: { type: "string", },
+  systemPrompt: { type: "string", },
 };

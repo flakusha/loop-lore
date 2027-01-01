@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
 
 /**
  * Diff-scope context for the parallel check runner: `--diff-base` resolution,
@@ -22,57 +23,56 @@ export const DIFF_ROOT = path.resolve(import.meta.dir, "../../..",);
 // touched by the diff, and the browser baseline narrows to the specs the diff
 // edited. Static/whole-project gates (typecheck, db schema, dead:code, …) are
 // unchanged — they are cheap or inherently project-wide.
-function parseDiffBase() {
-  const idx = process.argv.indexOf("--diff-base",);
-  if (idx !== -1 && idx + 1 < process.argv.length) {
-    return process.argv[idx + 1];
-  }
-  return null;
-}
+// argv-derived values are parsed once by check-parallel.mjs (runScript plus
+// the pure gate-flags helper) and applied by configureContext() before the
+// gate table is built. Live bindings keep every importer's name and shape;
+// no argv is read at module init.
+export let DIFF_BASE = null;
+export let GATES_FILTER = null;
+export let SKIP_GATES_FILTER = null;
 
-export const DIFF_BASE = parseDiffBase();
-
-// ── Selective gate filter ──────────────────────────────────────
-// `--gates=<csv>` runs ONLY the named checks (whitelist).
-// `--skip-gates=<csv>` runs every check EXCEPT the named ones (inverse).
-// Both flags take a comma-separated list of gate names — exactly the keys
-// of the `checks` dictionary below. Both the space form (`--gates a,b`) and
-// the equals form (`--gates=a,b`) are accepted; reading only the space form
-// made `--gates=bogus` a silent no-op that ran the WHOLE suite. Note the
-// asymmetry with `--diff-base` above, which is still space-form only: nobody
-// in this repo passes `--diff-base=<ref>` (it would silently disable scoping
-// and run everything), so it is left alone rather than grown on speculation.
-// Names match verbatim after trimming whitespace; unknown names exit
-// non-zero with a hint listing available names. A flag given with NO value at
-// all - bare trailing `--gates`, or `--gates=` - is likewise a usage error
-// (exit 2): the alternative is silently running the WHOLE suite, the exact
-// opposite of what the caller asked for. The flag is the source of truth
-// (trust semantics): no implicit inclusion of diff-scoped gates.
-// Combined with `--diff-base`, the coverage/e2e entries still scope to the
-// diff; `--gates` only narrows the executed subset.
-function parseGateFlag(flag,) {
-  const arg = process.argv.find((a,) => a === flag || a.startsWith(`${flag}=`,));
-  if (arg === undefined) { return null; }
-  // Equals form carries its own value; space form takes the next argv token.
-  const eq = arg.indexOf("=",);
-  const raw = eq === -1 ? process.argv[process.argv.indexOf(arg,) + 1] : arg.slice(eq + 1,);
-  // No value at all (bare trailing flag) or an empty equals value is a usage
-  // error, never a silent no-filter that runs every gate. Exit like the
-  // unknown-name path. A blank SPACE-form token still means "no filter" - the
-  // documented defensive behaviour pinned by check-parallel.gates.test.mjs.
-  if (raw === undefined || (eq !== -1 && raw === "")) {
-    console.error(`error: ${flag} requires a comma-separated list of gate names`,);
+/**
+ * Apply the entry point's parsed values, recomputing the diff-scoped
+ * derivatives the gate table bakes in at its own module init.
+ */
+export function configureContext(
+  { diffBase, gatesFilter, skipGatesFilter, profile, },
+) {
+  DIFF_BASE = diffBase ?? null;
+  GATES_FILTER = gatesFilter ?? null;
+  SKIP_GATES_FILTER = skipGatesFilter ?? null;
+  PROFILE = profile ?? "full";
+  try {
+    CHANGED_FILES = changedFiles(DIFF_BASE,);
+  } catch (error) {
+    // Same shape as the old module-init guard: one complete one-liner, no
+    // raw stack trace escaping the entry's .catch.
+    console.error(`error: ${String(error?.message ?? error,).split("\n",)[0]}`,);
     process.exit(2,);
   }
-  if (raw.trim() === "") { return null; }
-  return raw.split(",",).map((s,) => s.trim()).filter((s,) => s.length > 0);
+  SCOPED_COVERAGE_PATHS = scopedCoveragePaths(CHANGED_FILES,);
+  SCOPED_DIFF_SRC_FILES = (DIFF_BASE ? CHANGED_FILES : [])
+    .filter(isScopedDiffSrcFile,);
 }
-export const GATES_FILTER = parseGateFlag("--gates",);
-export const SKIP_GATES_FILTER = parseGateFlag("--skip-gates",);
-if (GATES_FILTER && SKIP_GATES_FILTER) {
-  console.error("error: --gates and --skip-gates are mutually exclusive",);
-  process.exit(2,);
-}
+
+// ── Feature profile selector ────────────────────────────────────
+// `--profile=<name>` / `--profile <name>` labels the gate run for provenance.
+// All five profiles ship the SAME source tree, so a profile is NOT a gate
+// filter: every gate still enforces in every profile. A typo must never fall
+// through to a green full run claiming coverage it did not announce, so
+// missing, empty and unknown values are usage errors listing the valid names.
+// --gates is rejected (a whitelist could silently drop a gate) while
+// --skip-gates composes (skip-only, fail-closed).
+// Keep the names in sync with FEATURE_PROFILES in the core config schema.
+export const FEATURE_PROFILES = [
+  "full",
+  "business-only",
+  "rpg-chat-only",
+  "local-only",
+  "relay-only",
+];
+
+export let PROFILE = "full";
 
 /**
  * Files `git diff --name-only base HEAD` reports, plus uncommitted
@@ -139,14 +139,21 @@ export function changedFiles(base, cwd = DIFF_ROOT,) {
 }
 
 /**
- * Top-level `src/` modules touched by the changed files
- * (`src/chat/service/x.ts` → `chat`). Feeds the coverage gate's `--only`.
+ * Module roots touched by the changed files: `src/chat/service/x.ts` → `chat`,
+ * `packages/core/src/config/x.ts` → `packages/core/src/config`. Feeds scoped
+ * coverage test-dir selection.
  * @param files - Changed paths.
- * @returns Sorted unique module names, or null when nothing under src/ changed.
+ * @returns Sorted unique roots, or null when nothing changed.
  */
-function changedModules(files,) {
+export function changedModules(files,) {
   const mods = new Set();
   for (const f of files) {
+    if (/^packages\/[^/]+\/src\//.test(f,)) {
+      // Keep the real workspace path: `src/<mod>` points at the app-side shim
+      // tree, not the package that owns the implementation and its tests.
+      mods.add(path.posix.dirname(f,).split("/",).slice(0, 4,).join("/",),);
+      continue;
+    }
     if (f.startsWith("src/",)) {
       mods.add(f.split("/",)[1],);
       continue;
@@ -184,12 +191,12 @@ function dirHasTests(dir,) {
  * lcov produced by only the co-located test files of the diff cannot floor
  * anything, so coverage is the only consumer of this scoping.
  * @param files - Changed paths.
- * @returns Existing `src/<mod>` dirs that contain tests, sorted.
+ * @returns Existing `src/<mod>` / `packages/core/src/<mod>` dirs with tests.
  */
-function scopedCoveragePaths(files,) {
+export function scopedCoveragePaths(files,) {
   const mods = changedModules(files,) ?? [];
   return mods
-    .map((m,) => `src/${m}`)
+    .map((m,) => m.startsWith("packages/",) ? m : `src/${m}`)
     .filter((p,) => {
       const abs = path.resolve(DIFF_ROOT, p,);
       // Guard: a top-level changed FILE (e.g. `.gitignore`) maps to a
@@ -200,32 +207,21 @@ function scopedCoveragePaths(files,) {
     },);
 }
 
-// Exported for the browser-scope builder in gates.mjs, which maps the diff
-// onto browser specs by a rule of its own (the SCOPED_* exports below are
-// coverage-shaped and cannot express it).
-//
-// The IIFE is not ceremony: this call runs at module init, ahead of main(),
-// so the entry's `.catch` never sees a throw from here — a bad `--diff-base`
-// would escape as a raw Bun stack trace. Catch it at the one call site that can
-// fail on a bad flag, print `message` (already a complete one-liner, see
-// changedFiles) and exit non-zero, the same shape as the mutually-exclusive-
-// flags exit above. `changedFiles` keeps throwing, so its own contract — and
-// the test pinning it — is unchanged.
-export const CHANGED_FILES = (() => {
-  try {
-    return changedFiles(DIFF_BASE,);
-  } catch (error) {
-    console.error(`error: ${String(error?.message ?? error,).split("\n",)[0]}`,);
-    process.exit(2,);
-  }
-})();
-export const SCOPED_COVERAGE_PATHS = scopedCoveragePaths(CHANGED_FILES,);
+// CHANGED_FILES and its derivatives are computed by configureContext() after
+// the entry has parsed argv; at import they are inert (roots.test.ts relies
+// on importing this module being side-effect free).
+export let CHANGED_FILES = [];
+export let SCOPED_COVERAGE_PATHS = [];
 // BUG-37a3763: floor diff-touched FILES, not whole modules — a scoped lcov
 // only contains files the scoped tests loaded, so module aggregates are
-// structurally unpassable. Test files and non-src trees are excluded (no
-// meaningful per-file line coverage; non-src paths are unmeasured SKIPs).
-export const SCOPED_DIFF_SRC_FILES = (DIFF_BASE ? CHANGED_FILES : [])
-  .filter((f,) => f.startsWith("src/",) && f.endsWith(".ts",) && !f.endsWith(".test.ts",));
+// structurally unpassable. Test files and non-(src|core) trees are excluded
+// (no meaningful per-file line coverage; those paths are unmeasured SKIPs).
+/** Whether a changed file is a source file the scoped lcov can floor. */
+export function isScopedDiffSrcFile(f,) {
+  return (f.startsWith("src/",) || /^packages\/[^/]+\/src\//.test(f,)) &&
+    f.endsWith(".ts",) && !f.endsWith(".test.ts",);
+}
+export let SCOPED_DIFF_SRC_FILES = [];
 export const NOOP_OK = "true # diff-scope: no matching files";
 
 // Prefix every skip marker shares. A gate that could not be EVALUATED — no

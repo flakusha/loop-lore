@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * src/rpg/world-discovery/events.ts — append + read the world event log
+ * src/rpg/world-discovery/events.ts — append, read and prune the world event log
  *
- * One function writes, one function lists. Both are the only places in
- * the codebase that touch `world_event_log`, so the two invariants the
- * tick depends on live here and nowhere else:
+ * Three functions touch `world_event_log`. This is the only module that
+ * does, so the invariants the tick depends on live here and nowhere else:
  *
  *   1. EVERY event carries a `dedupeKey` and is inserted
  *      `ON CONFLICT (dedupe_key) DO NOTHING`. Idempotency is therefore a
@@ -18,9 +17,20 @@
  *   2. The listing's ORDER BY is TOTAL (`tick_index DESC, id ASC`). Two
  *      events on one tick must never swap places between pages or between
  *      runs, and `id` is the only unique tie-break available.
+ *   3. Pruning cuts on the persisted tick cursor, never on wall-clock
+ *      time: a replayed tick still names its original tick in the key.
  */
+import { getChildLogger, } from "../../logger";
+import { recordWorldEvent, } from "../../observability/canvas-counters";
 import { jsonStringifyOr, } from "../../utils";
 import type { DiscoveryDb, WorldEventInput, WorldEventListQuery, WorldEventPage, } from "./types";
+
+/**
+ * 90 days at `autonomy.world-tick`'s 1 tick/min cadence — the same 90-day
+ * window the seeded `log_retention_days` knob uses. Slower worlds retain
+ * longer, never shorter; the current tick is always inside the window.
+ */
+export const WORLD_EVENT_RETENTION_TICKS = 129_600;
 
 /** Hard ceiling on a page, so a caller cannot ask for the whole log. */
 const MAX_PAGE_SIZE = 200;
@@ -65,8 +75,20 @@ export async function emitWorldEvent(db: DiscoveryDb, event: WorldEventInput,): 
     .executeTakeFirst();
 
   // SQLite reports 0 affected rows when the conflict clause fires, so this
-  // is the "did I actually write?" signal for a replayed tick.
-  return Number(result?.numInsertedOrUpdatedRows ?? 0n,) === 1;
+  // is the "did I actually write?" signal for a replayed tick. Only a real
+  // append is counted and logged; a replayed key stays silent.
+  const appended = Number(result?.numInsertedOrUpdatedRows ?? 0n,) === 1;
+  if (appended) {
+    recordWorldEvent(event.eventType,);
+    getChildLogger("world-events",)?.info("world event appended", {
+      worldId: event.worldId,
+      event_type: event.eventType,
+      subject_id: event.subjectId,
+      count: 1,
+    },);
+  }
+
+  return appended;
 }
 
 /**
@@ -112,6 +134,7 @@ export async function listWorldEvents(db: DiscoveryDb, query: WorldEventListQuer
   // Total order: tick_index is not unique, so `id` breaks ties.
   let rows = db.selectFrom("world_event_log",).select(LISTED_COLUMNS,).where("world_id", "=", query.worldId,);
   if (query.eventType) { rows = rows.where("event_type", "=", query.eventType,); }
+  if (query.minTick !== undefined) { rows = rows.where("tick_index", ">=", query.minTick,); }
 
   // Sequential, not Promise.all: both are read-only counts, so overlap buys
   // nothing and Promise.all would leave the first rejection unobserved once
@@ -127,4 +150,27 @@ export async function listWorldEvents(db: DiscoveryDb, query: WorldEventListQuer
   const counted = await rows.select((eb,) => eb.fn.countAll<string>().as("total",)).executeTakeFirst();
 
   return { data, total: Number(counted?.total ?? 0,), page, pageSize, };
+}
+
+/**
+ * Delete events older than the retention window, measured in persisted
+ * ticks — never in wall-clock time. A date cutoff could age out a tick
+ * that a replay still writes to, because the dedupe key names the tick.
+ *
+ * One deterministic predicate: SQLite deletes the qualifying rows in a
+ * single statement, so a failed statement leaves the whole boundary
+ * untouched. ponytail: global cursor, one window; per-world cadences
+ * need a per-world cursor before the window can be tuned per world.
+ * @param db widened database handle
+ * @param currentTick persisted `world_simulation_state.tick_count`
+ * @returns number of rows deleted
+ */
+export async function pruneWorldEvents(db: DiscoveryDb, currentTick: number,): Promise<number> {
+  const cutoff = Math.floor(currentTick,) - WORLD_EVENT_RETENTION_TICKS;
+  const result = await db
+    .deleteFrom("world_event_log",)
+    .where("tick_index", "<", cutoff,)
+    .executeTakeFirst();
+
+  return Number(result.numDeletedRows ?? 0n,);
 }

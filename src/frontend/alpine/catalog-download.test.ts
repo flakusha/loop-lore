@@ -162,6 +162,46 @@ describe("catalog-download", () => {
   });
 });
 
+describe("catalog storage guard", () => {
+  const SIZED: CatalogModel = {
+    ...ENTRY,
+    files: [{ name: "a.onnx", url: "https://cdn.example.com/m1/a.onnx", sizeBytes: 100, },],
+  };
+
+  test("refuses before any file download when storage is insufficient", async () => {
+    const store = createMemoryStore();
+    let calls = 0;
+    await expect(
+      downloadCatalogEntry({
+        entry: SIZED,
+        store,
+        storage: { estimate: async () => ({ quota: 50, usage: 0, }), },
+        download: (async (): Promise<Uint8Array> => {
+          calls += 1;
+          return encode("x",);
+        }) as typeof downloadModel,
+      },),
+    ).rejects.toThrow("Not enough storage",);
+
+    expect(calls,).toBe(0,);
+  });
+
+  test("warns but proceeds when storage is close to full", async () => {
+    const store = createMemoryStore();
+    const warnings: string[] = [];
+    const result = await downloadCatalogEntry({
+      entry: SIZED,
+      store,
+      storage: { estimate: async () => ({ quota: 120, usage: 0, }), },
+      download: (async (): Promise<Uint8Array> => encode("a".repeat(100,),)) as typeof downloadModel,
+      onWarning: (message,) => warnings.push(message,),
+    },);
+
+    expect(result.totalBytes,).toBe(100,);
+    expect(warnings,).toHaveLength(1,);
+  });
+});
+
 describe("gguf split entries", () => {
   const SPLIT: CatalogModel = {
     id: "g1",

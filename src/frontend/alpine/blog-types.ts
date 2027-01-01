@@ -44,13 +44,14 @@ export interface BlogState {
   _blogSources: BlogSource[];
   _blogFilter: string;
   _blogTag: string | null;
+  _blogAuthor: string | null;
   _blogFollowStatus: Record<string, boolean>;
   _blogLoading: boolean;
   _blogError: string | null;
 
   $dispatch: (event: string, detail?: unknown,) => void;
 
-  loadPosts(): Promise<void>;
+  loadPosts(authorId?: string | null,): Promise<void>;
   loadPost(id: string,): Promise<void>;
   createPost(
     input: {
@@ -71,4 +72,12 @@ export interface BlogState {
   unfollowAuthor(authorId: string,): Promise<void>;
   getFollowStatus(authorId: string,): Promise<boolean>;
   loadSources(postId: string,): Promise<void>;
+  moderateComment(id: string, status: BlogCommentModerationStatus,): Promise<void>;
+  moderatePost(id: string, status: BlogPostModerationStatus,): Promise<void>;
 }
+
+/** Comment statuses accepted by PATCH /blog/comments/:id/moderate. */
+export type BlogCommentModerationStatus = "visible" | "hidden" | "deleted";
+
+/** Post statuses accepted by PATCH /blog/posts/:id/moderate. */
+export type BlogPostModerationStatus = "draft" | "published" | "hidden" | "disabled";

@@ -11,7 +11,13 @@ export type {
   QualityTotals,
   QualityTrendPoint,
 } from "./aggregate";
-export { buildQualityMetadata, QUALITY_METADATA_KEY, qualityMetricsJson, } from "./metadata";
-export type { QualityMetrics, } from "./metadata";
+export {
+  buildQualityMetadata,
+  layerTraceFromAssembly,
+  MAX_PERSISTED_SECTIONS,
+  QUALITY_METADATA_KEY,
+  qualityMetricsJson,
+} from "./metadata";
+export type { InsertKind, PersistedLayerTrace, PersistedSectionTrace, QualityMetrics, } from "./metadata";
 export type { RepetitionStats, } from "./repetition-rate";
 export { repetitionRate, repetitionStats, tokenize, trigramCounts, } from "./repetition-rate";

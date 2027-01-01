@@ -31,6 +31,7 @@ class FakeEventSource {
   static instances: FakeEventSource[] = [];
   url: string;
   closed = false;
+  closeCount = 0;
   onerror: (() => void) | null = null;
   private listeners: Record<string, StreamListener[]> = {};
 
@@ -45,6 +46,7 @@ class FakeEventSource {
 
   close() {
     this.closed = true;
+    this.closeCount++;
   }
 
   /** Test helper: dispatch a synthetic event to registered listeners. */
@@ -136,6 +138,17 @@ describeOrSkip("actorEmotionAvatars.isJobActive", () => {
     expect(ctx.isJobActive(sampleJob({ status: "completed", },),),).toBe(false,);
     expect(ctx.isJobActive(sampleJob({ status: "failed", },),),).toBe(false,);
     expect(ctx.isJobActive(sampleJob({ status: "cancelled", },),),).toBe(false,);
+  });
+},);
+
+describeOrSkip("actorEmotionAvatars.isJobRegenerable", () => {
+  test("is true only for failed/cancelled jobs", () => {
+    const ctx = baseCtx();
+    expect(ctx.isJobRegenerable(sampleJob({ status: "failed", },),),).toBe(true,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "cancelled", },),),).toBe(true,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "queued", },),),).toBe(false,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "running", },),),).toBe(false,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "completed", },),),).toBe(false,);
   });
 },);
 
@@ -373,6 +386,81 @@ describeOrSkip("actorEmotionAvatarsFactory", () => {
     expect(a,).not.toBe(b,);
     expect(a._eaActorId,).toBe("actor-a",);
     expect(b._eaActorId,).toBe("actor-b",);
+  });
+},);
+
+describeOrSkip("actorEmotionAvatars teardown (init cleanup)", () => {
+  const sleep = (ms: number,) => new Promise((resolve,) => setTimeout(resolve, ms,));
+
+  /**
+   * Route mocked API calls: the job list, the variants list and per-job
+   * GETs. Per-job responses can be delayed to simulate an in-flight fetch.
+   */
+  const routeHandler = (job: EmotionAvatarJob, jobDelayMs = 0, jobs?: EmotionAvatarJob[],) => async (url: string,) => {
+    if (url.endsWith("/jobs",)) { return Response.json(jobs ?? [job,],); }
+    if (url.endsWith("/avatars",)) { return Response.json([],); }
+    if (jobDelayMs > 0) { await sleep(jobDelayMs,); }
+    return Response.json(job,);
+  };
+
+  test("teardown mid-job stops the poll and closes every stream exactly once", async () => {
+    const ctx = baseCtx();
+    ctx._eaActorId = "actor-1";
+    ctx.pollIntervalMs = 30;
+    ctx.jobs = [sampleJob(), sampleJob({ id: "job-2", },),];
+    handler = routeHandler(sampleJob(), 0, [sampleJob(), sampleJob({ id: "job-2", },),],);
+
+    const teardown = ctx.init();
+    await sleep(150,);
+    expect(ctx._pollInterval !== null || ctx._pollHandle !== null,).toBe(true,);
+    expect(ctx._eaStreams.size,).toBe(2,);
+
+    teardown();
+    expect(ctx._pollHandle,).toBeNull();
+    expect(ctx._pollInterval,).toBeNull();
+    expect(ctx._eaStreams.size,).toBe(0,);
+    expect(FakeEventSource.instances.map((s,) => s.closeCount),).toEqual([1, 1,],);
+
+    // A still-alive poll would tick again within the interval.
+    const fetchesAtTeardown = calls.length;
+    await sleep(150,);
+    expect(calls.length,).toBe(fetchesAtTeardown,);
+    expect(FakeEventSource.instances.map((s,) => s.closeCount),).toEqual([1, 1,],);
+  });
+
+  test("a poll fetch resolving after teardown neither re-arms polling nor writes state", async () => {
+    const ctx = baseCtx();
+    ctx._eaActorId = "actor-1";
+    ctx.pollIntervalMs = 30;
+    ctx.jobs = [sampleJob(),];
+    handler = routeHandler(sampleJob({ status: "completed", },), 200, [sampleJob(),],);
+
+    const teardown = ctx.init();
+    await sleep(120,);
+    const fetchesBeforeTeardown = calls.length;
+    teardown();
+
+    await sleep(120,);
+    expect(ctx._pollHandle,).toBeNull();
+    expect(ctx._pollInterval,).toBeNull();
+    expect(ctx.jobs[0]?.status,).toBe("running",);
+    expect(calls.length,).toBe(fetchesBeforeTeardown,);
+  });
+
+  test("double teardown is harmless", async () => {
+    const ctx = baseCtx();
+    ctx._eaActorId = "actor-1";
+    ctx.jobs = [sampleJob(),];
+    handler = routeHandler(sampleJob(),);
+
+    const teardown = ctx.init();
+    await sleep(10,);
+    teardown();
+    teardown();
+    expect(ctx._pollHandle,).toBeNull();
+    expect(ctx._pollInterval,).toBeNull();
+    expect(ctx._eaStreams.size,).toBe(0,);
+    expect(FakeEventSource.instances.every((s,) => s.closeCount <= 1),).toBe(true,);
   });
 },);
 

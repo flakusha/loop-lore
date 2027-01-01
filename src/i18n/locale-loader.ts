@@ -10,17 +10,20 @@
 
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { TtlCache, } from "../cache/ttl-cache";
 import { jsonParseOr, } from "../utils";
+import { isLocale, } from "./locale-registry";
 import { flattenTranslations, } from "./translator";
 import type { FlatTranslationMap, Locale, TranslationMap, } from "./types";
 
 /** In-memory cache: locale → flattened translations */
-const localeCache = new Map<Locale, FlatTranslationMap>();
+const localeCache = new TtlCache<FlatTranslationMap>();
 
 /** Raw nested cache (for export) */
-const rawCache = new Map<Locale, TranslationMap>();
+const rawCache = new TtlCache<TranslationMap>();
 
 /** Path to locales directory */
+// TODO(env): bun-only — import.meta.dir; add node shim when node target lands.
 const LOCALES_DIR = join(import.meta.dir, "../public/locales",);
 
 /**
@@ -29,6 +32,10 @@ const LOCALES_DIR = join(import.meta.dir, "../public/locales",);
  * @returns flattened translations for the locale (cached after first call). Returns empty map on read failure.
  */
 export function loadLocale(locale: Locale,): FlatTranslationMap {
+  // Defense in depth: every live caller validates, but a cast string must
+  // never become a path segment.
+  if (!isLocale(locale,)) { return new Map(); }
+
   const cached = localeCache.get(locale,);
   if (cached) { return cached; }
 
@@ -63,10 +70,10 @@ export function loadLocaleSync(locale: Locale,): FlatTranslationMap {
  * @returns the nested `TranslationMap`, or `undefined` if not loaded and load failed.
  */
 export function getRawTranslations(locale: Locale,): TranslationMap | undefined {
-  if (!rawCache.has(locale,)) {
-    loadLocale(locale,);
-  }
+  const cached = rawCache.get(locale,);
+  if (cached !== undefined) { return cached; }
 
+  loadLocale(locale,);
   return rawCache.get(locale,);
 }
 

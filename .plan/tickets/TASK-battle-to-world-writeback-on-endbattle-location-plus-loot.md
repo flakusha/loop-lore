@@ -10,14 +10,14 @@
 
 **Summary:**
 
-endBattle (src/rpg/service/battles.ts) writes battle-row status only — no location change, no auto-loot (loot is a separate POST .../equipment/loot). Retreat is /battle end abandoned or NPC flee. Epic: epic-display-transitions (task 4). Research: .tmp/research/2d-canvas-3d-world/transitions.md section T2.6. Acceptance: winning/retreating writes actor location + mints loot into world_items in the same transaction as battle close; idempotent on retry; empty-roster refusal path unchanged. Related: FEAT-2d-world-shared-battle-entrance-rule-table-chat-sprite + TASK-2d-world-review-reconcile-shared-battle-entrance-table-with- (entrance half), encounter-routes.ts:198 outcome path. Caveats: writeback must not double-mint on SSE retry; ambush short-prep-beat (B3) preserved; loot tables stay server-authoritative, never client-supplied.
+2026-12-05 re-verification: `endBattle` (`src/rpg/service/battles.ts:113-134`) still writes status + `ended_at` only; loot remains a caller-driven POST (`src/routes/battle/equipment.ts:176-254`, `giveToNpc`/`placeInLocation` at `:223-234`), and the chat location write path is `PUT /api/v1/chats/:id/location` (`src/routes/chats/extras.ts:39-140`). Battle start from encounter is `src/routes/worlds/encounter-routes.ts:196-243` → `src/rpg/service/battles.ts:40-102`. Reuse these existing legs on terminal status; keep writeback best-effort and idempotent under repeated end calls. Evidence: `.tmp/research/inchat-canvas-chat-vn-inventory-2026-12-05.md` §2.5, §4 G7.
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+Do not duplicate loot generation or location-change bookkeeping: call the same `ItemsService` sinks and the same transactional chat-location handler the user-facing routes use. The entrance-table half stays with `FEAT-2d-world-shared-battle-entrance-rule-table-chat-sprite`.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] Terminal battle status triggers actor location writeback through the existing chat-location route.
+- [ ] Loot is minted once via `giveToNpc`/`placeInLocation`; repeated `endBattle` calls do not double-mint.
+- [ ] Empty-roster refusal and the fast-travel lock remain unchanged; targeted battle/battle-equipment tests pass.

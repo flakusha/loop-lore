@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import {
+  assertChatKeyAvailable,
   encryptMessageContent,
   getSmk,
   isEncryptedPayload,
@@ -87,6 +88,8 @@ export async function applyRewriteToMessage(
 
     storedContent = enc.storedContent;
     storedKeyId = enc.keyId;
+  } else {
+    await assertChatKeyAvailable(db, msg.chat_id,);
   }
 
   await db

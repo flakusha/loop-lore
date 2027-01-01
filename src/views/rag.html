@@ -1,0 +1,613 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- RAG knowledge panel: document status list, scoped query search, text upload, ephemeral history -->
+<div x-data="ragPanel()" x-init="init()">
+  <header
+    id="header-slot"
+    class="main-header"
+    data-page="rag"
+    data-testid="rag-header"
+  >
+    <button
+      class="hamburger"
+      x-on:click="window.toggleSidebar()"
+      data-testid="hamburger"
+      aria-label="{{{t('accessibility.toggleSidebar')}}}"
+    >
+      ☰
+    </button>
+    <h1 class="title">{{{t("rag.title")}}}</h1>
+  </header>
+
+  <div class="app-layout" data-testid="rag-page">
+    <main class="main-content">
+      <div class="chat-area" style="max-width: 760px; margin: 0 auto; width: 100%">
+        <!-- Scope (worldId) — every RAG route is scope-gated server-side -->
+        <div class="list-toolbar">
+          <input
+            id="rag-world-input"
+            class="form-input"
+            type="text"
+            x-model="worldId"
+            x-bind:placeholder="$t('rag.scopePlaceholder')"
+            x-bind:aria-label="$t('rag.scopeLabel')"
+            x-on:keydown.enter.prevent="loadDocuments(1)"
+            style="flex: 1; min-width: 200px"
+            data-testid="rag-world-input"
+          />
+          <button
+            class="btn btn-secondary"
+            type="button"
+            x-on:click="loadDocuments(1)"
+            data-testid="rag-load-documents"
+          >
+            {{{t("rag.load")}}}
+          </button>
+        </div>
+
+        <!-- Documents -->
+        <section data-testid="rag-documents">
+          <h2 class="section-title">{{{t("rag.documents")}}}</h2>
+
+          <div class="empty-state" x-show="docsLoading" data-testid="rag-documents-loading">
+            <span class="icon">⌛</span>
+            <div class="description">{{{t("rag.searching")}}}</div>
+          </div>
+
+          <div class="empty-state" x-show="docsError && !docsLoading" data-testid="rag-documents-error">
+            <span class="icon">⚠️</span>
+            <div class="description">{{{t("rag.docsError")}}}</div>
+          </div>
+
+          <div
+            class="empty-state"
+            role="alert"
+            x-show="docActionError"
+            data-testid="rag-doc-action-error"
+          >
+            <span class="icon">⚠️</span>
+            <div class="description">{{{t("rag.docActionError")}}}</div>
+          </div>
+
+          <div
+            class="empty-state"
+            x-show="docsLoaded && !docsLoading && !docsError && documents.length === 0"
+            data-testid="rag-documents-empty"
+          >
+            <span class="icon">📚</span>
+            <div class="description">{{{t("rag.noDocuments")}}}</div>
+          </div>
+
+          <template x-for="doc in documents" :key="doc.id">
+            <div class="list-item" data-testid="rag-document-row">
+              <span x-text="doc.title ?? doc.sourceId"></span>
+              <span x-text="`(${doc.status} · ${doc.chunkCount})`"></span>
+              <button
+                class="btn btn-secondary"
+                type="button"
+                x-on:click="$dispatch('rag-document-selected', doc.id)"
+                data-testid="rag-doc-details"
+              >
+                {{{t("rag.detail")}}}
+              </button>
+              <button
+                class="btn btn-secondary"
+                type="button"
+                x-bind:disabled="docActionBusy !== null"
+                x-on:click="reindexDocument(doc.id)"
+                data-testid="rag-doc-reindex"
+              >
+                {{{t("rag.reindex")}}}
+              </button>
+              <button
+                class="btn btn-secondary"
+                type="button"
+                x-bind:disabled="docActionBusy !== null"
+                x-on:click="deleteDocument(doc.id)"
+                data-testid="rag-doc-delete"
+              >
+                {{{t("rag.delete")}}}
+              </button>
+            </div>
+          </template>
+
+          <div
+            class="list-toolbar"
+            x-show="docsLoaded && totalPages > 0"
+            data-testid="rag-documents-pagination"
+          >
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="!canPrevPage()"
+              x-on:click="loadDocuments(page - 1)"
+              data-testid="rag-documents-prev"
+            >
+              {{{t("rag.previous")}}}
+            </button>
+            <span x-text="pageLabel()"></span>
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="!canNextPage()"
+              x-on:click="loadDocuments(page + 1)"
+              data-testid="rag-documents-next"
+            >
+              {{{t("rag.next")}}}
+            </button>
+          </div>
+        </section>
+
+        <!-- Search -->
+        <section data-testid="rag-search">
+          <h2 class="section-title">{{{t("rag.search")}}}</h2>
+
+          <div class="list-toolbar">
+            <input
+              id="rag-query-input"
+              class="form-input"
+              type="search"
+              x-model="q"
+              x-bind:placeholder="$t('rag.queryPlaceholder')"
+              x-bind:aria-label="$t('rag.queryPlaceholder')"
+              x-on:keydown.enter.prevent="runQuery()"
+              style="flex: 1; min-width: 200px"
+              data-testid="rag-query-input"
+            />
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="queryLoading"
+              x-on:click="runQuery()"
+              data-testid="rag-query-submit"
+            >
+              {{{t("rag.search")}}}
+            </button>
+          </div>
+
+          <div class="description" x-show="configLoaded" data-testid="rag-query-config" x-text="configLabel()"></div>
+
+          <div class="empty-state" x-show="queryLoading" data-testid="rag-query-loading">
+            <span class="icon">⌛</span>
+            <div class="description">{{{t("rag.searching")}}}</div>
+          </div>
+
+          <div class="empty-state" x-show="queryError && !queryLoading" data-testid="rag-query-error">
+            <span class="icon">⚠️</span>
+            <div class="description">{{{t("rag.queryError")}}}</div>
+          </div>
+
+          <div
+            class="empty-state"
+            x-show="queried && !queryLoading && !queryError && chunks.length === 0"
+            data-testid="rag-query-empty"
+          >
+            <span class="icon">🔍</span>
+            <div class="title" x-text="noResultsLabel()"></div>
+          </div>
+
+          <template x-for="(hit, index) in chunks" :key="hit.chunkId">
+            <div
+              class="list-item"
+              data-testid="rag-query-hit"
+              style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0"
+            >
+              <span
+                data-testid="rag-query-citation"
+                x-text="citationLabel(hit, index)"
+                style="overflow-wrap: anywhere; min-width: 0"
+              ></span>
+              <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">
+                <template
+                  x-for="(seg, segIndex) in citationSegments(hit, queried)"
+                  :key="`${hit.chunkId}-seg-${segIndex}`"
+                >
+                  <span x-text="seg.text" x-bind:style="seg.hit ? 'background: #fff3a3; font-weight: 600' : ''"></span>
+                </template>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+                <template x-if="citationHref(hit)">
+                  <a
+                    x-bind:href="citationHref(hit)"
+                    x-bind:aria-label="citationSourceLabel(hit)"
+                    x-bind:target="'_blank'"
+                    x-bind:rel="'noopener noreferrer'"
+                    data-testid="rag-query-source"
+                    style="overflow-wrap: anywhere"
+                  >Source</a>
+                </template>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  x-on:click="$dispatch('rag-document-selected', hit.documentId)"
+                  data-testid="rag-query-detail"
+                >
+                  {{{t("rag.detail")}}}
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  x-show="citationExpandable(hit, queried)"
+                  x-on:click="citationToggle(hit.chunkId)"
+                  x-text="citationExpanded(hit.chunkId) ? 'Show less' : 'Show more'"
+                  data-testid="rag-query-expand"
+                >
+                </button>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <!-- Upload -->
+        <section data-testid="rag-upload">
+          <h2 class="section-title">{{{t("rag.upload")}}}</h2>
+
+          <div class="list-toolbar">
+            <input
+              id="rag-upload-file"
+              class="form-input"
+              type="file"
+              accept=".txt, .md, .pdf"
+              x-on:change="onFileChosen($event.target.files && $event.target.files[0]); uploadFileDoc()"
+              x-bind:aria-label="$t('rag.uploadFileLabel')"
+              aria-describedby="rag-upload-error-text"
+              x-bind:disabled="uploading"
+              data-testid="rag-upload-file"
+            />
+          </div>
+          <div class="list-toolbar">
+            <input
+              id="rag-upload-title"
+              class="form-input"
+              type="text"
+              x-model="uploadTitle"
+              x-bind:placeholder="$t('rag.uploadTitlePlaceholder')"
+              x-bind:aria-label="$t('rag.uploadTitlePlaceholder')"
+              style="flex: 1; min-width: 200px"
+              data-testid="rag-upload-title"
+            />
+          </div>
+          <textarea
+            id="rag-upload-text"
+            class="form-input"
+            rows="4"
+            x-model="uploadText"
+            x-bind:placeholder="$t('rag.uploadTextPlaceholder')"
+            x-bind:aria-label="$t('rag.uploadTextPlaceholder')"
+            data-testid="rag-upload-text"
+          ></textarea>
+          <div class="list-toolbar">
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="uploading"
+              x-on:click="upload()"
+              data-testid="rag-upload-submit"
+            >
+              {{{t("rag.upload")}}}
+            </button>
+          </div>
+
+          <div class="empty-state" x-show="uploadDone" data-testid="rag-upload-done">
+            <span class="icon">✅</span>
+            <div class="description">{{{t("rag.uploadDone")}}}</div>
+          </div>
+          <div
+            class="empty-state"
+            id="rag-upload-error-text"
+            role="alert"
+            x-show="uploadError"
+            data-testid="rag-upload-error"
+          >
+            <span class="icon">⚠️</span>
+            <div class="description" x-show="!uploadFileUnsupported">{{{t("rag.uploadError")}}}</div>
+            <div class="description" x-show="uploadFileUnsupported">{{{t("rag.uploadFileUnsupported")}}}</div>
+          </div>
+        </section>
+
+        <!-- History (ephemeral server-side, RQ-1; query text is never stored) -->
+        <section data-testid="rag-history">
+          <h2 class="section-title">{{{t("rag.history")}}}</h2>
+
+          <div
+            class="empty-state"
+            x-show="historyLoaded && history.length === 0"
+            data-testid="rag-history-empty"
+          >
+            <span class="icon">🕘</span>
+            <div class="description">{{{t("rag.noHistory")}}}</div>
+          </div>
+
+          <template x-for="item in history" :key="item.timestamp">
+            <div class="list-item" data-testid="rag-history-row">
+              <span x-text="item.timestamp"></span>
+              <span x-text="item.surface"></span>
+              <span x-text="item.hitCount"></span>
+            </div>
+          </template>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Retrieval preview (GET /rag/retrieve): read-only score/topK probe, never persisted -->
+<section x-data="ragRetrievePreview()" data-testid="rag-retrieve-preview">
+  <div class="list-toolbar">
+    <h2 class="section-title">{{{t("rag.retrieveTitle")}}}</h2>
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-show="visible"
+      x-on:click="clear()"
+      data-testid="rag-retrieve-close"
+    >
+      {{{t("rag.retrieveClose")}}}
+    </button>
+  </div>
+
+  <div class="list-toolbar">
+    <input
+      class="form-input"
+      type="text"
+      x-model="worldId"
+      x-bind:placeholder="$t('rag.scopePlaceholder')"
+      x-bind:aria-label="$t('rag.scopeLabel')"
+      style="flex: 1; min-width: 160px"
+      data-testid="rag-retrieve-world"
+    />
+    <input
+      class="form-input"
+      type="search"
+      x-model="input"
+      x-bind:placeholder="$t('rag.retrievePlaceholder')"
+      x-bind:aria-label="$t('rag.retrievePlaceholder')"
+      x-on:keydown.enter.prevent="run(input, worldId)"
+      style="flex: 2; min-width: 200px"
+      data-testid="rag-retrieve-input"
+    />
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-bind:disabled="loading"
+      x-on:click="run(input, worldId)"
+      data-testid="rag-retrieve-submit"
+    >
+      {{{t("rag.retrieveAction")}}}
+    </button>
+  </div>
+
+  <div class="empty-state" x-show="loading" data-testid="rag-retrieve-loading">
+    <span class="icon">⌛</span>
+    <div class="description">{{{t("rag.searching")}}}</div>
+  </div>
+
+  <div class="empty-state" role="alert" x-show="error && !loading" data-testid="rag-retrieve-error">
+    <span class="icon">⚠️</span>
+    <div class="description">{{{t("rag.retrieveError")}}}</div>
+  </div>
+
+  <div
+    class="empty-state"
+    x-show="searched && !loading && !error && chunks.length === 0"
+    data-testid="rag-retrieve-empty"
+  >
+    <span class="icon">🔍</span>
+    <div class="title" x-text="noResultsLabel()"></div>
+  </div>
+
+  <template x-for="(hit, index) in chunks" :key="hit.chunkId">
+    <div
+      class="list-item"
+      data-testid="rag-retrieve-hit"
+      style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0"
+    >
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <span
+          data-testid="rag-retrieve-citation"
+          x-text="citationLabel(hit, index)"
+          style="overflow-wrap: anywhere; min-width: 0"
+        ></span>
+        <span x-text="hit.score"></span>
+      </div>
+      <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">
+        <template x-for="(seg, segIndex) in citationSegments(hit, searched)" :key="`${hit.chunkId}-seg-${segIndex}`">
+          <span x-text="seg.text" x-bind:style="seg.hit ? 'background: #fff3a3; font-weight: 600' : ''"></span>
+        </template>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <template x-if="citationHref(hit)">
+          <a
+            x-bind:href="citationHref(hit)"
+            x-bind:aria-label="citationSourceLabel(hit)"
+            x-bind:target="'_blank'"
+            x-bind:rel="'noopener noreferrer'"
+            data-testid="rag-retrieve-source"
+            style="overflow-wrap: anywhere"
+          >Source</a>
+        </template>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-on:click="$dispatch('rag-document-selected', hit.documentId)"
+          data-testid="rag-retrieve-detail"
+        >
+          {{{t("rag.detail")}}}
+        </button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-show="citationExpandable(hit, searched)"
+          x-on:click="citationToggle(hit.chunkId)"
+          x-text="citationExpanded(hit.chunkId) ? 'Show less' : 'Show more'"
+          data-testid="rag-retrieve-expand"
+        >
+        </button>
+      </div>
+    </div>
+  </template>
+</section>
+
+<!-- Streaming query (POST /rag/query/stream): SSE results/done, never persisted -->
+<section x-data="ragQueryStream()" data-testid="rag-query-stream">
+  <div class="list-toolbar">
+    <h2 class="section-title">{{{t("rag.streamTitle")}}}</h2>
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-show="visible"
+      x-on:click="clear()"
+      data-testid="rag-stream-close"
+    >
+      {{{t("rag.retrieveClose")}}}
+    </button>
+  </div>
+
+  <div class="list-toolbar">
+    <input
+      class="form-input"
+      type="text"
+      x-model="worldId"
+      x-bind:placeholder="$t('rag.scopePlaceholder')"
+      x-bind:aria-label="$t('rag.scopeLabel')"
+      style="flex: 1; min-width: 160px"
+      data-testid="rag-stream-world"
+    />
+    <input
+      class="form-input"
+      type="search"
+      x-model="input"
+      x-bind:placeholder="$t('rag.streamPlaceholder')"
+      x-bind:aria-label="$t('rag.streamPlaceholder')"
+      x-on:keydown.enter.prevent="run(input, worldId)"
+      style="flex: 2; min-width: 200px"
+      data-testid="rag-stream-input"
+    />
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-bind:disabled="loading"
+      x-on:click="run(input, worldId)"
+      data-testid="rag-stream-submit"
+    >
+      {{{t("rag.streamAction")}}}
+    </button>
+  </div>
+
+  <div class="empty-state" x-show="loading" data-testid="rag-stream-loading">
+    <span class="icon">⌛</span>
+    <div class="description">{{{t("rag.searching")}}}</div>
+  </div>
+
+  <div class="empty-state" role="alert" x-show="error && !loading" data-testid="rag-stream-error">
+    <span class="icon">⚠️</span>
+    <div class="description">{{{t("rag.streamError")}}}</div>
+  </div>
+
+  <div
+    class="empty-state"
+    x-show="searched && !loading && !error && chunks.length === 0"
+    data-testid="rag-stream-empty"
+  >
+    <span class="icon">🔍</span>
+    <div class="title" x-text="noResultsLabel()"></div>
+  </div>
+
+  <template x-for="(hit, index) in chunks" :key="hit.chunkId">
+    <div
+      class="list-item"
+      data-testid="rag-stream-hit"
+      style="display: flex; flex-direction: column; gap: 0.25rem; min-width: 0"
+    >
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <span
+          data-testid="rag-stream-citation"
+          x-text="citationLabel(hit, index)"
+          style="overflow-wrap: anywhere; min-width: 0"
+        ></span>
+        <span x-text="hit.score"></span>
+      </div>
+      <div style="white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">
+        <template x-for="(seg, segIndex) in citationSegments(hit, searched)" :key="`${hit.chunkId}-seg-${segIndex}`">
+          <span x-text="seg.text" x-bind:style="seg.hit ? 'background: #fff3a3; font-weight: 600' : ''"></span>
+        </template>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0">
+        <template x-if="citationHref(hit)">
+          <a
+            x-bind:href="citationHref(hit)"
+            x-bind:aria-label="citationSourceLabel(hit)"
+            x-bind:target="'_blank'"
+            x-bind:rel="'noopener noreferrer'"
+            data-testid="rag-stream-source"
+            style="overflow-wrap: anywhere"
+          >Source</a>
+        </template>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-on:click="$dispatch('rag-document-selected', hit.documentId)"
+          data-testid="rag-stream-detail"
+        >
+          {{{t("rag.detail")}}}
+        </button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          x-show="citationExpandable(hit, searched)"
+          x-on:click="citationToggle(hit.chunkId)"
+          x-text="citationExpanded(hit.chunkId) ? 'Show less' : 'Show more'"
+          data-testid="rag-stream-expand"
+        >
+        </button>
+      </div>
+    </div>
+  </template>
+</section>
+
+<!-- Document detail viewer (S-4): listens for row selection anywhere on the page -->
+<section
+  x-data="ragDocumentDetail()"
+  x-on:rag-document-selected.window="show($event.detail)"
+  x-show="visible"
+  data-testid="rag-document-detail"
+>
+  <div class="list-toolbar">
+    <h2 class="section-title">{{{t("rag.detailTitle")}}}</h2>
+    <button
+      class="btn btn-secondary"
+      type="button"
+      x-on:click="close()"
+      data-testid="rag-detail-close"
+    >
+      {{{t("rag.detailClose")}}}
+    </button>
+  </div>
+
+  <div class="empty-state" x-show="loading" data-testid="rag-detail-loading">
+    <span class="icon">⌛</span>
+    <div class="description">{{{t("rag.detailLoading")}}}</div>
+  </div>
+
+  <div class="empty-state" role="alert" x-show="error" data-testid="rag-detail-error">
+    <span class="icon">⚠️</span>
+    <div class="description">{{{t("rag.detailError")}}}</div>
+  </div>
+
+  <div x-show="!loading && !error && document !== null" data-testid="rag-detail-body">
+    <div class="list-item" data-testid="rag-detail-meta">
+      <span x-text="document?.title ?? document?.sourceId"></span>
+      <span x-text="document ? `(${document.status} · ${document.chunkCount} · ${document.tokenCount})` : ''"></span>
+    </div>
+    <div class="empty-state" x-show="chunks.length === 0" data-testid="rag-detail-empty">
+      <div class="description">{{{t("rag.detailEmpty")}}}</div>
+    </div>
+    <template x-for="chunk in chunks" :key="chunk.id">
+      <div class="list-item" data-testid="rag-detail-chunk">
+        <span x-text="chunkLabel(chunk.index)"></span>
+        <span x-text="chunk.content"></span>
+      </div>
+    </template>
+  </div>
+</section>

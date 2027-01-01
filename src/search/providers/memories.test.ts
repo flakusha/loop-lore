@@ -2,7 +2,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { storeEmbedding, } from "../../memory/embeddings";
+import { SEMANTIC_RECALL_CAP, storeEmbedding, } from "../../memory/embeddings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActorMemories, insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -68,5 +68,25 @@ describe("search/providers/memories (vector)", () => {
     expect(hits[0]?.score,).toBeCloseTo(1,);
     expect(hits[0]?.source,).toBe("vector",);
     expect(hits[0]?.payload.content,).toContain("dragon hoard",);
+  });
+
+  test("caps candidate vector work at SEMANTIC_RECALL_CAP", async () => {
+    const capActorId = uid();
+    await insertActors(db, "Cap Actor", { id: capActorId, } as never,);
+    for (let i = 0; i < SEMANTIC_RECALL_CAP + 6; i++) {
+      const id = await insertActorMemories(db, capActorId, `cap memory ${i}`,);
+      await storeEmbedding(db, id, new Float32Array([1, 0, 0,],),);
+    }
+
+    const { vector, } = createMemoryProviders(db, {
+      embedQuery: async () => new Float32Array([1, 0, 0,],),
+    },);
+
+    const hits = await vector(
+      { q: "anything", mode: "vector", minScore: 0, topK: 100, },
+      { ...scope, actorId: capActorId, },
+    );
+
+    expect(hits,).toHaveLength(SEMANTIC_RECALL_CAP,);
   });
 });

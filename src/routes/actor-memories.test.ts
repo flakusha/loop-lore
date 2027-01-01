@@ -68,6 +68,38 @@ describe("actorMemoriesRoutes", () => {
     expect(res.status,).toBe(201,);
   });
 
+  test("create writes one `create` audit row for the new memory", async () => {
+    // The audit hook mapped only PUT/DELETE (and required params.entityId),
+    // so a POST create never produced a row even though the enum and the UI
+    // already know the `create` action.
+    const content = "Audited memory creation";
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ content, },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const created = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("content", "=", content,)
+      .executeTakeFirstOrThrow();
+
+    const audits = await db
+      .selectFrom("memory_audit_log",)
+      .selectAll()
+      .where("memory_id", "=", created.id,)
+      .execute();
+
+    expect(audits,).toHaveLength(1,);
+    expect(audits[0]!.action,).toBe("create",);
+    expect(audits[0]!.actor_id,).toBe("user1",);
+    expect(audits[0]!.user_id,).toBe("user1",);
+  });
+
   test("create rejects empty content with 400", async () => {
     const res = await makeApp(db, "user1",).handle(
       new Request("http://localhost/api/actors/user1/memories", {
@@ -141,6 +173,39 @@ describe("actorMemoriesRoutes", () => {
       .executeTakeFirstOrThrow();
 
     expect(JSON.parse(row.keywords as string,),).toEqual(["moonstone", "lantern",],);
+  });
+
+  test("a denied write is not audited as a successful modify", async () => {
+    await insertUsers(db, "user2", "User Two", { id: "user2" as never, },);
+    await insertActors(db, "User Two", {
+      id: "user2" as never,
+      actor_type: "user" as never,
+      user_id: "user2" as never,
+    },);
+
+    const foreignMemory = "mem-foreign-audit" as never;
+    await db.insertInto("actor_memories",).values({
+      id: foreignMemory,
+      actor_id: "user2" as never,
+      content: "Secret memory",
+    },).execute();
+
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user2/memories/mem-foreign-audit", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ content: "hijacked", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const audits = await db
+      .selectFrom("memory_audit_log",)
+      .selectAll()
+      .where("memory_id", "=", "mem-foreign-audit" as never,)
+      .execute();
+
+    expect(audits,).toEqual([],);
   });
 
   test("PUT keywords rejects an over-cap array at the trust boundary", async () => {
@@ -353,5 +418,45 @@ describe("actorMemoriesRoutes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as { data: unknown[] };
     expect(Array.isArray(body.data,),).toBe(true,);
+  });
+
+  test("markdown negotiation: list and get render ## type + content; denied stays JSON 404", async () => {
+    const created = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ content: "negotiated memory body", memoryType: "journal", },),
+      },),
+    );
+
+    expect(created.status,).toBe(201,);
+
+    const row = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("content", "=", "negotiated memory body",)
+      .executeTakeFirstOrThrow();
+
+    const list = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/memories", { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(list.status,).toBe(200,);
+    expect(list.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await list.text(),).toContain("## journal\n\nnegotiated memory body",);
+
+    const single = await makeApp(db, "user1",).handle(
+      new Request(`http://localhost/api/actors/user1/memories/${row.id}?format=markdown`,),
+    );
+
+    expect(single.headers.get("content-type",),).toContain("text/markdown",);
+    expect(await single.text(),).toBe("## journal\n\nnegotiated memory body",);
+
+    const denied = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/nonexistent/memories", { headers: { Accept: "text/markdown", }, },),
+    );
+
+    expect(denied.status,).toBe(404,);
+    expect(denied.headers.get("content-type",),).toContain("application/json",);
   });
 });

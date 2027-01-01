@@ -10,10 +10,9 @@
 // unique surface survives as optional capability interfaces below, exposed
 // via `capabilities()` and narrowed by the bridge at runtime.
 //
-// Layering: `ProtocolHandler` (src/transport/protocol.unified.ts) is the byte
-// transport; adapters sit above it and own protocol framing, auth, and
-// encryption state. Transport-level fetch (e.g. federation gossip's
-// `PeerFetch`) is NOT an adapter — it stays at the transport layer.
+// Layering: Bun.serve owns the byte transport; adapters own protocol framing,
+// auth, and encryption state above it. Transport-level fetch (e.g. federation
+// gossip's `PeerFetch`) is NOT an adapter — it stays at the transport layer.
 
 /** Minimal message envelope crossing a bridge. Protocols extend it. */
 export interface AdapterMessage {

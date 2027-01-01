@@ -1,0 +1,206 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Worlds Tab -->
+<div x-show="activeTab === 'worlds'">
+  <div x-show="loadingWorlds" class="empty-state" style="padding: var(--space-12)">
+    <div class="icon">⏳</div>
+    <div class="title" x-text="t('admin.loadingWorlds')"></div>
+  </div>
+  <template x-if="!loadingWorlds">
+    <div style="padding: var(--space-6)">
+      <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; align-items: center">
+        <input
+          class="form-input"
+          type="search"
+          :placeholder="t('admin.searchWorlds')"
+          x-model="worldSearch"
+          @input.debounce.300ms="searchWorlds()"
+          style="flex: 1; min-width: 200px"
+        />
+        <button class="btn btn-secondary btn-xs" x-show="worldSearch" @click="clearWorldFilters()">
+          {{{t("common.clear")}}}
+        </button>
+      </div>
+      <div x-show="worldsError" class="muted" role="alert" x-text="worldsError"></div>
+      <div
+        x-show="selectedWorldIds.length > 0"
+        style="display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3)"
+      >
+        <span class="muted" x-text="selectedWorldIds.length + ' ' + t('chats.bulkSelected')"></span>
+        <button
+          class="btn btn-danger btn-xs"
+          @click="bulkDeleteWorlds()"
+          :disabled="bulkDeletingWorlds"
+          x-text="confirmBulkDeleteWorlds ? t('common.confirm') : t('chats.bulkDelete')"
+        >
+        </button>
+        <button
+          class="btn btn-secondary btn-xs"
+          @click="clearWorldSelection()"
+          x-text="t('chats.bulkClear')"
+        >
+        </button>
+      </div>
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th style="width: 32px">
+              <input
+                type="checkbox"
+                :checked="worlds.length > 0 && selectedWorldIds.length === worlds.length"
+                @change="selectedWorldIds.length === worlds.length ? clearWorldSelection() : selectAllWorlds()"
+                :aria-label="t('chats.bulkSelectAll')"
+              />
+            </th>
+            <th x-text="t('admin.nameLabel')"></th>
+            <th x-text="t('admin.id')"></th>
+            <th x-text="t('admin.created')"></th>
+            <th x-text="t('admin.actions')"></th>
+          </tr>
+        </thead>
+        <tbody aria-busy="true">
+          <template x-if="worlds.length === 0">
+            <tr>
+              <td colspan="5" class="empty-state" style="padding: var(--space-8)">{{{t("admin.noWorldsFound")}}}</td>
+            </tr>
+          </template>
+          <template x-for="w in worlds" :key="w.id">
+            <tr>
+              <td>
+                <input
+                  type="checkbox"
+                  :checked="selectedWorldIds.includes(w.id)"
+                  @change="toggleWorldSelection(w.id, $event.shiftKey)"
+                  :aria-label="w.name"
+                />
+              </td>
+              <td x-text="w.name"></td>
+              <td x-text="w.id" style="font-size: 12px; color: var(--text-secondary)"></td>
+              <td x-text="formatDate(w.created_at)"></td>
+              <td>
+                <div style="display: flex; gap: 4px; align-items: center">
+                  <button class="btn btn-secondary btn-xs" @click="viewWorld(w.id)" x-text="t('admin.details')">
+                  </button>
+                  <template x-if="confirmDeleteWorld !== w.id">
+                    <button class="btn btn-danger btn-xs" @click="confirmDeleteWorld = w.id">
+                      {{{t("common.delete")}}}
+                    </button>
+                  </template>
+                  <template x-if="confirmDeleteWorld === w.id">
+                    <div style="display: flex; gap: 4px">
+                      <button class="btn btn-danger btn-xs" @click="deleteWorld(w.id)" x-text="t('common.confirm')">
+                      </button>
+                      <button class="btn btn-secondary btn-xs" @click="confirmDeleteWorld = ''">
+                        {{{t("common.cancel")}}}
+                      </button>
+                    </div>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <div
+        x-show="worldPages > 1"
+        style="display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-4)"
+      >
+        <button
+          class="btn btn-secondary btn-xs"
+          :disabled="worldPage === 1"
+          @click="goWorldsPage(worldPage - 1)"
+        >
+          {{{t("common.prev")}}}
+        </button>
+        <span
+          style="display: flex; align-items: center; font-size: 13px"
+          x-text="t('admin.pagination.pageOf', { page: worldPage, pages: worldPages })"
+        ></span>
+        <button
+          class="btn btn-secondary btn-xs"
+          :disabled="worldPage >= worldPages"
+          @click="goWorldsPage(worldPage + 1)"
+        >
+          {{{t("common.next")}}}
+        </button>
+      </div>
+      <!-- World detail (GET /api/v1/admin/worlds/:id) + item power audit -->
+      <template x-if="worldDetail">
+        <div
+          style="margin-top: var(--space-4); padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)"
+          data-testid="world-detail"
+        >
+          <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3)">
+            <h3 style="font-size: 15px; font-weight: 600; margin: 0" x-text="worldDetail.name"></h3>
+            <button class="btn btn-secondary btn-xs" @click="closeWorldDetail()" x-text="t('common.close')"></button>
+          </div>
+          <div style="display: grid; grid-template-columns: 160px 1fr; gap: var(--space-2); font-size: 13px">
+            <div style="color: var(--text-secondary)" x-text="t('admin.id')"></div>
+            <div><code style="font-size: 12px" x-text="worldDetail.id"></code></div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.description')"></div>
+            <div x-text="worldDetail.description || '-'" style="white-space: pre-wrap"></div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.owner')"></div>
+            <div><code style="font-size: 12px" x-text="worldDetail.owner_id || '-'"></code></div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.created')"></div>
+            <div x-text="formatDate(worldDetail.created_at)"></div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.updated')"></div>
+            <div x-text="formatDate(worldDetail.updated_at)"></div>
+            <div style="color: var(--text-secondary)" x-text="t('admin.locations')"></div>
+            <div x-text="worldDetail.locationCount ?? 0"></div>
+          </div>
+          <div
+            x-data="{ worldId: worldDetail.id, canEditLicense: true }"
+            style="margin-top: var(--space-4)"
+            data-testid="admin-world-license"
+          >
+            {{> world-license-panel.html}}
+          </div>
+          <div style="margin-top: var(--space-4)">
+            <button
+              class="btn btn-secondary btn-xs"
+              :disabled="loadingPowerAudit || powerAuditWorldId === worldDetail.id"
+              @click="loadPowerAudit(worldDetail.id)"
+            >
+              <span x-show="!loadingPowerAudit" x-text="t('admin.runPowerAudit')"></span>
+              <span x-show="loadingPowerAudit">…</span>
+            </button>
+          </div>
+          <template x-if="powerAuditWorldId === worldDetail.id">
+            <div style="margin-top: var(--space-3)">
+              <table class="admin-table" x-show="powerAudit.length > 0" data-testid="power-audit-table">
+                <thead>
+                  <tr>
+                    <th x-text="t('admin.powerAudit.item')"></th>
+                    <th x-text="t('admin.powerAudit.category')"></th>
+                    <th x-text="t('admin.powerAudit.rarity')"></th>
+                    <th x-text="t('admin.powerAudit.statDelta')"></th>
+                    <th x-text="t('admin.powerAudit.drift')"></th>
+                    <th x-text="t('admin.powerAudit.maxDurability')"></th>
+                    <th x-text="t('admin.powerAudit.score')"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="row in powerAudit" :key="row.worldItemId">
+                    <tr>
+                      <td x-text="row.name"></td>
+                      <td x-text="row.category"></td>
+                      <td x-text="row.rarity"></td>
+                      <td x-text="row.maxStatDelta"></td>
+                      <td x-text="row.drift"></td>
+                      <td x-text="row.maxDurability"></td>
+                      <td x-text="row.score"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+              <div x-show="powerAudit.length === 0" style="font-size: 12px; color: var(--text-secondary)">
+                {{{t("admin.powerAudit.empty")}}}
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+  </template>
+</div>

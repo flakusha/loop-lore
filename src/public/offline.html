@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
 <!DOCTYPE html>
 <!--
   SPDX-License-Identifier: LGPL-3.0-or-later
@@ -64,7 +67,11 @@
         loop-lore couldn't reach the server. The app shell is cached, but this view needs the network. Reconnect and try
         again — in-flight data is not lost, it just can't refresh right now.
       </p>
-      <button type="button" onclick="location.reload()">Retry</button>
+      <!--
+        No inline script: a GET form to the current URL re-navigates, and
+        the service worker retries the network for the new navigation.
+      -->
+      <form method="get" action=""><button type="submit">Retry</button></form>
     </main>
   </body>
 </html>

@@ -6,7 +6,7 @@
  * the error mapping in `buildResult` (403 -> ADMIN_ONLY, HTTP n, network
  * error). The overlay tests cover the rendering; these pin the wire contract.
  */
-import { afterEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import {
@@ -19,6 +19,7 @@ import {
   loadRoles,
   rescanProviders,
   setFetch,
+  setServerReadyGate,
   testProviderConnection,
 } from "./models-api";
 
@@ -44,14 +45,26 @@ function fail<T,>(status: number,): Promise<FetchResult<T>> {
 }
 
 function stub<T,>(result: () => Promise<FetchResult<T>>,): void {
-  setFetch(<U,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<U>> => {
-    calls.push({ url, options: options ?? {}, },);
-    return result() as Promise<FetchResult<U>>;
-  },);
+  setFetch(
+    <U,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<U>> => {
+      calls.push({ url, options: options ?? {}, },);
+      return result() as Promise<FetchResult<U>>;
+    },
+  );
 }
+
+beforeEach(() => {
+  // A sibling file in a shared-registry run (plain `bun test`, no --isolate)
+  // can leave a bare boot fetching through this module; a stale gate would
+  // also join the cached local-server boot. Start each test clean.
+  setFetch(realFetch,);
+  setServerReadyGate();
+  calls.length = 0;
+},);
 
 afterEach(() => {
   setFetch(realFetch,);
+  setServerReadyGate();
   calls.length = 0;
 },);
 
@@ -122,5 +135,22 @@ describe("models-api", () => {
   it("propagates a network failure as the error message", async () => {
     stub((): Promise<never> => Promise.reject(new Error("ECONNREFUSED",),));
     expect(await loadRoles(undefined,),).toEqual({ ok: false, error: "ECONNREFUSED", },);
+  });
+
+  it("waits for the readiness gate before issuing a call", async () => {
+    const gate = Promise.withResolvers<void>();
+    let fetches = 0;
+    setServerReadyGate(() => gate.promise);
+    stub(() => {
+      fetches += 1;
+      return ok({ providers: [], },);
+    },);
+
+    const pending = loadPublicProviders();
+    await Promise.resolve();
+    expect(fetches,).toBe(0,);
+    gate.resolve();
+    await pending;
+    expect(fetches,).toBe(1,);
   });
 });

@@ -100,8 +100,12 @@ export interface ApplyOptions {
 export class ResponseHeaderPolicy {
   /**
    * @param config - Resolved `headers` config block.
+   * @param options - Trust forwarded proto from a proxy (default: ignore it).
    */
-  constructor(private readonly config: HeadersConfig,) {}
+  constructor(
+    private readonly config: HeadersConfig,
+    private readonly options: { trustProxy?: boolean } = {},
+  ) {}
 
   /**
    * Decorate a response with the configured header set.
@@ -111,12 +115,22 @@ export class ResponseHeaderPolicy {
    * @returns A new Response carrying the merged headers (original untouched).
    */
   apply({ request, response, }: ApplyOptions,): Response {
-    if (!this.config.enabled) { return response; }
+    if (!this.config?.enabled) { return response; }
 
     const kind = this.classify({ request, response, },);
 
-    // SSE and streaming responses pass through without wrapping (preserve body stream).
-    if (kind === "sse") { return response; }
+    // SSE/streaming: never rewrap (preserve body stream), but still carry
+    // the policy headers — mutate response.headers in place, additive only
+    // (route-set wins), same pattern as the X-Request-Id stamp upstream.
+    if (kind === "sse") {
+      for (const [name, value,] of Object.entries(this.buildHeaders(kind, request,),)) {
+        const canonical = normalizeHeaderKey(name,);
+
+        if (!response.headers.has(canonical,)) { response.headers.set(canonical, value,); }
+      }
+
+      return response;
+    }
 
     const additions = this.buildHeaders(kind, request,);
 
@@ -168,7 +182,10 @@ export class ResponseHeaderPolicy {
     const contentType = (response.headers.get("content-type",) ?? "").toLowerCase();
     if (contentType.startsWith("text/html",)) { return "html"; }
     if (contentType.includes("text/event-stream",)) { return "sse"; }
-    if (request && new URL(request.url,).pathname.startsWith("/api/",)) { return "api"; }
+    if (
+      request && (new URL(request.url,).pathname === "/api" || new URL(request.url,).pathname.startsWith("/api/",))
+    ) { return "api"; }
+
     return "static";
   }
 
@@ -212,10 +229,15 @@ export class ResponseHeaderPolicy {
       if (cfg.nel) { headers.NEL = cfg.nel; }
     }
 
-    // Strict-Transport-Security: only on HTTPS. Detects via URL protocol
-    // (covers TLS-terminating proxies that preserve the original scheme
-    // in the request URL).
-    if (cfg.hsts.enabled && new URL(request.url,).protocol === "https:") {
+    // Strict-Transport-Security: on HTTPS, or on the trusted proxy’s forwarded
+    // scheme. A spoofed forwarded header is ignored unless trustProxy is true;
+    // when trusted, the LAST (proxy-appended) entry wins — same convention as
+    // X-Forwarded-For in getClientIp, since clients can prepend entries.
+    const forwardedProto = this.options.trustProxy === true
+      ? request.headers.get("x-forwarded-proto",)?.split(",",).at(-1,)?.trim().toLowerCase()
+      : undefined;
+
+    if (cfg.hsts.enabled && (new URL(request.url,).protocol === "https:" || forwardedProto === "https")) {
       const parts = [`max-age=${cfg.hsts.maxAge}`,];
       if (cfg.hsts.includeSubDomains) { parts.push("includeSubDomains",); }
       if (cfg.hsts.preload) { parts.push("preload",); }

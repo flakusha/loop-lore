@@ -10,13 +10,14 @@
  * claims referencing the failed action are flagged until a narrative beat
  * resolves them.
  *
- * Producer seam (documented, not yet wired): today's battle resolution
- * checks (`src/battle/resolution-integration/checks.ts`) and dice rolls
- * (`src/rpg/dice`) are pure - they return `success` to their caller but
- * no runtime site persists per-actor failures. When such call sites gain
- * actor context, they call {@link recordFailedCheck}; the swap to
- * `epic-player-state-machine` state later replaces the table read, not
- * this API.
+ * Producer seam (wired): the die-backed runtime sites that carry actor
+ * context call {@link recordFailedCheck} on failure - interaction skill
+ * checks (`src/rpg/interaction/failed-check.ts`) and battle outcomes
+ * (`src/rpg/service/battles/consequence.ts`, fed by the attack and social
+ * action services). The stateless calculators under
+ * `src/battle/resolution-integration/checks.ts` and `src/rpg/dice` stay
+ * pure; the swap to `epic-player-state-machine` state later replaces the
+ * table read, not this API.
  */
 import { type Kysely, } from "kysely";
 

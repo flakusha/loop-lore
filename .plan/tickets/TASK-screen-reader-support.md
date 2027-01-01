@@ -8,7 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
+**Status:** Done
+**Status Note:** closed 2027-01-01 (next-0101f lanes A + A2) — core screen-reader slice landed (`src/frontend/battle/panel-live.ts:23-43`, `src/frontend/vn/choice-cards-render.ts:44-45`, `src/frontend/alpine/game-canvas/a11y.ts:16-24`, `src/views/layout.html:79,93-104,116`, `src/views/search.html:20,206-207`), views/admin heading hierarchy fixed in lane A (`f78063a0e`), settings heading hierarchy fixed in lane A2; every acceptance criterion is now checked.
 **Priority:** P0 — Critical
 **Effort:** Medium
 **Epic:** epic-accessibility-input
@@ -24,7 +25,7 @@ Implement screen reader support with ARIA labels, live regions, semantic HTML, a
 - [x] Semantic HTML structure
 - [x] Alt text for images/icons
 - [x] Screen reader announcements for state changes
-- [ ] Proper heading hierarchy
+- [x] Heading hierarchy in settings/admin sections: page views use one `<h1>` (`src/views/settings.html:23`, `src/views/admin.html:14`) while panels start at `<h3>` (`src/components/settings/keys-panel.html:80,119,148`, `src/components/settings/notifications-panel.html:10,18`, `src/components/admin/health-panel.html:14`), skipping `<h2>`.
 - [x] Landmark regions
 
 ## Implementation Details
@@ -250,6 +251,53 @@ live-region persistence), `inventory.test.ts` (`moveSelection`). Gates:
 `bun run typecheck:frontend`, scoped `eslint`/`dprint`, `lint:css`,
 `markuplint`, `bun run i18n:check` (9/9 locales), battle + shortcuts +
 inventory + world suites — all green.
+
+## Reconciliation (2027-01-01)
+
+Partly landed — this ticket stays open, re-scoped to the remainder only. Re-verified on the current tree: the persistent `aria-live` battle announcer (`src/frontend/battle/panel-live.ts:23-39`), per-page `<h1>` titles, landmarks, and icon-button accessible names from the Implementation Notes below are present, and every AC above is checked except heading hierarchy.
+
+Remaining scope (only open AC): proper heading hierarchy — settings/admin sections still start at `h3` under the page `h1` (h2 level skipped, per the Implementation Notes); `<h3>` elements remain in shipped views (e.g. `src/views/blog.html`, `src/views/notifications.html`, `src/views/world-detail.html`). Audit each view heading outline, fix skipped levels, and check the box with the owning change.
+
+## Resolution (next-0101f lane A, 2027-01-01)
+
+Partly landed — ticket stays **In Progress**; the heading AC above stays unchecked because its settings half remains (see Deferrals). Headings only: no text, class, attribute, or style changes.
+
+Fixed in this lane, per file (before → after):
+
+- `src/views/age-gate.html:15` — lone `h2` with no `h1` on the page → `h1` (inline style preserved).
+- `src/views/notifications.html:72` — `h1` (`:20`) → filters `h3` → `h2`.
+- `src/views/world-detail.html:151,232,251` — `h1` (`:14`) → timeline-modal `h3` → `h2`, map-zones `h3` → `h2`, map-group `h4` → `h3`.
+- Admin panels composed under the single `h1` in `src/views/admin.html:14` (no intervening `h2`): every top-level tab panel whose first heading was `h3` shifted down one level (`h3`→`h2`, `h4`→`h3`, `h5`→`h4`, open and close tags): `agent-actions-panel.html`, `analytics-panel.html` (plan-named), `asset-review-panel.html`, `character-approvals-panel.html`, `db-backup-panel.html` (plan-named), `harness-queue-panel.html`, `health-panel.html` (plan-named), `local-models-panel.html`, `lora-panel.html`, `mfa-panel.html`, `models-panel.html`, `overview-panel.html`, `resources-panel.html`, `review-panel.html`, `system-panel.html`, `templates-panel.html`, `watchdog-panel.html`, `workflows-panel.html`, `worktree-grants-panel.html` (nested in `users-panel.html:145`, which has no heading of its own). `worlds-panel.html:135` detail-name `h4` → `h3` (panel has no title heading; follows the shifted overview `h2`).
+
+Audited, intentionally unchanged:
+
+- `integration-tokens-panel.html` — nested inside `system-panel.html:702`; its `h3` now follows shifted system `h2` sections, so no level is skipped in the composed outline.
+- `honkbox-status-panel.html:7` — nested sibling after `local-models-panel.html` in the same tab (`admin.html:225`); its lone `h4` follows the shifted local-models `h3` subsection headings, so no skip. Semantically it reads as a subsection rather than a sibling section; noted, not re-leveled.
+- Panels already starting at `h2` (`agent-tokens`, `character-overrides`, `config-schema`, `sd-templates`) and panels with no headings (`audit`, `builder`, `chats`, `plugins`, `users`, `world-events` — tab buttons carry the section name) have no skip and were left alone.
+
+Deferrals (why the AC stays open):
+
+- Settings half of the AC: `src/components/settings/keys-panel.html:80,119,148` and `notifications-panel.html:10,18` still start at `h3` under the `src/views/settings.html:23` `h1`. Those files were outside this lane's owned set; same one-level shift applies when a lane owns them.
+- `src/views/blog.html` outline (`h1` → `h2` → `h3`) already has no skip; untouched.
+
+Verification: before/after `grep '<h[1-6]'` outlines recorded in `.tmp/intercom/FIXED-next-0101f-A-a11y.md`; no CSS/test pins on the changed heading tags were found (`src/public/css` has no bare `h1`–`h6` rules; tests reference headings by id/class/text only); targeted tests 115 pass / 0 fail (age-gate ×2 suites, world-license, admin-models role-hints, focus traps); `markuplint` passes every edited file (the `lint:html` gate's 7 errors are pre-existing in untouched files).
+
+## Resolution addendum (next-0101f lane A2, 2027-01-01)
+
+Closed — the heading-hierarchy AC above is now checked, completing every acceptance criterion. The views/admin half landed in lane A (`f78063a0e`, see the Resolution above); this lane completes the settings half. Headings only: no text, class, attribute, or style changes.
+
+Fixed in this lane, per file (before → after):
+
+- `src/components/settings/keys-panel.html:80,119,148` — `h3` → `h2` (generate-new-key, revoke-key, rotate-key), under the single `h1` in `src/views/settings.html:23`. These were the only headings in the panel; no deeper levels to shift.
+- `src/components/settings/notifications-panel.html:10,18` — `h3` → `h2` (notification preferences, muted worlds), same `h1` context; only headings in the panel.
+
+Sweep of every other `src/components/settings/*-panel.html` found no other `<h1>`–`<h6>` headings, so no other panel has a skip under the settings `h1`.
+
+Re-audited, intentionally unchanged:
+
+- `src/components/admin/honkbox-status-panel.html:7` — its lone `h4` is included immediately after `local-models-panel.html` (`src/views/admin.html:225`), whose outline after lane A's shift is `h2` (`:6`) → `h3` subsections (`:13,171,312,431`). The `h4` therefore follows an `h3` with no level skipped in the composed admin outline; it reads as a subsection of the local-models section. Left unchanged (see `.tmp/intercom/FIXED-next-0101f-A2-settings-a11y.md`).
+
+Pin checks before editing: no bare `h2`/`h3` CSS rules target these panels (class-scoped heading rules in `src/public/css` are for unrelated components); no JS selects these headings by tag; no test references `keys-panel.html`, `notifications-panel.html`, or `honkbox-status-panel.html` by filename. Verification details are recorded in the FIXED note cited above.
 
 ## Related Tasks
 

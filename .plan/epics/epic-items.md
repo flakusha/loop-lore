@@ -8,7 +8,7 @@
 
 **Status:** In Progress
 
-**Status Note:** Item routes ship (`src/routes/story-items/` definitions/handlers/instances, `src/routes/actor-items.ts`) with crafting and loot subsystems under `src/rpg/`; no consolidated item-type system and all acceptance criteria are unchecked. Remaining work is tracked in `epic-item-systems-unification.md`.
+**Status Note:** Item routes ship (`src/routes/story-items/` definitions/handlers/instances, `src/routes/actor-items.ts`) with crafting and loot subsystems under `src/rpg/`; no consolidated item-type system and all acceptance criteria are unchecked. Remaining work is tracked in `epic-item-systems-unification.md`. 2026-12-26 reconcile: item-wave slices shipped since — prompt items section (`src/assistant/prompt/sections/items.ts`), crafting grant `item_id` link (`5f067c8ae`), `place_item`/`give_item` tools + mig075 placements + item pictures (`9b96a864d`), inv-link mig073/074 generation review (`f8b883bd8`, tracked in `TASK-item-generation.md`); richer-effects / durable-loot-table / unique-provenance AC below remain open.
 **Priority:** High
 **Effort:** High
 **Type:** Feature Epic

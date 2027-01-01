@@ -4,11 +4,7 @@
 /**
  * User routes — shared options type.
  */
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 
 /** */
-export interface UsersRoutesOpts {
-  database: Db;
-  config: Config;
-}
+export type UsersRoutesOpts = ConfigHandlerOpts;

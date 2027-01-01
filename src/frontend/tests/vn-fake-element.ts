@@ -7,6 +7,13 @@
  * ./vn-fake-dom.
  */
 
+let lastFocused: FakeEl | null = null;
+
+/** Most recent fake element focused(), for overlay and focus-restore tests. */
+export function lastFocusedEl(): FakeEl | null {
+  return lastFocused;
+}
+
 export interface FakeEl {
   tagName: string;
   className: string;
@@ -21,6 +28,7 @@ export interface FakeEl {
   isConnected: boolean;
   src: string;
   alt: string;
+  focus: () => void;
   listeners: Map<string, Array<(e?: unknown,) => void>>;
   append: (...nodes: FakeEl[]) => void;
   replaceChildren: () => void;
@@ -85,6 +93,9 @@ export function makeEl(tag = "div",): FakeEl {
     isConnected: true,
     src: "",
     alt: "",
+    focus() {
+      lastFocused = this;
+    },
     listeners,
     append(...nodes) {
       for (const node of nodes) { node.parent = this; }

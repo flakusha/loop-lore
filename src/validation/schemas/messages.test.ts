@@ -12,10 +12,9 @@
 import { describe, expect, test, } from "bun:test";
 import { Value, } from "@sinclair/typebox/value";
 import {
-  MessageAttachmentSchema,
   MessageCreateBody,
+  MessageForwardBody,
   MessagesQuery,
-  MessageSearchQuery,
   MessageStatusUpdateBody,
   MessageVariantQuery,
   MessageVisibilityUpdateBody,
@@ -77,13 +76,34 @@ describe("MessageCreateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("idempotencyKey accepts a 1 KB string (no maxLength)", () => {
+  test("idempotencyKey enforces its maxLength", () => {
     expect(
       Value.Check(MessageCreateBody, body({
         content: "hi",
-        idempotencyKey: "k".repeat(1024,),
+        idempotencyKey: "k".repeat(255,),
       },),),
     ).toBe(true,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        idempotencyKey: "k".repeat(256,),
+      },),),
+    ).toBe(false,);
+  });
+
+  test("content enforces its 1 MiB maxLength", () => {
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "x".repeat(1024 * 1024,),
+      },),),
+    ).toBe(true,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "x".repeat(1024 * 1024 + 1,),
+      },),),
+    ).toBe(false,);
   });
 
   test("attachments accepts an empty array (no minItems)", () => {
@@ -95,9 +115,11 @@ describe("MessageCreateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("attachments accepts a 100-item array (no maxItems)", () => {
+  const ATTACHMENT = { assetId: "550e8400-e29b-41d4-a716-446655440000", };
+
+  test("attachments accepts the maximum 100-item array", () => {
     const items = Array.from({ length: 100, }, (_, i,) => ({
-      assetId: `asset-${i}`,
+      ...ATTACHMENT,
       order: i,
       caption: `cap ${i}`,
       label: `lbl ${i}`,
@@ -108,13 +130,57 @@ describe("MessageCreateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("attachments items without order/caption/label are accepted", () => {
+  test("attachments rejects more than 100 items", () => {
+    const items = Array.from({ length: 101, }, () => ATTACHMENT,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({ content: "hi", attachments: items, },),),
+    ).toBe(false,);
+  });
+
+  test("attachment items without order/caption/label are accepted", () => {
     expect(
       Value.Check(MessageCreateBody, body({
         content: "hi",
-        attachments: [{ assetId: "a1", },],
+        attachments: [ATTACHMENT,],
       },),),
     ).toBe(true,);
+  });
+
+  test("attachment assetId must be a UUID", () => {
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        attachments: [{ assetId: "asset-1", },],
+      },),),
+    ).toBe(false,);
+  });
+
+  test("attachment order is a bounded non-negative integer", () => {
+    for (const order of [-1, 101, 1.5,]) {
+      expect(
+        Value.Check(MessageCreateBody, body({
+          content: "hi",
+          attachments: [{ ...ATTACHMENT, order, },],
+        },),),
+      ).toBe(false,);
+    }
+  });
+
+  test("attachment caption/label enforce their maxLengths", () => {
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        attachments: [{ ...ATTACHMENT, caption: "c".repeat(1025,), },],
+      },),),
+    ).toBe(false,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        attachments: [{ ...ATTACHMENT, label: "l".repeat(256,), },],
+      },),),
+    ).toBe(false,);
   });
 
   test("role accepts every documented enum value", () => {
@@ -152,23 +218,6 @@ describe("MessageCreateBody — additional field edge cases", () => {
     expect(
       Value.Check(MessageCreateBody, body({ content: "hi", contentType: "carrier_pigeon", },),),
     ).toBe(false,);
-  });
-},);
-
-describe("MessageAttachmentSchema — standalone", () => {
-  test("accepts an object with only assetId", () => {
-    expect(Value.Check(MessageAttachmentSchema, body({ assetId: "a1", },),),).toBe(true,);
-  });
-
-  test("rejects an object missing assetId", () => {
-    expect(Value.Check(MessageAttachmentSchema, body({ caption: "no id", },),),).toBe(false,);
-  });
-
-  test("accepts assetId as empty string (no minLength)", () => {
-    // Schema pin: assetId is t.String() with no length constraint. The
-    // ownership check downstream (AttachmentOwnershipError) is what
-    // rejects unknown IDs — schema does not.
-    expect(Value.Check(MessageAttachmentSchema, body({ assetId: "", },),),).toBe(true,);
   });
 },);
 
@@ -263,55 +312,21 @@ describe("MessagesQuery — pagination edge cases", () => {
   });
 },);
 
-describe("MessageSearchQuery — search boundaries", () => {
-  test("accepts q at the maximum (500 chars)", () => {
+describe("MessageForwardBody — idempotencyKey bound", () => {
+  test("enforces the same 255 maxLength as MessageCreateBody", () => {
     expect(
-      Value.Check(MessageSearchQuery, body({ q: "x".repeat(500,), },),),
+      Value.Check(MessageForwardBody, body({
+        targetChatId: "550e8400-e29b-41d4-a716-446655440000",
+        idempotencyKey: "k".repeat(255,),
+      },),),
     ).toBe(true,);
-  });
 
-  test("rejects q above the maximum (501 chars)", () => {
     expect(
-      Value.Check(MessageSearchQuery, body({ q: "x".repeat(501,), },),),
+      Value.Check(MessageForwardBody, body({
+        targetChatId: "550e8400-e29b-41d4-a716-446655440000",
+        idempotencyKey: "k".repeat(256,),
+      },),),
     ).toBe(false,);
   });
+});
 
-  test("accepts limit=100 (max)", () => {
-    expect(Value.Check(MessageSearchQuery, body({ limit: 100, },),),).toBe(true,);
-  });
-
-  test("rejects limit=101", () => {
-    expect(Value.Check(MessageSearchQuery, body({ limit: 101, },),),).toBe(false,);
-  });
-
-  test("accepts offset=0 (min)", () => {
-    expect(Value.Check(MessageSearchQuery, body({ offset: 0, },),),).toBe(true,);
-  });
-
-  test("rejects offset=-1 (below min)", () => {
-    expect(Value.Check(MessageSearchQuery, body({ offset: -1, },),),).toBe(false,);
-  });
-
-  test("hasAttachment accepts only the strings 'true' or 'false'", () => {
-    expect(
-      Value.Check(MessageSearchQuery, body({ hasAttachment: "true", },),),
-    ).toBe(true,);
-
-    expect(
-      Value.Check(MessageSearchQuery, body({ hasAttachment: "false", },),),
-    ).toBe(true,);
-
-    // Booleans rejected — must be the strings.
-    expect(
-      Value.Check(MessageSearchQuery, body({ hasAttachment: true as unknown as string, },),),
-    ).toBe(false,);
-  });
-
-  test("dateFrom/dateTo accept arbitrary strings (no ISO format check)", () => {
-    // Pin: no format validation. Downstream SQL is responsible for date
-    // parsing; bad dates likely surface as SQL errors.
-    expect(
-      Value.Check(MessageSearchQuery, body({ dateFrom: "not-a-date", },),),
-    ).toBe(true,);
-  });
-},);

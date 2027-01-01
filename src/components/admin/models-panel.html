@@ -1,0 +1,878 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Models Tab -->
+<div x-show="activeTab === 'models'">
+  <div x-show="loadingModels" class="empty-state" style="padding: var(--space-12)">
+    <div class="icon">⏳</div>
+    <div class="title" x-text="t('admin.loadingProviders')"></div>
+  </div>
+  <template x-if="!loadingModels">
+    <div style="padding: var(--space-6)">
+      <div style="display: flex; justify-content: flex-end; gap: var(--space-2); margin-bottom: var(--space-4)">
+        <button
+          class="btn btn-primary btn-sm"
+          @click="openProviderWizard()"
+          x-text="t('admin.providerWizard.title')"
+        >
+        </button>
+        <button
+          class="btn btn-secondary btn-sm"
+          @click="rescanProviders()"
+          :disabled="scanning"
+          x-text="scanning ? t('admin.scanning') : t('admin.rescanProviders')"
+        >
+        </button>
+      </div>
+      <div style="margin-bottom: var(--space-6)">
+        <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">
+          {{{t("admin.modelsPanel.roleAssignments")}}}
+        </h2>
+        <div
+          x-show="modelRolesError"
+          role="alert"
+          style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-3)"
+          data-testid="model-roles-load-error"
+        >
+          <span x-text="modelRolesError"></span>
+          <button class="btn btn-secondary btn-xs" @click="loadModelRoles()" x-text="t('common.retry')"></button>
+        </div>
+        <div style="display: grid; gap: var(--space-3)" x-show="!modelRolesError">
+          <template x-for="r in modelRoleList" :key="r.role">
+            <div style="display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border-radius: 6px">
+              <div style="display: grid; grid-template-columns: 120px 1fr 1fr auto; gap: var(--space-3); align-items: center">
+                <div style="font-weight: 500; text-transform: capitalize" x-text="r.role"></div>
+                <select
+                  class="form-input"
+                  style="font-size: 13px"
+                  x-model="r.provider"
+                  @change="onRoleProviderChange(r.role)"
+                >
+                  <option value="">{{{t("admin.modelsPanel.selectProvider")}}}</option>
+                  <template x-for="p in providers" :key="p.name">
+                    <option :value="p.name" x-text="p.label"></option>
+                  </template>
+                </select>
+                <select class="form-input" style="font-size: 13px" x-model="r.model">
+                  <option value="">{{{t("admin.modelsPanel.selectModel")}}}</option>
+                  <template x-for="m in getModelsForRole(r.role)" :key="m.id">
+                    <option
+                      :value="m.id"
+                      x-text="m.id + (modelSummary(m) ? ' — ' + modelSummary(m) : '') + (roleHintLabels(m).length ? ' [' + roleHintLabels(m).join(' · ') + ']' : '')"
+                    >
+                    </option>
+                  </template>
+                </select>
+                <div style="display: flex; gap: 4px">
+                  <button
+                    class="btn btn-primary btn-xs"
+                    @click="saveModelRole(r.role)"
+                    :disabled="!r.provider || !r.model"
+                    x-text="t('common.save')"
+                  >
+                  </button>
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    @click="clearModelRole(r.role)"
+                    x-show="overrides[r.role]"
+                    x-text="t('common.clear')"
+                  >
+                  </button>
+                </div>
+              </div>
+              <div
+                x-show="getSelectedModel(r.role)"
+                style="font-size: 11px; color: var(--text-secondary, #6c757d); display: flex; flex-wrap: wrap; gap: 6px; align-items: center"
+              >
+                <span x-text="modelSummary(getSelectedModel(r.role))"></span>
+                <span
+                  x-show="modelSuitability(getSelectedModel(r.role))"
+                  style="font-size: 10px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                  x-text="modelSuitability(getSelectedModel(r.role))"
+                ></span>
+                <template x-for="hint in roleHintLabels(getSelectedModel(r.role))" :key="hint">
+                  <span
+                    data-testid="model-role-hint"
+                    style="font-size: 10px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                    x-text="hint"
+                  ></span>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+      <!-- Per-Role Tuning Defaults -->
+      <div style="margin-bottom: var(--space-6)">
+        <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">
+          {{{t("admin.modelsPanel.tuningDefaults")}}}
+        </h2>
+        <p style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-3)">
+          {{{t("admin.modelsPanel.tuningHelp")}}}
+        </p>
+        <div style="display: grid; gap: var(--space-3)">
+          <template x-for="r in modelRoleList" :key="'tuning-' + r.role">
+            <div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border-radius: 6px">
+              <div style="font-weight: 500; text-transform: capitalize; min-width: 100px" x-text="r.role"></div>
+              <div style="display: flex; gap: var(--space-3); flex: 1; flex-wrap: wrap; align-items: center">
+                <label style="display: flex; align-items: center; gap: var(--space-2); font-size: 13px">
+                  {{{t("admin.modelsPanel.temp")}}}
+                  <input
+                    type="number"
+                    class="form-input"
+                    style="width: 80px; font-size: 12px; padding: 2px 6px"
+                    x-model="roleTuning[r.role].temperature"
+                    min="0"
+                    max="2"
+                    step="0.1"
+                    placeholder="0.7"
+                  />
+                </label>
+                <label style="display: flex; align-items: center; gap: var(--space-2); font-size: 13px">
+                  {{{t("admin.modelsPanel.maxTokensLabel")}}}
+                  <input
+                    type="number"
+                    class="form-input"
+                    style="width: 100px; font-size: 12px; padding: 2px 6px"
+                    x-model="roleTuning[r.role].maxTokens"
+                    min="256"
+                    max="128000"
+                    step="256"
+                    placeholder="2000"
+                  />
+                </label>
+                <button
+                  class="btn btn-primary btn-xs"
+                  @click="saveModelRole(r.role)"
+                  :disabled="!r.provider || !r.model"
+                  x-text="t('common.save')"
+                >
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+      <div style="margin-bottom: var(--space-6)">
+        <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)">
+          {{{t("admin.modelsPanel.rankingTitle")}}}
+        </h2>
+        <p style="font-size: 13px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-2)">
+          Versioned <code>ranking.overrides</code> JSON: disabledSources, disabledMetrics, pins, excludes, bans.
+        </p>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-2)">
+          <template x-for="s in rankingSources" :key="s.name">
+            <span
+              style="font-size: 11px; padding: 2px 6px; border: 1px solid var(--border-default, #e9ecef); border-radius: 10px"
+              x-text="s.name + ' · ' + s.authority"
+            ></span>
+          </template>
+        </div>
+        <textarea
+          class="form-input"
+          style="width: 100%; min-height: 140px; font-family: monospace; font-size: 12px"
+          x-model="rankingOverridesJson"
+        ></textarea>
+        <div style="display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2)">
+          <button
+            class="btn btn-primary btn-xs"
+            @click="saveRankingOverrides()"
+            x-text="t('admin.modelsPanel.saveOverrides')"
+          >
+          </button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="loadRankingOverrides()"
+            x-text="t('admin.modelsPanel.reload')"
+          >
+          </button>
+          <span
+            style="font-size: 12px; color: #dc3545"
+            role="alert"
+            x-show="rankingOverridesError"
+            x-text="rankingOverridesError"
+          ></span>
+        </div>
+      </div>
+      <div>
+        <h2 style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-3)" x-text="t('admin.providers')"></h2>
+        <div style="display: grid; gap: var(--space-3)">
+          <template x-for="p in providers" :key="p.name">
+            <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">
+                <div style="display: flex; align-items: center; gap: var(--space-2)">
+                  <span
+                    style="display: inline-block; width: 8px; height: 8px; border-radius: 50%"
+                    :style="{background: p.status === 'healthy' ? '#28a745' : '#dc3545'}"
+                  ></span>
+                  <strong x-text="p.label"></strong>
+                  <span
+                    style="font-size: 12px; color: var(--text-secondary, #6c757d)"
+                    x-text="'(' + p.name + ')'"
+                  ></span>
+                </div>
+                <div style="display: flex; align-items: center; gap: var(--space-3); font-size: 12px; color: var(--text-secondary, #6c757d)">
+                  <span x-text="p.modelCount + ' model(s)'"></span>
+                  <span x-show="p.latencyMs" x-text="p.latencyMs + 'ms'"></span>
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    @click="expandProvider = expandProvider === p.name ? '' : p.name"
+                    x-text="expandProvider === p.name ? t('admin.modelsPanel.collapse') : t('admin.modelsPanel.expand')"
+                  >
+                  </button>
+                </div>
+              </div>
+              <div
+                x-show="p.error"
+                style="font-size: 12px; color: #dc3545; margin-bottom: var(--space-2)"
+                x-text="p.error"
+              >
+              </div>
+              <div x-show="expandProvider === p.name" style="margin-top: var(--space-2)">
+                <div style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-1)">
+                  {{{t("admin.modelsPanel.availableModels")}}}
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                  <template x-for="m in getProviderModels(p.name)" :key="m.id">
+                    <div style="font-size: 11px; padding: 6px 8px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 4px; min-width: 150px">
+                      <div style="font-weight: 600; margin-bottom: 3px" x-text="m.id"></div>
+                      <div style="display: flex; flex-wrap: wrap; gap: 3px">
+                        <span
+                          x-show="m.fit"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="(m.fit.fitLevel ?? 'fit') + ' ' + Math.round(m.fit.score * 100) + '%'"
+                        ></span>
+                        <span
+                          x-show="m.globalScore"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="m.globalScore.source + ' ' + m.globalScore.value"
+                        ></span>
+                        <span
+                          x-show="m.contextWindow"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="m.contextWindow + ' ctx'"
+                        ></span>
+                        <span
+                          x-show="m.paramSize"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="m.paramSize"
+                        ></span>
+                        <span
+                          x-show="m.thinking"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="t('admin.modelsPanel.chipThinking')"
+                        ></span>
+                        <span
+                          x-show="m.toolCalling"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="t('admin.modelsPanel.chipTools')"
+                        ></span>
+                        <span
+                          x-show="m.modalities && m.modalities.length"
+                          style="font-size: 10px; padding: 1px 5px; background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary, #6c757d)"
+                          x-text="(m.modalities || []).join(',')"
+                        ></span>
+                      </div>
+                    </div>
+                  </template>
+                  <span
+                    x-show="getProviderModels(p.name).length === 0"
+                    style="font-size: 12px; color: var(--text-secondary, #6c757d)"
+                    x-text="t('admin.modelsPanel.noModels')"
+                  ></span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+      <!-- Stable Diffusion Configuration -->
+      <div style="margin-top: var(--space-6)">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
+          <h2 style="font-size: 16px; font-weight: 600; margin: 0" x-text="t('admin.modelsPanel.sdTitle')"></h2>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="showSdConfig = !showSdConfig"
+            x-text="showSdConfig ? t('admin.modelsPanel.hideConfig') : t('admin.modelsPanel.showConfig')"
+          >
+          </button>
+        </div>
+        <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
+          <!-- Status Bar -->
+          <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3)">
+            <span
+              style="display: inline-block; width: 8px; height: 8px; border-radius: 50%"
+              :style="{background: sdStatus === 'running' ? '#28a745' : sdStatus === 'stopped' ? '#dc3545' : '#ffc107'}"
+            ></span>
+            <strong
+              x-text="sdStatus === 'running' ? t('admin.modelsPanel.running') : sdStatus === 'stopped' ? t('admin.modelsPanel.stopped') : t('admin.modelsPanel.unknown')"
+            ></strong>
+            <span style="font-size: 12px; color: var(--text-secondary, #6c757d)" x-show="sdPort"><span
+                x-text="t('admin.modelsPanel.portPrefix')"
+              ></span> <span x-text="sdPort"></span></span>
+            <button
+              class="btn btn-secondary btn-xs"
+              @click="loadSdStatus()"
+              style="margin-left: auto"
+              x-text="t('common.refresh')"
+            >
+            </button>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); font-size: 13px; margin-bottom: var(--space-3)">
+            <div>
+              <div
+                style="color: var(--text-secondary, #6c757d); margin-bottom: 2px"
+                x-text="t('admin.modelsPanel.status')"
+              >
+              </div>
+              <div
+                style="font-weight: 500"
+                x-text="sdStatus === 'running' ? t('admin.modelsPanel.active') : sdStatus === 'stopped' ? t('admin.modelsPanel.notRunning') : t('admin.modelsPanel.unknown')"
+              >
+              </div>
+            </div>
+            <div>
+              <div
+                style="color: var(--text-secondary, #6c757d); margin-bottom: 2px"
+                x-text="t('admin.modelsPanel.latency')"
+              >
+              </div>
+              <div style="font-weight: 500" x-text="sdLatencyMs != null ? sdLatencyMs + 'ms' : '—'"></div>
+            </div>
+            <div>
+              <div
+                style="color: var(--text-secondary, #6c757d); margin-bottom: 2px"
+                x-text="t('admin.modelsPanel.port')"
+              >
+              </div>
+              <div style="font-weight: 500" x-text="sdPort"></div>
+            </div>
+          </div>
+
+          <!-- SD Server Config Form -->
+          <div
+            x-show="showSdConfig"
+            style="padding-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef)"
+          >
+            <h3
+              style="font-size: 13px; font-weight: 600; margin-bottom: var(--space-2)"
+              x-text="t('admin.modelsPanel.sdServer')"
+            >
+            </h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3)">
+              <div>
+                <label
+                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
+                  x-text="t('common.enabled')"
+                ></label>
+                <input type="checkbox" x-model="sdConfig.enabled" style="width: 16px; height: 16px" />
+              </div>
+              <div>
+                <label
+                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
+                  x-text="t('admin.modelsPanel.port')"
+                ></label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="number"
+                  x-model.number="sdConfig.port"
+                />
+              </div>
+              <div>
+                <label
+                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
+                  x-text="t('admin.modelsPanel.modelType')"
+                ></label>
+                <select class="form-input" style="font-size: 12px; padding: 4px 8px" x-model="sdConfig.modelType">
+                  <option value="checkpoint" x-text="t('admin.modelsPanel.checkpoint')"></option>
+                  <option value="diffusion" x-text="t('admin.modelsPanel.diffusionComponent')"></option>
+                </select>
+              </div>
+              <div>
+                <label
+                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
+                  x-text="t('admin.modelsPanel.modelPath')"
+                ></label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="text"
+                  x-model="sdConfig.modelPath"
+                  placeholder="/path/to/model.safetensors"
+                />
+              </div>
+              <div>
+                <label
+                  style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 2px"
+                  x-text="t('admin.modelsPanel.llmEncoderPath')"
+                ></label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="text"
+                  x-model="sdConfig.llmPath"
+                  placeholder="/path/to/encoder.gguf"
+                />
+              </div>
+            </div>
+
+            <div style="padding-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
+              {{{t("admin.modelsPanel.sdNote")}}}
+            </div>
+            <button class="btn btn-primary btn-xs" @click="saveSdConfig()" x-text="t('admin.modelsPanel.saveSdConfig')">
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Model Capabilities Registry -->
+      <div style="margin-top: var(--space-6)">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
+          <h2 style="font-size: 16px; font-weight: 600; margin: 0" x-text="t('admin.modelsPanel.capRegistry')"></h2>
+          <div style="display: flex; gap: var(--space-2); align-items: center">
+            <input
+              class="form-input"
+              style="font-size: 12px; max-width: 160px; padding: 3px 8px"
+              :placeholder="t('admin.modelsPanel.filterProvider')"
+              x-model="capabilityFilter"
+              @input.debounce.500ms="loadModelCapabilities()"
+            />
+            <button
+              class="btn btn-secondary btn-xs"
+              @click="loadModelCapabilities()"
+              :disabled="loadingCapabilities"
+              x-text="t('common.refresh')"
+            >
+            </button>
+          </div>
+        </div>
+        <div
+          x-show="loadingCapabilities"
+          style="font-size: 12px; color: var(--text-secondary)"
+          x-text="t('common.loading')"
+        >
+        </div>
+        <div
+          x-show="!loadingCapabilities && modelCapabilities.length === 0"
+          style="font-size: 12px; color: var(--text-secondary); padding: var(--space-4)"
+        >
+          {{{t("admin.modelsPanel.noCapsRegistered")}}}
+        </div>
+        <div style="display: grid; gap: var(--space-2)">
+          <template x-for="cap in modelCapabilities" :key="cap.providerId + '/' + cap.modelId">
+            <div
+              style="padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)"
+              :style="cap.isStale ? 'opacity: 0.6' : ''"
+            >
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-1)">
+                <div style="display: flex; align-items: center; gap: var(--space-2)">
+                  <span
+                    style="font-size: 11px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px"
+                    x-text="cap.providerId"
+                  ></span>
+                  <strong style="font-size: 13px" x-text="cap.modelId"></strong>
+                  <span
+                    x-show="cap.userOverride"
+                    style="font-size: 10px; padding: 1px 5px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 10px; color: #856404"
+                    x-text="t('admin.modelsPanel.badgeOverride')"
+                  ></span>
+                  <span
+                    x-show="cap.isStale"
+                    style="font-size: 10px; padding: 1px 5px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 10px; color: #721c24"
+                    x-text="t('admin.modelsPanel.badgeStale')"
+                  ></span>
+                </div>
+                <div style="display: flex; gap: 4px">
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    @click="editingCapability = editingCapability === cap.providerId + '/' + cap.modelId ? null : cap.providerId + '/' + cap.modelId"
+                    x-text="editingCapability === cap.providerId + '/' + cap.modelId ? t('common.close') : t('common.edit')"
+                  >
+                  </button>
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    x-show="cap.userOverride"
+                    @click="clearCapabilityOverride(cap.providerId, cap.modelId)"
+                    x-text="t('admin.modelsPanel.clearOverride')"
+                  >
+                  </button>
+                </div>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--text-secondary, #6c757d)">
+                <span x-show="cap.contextWindow" x-text="'ctx: ' + formatCtxWindow(cap.contextWindow)"></span>
+                <span x-show="cap.maxOutput" x-text="'max: ' + formatCtxWindow(cap.maxOutput)"></span>
+                <span
+                  x-show="cap.supportsTools"
+                  style="color: var(--color-success, #28a745)"
+                  x-text="t('admin.modelsPanel.chipTools')"
+                ></span>
+                <span
+                  x-show="cap.supportsVision"
+                  style="color: var(--color-success, #28a745)"
+                  x-text="t('admin.modelsPanel.chipVision')"
+                ></span>
+                <span
+                  x-show="cap.supportsThinking"
+                  style="color: var(--color-success, #28a745)"
+                  x-text="t('admin.modelsPanel.chipThinking')"
+                ></span>
+                <span x-show="cap.modalities && cap.modalities.length" x-text="cap.modalities.join(', ')"></span>
+                <span x-show="cap.paramSize" x-text="cap.paramSize"></span>
+                <span x-show="cap.ownedBy" x-text="'by ' + cap.ownedBy"></span>
+              </div>
+              <div
+                x-show="cap.notes"
+                style="font-size: 11px; color: var(--text-secondary); margin-top: 4px; font-style: italic"
+                x-text="cap.notes"
+              >
+              </div>
+              <!-- Edit Override Panel -->
+              <div
+                x-show="editingCapability === cap.providerId + '/' + cap.modelId"
+                x-cloak
+                style="margin-top: var(--space-3); padding: var(--space-3); background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 4px"
+              >
+                <div
+                  style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)"
+                  x-text="t('admin.modelsPanel.setOverride')"
+                >
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2)">
+                  <div>
+                    <label
+                      style="font-size: 11px; color: var(--text-secondary)"
+                      x-text="t('admin.modelsPanel.contextWindow')"
+                    ></label>
+                    <input
+                      class="form-input"
+                      style="font-size: 12px; padding: 3px 6px"
+                      type="number"
+                      :placeholder="cap.contextWindow ?? 'auto'"
+                      x-ref="ctxWindow"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      style="font-size: 11px; color: var(--text-secondary)"
+                      x-text="t('admin.modelsPanel.maxOutput')"
+                    ></label>
+                    <input
+                      class="form-input"
+                      style="font-size: 12px; padding: 3px 6px"
+                      type="number"
+                      :placeholder="cap.maxOutput ?? 'auto'"
+                      x-ref="maxOutput"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      style="font-size: 11px; color: var(--text-secondary)"
+                      x-text="t('admin.modelsPanel.notes')"
+                    ></label>
+                    <input
+                      class="form-input"
+                      style="font-size: 12px; padding: 3px 6px"
+                      type="text"
+                      :placeholder="cap.notes ?? ''"
+                      x-ref="capNotes"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      style="font-size: 11px; color: var(--text-secondary)"
+                      x-text="t('admin.modelsPanel.nativeLocale')"
+                    ></label>
+                    <input
+                      class="form-input"
+                      style="font-size: 12px; padding: 3px 6px"
+                      type="text"
+                      :placeholder="cap.nativeLocale ?? 'auto'"
+                      x-ref="nativeLocale"
+                    />
+                  </div>
+                </div>
+                <div style="margin-top: var(--space-2)">
+                  <button
+                    class="btn btn-primary btn-xs"
+                    @click="saveCapabilityOverride(cap.providerId, cap.modelId, {
+                            contextWindow: $refs.ctxWindow.value ? Number($refs.ctxWindow.value) : null,
+                            maxOutput: $refs.maxOutput.value ? Number($refs.maxOutput.value) : null,
+                            notes: $refs.capNotes.value || null,
+                            nativeLocale: $refs.nativeLocale.value || null,
+                          })"
+                    x-text="t('admin.modelsPanel.saveOverride')"
+                  >
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+        <!-- Fine-tuning -->
+        <div style="margin-top: var(--space-6)">
+          <div style="display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3)">
+            <h2 style="font-size: 16px; font-weight: 600; margin: 0" x-text="t('admin.modelsPanel.fineTuning')"></h2>
+            <span
+              x-show="trainingDispatchWired"
+              style="font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #28a74522; color: #28a745"
+            >
+              {{{t("admin.modelsPanel.dispatchEnabled")}}}
+            </span>
+            <span
+              x-show="!trainingDispatchWired"
+              style="font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #fff3cd; border: 1px solid #ffc107; color: #856404"
+            >
+              {{{t("admin.modelsPanel.trainingNotWired")}}}
+            </span>
+          </div>
+          <p
+            x-show="!trainingDispatchWired"
+            style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-3)"
+          >
+            {{{t("admin.modelsPanel.ftHelp")}}}
+          </p>
+          <div
+            x-show="fineTuneCandidates().length === 0"
+            style="font-size: 12px; color: var(--text-secondary); padding: var(--space-4)"
+          >
+            {{{t("admin.modelsPanel.ftNoModels")}}}
+          </div>
+          <template x-if="fineTuneCandidates().length > 0">
+            <div style="border: 1px solid var(--border-default, #e9ecef); border-radius: 6px; overflow: hidden">
+              <table style="width: 100%; border-collapse: collapse; font-size: 12px">
+                <thead>
+                  <tr style="text-align: left; background: var(--bg-secondary, #f8f9fa); color: var(--text-secondary, #6c757d)">
+                    <th style="padding: 6px 8px" x-text="t('admin.modelsPanel.thProvider')"></th>
+                    <th style="padding: 6px 8px" x-text="t('admin.modelsPanel.thModel')"></th>
+                    <th style="padding: 6px 8px" x-text="t('admin.modelsPanel.thParams')"></th>
+                    <th style="padding: 6px 8px" x-text="t('admin.modelsPanel.thContext')"></th>
+                    <th style="padding: 6px 8px" x-text="t('admin.modelsPanel.thModalities')"></th>
+                    <th style="padding: 6px 8px" x-text="t('admin.modelsPanel.thReadiness')"></th>
+                  </tr>
+                </thead>
+                <tbody aria-busy="true">
+                  <template x-for="c in fineTuneCandidates()" :key="c.provider + '/' + c.model">
+                    <tr style="border-top: 1px solid var(--border-default, #e9ecef)">
+                      <td style="padding: 6px 8px" x-text="c.provider"></td>
+                      <td style="padding: 6px 8px; font-weight: 500" x-text="c.model"></td>
+                      <td style="padding: 6px 8px" x-text="c.paramSize || '-'"></td>
+                      <td
+                        style="padding: 6px 8px"
+                        x-text="c.contextWindow ? formatCtxWindow(c.contextWindow) : '-'"
+                      >
+                      </td>
+                      <td style="padding: 6px 8px" x-text="c.modalities.join(', ') || '-'"></td>
+                      <td style="padding: 6px 8px; color: var(--text-secondary)" x-text="fineTuneReadiness(c)"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </template>
+        </div>
+        <div style="margin-top: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--border-default, #e9ecef)">
+          <h2
+            style="font-size: 16px; font-weight: 600; margin: 0 0 var(--space-3)"
+            x-text="t('admin.modelsPanel.comparison')"
+          >
+          </h2>
+          <textarea
+            class="form-input"
+            x-model="comparisonPrompt"
+            :placeholder="t('admin.modelsPanel.promptToCompare')"
+            rows="3"
+            style="width: 100%; margin-bottom: var(--space-3)"
+          ></textarea>
+          <template x-for="(model, index) in comparisonModels" :key="index">
+            <div style="display: grid; grid-template-columns: 1fr 1fr 100px 100px 100px auto; gap: var(--space-2); margin-bottom: var(--space-2)">
+              <input class="form-input" x-model="model.provider" :placeholder="t('admin.modelsPanel.thProvider')" />
+              <input class="form-input" x-model="model.model" :placeholder="t('admin.modelsPanel.thModel')" />
+              <input
+                class="form-input"
+                x-model="model.temperature"
+                type="number"
+                step="0.1"
+                :placeholder="t('admin.modelsPanel.phTemp')"
+              />
+              <input
+                class="form-input"
+                x-model="model.topP"
+                type="number"
+                step="0.1"
+                :placeholder="t('admin.modelsPanel.phTopP')"
+              />
+              <input
+                class="form-input"
+                x-model="model.maxTokens"
+                type="number"
+                :placeholder="t('admin.modelsPanel.phMaxTokens')"
+              />
+              <button
+                class="btn btn-secondary btn-xs"
+                @click="removeComparisonModel(index)"
+                :aria-label="t('common.remove')"
+              >
+                ×
+              </button>
+            </div>
+          </template>
+          <div style="display: flex; gap: var(--space-2); margin-bottom: var(--space-4)">
+            <button
+              class="btn btn-secondary btn-xs"
+              @click="addComparisonModel()"
+              x-text="t('admin.modelsPanel.addModel')"
+            >
+            </button>
+            <button
+              class="btn btn-primary btn-xs"
+              @click="runComparison()"
+              :disabled="loadingComparisons || !comparisonPrompt"
+              x-text="t('admin.modelsPanel.compare')"
+            >
+            </button>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3)">
+            <template
+              x-for="(result, index) in comparisonResults"
+              :key="result.model.name + index"
+            ><div style="padding: var(--space-3); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px">
+                <strong x-text="result.model.provider + ' / ' + result.model.name"></strong><div
+                  style="font-size: 11px; color: var(--text-secondary)"
+                  x-text="result.latencyMs + 'ms · ' + result.tokenCount + ' tokens · $' + result.cost"
+                >
+                </div>
+                <p x-text="result.response || result.error" style="white-space: pre-wrap; font-size: 12px"></p>
+                <div style="display: flex; gap: 4px; align-items: center">
+                  <select class="form-input" x-model="comparisonRatings['overall'].rating">
+                    <option value="" x-text="t('admin.modelsPanel.rating')"></option><template
+                      x-for="n in [1,2,3,4,5]"
+                      :key="n"
+                    ><option
+                        :value="n"
+                        x-text="n"
+                      >
+                      </option></template>
+                  </select><input
+                    class="form-input"
+                    x-model="comparisonRatings['overall'].notes"
+                    :placeholder="t('admin.modelsPanel.notes')"
+                  /><button class="btn btn-secondary btn-xs" @click="rateComparison(index)" x-text="t('common.save')">
+                  </button>
+                </div>
+              </div></template>
+          </div>
+          <div x-show="comparisonHistory.length" style="margin-top: var(--space-5)">
+            <h3 style="font-size: 13px" x-text="t('admin.modelsPanel.recentComparisons')"></h3><template
+              x-for="run in comparisonHistory"
+              :key="run.id"
+            ><div style="font-size: 12px; padding: 4px 0">
+                <span x-text="run.createdAt"></span> — <span x-text="run.prompt.slice(0, 80)"></span>
+              </div></template>
+          </div>
+        </div>
+      </div>
+      <!-- Model News -->
+      <div style="margin-bottom: var(--space-6)">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3)">
+          <h2 style="font-size: 16px; font-weight: 600; margin: 0">
+            {{{t("admin.modelsPanel.modelNews")}}}
+          </h2>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="refreshModelNews()"
+            :disabled="loadingNews"
+            x-text="loadingNews ? t('admin.modelsPanel.refreshing') : t('common.refresh')"
+          >
+          </button>
+        </div>
+        <template x-if="!loadingNews && modelNews.length === 0">
+          <p style="font-size: 12px; color: var(--text-secondary, #6c757d)">
+            {{{t("admin.modelsPanel.noNews")}}}
+          </p>
+        </template>
+        <div style="display: grid; gap: var(--space-3)">
+          <template x-for="f in modelNews" :key="f.family">
+            <div style="padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border-radius: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: baseline">
+                <strong style="font-size: 13px" x-text="f.family"></strong>
+                <span
+                  style="font-size: 11px; color: var(--text-secondary, #6c757d)"
+                  x-text="f.refreshedAt ?? ''"
+                ></span>
+              </div>
+              <template x-for="item in visibleNewsItems(f)" :key="item.id">
+                <div style="font-size: 12px; padding: 3px 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2)">
+                  <span>
+                    <a
+                      :href="item.url"
+                      target="_blank"
+                      rel="noopener"
+                      x-show="item.url"
+                      x-text="item.title"
+                    ></a>
+                    <span x-show="!item.url" x-text="item.title"></span>
+                    <span
+                      style="color: var(--text-secondary, #6c757d)"
+                      x-show="item.publishedAt"
+                      x-text="' — ' + (item.publishedAt ?? '').slice(0, 10)"
+                    ></span>
+                  </span>
+                  <span style="display: inline-flex; align-items: center; gap: 4px">
+                    <span
+                      style="font-size: 11px; color: var(--text-secondary, #6c757d)"
+                      x-show="weightChangeStatus[item.id]"
+                      x-text="weightChangeLabel(weightChangeStatus[item.id])"
+                    ></span>
+                    <button
+                      class="btn btn-secondary btn-xs"
+                      x-show="f.family === 'hf-models'"
+                      @click="checkModelWeightChange(item.id)"
+                      :disabled="weightChangeStatus[item.id] === 'checking'"
+                      x-text="t('admin.modelsPanel.checkWeights')"
+                    >
+                    </button>
+                    <button
+                      class="btn btn-secondary btn-xs"
+                      @click="triageNewsItem(item.id, true)"
+                      :disabled="!!triageBusyId"
+                      x-text="t('common.dismiss')"
+                    >
+                    </button>
+                  </span>
+                </div>
+              </template>
+              <details x-show="dismissedNewsItems(f).length > 0">
+                <summary
+                  style="font-size: 11px; color: var(--text-secondary, #6c757d); cursor: pointer"
+                  x-text="t('admin.modelsPanel.dismissedCount', { count: dismissedNewsItems(f).length })"
+                >
+                </summary>
+                <template x-for="item in dismissedNewsItems(f)" :key="'dismissed-' + item.id">
+                  <div style="font-size: 12px; padding: 3px 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); opacity: 0.6">
+                    <span>
+                      <a
+                        :href="item.url"
+                        target="_blank"
+                        rel="noopener"
+                        x-show="item.url"
+                        x-text="item.title"
+                      ></a>
+                      <span x-show="!item.url" x-text="item.title"></span>
+                    </span>
+                    <button
+                      class="btn btn-secondary btn-xs"
+                      @click="triageNewsItem(item.id, false)"
+                      :disabled="!!triageBusyId"
+                      x-text="t('admin.restore')"
+                    >
+                    </button>
+                  </div>
+                </template>
+              </details>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>

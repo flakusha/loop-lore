@@ -1,0 +1,101 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Chats Tab -->
+<div x-show="activeTab === 'chats'">
+  <div x-show="loadingChats" class="empty-state" style="padding: var(--space-12)">
+    <div class="icon">⏳</div>
+    <div class="title" x-text="t('admin.loadingChats')"></div>
+  </div>
+  <template x-if="!loadingChats">
+    <div style="padding: var(--space-6)">
+      <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; align-items: center">
+        <input
+          class="form-input"
+          type="search"
+          :placeholder="t('admin.searchChats')"
+          x-model="chatSearch"
+          @input.debounce.300ms="searchChats()"
+          style="flex: 1; min-width: 200px"
+        />
+        <select class="form-input" style="width: auto" x-model="chatTypeFilter" @change="searchChats()">
+          <option value="" x-text="t('admin.allTypes')"></option>
+          <option value="direct" x-text="t('admin.direct')"></option>
+          <option value="group" x-text="t('admin.group')"></option>
+        </select>
+        <button
+          class="btn btn-secondary btn-xs"
+          x-show="chatSearch || chatTypeFilter"
+          @click="clearChatFilters()"
+        >
+          {{{t("common.clear")}}}
+        </button>
+      </div>
+      <div x-show="chatsError" class="muted" role="alert" x-text="chatsError"></div>
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th x-text="t('admin.titleLabel')"></th>
+            <th x-text="t('admin.type')"></th>
+            <th x-text="t('admin.created')"></th>
+            <th x-text="t('admin.actions')"></th>
+          </tr>
+        </thead>
+        <tbody aria-busy="true">
+          <template x-if="adminChats.length === 0">
+            <tr>
+              <td colspan="4" class="empty-state" style="padding: var(--space-8)">{{{t("admin.noChatsFound")}}}</td>
+            </tr>
+          </template>
+          <template x-for="c in adminChats" :key="c.id">
+            <tr>
+              <td x-text="c.name || t('admin.untitled')"></td>
+              <td x-text="c.type"></td>
+              <td x-text="formatDate(c.created_at)"></td>
+              <td>
+                <template x-if="confirmDeleteChat !== c.id">
+                  <button class="btn btn-danger btn-xs" @click="confirmDeleteChat = c.id">
+                    {{{t("common.delete")}}}
+                  </button>
+                </template>
+                <template x-if="confirmDeleteChat === c.id">
+                  <div style="display: flex; gap: 4px">
+                    <button class="btn btn-danger btn-xs" @click="deleteChat(c.id)">
+                      {{{t("admin.confirmDelete")}}}
+                    </button>
+                    <button class="btn btn-secondary btn-xs" @click="confirmDeleteChat = ''">
+                      {{{t("common.cancel")}}}
+                    </button>
+                  </div>
+                </template>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <div
+        x-show="chatPages > 1"
+        style="display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-4)"
+      >
+        <button
+          class="btn btn-secondary btn-xs"
+          :disabled="chatPage === 1"
+          @click="goChatsPage(chatPage - 1)"
+        >
+          {{{t("common.prev")}}}
+        </button>
+        <span
+          style="display: flex; align-items: center; font-size: 13px"
+          x-text="t('admin.pagination.pageOf', { page: chatPage, pages: chatPages })"
+        ></span>
+        <button
+          class="btn btn-secondary btn-xs"
+          :disabled="chatPage >= chatPages"
+          @click="goChatsPage(chatPage + 1)"
+        >
+          {{{t("common.next")}}}
+        </button>
+      </div>
+    </div>
+  </template>
+</div>

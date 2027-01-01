@@ -25,7 +25,7 @@ const testConfig = {
 } as unknown as Config;
 
 /**
- * Auth-context app via derive, mirroring message-search helpers.
+ * Auth-context app via derive, mirroring the search route helpers.
  * @param db
  * @param userId
  * @param userRole
@@ -151,6 +151,48 @@ describe("aiActionRoutes", () => {
 
   test("returns 503 when no auxiliary model is configured", async () => {
     const app = actionApp(db, ownerId, "user",);
+    const res = await appHandle(
+      app,
+      post(`/api/chats/${chatId}/messages/${sourceMsg}/ai-action`, { action: "action-items", },),
+    );
+
+    expect(res.status,).toBe(503,);
+    const body = (await res.json()) as { error: string };
+    expect(body.error,).toBe("ai_unavailable",);
+  });
+
+  test("a public-chat non-member gets 404 (membership gate, no aux spend)", async () => {
+    // Public chat: checkChatAccess passes for a stranger, so the denial
+    // below is provably the membership gate, not the access lookup.
+    await db.updateTable("chats",).set({ visibility: "public", },).where("id", "=", chatId,).execute();
+    try {
+      const app = actionApp(db, outsiderId, "user",);
+      const res = await appHandle(
+        app,
+        post(`/api/chats/${chatId}/messages/${sourceMsg}/ai-action`, { action: "summarize", },),
+      );
+
+      expect(res.status,).toBe(404,);
+    } finally {
+      await db.updateTable("chats",).set({ visibility: "private", },).where("id", "=", chatId,).execute();
+    }
+  });
+
+  test("a non-owner participant reaches the aux seam (membership passes)", async () => {
+    const member = uid();
+    await insertUsers(db, `member-${member}`, "Member", { id: member, } as never,);
+    await insertActors(db, "Member", {
+      id: member,
+      actor_type: "user",
+      user_id: member,
+      owner_id: member,
+      agent_type: "none",
+      settings: "{}",
+      row_version: 0,
+    } as never,);
+
+    await insertChatParticipants(db, chatId, member, {},);
+    const app = actionApp(db, member, "user",);
     const res = await appHandle(
       app,
       post(`/api/chats/${chatId}/messages/${sourceMsg}/ai-action`, { action: "action-items", },),

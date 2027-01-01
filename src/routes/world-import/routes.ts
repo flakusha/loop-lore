@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Type, } from "@sinclair/typebox";
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { authenticate, } from "../../middleware/auth";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { ErrorResponse, } from "../../validation/schemas";
 import type { WorldBundle, } from "../export-shared";
 import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { ImportCycleError, importWorldBundle, } from "./bundle";
 import { rowOf, } from "./rows";
 import type { HandlerOpts, } from "./types";
@@ -19,13 +20,13 @@ import type { HandlerOpts, } from "./types";
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
 export function worldImportRoutes({ database, config, }: HandlerOpts, prefix = "/api",): Elysia {
-  return new Elysia({ name: "world-import", },).post(`${prefix}/import/world`, async (ctx: any,) => {
+  return new Elysia({ name: "world-import", },).post(`${prefix}/import/world`, async (ctx,) => {
     const authResult = await authenticate({ request: ctx.request, database, authConfig: config.auth, },);
     if (authResult instanceof Response) { return authResult; }
     const userId = authResult.context.userId;
     if (!userId) {
       return jsonError({
-        message: ctx.t?.("errors.unauthorized",) ?? "Unauthorized",
+        message: requestAuth(ctx,).t?.("errors.unauthorized",) ?? "Unauthorized",
         status: HttpStatus.Unauthorized,
       },);
     }
@@ -58,10 +59,10 @@ export function worldImportRoutes({ database, config, }: HandlerOpts, prefix = "
     // shape at the boundary (rowOf checks below).
     body: Type.Unknown(),
     response: {
-      200: SuccessResponse,
-      201: SuccessResponse,
+      201: t.Object({ id: t.String(), imported: t.Any(), },),
       400: ErrorResponse,
       401: ErrorResponse,
+      422: ErrorResponse,
     },
     detail: {
       summary: "Import a world bundle",

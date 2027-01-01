@@ -76,8 +76,18 @@ describe("Crafting routes", () => {
     await insertUsers(db, "other", "Other", { id: U2 as never, },);
     await insertWorlds(db, U, "World", { id: W as never, rpg_enabled: 1 as never, },);
     await insertActors(db, "Hero", { id: A as never, user_id: U, },);
-    await insertItems(db, W, "Iron Ore", "material", { id: ORE as never, value: 5 as never, },);
-    await insertItems(db, W, "Iron Sword", "weapon", { id: SWORD as never, value: 50 as never, },);
+    await insertItems(db, W, "Iron Ore", "material", {
+      id: ORE as never,
+      value: 5 as never,
+      approved_at: new Date().toISOString() as never,
+    },);
+
+    await insertItems(db, W, "Iron Sword", "weapon", {
+      id: SWORD as never,
+      value: 50 as never,
+      approved_at: new Date().toISOString() as never,
+    },);
+
     await insertActorItems(db, A, "Iron Ore", "material", { quantity: 10 as never, value: 5 as never, },);
     await insertCraftingRecipes(db, W, "Sword", "smithing", SWORD, NOW, NOW, {
       id: RCP as never,
@@ -172,6 +182,23 @@ describe("Crafting routes", () => {
 
     expect(del.status,).toBe(200,);
     expect((await del.json() as { deleted: boolean }).deleted,).toBe(true,);
+  });
+
+  test("GET stations/:id is refused for a non-owner", async () => {
+    const cr = await app(db, U,).handle(
+      post("http://localhost/api/rpg/crafting/stations", {
+        name: "Guarded Anvil",
+        worldId: W,
+        stationType: "anvil",
+      },),
+    );
+
+    const id = (await cr.json() as { id: string }).id;
+    const r = await app(db, U2,).handle(
+      new Request(`http://localhost/api/rpg/crafting/stations/${id}`,),
+    );
+
+    expect(r.status,).toBe(403,);
   });
 
   test("GET stations/:id 404 for missing", async () => {

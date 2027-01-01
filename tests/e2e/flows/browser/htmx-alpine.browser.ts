@@ -255,7 +255,19 @@ describe("Morph swap state reset", () => {
         // pressing it after re-init must not throw (errors.assert() in finally)
         // and must leave the panels closed.
         await page.keyboard.press("Escape",);
-        await page.waitForTimeout(200,);
+        await page.waitForFunction(
+          () => {
+            const w = window as unknown as {
+              Alpine?: { store?: (name: string,) => Record<string, unknown> | undefined };
+            };
+
+            const s = w.Alpine?.store?.("ui",);
+            return !!s && s.showChatList !== true && s.showGallery !== true && s.showCharacterInfo !== true;
+          },
+          null,
+          { timeout: 10_000, },
+        );
+
         uiState = await getAlpineStore(page, "ui",);
         expect(uiState.showChatList,).toBe(false,);
         expect(uiState.showGallery,).toBe(false,);
@@ -315,8 +327,19 @@ describe("Panel toggles + Escape key", () => {
         await waitForAlpineReady(page,);
 
         await page.keyboard.press("Escape",);
-        // sleep: keyboard event processing
-        await page.waitForTimeout(200,);
+        await page.waitForFunction(
+          () => {
+            const w = window as unknown as {
+              Alpine?: { store?: (name: string,) => Record<string, unknown> | undefined };
+            };
+
+            const s = w.Alpine?.store?.("ui",);
+            return !!s && s.showChatList !== true && s.showGallery !== true && s.showCharacterInfo !== true;
+          },
+          null,
+          { timeout: 10_000, },
+        );
+
         const uiState = await getAlpineStore(page, "ui",);
         expect(uiState.showChatList,).toBe(false,);
         expect(uiState.showGallery,).toBe(false,);
@@ -513,8 +536,11 @@ describe("Sidebar store sync", () => {
         );
 
         await page.keyboard.press("Escape",);
-        // sleep: CSS transition for sidebar close
-        await page.waitForTimeout(200,);
+        await page.waitForFunction(
+          () => !document.querySelector("[data-testid='sidebar']",)?.classList.contains("open",),
+          null,
+          { timeout: 10_000, },
+        );
 
         const sidebarClass = await page.locator("[data-testid='sidebar']",).getAttribute("class",);
         expect(sidebarClass,).not.toContain("open",);

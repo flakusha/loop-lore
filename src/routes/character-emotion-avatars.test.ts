@@ -10,16 +10,20 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { EmotionType, } from "../db/enums";
 import type { DB, } from "../db/schema";
+import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 
 import { emitJobProgress, } from "../characters/services/emotion-avatar-service/job-events";
 import { characterEmotionAvatarsRoutes, } from "./character-emotion-avatars";
+import { serializeJobForClient, } from "./character-emotion-avatars-jobs";
 
 if (ISOLATED) {
   mock.module("../characters/services/emotion-avatar-service", () => {
     const jobs = new Map<string, unknown>();
+    /** */
+    class EmotionAvatarInputError extends Error {}
     /** */
     class EmotionAvatarService {
       /**
@@ -47,7 +51,32 @@ if (ISOLATED) {
        * @param opts
        * @param opts.actorId
        */
-      async startBatchGeneration(opts: { actorId: string; emotions?: string[] },) {
+      async startBatchGeneration(opts: { actorId: string; baseAvatarId?: string; emotions?: string[] },) {
+        if (opts.baseAvatarId === "unexpected-failure") {
+          throw new Error("SQLITE_ERROR: no such table: character_avatars",);
+        }
+
+        if (opts.baseAvatarId === "typed-failure") {
+          throw new EmotionAvatarInputError(`Base avatar ${opts.baseAvatarId} not found`,);
+        }
+
+        if (opts.baseAvatarId === "raw-failure") {
+          const failedJobId = `job-${jobs.size + 1}`;
+          jobs.set(failedJobId, {
+            id: failedJobId,
+            actorId: opts.actorId,
+            status: "failed",
+            error: "SQLITE_ERROR: no such table: secret_table",
+            results: [
+              { emotion: "happy", status: "failed", error: "provider exploded: secret token", },
+              { emotion: "sad", status: "failed", error: "Cancelled by user", },
+            ],
+            startedAt: "2026-01-01T00:00:00.000Z",
+          },);
+
+          return failedJobId;
+        }
+
         const jobId = `job-${jobs.size + 1}`;
         jobs.set(jobId, {
           id: jobId,
@@ -65,7 +94,7 @@ if (ISOLATED) {
         return `[${emotion} mood]`;
       }
     }
-    return { EmotionAvatarService, };
+    return { EmotionAvatarInputError, EmotionAvatarService, };
   },);
 }
 
@@ -98,11 +127,34 @@ interface JobBody {
   displayName?: string;
 }
 
+test("serializeJobForClient redacts raw errors and keeps cancelled markers", () => {
+  const serialized = serializeJobForClient({
+    id: "job-raw" as never,
+    actorId: ACTOR,
+    baseAvatarId: "av-1",
+    status: "failed",
+    error: "SQLITE_ERROR: no such table: secret_table",
+    results: [
+      { emotion: EmotionType.Happy, status: "failed", error: "provider exploded: secret token", },
+      { emotion: EmotionType.Sad, status: "failed", error: "Cancelled by user", },
+    ],
+    startedAt: "2026-01-01T00:00:00.000Z",
+  },);
+
+  expect(serialized.error,).toBe("Batch generation failed",);
+  expect(serialized.results[0]?.error,).toBe("Generation failed",);
+  expect(serialized.results[1]?.error,).toBe("Cancelled by user",);
+  const text = JSON.stringify(serialized,);
+  expect(text,).not.toContain("SQLITE_ERROR",);
+  expect(text,).not.toContain("provider exploded",);
+});
+
 describeOrSkip("character-emotion-avatars routes", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
 
   beforeAll(async () => {
+    createLogger({ level: "error", },);
     ({ db, sqlite, } = await createTestDb());
     await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
     await insertUsers(db, "other", "Other", { id: "other" as never, },);
@@ -136,6 +188,47 @@ describeOrSkip("character-emotion-avatars routes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as JobBody[];
     expect(Array.isArray(body,),).toBe(true,);
+  });
+
+  test("GET job list and detail redact raw background errors", async () => {
+    const createRes = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ baseAvatarId: "raw-failure", emotions: ["happy", "sad",], },),
+      },),
+    );
+
+    expect(createRes.status,).toBe(201,);
+    const { jobId, } = await createRes.json() as JobBody;
+    expect(jobId,).toBeDefined();
+
+    const detailRes = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars/jobs/${jobId}`,),
+    );
+
+    expect(detailRes.status,).toBe(200,);
+    const detail = await detailRes.json() as JobBody & {
+      results?: Array<{ error?: string }>;
+    };
+
+    expect(detail.error,).toBe("Batch generation failed",);
+    expect(detail.results?.[0]?.error,).toBe("Generation failed",);
+    expect(detail.results?.[1]?.error,).toBe("Cancelled by user",);
+    const detailText = JSON.stringify(detail,);
+    expect(detailText,).not.toContain("SQLITE_ERROR",);
+    expect(detailText,).not.toContain("provider exploded",);
+
+    const listRes = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars/jobs`,),
+    );
+
+    expect(listRes.status,).toBe(200,);
+    const list = await listRes.json() as Array<{ id?: string; error?: string }>;
+    const listed = list.find((job,) => job.id === jobId);
+    expect(listed?.error,).toBe("Batch generation failed",);
+    expect(JSON.stringify(list,),).not.toContain("SQLITE_ERROR",);
+    expect(JSON.stringify(list,),).not.toContain("provider exploded",);
   });
 
   test("GET job status returns 404 for unknown job", async () => {
@@ -220,6 +313,35 @@ describeOrSkip("character-emotion-avatars routes", () => {
 
     expect(res.status,).toBe(400,);
     expect((await res.json() as { error?: string }).error,).toContain("seed",);
+  });
+
+  test("POST start batch maps a typed input rejection to 400 with its message", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ baseAvatarId: "typed-failure", emotions: ["happy",], },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect((await res.json() as { error?: string }).error,).toBe("Base avatar typed-failure not found",);
+  });
+
+  test("POST start batch maps an unexpected failure to a static 500 without driver text", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/actors/${ACTOR}/emotion-avatars`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ baseAvatarId: "unexpected-failure", emotions: ["happy",], },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const text = await res.text();
+    expect(text,).toContain("Internal server error",);
+    expect(text,).not.toContain("SQLITE",);
+    expect(text,).not.toContain("character_avatars",);
   });
 
   test("POST start batch creates a job", async () => {

@@ -3,7 +3,7 @@
 
 # TASK: Browser test fixture does not register a mock LLM provider — causes real network calls or stale-frontend failures
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-testing-qa
@@ -31,6 +31,14 @@ Real LLM calls in CI browser tests: (a) add network latency and flakiness, (b) c
 
 ## Acceptance Criteria
 
-- [ ] Browser tests that trigger generation use the mock provider (no real LLM API calls in test run)
-- [ ] CI script builds frontend before running browser tests, or the test documentation is updated to require HMR
-- [ ] `mock-llm-provider.test.ts` verifies the registration succeeds
+- [x] Browser tests that trigger generation use the mock provider (no real LLM API calls in test run)
+- [x] CI script builds frontend before running browser tests, or the test documentation is updated to require HMR
+- [x] `mock-llm-provider.test.ts` verifies the registration succeeds
+
+## Resolution
+
+2026-12-19 bookkeeping close of an already-shipped fix (no code change); claim re-verified against dev.
+
+- `tests/e2e/helpers/browser-server.ts:138-142` registers `MockLLMProvider` as `"mock-provider"`, pins `config.generation.defaultProvider = "mock-provider"` and `defaultModels["mock-provider"] = "mock-model"`, and empties `openaiCompatible`; `:72` resolves `E2E_FRONTEND_BUILD_DIR ?? ensureFrontendBuild()`.
+- `scripts/run-browser-tests.ts:53` warms `ensureFrontendBuild()` once before workers (`:46-52`).
+- `tests/e2e/flows/browser/mock-llm-provider.test.ts:34-53` asserts `installMockLlmProvider` registers the provider in the registry and pins the config default.

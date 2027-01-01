@@ -16,32 +16,51 @@ import {
   ConditionsError,
   getConditions,
   listConditionHistory,
+  SEASON,
+  TIME_OF_DAY,
+  WEATHER,
+  WorldConditionMode,
 } from "../../worlds/conditions";
-import { extractAuth, HttpStatus, jsonCreated, jsonError, jsonResponse, } from "../http-utils";
+import type { Season, TimeOfDay, Weather, } from "../../worlds/conditions";
+import {
+  extractAuth,
+  HttpStatus,
+  jsonCreated,
+  jsonError,
+  jsonResponse,
+  routeDetail,
+  routeErrors,
+} from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
+
+/** `t.UnionEnum` needs a non-empty TUPLE; `Object.values` widens to a plain array. */
+const WEATHER_VALUES = Object.values(WEATHER,) as [Weather, ...Weather[],];
+const TIME_OF_DAY_VALUES = Object.values(TIME_OF_DAY,) as [TimeOfDay, ...TimeOfDay[],];
+const SEASON_VALUES = Object.values(SEASON,) as [Season, ...Season[],];
+const MODE_VALUES = Object.values(WorldConditionMode,) as [WorldConditionMode, ...WorldConditionMode[],];
 
 /** Conditions as sent over the wire. */
 const ConditionsSchema = t.Object({
   worldId: t.String(),
-  weather: t.String(),
-  timeOfDay: t.String(),
-  season: t.String(),
+  weather: t.UnionEnum(WEATHER_VALUES,),
+  timeOfDay: t.UnionEnum(TIME_OF_DAY_VALUES,),
+  season: t.UnionEnum(SEASON_VALUES,),
   temperature: t.Number(),
-  day: t.Number(),
+  day: t.Integer(),
   worldMinute: t.Number(),
-  mode: t.String(),
-  tickIntervalMinutes: t.Number(),
-  weatherSeed: t.Number(),
+  mode: t.UnionEnum(MODE_VALUES,),
+  tickIntervalMinutes: t.Integer(),
+  weatherSeed: t.Integer(),
   updatedAt: t.String(),
 },);
 
 /** One ledger row as sent over the wire. */
 const HistoryEntrySchema = t.Object({
-  worldMinute: t.Number(),
-  weather: t.String(),
-  timeOfDay: t.String(),
-  season: t.String(),
+  worldMinute: t.Integer(),
+  weather: t.UnionEnum(WEATHER_VALUES,),
+  timeOfDay: t.UnionEnum(TIME_OF_DAY_VALUES,),
+  season: t.UnionEnum(SEASON_VALUES,),
   recordedAt: t.String(),
 },);
 
@@ -82,12 +101,12 @@ export function worldConditionsRoutes(opts: HandleOpts, prefix = "/api",) {
         }
       },
       {
-        response: { 200: t.Object({ data: ConditionsSchema, },), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        response: { 200: t.Object({ data: ConditionsSchema, },), ...routeErrors(), },
+        ...routeDetail({
           summary: "Get world conditions",
           description: "Current weather, time of day, season and temperature for a world.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
@@ -112,14 +131,14 @@ export function worldConditionsRoutes(opts: HandleOpts, prefix = "/api",) {
         query: t.Object({ limit: t.Optional(t.Number({ minimum: 1, maximum: MAX_HISTORY_LIMIT, },),), },),
         response: {
           200: t.Object({ data: t.Array(HistoryEntrySchema,), },),
-          401: ErrorResponse,
-          404: ErrorResponse,
+          ...routeErrors(),
+          422: ErrorResponse,
         },
-        detail: {
+        ...routeDetail({
           summary: "List world condition history",
           description: "Newest-first ledger of condition changes, keyed by world minute.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
@@ -148,14 +167,15 @@ export function worldConditionsRoutes(opts: HandleOpts, prefix = "/api",) {
         response: {
           201: t.Object({ data: ConditionsSchema, },),
           400: ErrorResponse,
-          401: ErrorResponse,
-          404: ErrorResponse,
+          ...routeErrors(),
+          403: ErrorResponse,
+          422: ErrorResponse,
         },
-        detail: {
+        ...routeDetail({
           summary: "Advance world conditions",
           description: "Roll time of day, day counter, season and seeded weather to a world minute.",
           tags: ["Worlds",],
-        },
+        },),
       },
     );
 }

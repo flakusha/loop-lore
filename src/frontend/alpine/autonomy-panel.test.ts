@@ -5,6 +5,7 @@
 // the draft starts from the LAYER's own values (so an untouched
 // inherited field is not written back as an override), and the save
 // path targets the layer's own endpoint.
+import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { autonomyPanelFactory, } from "./autonomy-panel";
 
@@ -158,6 +159,15 @@ describe("autonomyPanelFactory", () => {
     expect(JSON.parse(post?.body ?? "{}",).action,).toBe("pause",);
     // A POST that did not reread would leave the status line stale.
     expect(calls.filter((c,) => c.method === "GET").length,).toBe(2,);
+  });
+
+  test("a failed control surfaces a localized error", async () => {
+    nextStatus = 500;
+    const state = autonomyPanelFactory({ worldId: "w1", },);
+    await state.load();
+    await state.control("pause",);
+
+    expect(state.autoError,).toBe("Failed to pause autonomy",);
   });
 
   test("the picker lists exactly the presets the server shipped", () => {

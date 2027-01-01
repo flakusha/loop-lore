@@ -9,13 +9,17 @@ import { clearDiscoveryCache, getCachedLoras, getCacheStatus, } from "../discove
 
 // ── Validation Schemas ─────────────────────────────────
 
+// Literal union, not UnionEnum: Optional(UnionEnum) injects its first member
+// when `backend` is absent, turning "all backends" into "comfyui" only.
+const LoRABackend = t.Union([t.Literal("comfyui",), t.Literal("sd-server",),],);
+
 const ListQuery = t.Object({
-  backend: t.Optional(t.UnionEnum(["comfyui", "sd-server",],),),
+  backend: t.Optional(LoRABackend,),
   search: t.Optional(t.String(),),
 },);
 
 const ClearCacheBody = t.Object({
-  backend: t.Optional(t.UnionEnum(["comfyui", "sd-server",],),),
+  backend: t.Optional(LoRABackend,),
 },);
 
 /**

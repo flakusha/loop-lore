@@ -19,7 +19,13 @@ import { AvatarService, } from "../../characters/services/avatar-service";
 import { EmotionAvatarService, } from "../../characters/services/emotion-avatar-service";
 import { EmotionType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { msg, sys, } from "./i18n/system-message";
+import {
+  type CommandContext,
+  type CommandResult,
+  registerCommand,
+  type SystemMessageDescriptor,
+} from "./registry";
 
 /**
  * Resolve the re-roll target: an explicit @Name/id token must name a
@@ -81,19 +87,26 @@ async function resolveTargetActor(options: {
 /**
  * Split raw args into an optional actor token plus emotion slots. A leading
  * token that is not a known emotion names the actor; the rest must be valid
- * slots. Throws the user-facing message when a slot is unknown.
+ * slots. An unknown slot comes back as the `error` message instead of slots.
  * @param args - Raw command args.
- * @returns Actor token plus validated lowercase slots.
- * @throws {Error} user-facing message for unknown slots.
+ * @returns Actor token plus validated lowercase slots, or the error message.
  */
-function splitActorAndSlots(args: string[],): { actorToken: string | undefined; emotions: EmotionType[] | undefined } {
+function splitActorAndSlots(args: string[],): {
+  actorToken: string | undefined;
+  emotions: EmotionType[] | undefined;
+  error?: SystemMessageDescriptor;
+} {
   const slots = Object.values(EmotionType,);
   const [first, ...rest] = args;
   const actorToken = first !== undefined && !slots.includes(first.toLowerCase() as EmotionType,) ? first : undefined;
   const slotTokens = actorToken !== undefined ? rest : args;
   const invalid = slotTokens.filter((slot,) => !slots.includes(slot.toLowerCase() as EmotionType,));
   if (invalid.length > 0) {
-    throw new Error(`**Reroll failed:** unknown emotion slot "${invalid[0]}". Valid slots: ${slots.join(", ",)}.`,);
+    return {
+      actorToken,
+      emotions: undefined,
+      error: msg("assistant.rerollEmotion.unknownSlot", { slot: invalid[0] ?? "", slots: slots.join(", ",), },),
+    };
   }
 
   const emotions = slotTokens.length > 0
@@ -129,17 +142,21 @@ async function startReroll(options: {
       replace: true,
     },);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "Failed to start regeneration";
-    return { systemMessage: `**Reroll failed:** ${detail}`, handled: true, };
+    const detail = error instanceof Error
+      ? error.message
+      : msg("assistant.rerollEmotion.startFailed",);
+
+    return sys("assistant.rerollEmotion.failed", { detail, },);
   }
 
   const { target, baseAvatarId, emotions, } = options;
-  return {
-    systemMessage: `**Re-rolling ${emotions ? emotions.join(", ",) : "all emotions"} for ${target.displayName}.**`,
+  return sys("assistant.rerollEmotion.started", {
+    slots: emotions ? emotions.join(", ",) : msg("assistant.rerollEmotion.allEmotions",),
+    name: target.displayName,
+  }, {
     action: "regenerate-emotion-avatars",
     actionPayload: { actorId: target.id, baseAvatarId, emotions: emotions ?? null, jobId, },
-    handled: true,
-  };
+  },);
 }
 
 /**
@@ -151,16 +168,11 @@ async function startReroll(options: {
 export async function runRerollEmotion(args: string[], ctx: CommandContext,): Promise<CommandResult> {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Reroll unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.rerollEmotion.noDatabase",);
   }
 
-  let actorToken: string | undefined;
-  let emotions: EmotionType[] | undefined;
-  try {
-    ({ actorToken, emotions, } = splitActorAndSlots(args,));
-  } catch (error) {
-    return { systemMessage: error instanceof Error ? error.message : "**Reroll failed.**", handled: true, };
-  }
+  const { actorToken, emotions, error, } = splitActorAndSlots(args,);
+  if (error) { return sys(error,); }
 
   const target = await resolveTargetActor({
     db,
@@ -171,10 +183,10 @@ export async function runRerollEmotion(args: string[], ctx: CommandContext,): Pr
 
   if (!target) {
     const detail = actorToken
-      ? `character "${actorToken}" is not a participant of this chat.`
-      : "no character found in this chat. Mention a participant: /reroll-emotion @Name [emotion...].";
+      ? msg("assistant.rerollEmotion.notParticipant", { name: actorToken, },)
+      : msg("assistant.rerollEmotion.noCharacter",);
 
-    return { systemMessage: `**Reroll failed:** ${detail}`, handled: true, };
+    return sys("assistant.rerollEmotion.failed", { detail, },);
   }
 
   // Re-roll derives from an existing avatar: the actor's primary avatar
@@ -182,10 +194,7 @@ export async function runRerollEmotion(args: string[], ctx: CommandContext,): Pr
   const baseAvatar = await new AvatarService(db,).getAvatars(target.id,);
   const baseAvatarId = baseAvatar.find((avatar,) => avatar.isPrimary)?.id;
   if (!baseAvatarId) {
-    return {
-      systemMessage: `**Reroll failed:** ${target.displayName} has no primary avatar to re-roll from.`,
-      handled: true,
-    };
+    return sys("assistant.rerollEmotion.noPrimaryAvatar", { name: target.displayName, },);
   }
 
   return await startReroll({ db, target, baseAvatarId, emotions, },);

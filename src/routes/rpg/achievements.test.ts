@@ -78,6 +78,16 @@ describe("achievements CRUD + progress (auth-gated)", () => {
     throw new Error("response missing string id",);
   }
 
+  async function postJson(path: string, payload: unknown,): Promise<Response> {
+    return await authedApp().handle(
+      new Request(`http://localhost${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify(payload,),
+      },),
+    );
+  }
+
   const body = {
     name: "First Blood",
     description: "Defeat your first enemy",
@@ -154,6 +164,113 @@ describe("achievements CRUD + progress (auth-gated)", () => {
     expect(body.newProgress,).toBe(1,);
   });
 
+  test("rejects non-integer progress increment", async () => {
+    const res = await postJson(
+      `/api/rpg/achievements/player/${userId}/${achievementId}/progress`,
+      { progressIncrement: 1.5, },
+    );
+
+    expect(res.status,).toBe(422,);
+  });
+
+  test("negative progress increment clamps at 0", async () => {
+    const createRes = await postJson("/api/rpg/achievements", {
+      ...body,
+      name: "Clamped Progress",
+      unlockCondition: { type: "counter", target: "clamp_wins", count: 5, },
+    },);
+
+    expect(createRes.status,).toBe(201,);
+    const clampId = readId(await json(createRes,),);
+
+    const first = await postJson(
+      `/api/rpg/achievements/player/${userId}/${clampId}/progress`,
+      { progressIncrement: 2, },
+    );
+
+    expect(first.status,).toBe(200,);
+    expect(((await json(first,)) as { newProgress?: number }).newProgress,).toBe(2,);
+
+    const negative = await postJson(
+      `/api/rpg/achievements/player/${userId}/${clampId}/progress`,
+      { progressIncrement: -10, },
+    );
+
+    expect(negative.status,).toBe(200,);
+    expect(await json(negative,),).toMatchObject({ oldProgress: 2, newProgress: 0, unlocked: false, },);
+  });
+
+  test("create rejects unsupported reward types", async () => {
+    const res = await postJson("/api/rpg/achievements", {
+      ...body,
+      name: "Unsupported Reward",
+      rewards: [{ type: "experience", value: 100, description: "+100 XP", },],
+    },);
+
+    expect(res.status,).toBe(422,);
+  });
+
+  test("update rejects unsupported reward types", async () => {
+    const res = await authedApp().handle(
+      new Request(`http://localhost/api/rpg/achievements/${achievementId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ rewards: [{ type: "item", value: "sword", description: "Sword", },], },),
+      },),
+    );
+
+    expect(res.status,).toBe(422,);
+  });
+
+  test("story_points reward is accepted and applied on claim", async () => {
+    const createRes = await postJson("/api/rpg/achievements", {
+      ...body,
+      name: "Story Points Reward",
+      rewards: [{ type: "story_points", value: 5, description: "+5 SP", },],
+    },);
+
+    expect(createRes.status,).toBe(201,);
+    const rewardId = readId(await json(createRes,),);
+
+    const unlockRes = await postJson(
+      `/api/rpg/achievements/player/${userId}/${rewardId}/progress`,
+      { progressIncrement: 1, },
+    );
+
+    expect(unlockRes.status,).toBe(200,);
+
+    const claimRes = await postJson(
+      `/api/rpg/achievements/player/${userId}/${rewardId}/claim`,
+      {},
+    );
+
+    expect(claimRes.status,).toBe(200,);
+    expect(((await json(claimRes,)) as { rewards?: unknown[] }).rewards,).toEqual([
+      { type: "story_points", value: 5, description: "+5 SP", },
+    ],);
+
+    const ledger = await db
+      .selectFrom("actor_story_points",)
+      .select(["balance",],)
+      .where("actor_id", "=", userId,)
+      .where("world_id", "is", null,)
+      .executeTakeFirst();
+
+    expect(ledger?.balance,).toBe(5,);
+  });
+
+  test("update unknown achievement returns 404", async () => {
+    const res = await authedApp().handle(
+      new Request(`http://localhost/api/rpg/achievements/${uid()}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Missing", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
   test("get own player progress list", async () => {
     const app = authedApp();
     const res = await app.handle(
@@ -189,5 +306,45 @@ describe("achievements CRUD + progress (auth-gated)", () => {
     );
 
     expect(afterRes.status,).toBe(404,);
+  });
+});
+
+describe("player routes — service failure surfaces generic 500", () => {
+  /**
+   * App wired to a non-database: every service call throws inside the
+   * route try block, so each catch maps it to the generic 500 envelope.
+   * @param actingUserId authenticated caller, also the player
+   */
+  function brokenApp(actingUserId: string,): Elysia {
+    return new Elysia({ name: "test-achievements-broken", },)
+      .derive({ as: "scoped", }, (_ctx,) => ({ userId: actingUserId, userRole: "user", }),)
+      .use(achievementsPlayerRoutes({ database: {} as never, config: {} as never, },),) as unknown as Elysia;
+  }
+
+  test("list failure → 500 without leaking internals", async () => {
+    const playerId = uid();
+    const res = await brokenApp(playerId,).handle(
+      new Request(`http://localhost/api/rpg/achievements/player/${playerId}`,),
+    );
+
+    expect(res.status,).toBe(500,);
+  });
+
+  test("stats failure → 500 without leaking internals", async () => {
+    const playerId = uid();
+    const res = await brokenApp(playerId,).handle(
+      new Request(`http://localhost/api/rpg/achievements/player/${playerId}/stats`,),
+    );
+
+    expect(res.status,).toBe(500,);
+  });
+
+  test("single-progress failure → 500 without leaking internals", async () => {
+    const playerId = uid();
+    const res = await brokenApp(playerId,).handle(
+      new Request(`http://localhost/api/rpg/achievements/player/${playerId}/some-achievement`,),
+    );
+
+    expect(res.status,).toBe(500,);
   });
 });

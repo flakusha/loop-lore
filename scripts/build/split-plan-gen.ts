@@ -26,6 +26,7 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile, } from "node:fs/promises";
 import { dirname, join, relative, sep, } from "node:path";
 import process from "node:process";
+import { argument, object, runScript, string, withDefault, } from "../../src/cli/parser";
 import {
   DEFAULT_ROWS_PER_PART,
   pageFooter,
@@ -217,7 +218,15 @@ export async function runSplitPlanGen(options: {
  * @throws Error when splitting fails; exits non-zero via the caught error.
  */
 async function main(): Promise<void> {
-  const worktreeRoot = process.argv[2] ?? process.cwd();
+  const { worktreeRoot, } = runScript(
+    object({ worktreeRoot: withDefault(argument(string(),), process.cwd(),), },),
+    {
+      programName: "split-plan-gen",
+      brief: "Split oversized generated docs/plan-gen pages for the VitePress build.",
+      help: "option",
+      errorExitCode: 1,
+    },
+  );
   const summary = await runSplitPlanGen({ worktreeRoot, },);
   const parts = [
     `split ${summary.filesSplit.length} oversized plan-gen page(s)` +

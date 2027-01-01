@@ -1,0 +1,281 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<div class="form-group">
+  <label class="form-label" for="settings-thinking-visibility" x-text="t('chatSettings.thinkingVisibility')"></label>
+  <select
+    class="form-input"
+    id="settings-thinking-visibility"
+    x-model="_chatSettingsThinkingVisibility"
+    data-testid="settings-thinking-visibility"
+  >
+    <option value="hidden" x-text="t('chatSettings.thinkingHidden')"></option>
+    <option value="collapsed" x-text="t('chatSettings.thinkingCollapsed')"></option>
+    <option value="visible" x-text="t('chatSettings.thinkingVisible')"></option>
+  </select>
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.thinkingHint')"
+  >
+  </small>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-streaming" x-text="t('chatSettings.streamResponses')"></label>
+  <input
+    type="checkbox"
+    id="settings-streaming"
+    x-model="_chatStreaming"
+    data-testid="settings-streaming"
+  />
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.streamHint')"
+  >
+  </small>
+</div>
+<div class="form-group">
+  <label
+    class="form-label"
+    for="settings-avatar-bubble-gap"
+    x-text="t('chatSettings.avatarBubbleSpacing', { value: _avatarBubbleGap })"
+  >
+  </label>
+  <input
+    type="range"
+    id="settings-avatar-bubble-gap"
+    min="0"
+    max="32"
+    step="1"
+    x-model.number="_avatarBubbleGap"
+    data-testid="settings-avatar-bubble-gap"
+  />
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.avatarGapHint')"
+  >
+  </small>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-content-language" x-text="t('chatSettings.contentLanguage')"></label>
+  <input
+    class="form-input"
+    type="text"
+    id="settings-content-language"
+    x-model="_chatContentLanguage"
+    :placeholder="t('chatSettings.contentLanguagePlaceholder')"
+    data-testid="settings-content-language"
+  />
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.contentLanguageHint')"
+  >
+  </small>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-custom-instructions" x-text="t('chatSettings.customInstructions')"></label>
+  <textarea
+    class="form-input form-textarea"
+    id="settings-custom-instructions"
+    rows="3"
+    maxlength="5000"
+    x-model="_customInstructions"
+    x-init="autoResize($el)"
+    @input="autoResize($el)"
+    :placeholder="t('chatSettings.customInstructionsPlaceholder')"
+    data-testid="settings-custom-instructions"
+  ></textarea>
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.customInstructionsHint')"
+  >
+  </small>
+</div>
+<div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
+  <label class="form-label" for="settings-assistant-role" x-text="t('chatSettings.assistantRole')"></label>
+  <select
+    class="form-input"
+    id="settings-assistant-role"
+    x-model="_assistantRole"
+    data-testid="settings-assistant-role"
+  >
+    <option value="off" x-text="t('chatSettings.roleOff')"></option>
+    <option value="helper" x-text="t('chatSettings.roleHelper')"></option>
+    <option value="gm" x-text="t('chatSettings.roleGm')"></option>
+    <option value="moderator" x-text="t('chatSettings.roleModerator')"></option>
+  </select>
+</div>
+
+<div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
+  <label class="form-label" for="settings-gm-type" x-text="t('chatSettings.gmExecution')"></label>
+  <select
+    class="form-input"
+    id="settings-gm-type"
+    x-model="_gmType"
+    data-testid="settings-gm-type"
+  >
+    <option value="llm" x-text="t('chatSettings.gmTypeLlm')"></option>
+    <option value="human" x-text="t('chatSettings.gmTypeHuman')"></option>
+    <option value="hybrid" x-text="t('chatSettings.gmTypeHybrid')"></option>
+  </select>
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.gmExecutionHint')"
+  >
+  </small>
+</div>
+
+<div class="form-group" x-show="(currentChat?.mode === 'story' && !_chatOnline) && _gmType !== 'llm'">
+  <label class="form-label" for="settings-gm-actor" x-text="t('chatSettings.humanGmActor')"></label>
+  <select
+    class="form-input"
+    id="settings-gm-actor"
+    x-model="_gmHumanActorId"
+    data-testid="settings-gm-actor"
+  >
+    <option value="" x-text="t('chatSettings.selectActor')"></option>
+    <template x-for="p in _chatParticipants" :key="p.actor_id">
+      <option :value="p.actor_id" x-text="p.display_name || p.name"></option>
+    </template>
+  </select>
+</div>
+
+<div class="form-group" x-show="(currentChat?.mode === 'story' && !_chatOnline) && _gmType === 'hybrid'">
+  <label
+    class="form-label"
+    for="settings-gm-escalation"
+    x-text="t('chatSettings.escalationThreshold', { value: _gmEscalationThreshold })"
+  >
+  </label>
+  <input
+    type="range"
+    id="settings-gm-escalation"
+    min="0"
+    max="1"
+    step="0.05"
+    x-model.number="_gmEscalationThreshold"
+    data-testid="settings-gm-escalation"
+  />
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.escalationHint')"
+  >
+  </small>
+</div>
+
+<div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
+  <label class="form-label" for="settings-gm-model" x-text="t('chatSettings.gmModel')"></label>
+  <input
+    class="form-input"
+    type="text"
+    id="settings-gm-model"
+    x-model="_gmModel"
+    :placeholder="t('chatSettings.gmModelPlaceholder')"
+    data-testid="settings-gm-model"
+  />
+  <small
+    style="color: var(--text-secondary); display: block; margin-top: var(--space-1)"
+    x-text="t('chatSettings.gmModelHint')"
+  >
+  </small>
+</div>
+
+<div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
+  <label class="form-label" for="settings-gm-provider" x-text="t('chatSettings.gmProvider')"></label>
+  <input
+    class="form-input"
+    type="text"
+    id="settings-gm-provider"
+    x-model="_gmProvider"
+    :placeholder="t('chatSettings.gmProviderPlaceholder')"
+    data-testid="settings-gm-provider"
+  />
+</div>
+
+<div class="form-group">
+  <label class="form-label" for="settings-chat-pin-provider" x-text="t('chat.pin.provider')">Pinned Provider</label>
+  <input
+    class="form-input"
+    type="text"
+    id="settings-chat-pin-provider"
+    x-model="_chatPinProvider"
+    @input="onChatPinProviderInput()"
+    :placeholder="t('chatSettings.autoPlaceholder')"
+    data-testid="settings-chat-pin-provider"
+  />
+</div>
+
+<div class="form-group">
+  <label class="form-label" for="settings-chat-pin-model" x-text="t('chat.pin.model')">Pinned Model</label>
+  <input
+    class="form-input"
+    type="text"
+    id="settings-chat-pin-model"
+    x-model="_chatPinModel"
+    :placeholder="t('chatSettings.autoPlaceholder')"
+    data-testid="settings-chat-pin-model"
+  />
+  <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)" x-text="t('chat.pin.hint')">
+    Leave both blank for Auto routing.
+  </small>
+</div>
+
+<div class="form-group" x-show="chatPinTosNoticeVisible()" role="note" data-testid="settings-chat-pin-tos-notice">
+  <small class="tos-notice-bubble" style="display: block; margin-bottom: var(--space-1)">ⓘ <span
+      x-text="t('chat.pin.tosNotice')"
+    >Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or
+      harnesses.</span></small>
+  <ul style="margin: 0; padding-left: var(--space-4)" aria-busy="true" data-testid="settings-chat-pin-tos-uses">
+    <template x-for="row in chatPinTosUses()" :key="row.use">
+      <li>
+        <span x-text="row.use"></span>: <span
+          x-text="row.verdict === 'unknown' ? (row.acknowledged ? t('chatSettings.tosUnknownAck') : t('chatSettings.tosUnknownUnack')) : row.verdict"
+        ></span>
+      </li>
+    </template>
+  </ul>
+</div>
+
+<div class="form-group" x-show="chatPinNeedsTosAck()">
+  <small style="color: var(--warning); display: block; margin-bottom: var(--space-1)" x-text="t('chat.pin.tosWarning')">
+    This provider is coding-plan-restricted for non-programming surfaces under its plan terms.
+  </small>
+  <small
+    style="color: var(--warning); display: block; margin-bottom: var(--space-1)"
+    data-testid="settings-chat-pin-tos-reason"
+    x-text="chatPinTosReason()"
+  ></small>
+  <label x-show="chatPinAckable()" style="display: flex; gap: var(--space-2); align-items: start">
+    <input type="checkbox" x-model="_chatPinTosAck" data-testid="settings-chat-pin-tos-ack" />
+    <span x-text="t('chat.pin.tosAck')">I understand this restriction.</span>
+  </label>
+</div>
+
+<div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
+  <label
+    class="form-label"
+    for="settings-gm-temperature"
+    x-text="t('chatSettings.gmTemperature', { value: _gmTemperature })"
+  ></label>
+  <input
+    type="range"
+    id="settings-gm-temperature"
+    min="0"
+    max="2"
+    step="0.1"
+    x-model.number="_gmTemperature"
+    data-testid="settings-gm-temperature"
+  />
+</div>
+
+<div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
+  <label class="form-label" for="settings-gm-maxtokens" x-text="t('chatSettings.gmMaxTokens')"></label>
+  <input
+    class="form-input"
+    type="number"
+    id="settings-gm-maxtokens"
+    min="1"
+    max="8192"
+    x-model.number="_gmMaxTokens"
+    data-testid="settings-gm-maxtokens"
+  />
+</div>

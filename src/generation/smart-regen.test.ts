@@ -1,48 +1,81 @@
-/**
- * Tests for smart-regen style validation (src/generation/smart-regen.ts).
- * Pure module — no I/O. `buildStylePrompt` (removed 2026-09 when no caller
- * consumed it) is back as the payload-side helper: the regenerate route
- * drives the variant generation and appends `buildStylePrompt(style)` to
- * the system message via `appendStylePrompt`.
- */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { describe, expect, test, } from "bun:test";
-import { isValidRegenStyle, VALID_REGEN_STYLES, } from "./smart-regen";
+import {
+  appendStylePrompt,
+  buildStylePrompt,
+  isValidRegenStyle,
+  type RegenStyle,
+  VALID_REGEN_STYLES,
+} from "./smart-regen";
 
-describe("VALID_REGEN_STYLES", () => {
-  test("defines the six expected styles", () => {
-    expect(Object.keys(VALID_REGEN_STYLES,),).toEqual([
-      "shorter",
-      "longer",
-      "funnier",
-      "darker",
-      "formal",
-      "casual",
-    ],);
+describe("isValidRegenStyle", () => {
+  test("accepts every shipped style key", () => {
+    for (const style of Object.keys(VALID_REGEN_STYLES,)) {
+      expect(isValidRegenStyle(style,),).toBe(true,);
+    }
   });
 
-  test("each style maps to a non-empty instruction", () => {
-    for (const instruction of Object.values(VALID_REGEN_STYLES,)) {
-      expect(instruction.length,).toBeGreaterThan(0,);
-    }
+  test("rejects unknown and non-string values", () => {
+    expect(isValidRegenStyle("bogus",),).toBe(false,);
+    expect(isValidRegenStyle("",),).toBe(false,);
+    expect(isValidRegenStyle(null,),).toBe(false,);
+    expect(isValidRegenStyle(42,),).toBe(false,);
+    expect(isValidRegenStyle(undefined,),).toBe(false,);
   });
 });
 
-describe("isValidRegenStyle", () => {
-  test("accepts every defined style key", () => {
-    for (const key of Object.keys(VALID_REGEN_STYLES,)) {
-      expect(isValidRegenStyle(key,),).toBe(true,);
-    }
+describe("buildStylePrompt", () => {
+  test("null style yields no instruction", () => {
+    expect(buildStylePrompt(null,),).toBeNull();
   });
 
-  test("rejects unknown string styles", () => {
-    expect(isValidRegenStyle("louder",),).toBe(false,);
-    expect(isValidRegenStyle("",),).toBe(false,);
+  test("known styles yield their instruction text", () => {
+    expect(buildStylePrompt("darker",),).toBe("Rewrite with a darker, more intense tone.",);
+    const shorter: string = VALID_REGEN_STYLES.shorter ?? "";
+    expect(buildStylePrompt("shorter",),).toBe(shorter,);
   });
 
-  test("rejects non-string values", () => {
-    expect(isValidRegenStyle(null,),).toBe(false,);
-    expect(isValidRegenStyle(undefined,),).toBe(false,);
-    expect(isValidRegenStyle(42,),).toBe(false,);
-    expect(isValidRegenStyle({},),).toBe(false,);
+  test("unknown styles (unchecked casts) yield null instead of throwing", () => {
+    expect(buildStylePrompt("bogus" as RegenStyle,),).toBeNull();
+  });
+});
+
+describe("appendStylePrompt", () => {
+  const style = "Rewrite significantly shorter and more concise.";
+
+  test("appends to the first system message only", () => {
+    const messages = [
+      { role: "system", content: "Main system", },
+      { role: "user", content: "hello", },
+      { role: "system", content: "Auxiliary section", },
+    ];
+
+    const out = appendStylePrompt(messages, style,);
+    expect(out[0]?.content,).toBe(`Main system\n\n${style}`,);
+    expect(out[1],).toEqual({ role: "user", content: "hello", },);
+    expect(out[2]?.content,).toBe("Auxiliary section",);
+  });
+
+  test("prepends a system message when none exists", () => {
+    const out = appendStylePrompt([{ role: "user", content: "hello", },], style,);
+    expect(out,).toEqual([
+      { role: "system", content: style, },
+      { role: "user", content: "hello", },
+    ],);
+  });
+
+  test("empty prompt becomes a lone system message", () => {
+    const sysMsg: { role: "system"; content: string } = { role: "system", content: style, };
+    const none: Array<{ role: "system"; content: string }> = [];
+    expect(appendStylePrompt(none, style,),).toEqual([sysMsg,],);
+  });
+
+  test("input array and messages are never mutated", () => {
+    const messages = [{ role: "system", content: "Main system", },];
+    const out = appendStylePrompt(messages, style,);
+    expect(messages[0]?.content,).toBe("Main system",);
+    expect(out,).not.toBe(messages,);
+    expect(out[0],).not.toBe(messages[0],);
   });
 });

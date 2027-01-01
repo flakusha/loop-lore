@@ -167,12 +167,12 @@ export function initialFlowState(): IntimacyFlowState {
 
 /** Localized display name of a catalog action. */
 export function actionLabel(action: IntimacyActionView,): string {
-  return t(action.nameKey,);
+  return t(action.nameKey,); // i18n-dynamic-key
 }
 
 /** Localized description of a catalog action. */
 export function actionDescription(action: IntimacyActionView,): string {
-  return t(action.descriptionKey,);
+  return t(action.descriptionKey,); // i18n-dynamic-key
 }
 
 // ── Action catalog ─────────────────────────────────────────
@@ -285,12 +285,12 @@ export function findCatalogPosition(id: string,): IntimacyPositionOption | null 
 
 /** Localized display name of a catalog position. */
 export function positionLabel(position: IntimacyPositionOption,): string {
-  return t(position.nameKey,);
+  return t(position.nameKey,); // i18n-dynamic-key
 }
 
 /** Localized description of a catalog position. */
 export function positionDescription(position: IntimacyPositionOption,): string {
-  return t(position.descriptionKey,);
+  return t(position.descriptionKey,); // i18n-dynamic-key
 }
 
 /** Encode the position into the apply wire `context` field.

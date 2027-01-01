@@ -24,6 +24,8 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
+import { formatMessagesMarkdown, } from "../../../routes/chat-export/format";
+import type { MessageData, } from "../../../routes/chat-export/types";
 import { safeJsonStringify, } from "../../../utils";
 import { type FacadeRegistry, runFacadeOp, } from "../registry";
 import type { FacadeContext, } from "../types";
@@ -40,6 +42,62 @@ export interface McpServerDeps {
 function textContent(value: unknown,): { type: "text"; text: string } {
   const serialized = safeJsonStringify(value ?? null,);
   return { type: "text", text: serialized.ok ? serialized.value : "null", };
+}
+
+/** Explicit-format values that select the markdown text rendering. */
+function isMarkdownFormat(value: unknown,): boolean {
+  return value === "markdown" || value === "md";
+}
+
+function asMessageData(rows: unknown[],): MessageData[] | null {
+  const out: MessageData[] = [];
+
+  for (const row of rows) {
+    if (typeof row !== "object" || row === null) { return null; }
+    const rec = row as Record<string, unknown>;
+    if (typeof rec.content !== "string") { return null; }
+    out.push({
+      id: String(rec.id ?? "",),
+      content: rec.content,
+      role: String(rec.role ?? "",),
+      created_at: String(rec.created_at ?? "",),
+      display_name: typeof rec.display_name === "string" ? rec.display_name : null,
+      model_id: null,
+      token_count_total: null,
+    },);
+  }
+
+  return out;
+}
+
+/**
+ * Markdown text rendering for `format: "markdown"` tool calls (MCP has no
+ * Accept header — the explicit arg is the only signal). Message-shaped
+ * results reuse the export formatter body; a bare string passes through;
+ * everything else falls back to pretty JSON text (still a text block).
+ * @param value - the op result json
+ * @returns markdown (or JSON-fallback) text
+ */
+function markdownText(value: unknown,): string {
+  if (typeof value === "string") { return value; }
+
+  const rows = Array.isArray(value,)
+    ? value
+    : (typeof value === "object" && value !== null && Array.isArray((value as Record<string, unknown>).data,)
+      ? (value as Record<string, unknown>).data as unknown[]
+      : null);
+
+  if (rows !== null) {
+    const messages = asMessageData(rows,);
+    if (messages !== null) { return formatMessagesMarkdown(messages,); }
+  }
+
+  if (typeof value === "object" && value !== null && typeof (value as Record<string, unknown>).content === "string") {
+    return (value as Record<string, unknown>).content as string;
+  }
+
+  const serialized = safeJsonStringify(value ?? null, 2,);
+  return serialized.ok ? serialized.value : "null";
 }
 
 /**
@@ -68,7 +126,31 @@ export function buildMcpServer(deps: McpServerDeps,): Server {
           // any JSON object (each handler validates authoritatively).
           ? `${entry.description} (input: any JSON object)`
           : entry.description,
-        inputSchema: schema ?? { type: "object", additionalProperties: true, },
+        // Every tool advertises the transport-level `format` arg alongside
+        // its op schema (object schemas only; permissive ops already allow it).
+        inputSchema: schema !== undefined && schema.type === "object"
+          ? {
+            ...schema,
+            properties: {
+              ...(schema.properties ?? {}),
+              format: {
+                type: "string",
+                enum: ["markdown", "md",],
+                description: "Render the text content as markdown instead of JSON.",
+              },
+            },
+          }
+          : (schema ?? {
+            type: "object",
+            additionalProperties: true,
+            properties: {
+              format: {
+                type: "string",
+                enum: ["markdown", "md",],
+                description: "Render the text content as markdown instead of JSON.",
+              },
+            },
+          }),
         // Behaviour hints + output schema are OPTIONAL per the spec; an op
         // without them is emitted exactly as before.
         ...(op?.annotations === undefined ? {} : { annotations: op.annotations, }),
@@ -84,10 +166,19 @@ export function buildMcpServer(deps: McpServerDeps,): Server {
       throw new McpError(ErrorCode.InvalidParams, `unknown tool "${name}"`,);
     }
 
-    const result = await runFacadeOp(registry, ctx, name, args,);
+    // Explicit markdown parity: `format` is a transport arg, never an op
+    // arg — strip it before dispatch so strict op body schemas never see it.
+    const { format: formatArg, ...opArgs } = args as Record<string, unknown>;
+    const wantMarkdown = isMarkdownFormat(formatArg,);
+
+    const result = await runFacadeOp(registry, ctx, name, opArgs,);
 
     if (!result.ok) {
       return { content: [textContent(result.json,),], isError: true, };
+    }
+
+    if (wantMarkdown) {
+      return { content: [{ type: "text", text: markdownText(result.json,), },], };
     }
 
     // structuredContent is object-only per spec; arrays/primitives ride the

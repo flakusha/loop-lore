@@ -4,8 +4,8 @@
 import { Elysia, } from "elysia";
 import { type AdvantageMode, type DiceSides, rollDice, rollFromNotation, } from "../../rpg/dice.js";
 import { logDiceRoll, } from "../../rpg/service";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import { DiceAdvantageBody, DiceNotationBody, DiceRollBody, type HandlerOpts, } from "./types";
 
@@ -22,7 +22,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Dice: Roll ────────────────────────────────────────
       .post(
         `${prefix}/rpg/dice/roll`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {
@@ -60,15 +60,14 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(result,);
           } catch (error) {
-            log().error("Failed to roll dice", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to roll dice", error,);
           }
         },
         {
           body: DiceRollBody,
           response: {
-            200: SuccessResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Roll dice with crypto entropy",
@@ -79,7 +78,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/rpg/dice/notation`,
-        (ctx: any,) => {
+        (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {
@@ -91,15 +90,15 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(result,);
           } catch (error) {
-            log().error("Failed to roll from notation", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to roll from notation", error,);
           }
         },
         {
           body: DiceNotationBody,
           response: {
-            200: SuccessResponse,
+            400: ErrorResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Roll from dice notation",
@@ -110,7 +109,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/rpg/dice/advantage`,
-        (ctx: any,) => {
+        (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {
@@ -128,15 +127,14 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(result,);
           } catch (error) {
-            log().error("Failed to roll with advantage", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to roll with advantage", error,);
           }
         },
         {
           body: DiceAdvantageBody,
           response: {
-            200: SuccessResponse,
             401: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Roll d20 with advantage/disadvantage",

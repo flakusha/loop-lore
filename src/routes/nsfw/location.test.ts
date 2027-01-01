@@ -5,7 +5,8 @@
  * Route tests for src/routes/nsfw/location.ts — covers GET and PUT
  * /api/nsfw/location/:locationId.
  *
- * Edge classes: unauthenticated (401), NSFW disabled (403), default config
+ * Edge classes: unauthenticated (401), NSFW disabled (403), missing location
+ * (404), world-scoped read access (cross-world refusal), default config
  * auto-creation, config update persistence, and partial atmosphere/risks
  * merge semantics.
  */
@@ -125,6 +126,34 @@ describe("location routes — GET /api/nsfw/location/:locationId", () => {
     expect(row?.privacy_level,).toBe("private",);
   });
 
+  test("missing location → 404", async () => {
+    const userId = await seedUser("getmissing",);
+    const res = await makeApp(userId,).handle(
+      new Request("http://localhost/api/nsfw/location/loc-does-not-exist",),
+    );
+
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.error,).toBe("Location not found",);
+  });
+
+  test("location in another user's world → 404 (world access denied)", async () => {
+    const locationId = await seedLocation("getother",);
+    const strangerId = await seedUser("getotherstranger",);
+    const res = await makeApp(strangerId,).handle(
+      new Request(`http://localhost/api/nsfw/location/${locationId}`,),
+    );
+
+    expect(res.status,).toBe(404,);
+    const row = await db
+      .selectFrom("location_nsfw_config",)
+      .select("id",)
+      .where("location_id", "=", locationId,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
   test("NSFW disabled → 403", async () => {
     const userId = await seedUser("getdisabled",);
     const res = await makeApp(userId, makeConfig({ allowNsfw: false, },),).handle(
@@ -201,6 +230,27 @@ describe("location routes — PUT /api/nsfw/location/:locationId", () => {
     expect(atmosphere.romantic,).toBe(90,);
     // Untouched keys keep their defaults.
     expect(atmosphere.comfortable,).toBe(50,);
+  });
+
+  test("location in another user world -> 403, config not written", async () => {
+    const locationId = await seedLocation("putother",);
+    const strangerId = await seedUser("putotherstranger",);
+    const res = await makeApp(strangerId,).handle(
+      new Request(`http://localhost/api/nsfw/location/${locationId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ privacyLevel: "public", },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const row = await db
+      .selectFrom("location_nsfw_config",)
+      .select("privacy_level",)
+      .where("location_id", "=", locationId,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
   });
 
   test("NSFW disabled → 403", async () => {

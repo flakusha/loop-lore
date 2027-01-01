@@ -11,6 +11,7 @@
  *   GET  /api/v1/generation/status/:chatId — Check generation status
  *   GET  /api/v1/generation/stream/:chatId — HTMX SSE streaming
  *   GET  /api/v1/generation/active         — List active
+ *   GET  /api/v1/generation/active/me      — Count the caller's active jobs
  *   POST /api/v1/generation/retry          — Retry with step-from-point
  *   POST /api/v1/generation/continue       — Continue partial/cancelled message
  *   POST /api/v1/generation/regenerate     — Replace AI response
@@ -26,43 +27,31 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
+import { getClientIp, } from "../routes/auth/shared";
+import { requestAuth, } from "../routes/http-utils/handler-context";
+import { wantsMarkdown, } from "../routes/http-utils/markdown-negotiation";
 import { handleAmbientGeneration, } from "./audio-gen-route";
-import { handleAudioGeneration, } from "./audio-prompt-route";
+import { handleAudioGeneration, handleAudioVoices, } from "./audio-prompt-route";
+import { handleBlenderGeneration, } from "./blender-gen-route";
 import { handleImageCaption, } from "./caption-route";
+import { readBody, registerGenerationAdminRoutes, } from "./controller-admin";
 import { handleGenerate, } from "./generate-route";
 import {
-  handleBackupHashes,
-  handleBackupRestore,
   handleCancelGeneration,
   handleContinueGeneration,
   handleGenerationStatus,
   handleGenerationStream,
   handleListActiveGenerations,
-  handleQuotaOverride,
-  handleQuotaState,
+  handleOwnActiveCount,
   handleRegenerate,
   handleRetryGeneration,
-  handleTestConnection,
 } from "./generation-routes";
 import { handleImageGeneration, } from "./image-gen-route";
-import { handlePromptImprove, } from "./prompt-route";
+import { handleJobCancel, handleJobDefer, handleJobRetry, } from "./job-control";
+import { handleChatTrace, } from "./trace-route";
 import { handleVideoGeneration, handleVideoGenerationStatus, } from "./video-gen-route";
 
-// ── Helpers ──────────────────────────────────────────────────
-
-/**
- * Read the parsed JSON body already populated on the Elysia context.
- * Elysia's body inference pre-parses JSON whenever a handler references
- * `ctx.body` or any helper that does so, so re-parsing the raw request
- * stream would throw "Body already used". See
- * BUG-asset-link-share-json-routes-500-body-already-used-elysia-su
- * for the upstream precedent (asset-links fix 5a647564).
- * @param ctx
- * @param ctx.body
- */
-function readBody(ctx: { body: unknown },): unknown {
-  return ctx.body;
-}
+import { handleOpenScadGeneration, } from "./openscad-gen-route";
 
 // ── Plugin ───────────────────────────────────────────────────
 
@@ -79,49 +68,86 @@ export function generationRoutes(
 ): Elysia {
   const app = new Elysia({ name: "generation", },);
 
-  app.post(`${prefix}/generation/generate`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
+  app.post(`${prefix}/generation/generate`, async ({ request, server, ...rest },) => {
+    const auth = requestAuth(rest,);
+    // Peer address for the per-IP request-rate fallback (per-user key wins
+    // downstream) — sourced from the server, never from headers alone.
+    const peerIp = server?.requestIP(request,)?.address ?? null;
     return handleGenerate({
-      body: readBody(ctx,),
+      body: readBody(rest,),
       database,
       config,
-      userId: auth.userId,
+      userId: auth.userId ?? undefined,
       userRole: auth.userRole,
+      clientIp: getClientIp(request, config, peerIp,),
     },);
   },);
 
   app.post(`${prefix}/generation/cancel`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleCancelGeneration(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleCancelGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.get(`${prefix}/generation/status/:chatId`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleGenerationStatus(ctx.params.chatId, database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleGenerationStatus(ctx.params.chatId, database, auth.userId ?? undefined, auth.userRole,);
+  },);
+
+  app.get(`${prefix}/chats/:id/trace/:messageId`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleChatTrace(database, ctx.params.id, ctx.params.messageId, auth.userId, auth.userRole,);
+  }, {
+    detail: {
+      summary: "Inspect why a message was generated",
+      description:
+        "Reconstructs one bounded turn trace from persisted messages, generation attempts, layer trace metadata, and correlated aux telemetry. Owner or admin.chat only.",
+      tags: ["Generation", "Observability",],
+    },
   },);
 
   app.get(`${prefix}/generation/stream/:chatId`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleGenerationStream(ctx.params.chatId, ctx.request.headers, database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    // Explicit `?format=md`/`?format=markdown` (case-insensitive) wins;
+    // otherwise Accept negotiation selects markdown stream payloads.
+    const format = new URL(ctx.request.url,).searchParams.get("format",);
+    const markdown = wantsMarkdown(ctx.request, format,);
+    return handleGenerationStream(
+      ctx.params.chatId,
+      ctx.request.headers,
+      database,
+      auth.userId ?? undefined,
+      auth.userRole,
+      markdown,
+    );
   },);
 
   app.get(`${prefix}/generation/active`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleListActiveGenerations(database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleListActiveGenerations(database, auth.userId ?? undefined, auth.userRole,);
+  },);
+
+  app.get(`${prefix}/generation/active/me`, async (ctx,) => {
+    return handleOwnActiveCount({ ...ctx, ...requestAuth(ctx,), },);
+  }, {
+    detail: {
+      summary: "Count the caller's active generations",
+      description: "Returns { count } for the authenticated caller's own in-flight generations only.",
+      tags: ["Generation",],
+    },
   },);
 
   app.post(`${prefix}/generation/retry`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleRetryGeneration(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleRetryGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/continue`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleContinueGeneration(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleContinueGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/regenerate`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleRegenerate(readBody(ctx,), database, {
       userId: auth.userId ?? null,
       userRole: auth.userRole ?? null,
@@ -129,12 +155,12 @@ export function generationRoutes(
   },);
 
   app.post(`${prefix}/generation/image`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleImageGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/video`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleVideoGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   }, {
     // The summary and the tag are what the generated OpenAPI document
@@ -148,9 +174,32 @@ export function generationRoutes(
     },
   },);
 
+  app.post(`${prefix}/generation/blender`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleBlenderGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
+  }, {
+    detail: {
+      summary: "Submit a Blender mesh job",
+      description:
+        "Runs one headless Blender job on the selected backend (honkbox or local); on success the GLB is persisted as a model asset linked to the chat.",
+      tags: ["Generation",],
+    },
+  },);
+
+  app.post(`${prefix}/generation/openscad`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleOpenScadGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
+  }, {
+    detail: {
+      summary: "Submit an OpenSCAD parametric prop job",
+      description: "Validates a typed prop against honkbox OpenSCAD and stores the verified STL model asset.",
+      tags: ["Generation",],
+    },
+  },);
+
   app.get(`${prefix}/generation/video/status/:jobId`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleVideoGenerationStatus(ctx.params.jobId, database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleVideoGenerationStatus(ctx.params.jobId, database, auth.userId ?? undefined, auth.userRole,);
   }, {
     detail: {
       summary: "Poll a video generation job",
@@ -160,18 +209,67 @@ export function generationRoutes(
     },
   },);
 
+  app.post(`${prefix}/generation/jobs/:id/cancel`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleJobCancel(ctx.params.id, auth.userId ?? undefined,);
+  }, {
+    detail: {
+      summary: "Cancel an owned generation job",
+      description: "Cancels a pending video job and its live IVSS run handle. Foreign ids read as 404.",
+      tags: ["Generation",],
+    },
+  },);
+
+  app.post(`${prefix}/generation/jobs/:id/retry`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleJobRetry(ctx.params.id, auth.userId ?? undefined, {
+      database,
+      userRole: auth.userRole,
+      submit: handleVideoGeneration,
+    },);
+  }, {
+    detail: {
+      summary: "Retry an owned generation job",
+      description: "Resubmits a terminal video job with its original inputs. Repeated retries return the same job.",
+      tags: ["Generation",],
+    },
+  },);
+
+  app.post(`${prefix}/generation/jobs/:id/defer`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleJobDefer(ctx.params.id, auth.userId ?? undefined, readBody(ctx,), database,);
+  }, {
+    detail: {
+      summary: "Delay an owned generation job",
+      description: "Parks a pending video job until scheduledFor; the lazy pump resumes it on the next read/submit.",
+      tags: ["Generation",],
+    },
+  },);
+
   app.post(`${prefix}/generation/caption`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleImageCaption(readBody(ctx,), database, auth.userId, auth.userRole,);
+    const auth = requestAuth(ctx,);
+    return handleImageCaption(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
   app.post(`${prefix}/generation/audio/ambient`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleAmbientGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   },);
 
+  app.get(`${prefix}/generation/audio/voices`, async (ctx,) => {
+    const auth = requestAuth(ctx,);
+    return handleAudioVoices(auth.userId ?? undefined,);
+  }, {
+    detail: {
+      summary: "List advertised TTS voices",
+      description:
+        "Voice ids the chat picker may offer (empty when no TTS provider advertises any). Authenticated; fail-closed.",
+      tags: ["Generation",],
+    },
+  },);
+
   app.post(`${prefix}/generation/audio`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    const auth = requestAuth(ctx,);
     return handleAudioGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
   }, {
     detail: {
@@ -182,36 +280,7 @@ export function generationRoutes(
     },
   },);
 
-  app.post(`${prefix}/generation/prompt`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handlePromptImprove(readBody(ctx,), database, auth.userId, auth.userRole,);
-  },);
-
-  app.post(`${prefix}/generation/test-connection`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string };
-    return handleTestConnection(readBody(ctx,), config, auth.userId,);
-  },);
-
-  app.get(`${prefix}/generation/quota-state`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleQuotaState(database, auth.userId, auth.userRole,);
-  },);
-
-  app.post(`${prefix}/generation/quota/override`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleQuotaOverride(readBody(ctx,), database, auth.userId, auth.userRole,);
-  },);
-
-  app.get(`${prefix}/settings/backups/hashes`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    return handleBackupHashes(database, auth.userId, auth.userRole,);
-  },);
-
-  app.post(`${prefix}/settings/backups/:id/restore`, async (ctx,) => {
-    const auth = ctx as unknown as { userId?: string; userRole?: string | null };
-    const params = ctx.params as { id?: string };
-    return handleBackupRestore(readBody(ctx,), params.id ?? "", database, auth.userId, auth.userRole,);
-  },);
+  registerGenerationAdminRoutes(app, { database, config, prefix, },);
 
   return app;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test, } from "bun:test";
-import { isLoreVisibleTo, parseLoreScope, } from "./audience";
+import { isLoreVisibleTo, isValidUuid, parseLoreScope, } from "./audience";
 import type { ActorIdentity, LoreScope, } from "./audience";
 
 /** Dark-elf identity — the classic scenario. */
@@ -118,5 +118,22 @@ describe("isLoreVisibleTo — unknown subject", () => {
   test("future/unknown subjects are closed by default", () => {
     const scope = { subject: { kind: "hyperspace", }, } as unknown as LoreScope;
     expect(isLoreVisibleTo(entry(scope,), darkElf,),).toBeFalse();
+  });
+});
+
+describe("isValidUuid", () => {
+  test("accepts lowercase and uppercase hyphenated UUIDs", () => {
+    expect(isValidUuid("3f2504e0-4f89-41d3-9a0c-0305e82c3301",),).toBeTrue();
+    expect(isValidUuid("3F2504E0-4F89-41D3-9A0C-0305E82C3301",),).toBeTrue();
+  });
+
+  test("rejects non-UUID shapes", () => {
+    expect(isValidUuid("",),).toBeFalse();
+    expect(isValidUuid("3f2504e0-4f89-41d3-9a0c-0305e82c330",),).toBeFalse();
+    expect(isValidUuid("3f2504e04f8941d39a0c0305e82c3301",),).toBeFalse();
+    expect(isValidUuid("3f2504e0-4f89-41d3-9a0c-0305e82c330g",),).toBeFalse();
+    expect(isValidUuid(" 3f2504e0-4f89-41d3-9a0c-0305e82c3301",),).toBeFalse();
+    expect(isValidUuid("3f2504e0-4f89-41d3-9a0c-0305e82c3301\n",),).toBeFalse();
+    expect(isValidUuid("3f2504e0-4f89-41d3-9a0c-0305e82c33011",),).toBeFalse();
   });
 });

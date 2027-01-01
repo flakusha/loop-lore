@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { toDate, } from "../../../utils/date";
-import { localInputToIso, schedulingActions, } from "./scheduling";
+import { localInputToIso, REMINDER_OFFSET_MINUTES, schedulingActions, } from "./scheduling";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
 
@@ -26,10 +26,16 @@ interface Host {
   _scheduling: boolean;
   _scheduled: { id: string }[];
   _reminderFor: string | null;
+  _reminderOffsets: readonly number[];
+  // Sibling-popover state (mutual-exclusion contract).
+  _emojiPickerOpen: boolean;
+  _gifOpen: boolean;
   _reminders: { id: string }[];
   $dispatch?: (event: string, detail?: unknown,) => void;
   toggleSchedulePicker?: () => void;
   closeSchedulePicker?: () => void;
+  closeEmojiPicker?: () => void;
+  closeGifPicker?: () => void;
   scheduleDraft?: () => Promise<void>;
   loadScheduled?: () => Promise<void>;
   cancelScheduled?: (id: string,) => Promise<void>;
@@ -50,9 +56,20 @@ function buildHost(overrides?: Partial<Host>,): Host {
     _scheduled: [],
     _reminderFor: null,
     _reminders: [],
+    _emojiPickerOpen: false,
+    _gifOpen: false,
     ...schedulingActions,
     ...overrides,
   } as Host;
+
+  // Sibling closers mirror the bootstrap merge (chat/bootstrap.ts).
+  host.closeEmojiPicker = () => {
+    host._emojiPickerOpen = false;
+  };
+
+  host.closeGifPicker = () => {
+    host._gifOpen = false;
+  };
 
   host.$dispatch = (event, detail,) => {
     if (event === "show-toast") { host.toasts.push(detail as Toast,); }
@@ -60,6 +77,10 @@ function buildHost(overrides?: Partial<Host>,): Host {
 
   return host;
 }
+
+test("reminder ladder is single-sourced from REMINDER_OFFSET_MINUTES", () => {
+  expect(buildHost()._reminderOffsets,).toBe(REMINDER_OFFSET_MINUTES,);
+});
 
 /** Composer textarea the schedule action reads the draft from. */
 function withDraft(value: string,): void {
@@ -411,5 +432,25 @@ describeOrSkip("reminder ladder", () => {
     const h = buildHost();
     await h.cancelReminder!("r1",);
     expect(calls.length,).toBe(1,);
+  });
+},);
+
+describeOrSkip("scheduling sibling popover exclusion", () => {
+  test("opening the schedule picker closes the emoji and GIF pickers", () => {
+    const host = buildHost({ _emojiPickerOpen: true, _gifOpen: true, },);
+
+    host.toggleSchedulePicker!();
+    expect(host._scheduleOpen,).toBe(true,);
+    expect(host._emojiPickerOpen,).toBe(false,);
+    expect(host._gifOpen,).toBe(false,);
+  });
+
+  test("closing the schedule picker leaves sibling popovers untouched", () => {
+    const host = buildHost({ _scheduleOpen: true, _emojiPickerOpen: true, _gifOpen: true, },);
+
+    host.toggleSchedulePicker!();
+    expect(host._scheduleOpen,).toBe(false,);
+    expect(host._emojiPickerOpen,).toBe(true,);
+    expect(host._gifOpen,).toBe(true,);
   });
 },);

@@ -197,7 +197,7 @@ export function storyStateStreamRoutes(opts: { database: Kysely<DB> }, prefix = 
       },
       {
         params: t.Object({ worldId: Id, },),
-        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
         detail: {
           summary: "Story-state stream",
           description:

@@ -14,6 +14,7 @@
  * score exceeds 0.5 with advisories enabled, carries a drift advisory.
  */
 import type { Kysely, } from "kysely";
+import { ActorVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { jsonParseOr, } from "../../utils";
 import { wrapSection, } from "../xml-utils";
@@ -110,8 +111,9 @@ export function resolvePersonalityState(
 export async function composePersonalityBlock(
   db: Kysely<DB>,
   state: AssistantPersonalityState,
+  viewerActorId: string | null = null,
 ): Promise<string | null> {
-  const body = await resolveVoiceBody(db, state,);
+  const body = await resolveVoiceBody(db, state, viewerActorId,);
   if (!body) { return null; }
   const advisory = driftAdvisory(state,);
   return wrapSection("assistant_personality", advisory ? `${body}\n${advisory}` : body,);
@@ -126,6 +128,7 @@ export async function composePersonalityBlock(
 async function resolveVoiceBody(
   db: Kysely<DB>,
   state: AssistantPersonalityState,
+  viewerActorId: string | null,
 ): Promise<string | null> {
   const source = state.source;
   switch (source.kind) {
@@ -139,7 +142,7 @@ async function resolveVoiceBody(
     }
 
     case "character": {
-      return renderCharacter(db, source.actorId,);
+      return renderCharacter(db, source.actorId, viewerActorId,);
     }
   }
 }
@@ -165,14 +168,28 @@ function renderPreset(preset: PersonalityPreset,): string {
  * @param actorId - Character actor id
  * @returns The persona block, or null when the actor is missing or empty.
  */
-async function renderCharacter(db: Kysely<DB>, actorId: string,): Promise<string | null> {
+async function renderCharacter(
+  db: Kysely<DB>,
+  actorId: string,
+  viewerActorId: string | null,
+): Promise<string | null> {
   const actor = await db
     .selectFrom("actors",)
-    .select(["display_name", "description", "personality", "scenario",],)
+    .select(["display_name", "description", "personality", "scenario", "visibility", "owner_id", "user_id",],)
     .where("id", "=", actorId,)
     .executeTakeFirst();
 
   if (!actor) { return null; }
+  // Same visibility/ownership predicate as asset reads: public or owned via
+  // the actor owner_id/user_id links. No viewer means no private card.
+  if (
+    actor.visibility !== ActorVisibility.Public &&
+    (viewerActorId === null ||
+      (actor.owner_id !== viewerActorId && actor.user_id !== viewerActorId))
+  ) {
+    return null;
+  }
+
   const parts: string[] = ["Speak as this character, in their own voice.",];
   if (actor.display_name) { parts.push(`Name: ${actor.display_name}`,); }
   if (actor.description) { parts.push(`Description: ${actor.description}`,); }

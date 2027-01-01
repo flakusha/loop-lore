@@ -35,9 +35,9 @@ import {
   type BattleItemView,
   BattleStatus,
   type BattleWithRoster,
-  buildBattleSummary,
   endBattle,
   getActiveBattle,
+  getBattle,
   listUsableBattleItems,
   startBattle,
 } from "../../rpg/service/battles";
@@ -50,20 +50,22 @@ import {
   formatBattle,
   formatRosterNames,
   loadBattleEnvironment,
+  loadBattlePanelPayload,
   resolveBattleRoster,
   serializeBattle,
 } from "./battle-utils";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Battle unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.battle.noDatabase",);
   }
 
   const userId = ctx.userId;
   if (!userId) {
-    return { systemMessage: "**Battle unavailable:** missing user context.", handled: true, };
+    return sys("assistant.battle.noUser",);
   }
 
   const denial = await checkCommandMechanic(db, ctx.activeChat?.worldId, RpgMechanic.Combat,);
@@ -75,14 +77,10 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
   if (sub === "" || sub === "status") {
     const active = await getActiveBattle({ database: db, }, ctx.chatId,);
     if (!active) {
-      return {
-        systemMessage: "**Battle:** no active encounter in this chat. Use `/battle start` to begin one.",
-        handled: true,
-      };
+      return sys("assistant.battle.noEncounter",);
     }
 
-    return {
-      systemMessage: formatBattle(active,),
+    return sys(formatBattle(active,), {
       action: "battle-status",
       actionPayload: {
         battle: serializeBattle(
@@ -91,19 +89,14 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
           await loadBattleEnvironment(db, active.worldId,),
         ),
       },
-      handled: true,
-    };
+    },);
   }
 
   // ── start ──────────────────────────────────────────────
   if (sub === "start") {
     const roster = await resolveBattleRoster(db, ctx.chatId, userId,);
     if (roster.length === 0) {
-      return {
-        systemMessage:
-          "**Battle:** no combatants found — chat participants need `character_stats` to join. Join characters before starting a battle.",
-        handled: true,
-      };
+      return sys("assistant.battle.noCombatants",);
     }
 
     try {
@@ -117,9 +110,10 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
         combatants,
       },);
 
-      const names = formatRosterNames(battle.combatants,);
-      return {
-        systemMessage: `**Battle started!**\n\nCombatants: ${names}\n\n${formatBattle(battle,)}`,
+      return sys("assistant.battle.started", {
+        names: formatRosterNames(battle.combatants,),
+        panel: formatBattle(battle,),
+      }, {
         action: "battle-started",
         actionPayload: {
           battle: serializeBattle(
@@ -128,13 +122,9 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
             await loadBattleEnvironment(db, battle.worldId,),
           ),
         },
-        handled: true,
-      };
+      },);
     } catch (error) {
-      return {
-        systemMessage: `**Battle failed:** ${error instanceof Error ? error.message : "Unknown error"}`,
-        handled: true,
-      };
+      return sys("assistant.battle.failed", { error: error instanceof Error ? error.message : "Unknown error", },);
     }
   }
 
@@ -142,7 +132,7 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
   if (sub === "end") {
     const active = await getActiveBattle({ database: db, }, ctx.chatId,);
     if (!active) {
-      return { systemMessage: "**Battle:** no active encounter to end.", handled: true, };
+      return sys("assistant.battle.noEncounterToEnd",);
     }
 
     await endBattle({ database: db, }, active.id, BattleStatus.Abandoned,);
@@ -152,12 +142,19 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
       endedAt: new Date().toISOString(),
     };
 
-    // TODO(D4-B): LLM prose summary of battle.log. TODO(D4-C): expandable card + VN result overlay.
-    const summary = buildBattleSummary(abandoned, null,);
+    // D4-B: prose is additive and bounded; D4-C (VN result overlay) stays
+    // deferred. The deterministic card payload is authoritative.
+    const ended = (await getBattle({ database: db, }, active.id,)) ?? abandoned;
+    const panel = await loadBattlePanelPayload(db, ended, { config: ctx.config, userId, },);
+    const summaryLines = (panel.summary ?? { lines: [], }).lines;
+    const systemMessage = panel.summary?.prose
+      ? [...summaryLines, "", panel.summary.prose,].join("\n",)
+      : summaryLines.join("\n",);
+
     return {
-      systemMessage: summary.lines.join("\n",),
+      systemMessage,
       action: "battle-ended",
-      actionPayload: { battleId: active.id, },
+      actionPayload: { battleId: active.id, ...panel, },
       handled: true,
     };
   }
@@ -177,11 +174,7 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
     return handleBattleSocial(args.slice(1,), ctx,);
   }
 
-  return {
-    systemMessage:
-      "Usage: `/battle [start|status|align <target> <player|enemy>|use <item> [target]|social <action> <target>|end]`",
-    handled: true,
-  };
+  return sys("assistant.battle.usage",);
 }, { requiredRole: ChatParticipantRole.Owner, capabilities: ["write-world", "write-character",], },);
 
 /**
@@ -205,17 +198,13 @@ async function alignCombatant(
     !targetName ||
     (side !== CombatAlignment.Player && side !== CombatAlignment.Enemy)
   ) {
-    return { systemMessage: "Usage: `/battle align <target> <player|enemy>`", handled: true, };
+    return sys("assistant.battle.alignUsage",);
   }
 
   const roster = await resolveBattleRoster(db, chatId, userId,);
   const target = findCombatant(Array.from(roster, (r,) => r.combatant,), targetName,);
   if (!target) {
-    return {
-      systemMessage:
-        `**Battle:** target "${targetName}" not found among combatants. Align a character that has joined the chat.`,
-      handled: true,
-    };
+    return sys("assistant.battle.alignTargetNotFound", { target: targetName, },);
   }
 
   await db
@@ -224,10 +213,10 @@ async function alignCombatant(
     .where("actor_id", "=", target.id,)
     .execute();
 
-  return {
-    systemMessage: `**${target.name}** is now a **${side}** combatant. Run \`/battle start\` to rebuild the roster.`,
-    handled: true,
-  };
+  return sys("assistant.battle.aligned", {
+    name: target.name,
+    side: msg(side === CombatAlignment.Player ? "assistant.battle.sidePlayer" : "assistant.battle.sideEnemy",),
+  },);
 }
 
 /**

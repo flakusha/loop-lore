@@ -9,12 +9,15 @@
  * text, and listeners so structure and side effects are asserted on real
  * constructed trees.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { type FakeDom, type FakeEl, installVnFakeDom, makeAttachment, makeEl, } from "../../tests/vn-fake-dom";
 import type { VnCompositeStep, } from "../templates/template-engine";
 import { renderCurrentScene, type SceneNavigator, } from "./render-scene";
 import { state, } from "./state";
 import type { VnScene, } from "./types";
+
+// Serial: tests swap globalThis DOM/localStorage + shared render state per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 let dom: FakeDom;
 // bun:test has no DOM storage; the custom-template store needs a stub.

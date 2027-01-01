@@ -3,7 +3,7 @@
 
 # EPIC: Model Rankings History, Fit Scoring, News & Local Grading
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** High
 **Effort:** Large
 **Type:** Feature Epic
@@ -47,8 +47,8 @@ Decision record (research-only, gitignored scratchpad, not merged): `.tmp/resear
 | 1 | Storage foundation — `model_rankings` + `ranking_snapshots` migration (next free number **082**), `DOMAIN_MAP` registration, `messages.model_id` index, snapshot cron job | Not Started | TASK-model-rankings-storage-foundation |
 | 2 | llmfit shell-out fit service — `which llmfit` detection, `fit --json` per (hw fingerprint, model, ctx) cache, degrade to *no fit data*, never a guess | Not Started | TASK-llmfit-fit-service-via-shell-out |
 | 3 | Fit column on providers admin surface — extend `/admin/providers/:name/models` + rescan path, no new route | Not Started | TASK-fit-column-on-providers-admin-surface |
-| 4 | News ingestion — feed fan-in + news table + cron, weight-change confirmation via `/commits/main` | Not Started | TASK-model-news-ingestion-pipeline |
-| 5 | News admin tab — partial + Alpine module, read + acknowledge/dismiss triage; no downloader wiring in first slice | Not Started | TASK-model-news-admin-tab |
+| 4 | News ingestion — feed fan-in + news table + cron, weight-change confirmation via `/commits/main` | Done (`acf17ae2a`) | TASK-model-news-ingestion-pipeline |
+| 5 | News admin tab — partial + Alpine module, read + acknowledge/dismiss triage; no downloader wiring in first slice | Done (`7a69e792a`) | TASK-model-news-admin-tab |
 | 6 | Reaction-table prereqs — unique constraint + visibility filter fixes before anything scores the table | Not Started | TASK-reaction-table-prereqs-for-model-grading |
 | 7 | Reaction scorer — Beta-Binomial + periodic recompute + `unranked — N samples` UI state | Not Started | TASK-reaction-based-model-grading-scorer |
 
@@ -81,7 +81,7 @@ Decision record (research-only, gitignored scratchpad, not merged): `.tmp/resear
 
 - [ ] Fit verdict per (hw fingerprint, model, ctx) persists as a `model_rankings` row and renders on the providers admin surface with its confidence tier
 - [ ] Board rows (LMArena, LiveBench, LiveCodeBench, UGI, SWE-rebench, Hallucinations) ingest on schedule with `scope='global'`, `basis='imported'`, per-row licence noted; stale `imported` rows expire per policy
-- [ ] News tab renders the three feed families as a triage queue (acknowledge/dismiss); a weight change is confirmed via `/commits/main`, not by catalog churn
+- [x] News tab renders the feed families as a triage queue (acknowledge/dismiss); a weight change is confirmed via `/commits/main`, not by catalog churn — `src/models/news.ts`, `src/models/news-triage.ts`, `src/models/weight-confirm.ts`, `src/routes/admin/news.ts`, `src/frontend/alpine/admin-models/news.ts` (`acf17ae2a`, `7a69e792a`)
 - [ ] Local reaction grades publish only at G ≥ 30 with the `unranked — N samples` state below; reaction prereq defects fixed first
 - [ ] No user config file is written; no key-gated or ToS-forbidden source is ingested by default
 

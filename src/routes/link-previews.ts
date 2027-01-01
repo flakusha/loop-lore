@@ -8,16 +8,11 @@
  * generic (non-music) URL. Access-gated via checkChatAccess in the service.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { unfurlLinkPreview, } from "../chat/service";
-import type { DB, } from "../db/schema";
 import { ErrorResponse, } from "../validation/schemas";
 import { extractAuth, jsonResponse, requireUserId, } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 import { serviceErrorToResponse, } from "./messages/helpers";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 const tChatIdParams = t.Object({ id: t.String(), },);
 const tPreviewQuery = t.Object({ url: t.String({ maxLength: 2048, },), },);
@@ -49,7 +44,7 @@ export function linkPreviewRoutes(opts: HandlerOpts, prefix = "/api",) {
     {
       params: tChatIdParams,
       query: tPreviewQuery,
-      response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: t.Any(), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, 422: ErrorResponse, },
       detail: {
         summary: "Unfurl a generic link preview",
         description:

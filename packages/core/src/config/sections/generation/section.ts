@@ -4,6 +4,7 @@
 import type {
   GenerationConfig,
   GenerationFlowControl,
+  GenerationLimits,
   GenerationProvidersConfig,
   MattingConfig,
   ModelRoleAssignment,
@@ -17,12 +18,15 @@ export class GenerationSection implements GenerationConfig {
   };
   defaultProvider = GENERATION_DEFAULTS.defaultProvider;
   defaultModels: Record<string, string> = {};
+  autorouteScenario?: GenerationConfig["autorouteScenario"];
   modelRoles: Record<string, ModelRoleAssignment> = {};
   routing = GENERATION_DEFAULTS.routing;
   flowControl: GenerationFlowControl | undefined;
+  limits: GenerationLimits | undefined;
   autoStart: GenerationConfig["autoStart"];
   localModels: GenerationConfig["localModels"];
   matting: MattingConfig | undefined;
+  effortClassifier: GenerationConfig["effortClassifier"];
 
   /**
    * @param overrides

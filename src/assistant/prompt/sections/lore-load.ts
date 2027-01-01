@@ -18,6 +18,7 @@
  */
 import { safeJsonParse, } from "@/utils";
 import type { ExpressionBuilder, Kysely, } from "kysely";
+import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import type { DB, } from "../../../db/schema";
 import { resolveLifecycleConfig, } from "../../lore/lifecycle";
 import type { AssembleContext, } from "../types";
@@ -35,6 +36,14 @@ export interface LoadedLore {
   actorIdentity: Awaited<ReturnType<typeof resolveActorIdentity>>;
   /** Timeline events for reveal evaluation; empty when nothing needs them. */
   timelineEvents: TimelineEventScan;
+  /** Lorebook envelope scan-depth cap (`worlds.scan_depth`); null = uncapped. */
+  scanDepth: number | null;
+  /** Lorebook envelope token budget (`worlds.token_budget`); null = unset. */
+  tokenBudget: number | null;
+  /** World bible description (`worlds.description`); null when unset. */
+  worldDescription: string | null;
+  /** World bible lore (`worlds.lore`); null when unset. */
+  worldLore: string | null;
 }
 
 /**
@@ -42,19 +51,24 @@ export interface LoadedLore {
  * restricting rows to a world scope and the chat's timeline. The eb callback
  * uses `ExpressionBuilder<DB, "actor_lore_entries">` so the where-clause
  * expressions are checked against the table's column set.
- * @param db
- * @param actorId
- * @param worldId
- * @param timelineId Chat's timeline slug; non-NULL `timeline_id` rows outside
- *   it are excluded (NULL rows are timeline-universal).
+ * @param options
+ * @param options.db
+ * @param options.actorId
+ * @param options.worldId
+ * @param options.timelineId Chat's timeline slug; non-NULL `timeline_id` rows
+ *   outside it are excluded (NULL rows are timeline-universal).
  * @returns All enabled lore rows for the actor, world-scoped when given.
  */
-function actorLoreQuery(
-  db: Kysely<DB>,
-  actorId: string,
-  worldId: string | null,
-  timelineId: string,
-) {
+interface ActorLoreQueryOptions {
+  db: Kysely<DB>;
+  actorId: string;
+  worldId: string | null;
+  timelineId: string;
+  /** Candidate cap (`prompt.loreMaxCandidates`). */
+  limit: number;
+}
+
+function actorLoreQuery({ db, actorId, worldId, timelineId, limit, }: ActorLoreQueryOptions,) {
   return db
     .selectFrom("actor_lore_entries",)
     .select([
@@ -95,6 +109,10 @@ function actorLoreQuery(
       ],)
     )
     .orderBy("position", "asc",)
+    // Bounded candidate pool: the section only admits what fits the token
+    // budget, so loading every row of a huge lorebook is waste
+    // (CM-lore-unbounded-load). Lowest positions win ties, as before.
+    .limit(limit,)
     .execute();
 }
 
@@ -115,12 +133,19 @@ function actorLoreQuery(
  * @throws {Error}
  */
 export async function loadLore(
-  ctx: Pick<AssembleContext, "db" | "chat" | "actor">,
+  ctx: Pick<AssembleContext, "db" | "chat" | "actor" | "config">,
 ): Promise<LoadedLore> {
   const chat = ctx.chat;
   const timelineId = chat.timeline_id ?? DEFAULT_TIMELINE;
+  const maxCandidates = ctx.config?.prompt?.loreMaxCandidates ?? PROMPT_DEFAULTS.loreMaxCandidates;
   const results = await Promise.allSettled([
-    actorLoreQuery(ctx.db, ctx.actor.id, chat.world_id ?? null, timelineId,),
+    actorLoreQuery({
+      db: ctx.db,
+      actorId: ctx.actor.id,
+      worldId: chat.world_id ?? null,
+      timelineId,
+      limit: maxCandidates,
+    },),
     chat.world_id
       ? ctx.db
         .selectFrom("world_lore_entries",)
@@ -159,16 +184,29 @@ export async function loadLore(
           ],)
         )
         .orderBy("position", "asc",)
+        .limit(maxCandidates,)
         .execute()
       : Promise.resolve([] as LoreRow[],),
     resolveActorIdentity(ctx.db, ctx.actor.id, chat.world_id ?? null,),
     chat.world_id
       ? ctx.db
         .selectFrom("worlds",)
-        .select("rules",)
+        // rules: lifecycle config; scan_depth/token_budget: the imported
+        // lorebook envelope, honoured by the lore section as a cap/budget;
+        // description/lore: the world bible, admitted as a budgeted
+        // constant block by the lore section (gap 1.1).
+        .select(["rules", "scan_depth", "token_budget", "description", "lore",],)
         .where("id", "=", chat.world_id,)
         .executeTakeFirst()
-      : Promise.resolve(undefined as { rules: string | null } | undefined,),
+      : Promise.resolve(
+        undefined as {
+          rules: string | null;
+          scan_depth: number | null;
+          token_budget: number | null;
+          description: string | null;
+          lore: string | null;
+        } | undefined,
+      ),
   ],);
 
   const [actorR, worldR, identityR, worldRowR,] = results;
@@ -188,6 +226,10 @@ export async function loadLore(
   return {
     entries,
     lifecycleConfig: resolveLifecycleConfig(parsedRules,),
+    scanDepth: worldRowR.value?.scan_depth ?? null,
+    tokenBudget: worldRowR.value?.token_budget ?? null,
+    worldDescription: worldRowR.value?.description ?? null,
+    worldLore: worldRowR.value?.lore ?? null,
     actorIdentity: identityR.value,
     timelineEvents: await loadRevealTimelineEvents(
       ctx.db,

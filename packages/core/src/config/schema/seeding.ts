@@ -20,9 +20,10 @@
 // username. Environment-specific overrides (seeding.environments[<NODE_ENV>])
 // may replace the base users / seedData for a given environment.
 
-import type { UserRole, } from "@/db/enums-core/users";
-import type { ItemCategory, ItemRarity, } from "@/db/enums-story/items";
-import type { QuestCategory, QuestStatus, QuestType, } from "@/db/enums-story/quests";
+import type { UserRole, } from "../../../../../src/db/enums-core/users";
+import type { ItemCategory, ItemRarity, } from "../../../../../src/db/enums-story/items";
+import type { QuestCategory, QuestStatus, QuestType, } from "../../../../../src/db/enums-story/quests";
+import type { LorebookData, } from "../../characters/lorebook";
 
 /** */
 export interface SeedUserConfig {
@@ -80,6 +81,12 @@ export interface SeedWorld {
   items?: SeedItem[];
   /** Optional quests to seed inside the world. */
   quests?: SeedQuest[];
+  /**
+   * Optional lorebook (TASK-lorebook-template-seeding). Reuses the canonical
+   * `LorebookData` (src/characters/spec/lorebook); seeded into
+   * `world_lore_entries` on world creation only.
+   */
+  lorebook?: LorebookData;
 }
 
 /** A seeded chat linking seeded users as participants. */

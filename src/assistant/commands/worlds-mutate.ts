@@ -14,6 +14,7 @@
 
 import { WorldKind, WorldVisibility, } from "../../db/enums";
 import { requireWorldOwner, } from "../../routes/worlds/access";
+import { msg, sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 /** World fields `/world-update` accepts, keyed as the user writes them. */
@@ -48,7 +49,7 @@ export type ParseWorldUpdatesResult =
  * @returns ok with the allowed-field patch, or an error describing the first bad pair
  */
 export function parseWorldUpdates(input: string,): ParseWorldUpdatesResult {
-  const pairRe = /([a-zA-Z]+)\s*=\s*("([^"]*)"|'([^']*)'|(\S+))/g;
+  const pairRe = /([a-zA-Z]+)\s*=\s*([\u0022]([^\u0022]*)[\u0022]|[\u0027]([^\u0027]*)[\u0027]|(\S+))/g;
   const updates: WorldUpdatePatch = {};
   let matched = false;
 
@@ -66,7 +67,7 @@ export function parseWorldUpdates(input: string,): ParseWorldUpdatesResult {
         };
       }
 
-      // The route's `Name` schema accepts 1-255 characters and rejects the
+      // The `Name` schema of the route accepts 1-255 characters and rejects the
       // rest with 422 — a preview must not promise a change the API refuses.
       if (key === "name" && (value.length < 1 || value.length > 255)) {
         return {
@@ -110,25 +111,20 @@ export function parseWorldUpdates(input: string,): ParseWorldUpdatesResult {
 registerCommand("world-update", async (args, ctx,): Promise<CommandResult> => {
   const worldId = args[0];
   if (!worldId) {
-    return {
-      systemMessage: 'Usage: /world-update <world-id> name="New name" description="…"',
-      handled: true,
-    };
+    return sys("assistant.worldUpdate.usage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Worlds unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.worlds.noDatabase",); }
 
   const denied = await requireWorldOwner(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `World ${worldId} not found or not owned by you.`, handled: true, };
+    return sys("assistant.entityGuard.worldDenied", { id: worldId, },);
   }
 
   const parsed = parseWorldUpdates(args.slice(1,).join(" ",),);
   if (!parsed.ok) {
-    return { systemMessage: `**World update rejected:** ${parsed.error}`, handled: true, };
+    return sys("assistant.worldUpdate.rejected", { error: parsed.error, },);
   }
 
   const world = await db
@@ -138,36 +134,35 @@ registerCommand("world-update", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!world) {
-    return { systemMessage: `World ${worldId} not found or not owned by you.`, handled: true, };
+    return sys("assistant.entityGuard.worldDenied", { id: worldId, },);
   }
 
   const changes = Object.entries(parsed.updates,)
     .map(([field, value,],) => `- **${field}** → ${value}`)
     .join("\n",);
 
-  return {
-    systemMessage:
-      `**Update preview** — **${world.name}** [${worldId}] will change:\n\n${changes}\n\nConfirm in the dialog to apply.`,
-    action: "world-update",
-    actionPayload: { worldId, updates: parsed.updates, },
-    handled: true,
-  };
+  return sys(
+    msg("assistant.worldUpdate.preview", {
+      name: world.name,
+      id: worldId,
+      changes,
+    },),
+    { action: "world-update", actionPayload: { worldId, updates: parsed.updates, }, },
+  );
 }, { requiredRole: "member", capabilities: ["write-world", "cross-user",], },);
 
 registerCommand("world-delete", async (args, ctx,): Promise<CommandResult> => {
   const worldId = args[0];
   if (!worldId) {
-    return { systemMessage: "Usage: /world-delete <world-id>", handled: true, };
+    return sys("assistant.worldDelete.usage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Worlds unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.worlds.noDatabase",); }
 
   const denied = await requireWorldOwner(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `World ${worldId} not found or not owned by you.`, handled: true, };
+    return sys("assistant.entityGuard.worldDenied", { id: worldId, },);
   }
 
   const world = await db
@@ -177,7 +172,7 @@ registerCommand("world-delete", async (args, ctx,): Promise<CommandResult> => {
     .executeTakeFirst();
 
   if (!world) {
-    return { systemMessage: `World ${worldId} not found or not owned by you.`, handled: true, };
+    return sys("assistant.entityGuard.worldDenied", { id: worldId, },);
   }
 
   const count = async (table: "locations" | "world_lore_entries" | "quests" | "items",): Promise<number> =>
@@ -195,15 +190,14 @@ registerCommand("world-delete", async (args, ctx,): Promise<CommandResult> => {
     .map(([kind, n,],) => `- ${n} ${kind}`)
     .join("\n",);
 
-  return {
-    systemMessage: [
-      `**Delete preview** — **${world.name}** [${worldId}] will be removed permanently.`,
-      cascadeNote ? `**Cascade:**\n${cascadeNote}` : "No locations, lore, quests, or items are attached.",
-      "Chats bound to this world or its locations stay, but lose their world/location binding.",
-      "Confirm in the dialog to delete.",
-    ].join("\n\n",),
-    action: "world-delete",
-    actionPayload: { worldId, cascade, },
-    handled: true,
-  };
+  return sys(
+    msg("assistant.worldDelete.preview", {
+      name: world.name,
+      id: worldId,
+      cascade: cascadeNote
+        ? msg("assistant.worldDelete.cascade", { list: cascadeNote, },)
+        : msg("assistant.worldDelete.cascadeNone",),
+    },),
+    { action: "world-delete", actionPayload: { worldId, cascade, }, },
+  );
 }, { requiredRole: "member", capabilities: ["delete-world", "irreversible", "destructive", "cross-user",], },);

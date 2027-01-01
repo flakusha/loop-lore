@@ -3,6 +3,7 @@
 
 /** Blog follows + RAG-source methods (split from index.ts per 250L size guard). */
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import {
   follow as followDispatch,
   getFollowers as getFollowersDispatch,
@@ -18,7 +19,7 @@ export class BlogFollowsService {
   /**
    * @param db
    */
-  constructor(protected readonly db: Kysely<any>,) {}
+  constructor(protected readonly db: Kysely<DB>,) {}
 
   // ── Follows ──────────────────────────────────
   /**

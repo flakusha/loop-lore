@@ -12,9 +12,13 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { initAgeGate, } from "../../age-gate/controller";
 import type { Config, } from "../../config/schema";
+import { createConfigSchema, } from "../../config/schema-class";
+import { AgeGateMode, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { uid, } from "../../utils";
 import { proactiveMessagingRoutes, } from "./index";
@@ -590,5 +594,70 @@ describe("proactive messaging — CRUD/check/record endpoints", () => {
       const body = (await res.json()) as { error: string };
       expect(body.error,).toBe("Actor not found",);
     }
+  });
+
+  test("POST /send: age gate denies unpassed user with 403 and allows passed adult past gate", async () => {
+    const app = createApp(db, userId,);
+    const chat = await makeChat();
+    const makeReq = () =>
+      new Request(`http://localhost${R}/send?chatId=${chat}&actorId=${actorId}`, {
+        method: "POST",
+      },);
+
+    initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
+    try {
+      const denied = await app.handle(makeReq(),);
+      expect(denied.status,).toBe(403,);
+      const deniedBody = await denied.json() as { error: string };
+      expect(deniedBody.error,).toBe("Age gate not passed",);
+
+      await db.updateTable("users",)
+        .set({ birth_date: "2000-01-01", age_gate_accepted_at: "2024-06-01T12:00:00.000Z", },)
+        .where("id", "=", userId,)
+        .execute();
+
+      // Adult passes the age gate and reaches checkShouldMessage (409 when not enabled/due).
+      const passed = await app.handle(makeReq(),);
+      expect(passed.status,).toBe(409,);
+    } finally {
+      initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+    }
+  });
+
+  test("POST /send: NSFW consent gate denies missing consent with 403 and allows after consent", async () => {
+    const nsfwConfig = createConfigSchema().defaults as Config;
+    nsfwConfig.nsfw.allowNsfw = true;
+    nsfwConfig.nsfw.consentRequired = true;
+    const app = new Elysia({ name: "test-proactive-nsfw", },)
+      .derive(() => ({ userId, userRole: "solo", }))
+      .use(proactiveMessagingRoutes({ database: db, config: nsfwConfig, },),) as unknown as Elysia;
+
+    const chat = await makeChat();
+    await db.updateTable("users",)
+      .set({ birth_date: "1990-01-01", age_gate_accepted_at: "2024-01-01T00:00:00.000Z", },)
+      .where("id", "=", userId,)
+      .execute();
+
+    await db.updateTable("actors",)
+      .set({ content_rating: "nsfw_mild", },)
+      .where("id", "=", actorId,)
+      .execute();
+
+    const makeReq = () =>
+      new Request(`http://localhost${R}/send?chatId=${chat}&actorId=${actorId}`, {
+        method: "POST",
+      },);
+
+    const denied = await app.handle(makeReq(),);
+    expect(denied.status,).toBe(403,);
+    const deniedBody = await denied.json() as { code?: string; error?: string };
+    expect(deniedBody.code,).toBe("consent_required",);
+    expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
+
+    await recordNsfwConsent({ database: db, chatId: chat, userId, action: "given", },);
+
+    // After consent, passes the NSFW gate and reaches checkShouldMessage (409 when not enabled/due).
+    const passed = await app.handle(makeReq(),);
+    expect(passed.status,).toBe(409,);
   });
 });

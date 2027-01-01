@@ -17,18 +17,25 @@
   data-testid="chat-list-panel"
 >
   <div class="chat-list-header">
-    <span class="nav-section-title">Chats</span>
+    <span class="nav-section-title" x-text="t('chats.title')"></span>
     <div class="nav-section-actions">
       <input
         class="form-input chat-list-search"
         type="search"
-        placeholder="Filter…"
-        aria-label="Filter chats"
+        :placeholder="t('chats.filterPlaceholder')"
+        aria-label='{{{t("tooltips.filterChats")}}}'
         x-model="_chatFilter"
         @input="searchChats(_chatFilter)"
         style="width: 140px; font-size: 12px; height: 26px"
       />
-      <button class="btn-icon" @click="$store.ui.showChatList = false" title="Close" aria-label="Close">&times;</button>
+      <button
+        class="btn-icon"
+        @click="$store.ui.showChatList = false"
+        title='{{{t("tooltips.close")}}}'
+        aria-label='{{{t("tooltips.close")}}}'
+      >
+        &times;
+      </button>
     </div>
   </div>
   <!-- Batch action bar -->
@@ -40,15 +47,26 @@
   >
     <span
       style="font-size: 12px; color: var(--text-secondary)"
-      x-text="`${selectedChats.length} selected`"
+      x-text="selectedChats.length + ' ' + t('chats.bulkSelected')"
     ></span>
-    <button class="btn-xs" @click="batchArchive()" title="Archive selected">📦 Archive</button>
-    <button class="btn-xs" @click="batchDelete()" title="Delete selected" style="color: var(--accent-red)">
-      🗑 Delete
+    <button class="btn-xs" @click="batchArchive()" title='{{{t("tooltips.archiveSelected")}}}'>
+      📦 {{{t("common.archive")}}}
     </button>
-    <button class="btn-xs" @click="batchExport()" title="Export selected">📥 Export</button>
-    <button class="btn-xs" @click="batchExportRenpy()" title="Export selected to Ren'Py">🎬 Ren'Py</button>
-    <button class="btn-xs" @click="selectedChats = []" title="Clear selection">✕ Clear</button>
+    <button
+      class="btn-xs"
+      @click="batchDelete()"
+      title='{{{t("tooltips.deleteSelected")}}}'
+      style="color: var(--accent-red)"
+    >
+      🗑 {{{t("common.delete")}}}
+    </button>
+    <button class="btn-xs" @click="batchExport()" title='{{{t("tooltips.exportSelected")}}}'>
+      📥 {{{t("common.export")}}}
+    </button>
+    <button class="btn-xs" @click="batchExportRenpy()" title='{{{t("chats.exportRenpy")}}}'>🎬 Ren'Py</button>
+    <button class="btn-xs" @click="selectedChats = []" title='{{{t("tooltips.clearSelection")}}}'>
+      ✕ {{{t("common.clear")}}}
+    </button>
   </div>
   <!-- Filters bar (server-side GET /api/v1/chats params) -->
   <div
@@ -60,43 +78,43 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatType"
       @change="applyChatFilters()"
-      aria-label="Filter by type"
+      aria-label='{{{t("chats.filterByType")}}}'
     >
-      <option value="all">All types</option>
-      <option value="direct">Direct</option>
-      <option value="group">Group</option>
+      <option value="all" x-text="t('chats.allTypes')"></option>
+      <option value="direct" x-text="t('chats.direct')"></option>
+      <option value="group" x-text="t('chats.group')"></option>
     </select>
     <select
       class="form-input"
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatStatus"
       @change="applyChatFilters()"
-      aria-label="Filter by status"
+      aria-label='{{{t("chats.filterByStatus")}}}'
     >
-      <option value="all">All status</option>
-      <option value="active">Active</option>
-      <option value="archived">Archived</option>
+      <option value="all" x-text="t('chats.allStatus')"></option>
+      <option value="active" x-text="t('chats.statusActive')"></option>
+      <option value="archived" x-text="t('chats.statusArchived')"></option>
     </select>
     <select
       class="form-input"
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatSort"
       @change="applyChatFilters()"
-      aria-label="Sort chats"
+      aria-label='{{{t("chats.sortChats")}}}'
     >
-      <option value="recent">Recent</option>
-      <option value="name">Name</option>
-      <option value="unread">Unread</option>
-      <option value="pinned-first">Pinned first</option>
+      <option value="recent" x-text="t('chats.sortRecent')"></option>
+      <option value="name" x-text="t('chats.sortName')"></option>
+      <option value="unread" x-text="t('chats.sortUnread')"></option>
+      <option value="pinned-first" x-text="t('chats.sortPinnedFirst')"></option>
     </select>
     <select
       class="form-input"
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       x-model="_chatWorld"
       @change="applyChatFilters()"
-      aria-label="Filter by world"
+      :aria-label="t('chats.filterByWorld')"
     >
-      <option value="">All worlds</option>
+      <option value="" x-text="t('chats.allWorlds')"></option>
       <template x-for="w in _worlds" :key="w.id">
         <option :value="w.id" x-text="w.name"></option>
       </template>
@@ -106,20 +124,20 @@
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       type="number"
       min="0"
-      placeholder="Min msgs"
+      :placeholder="t('chats.minMsgs')"
       x-model="_chatMinMessages"
       @change="applyChatFilters()"
-      aria-label="Minimum message count"
+      :aria-label="t('chats.minMessages')"
     />
     <input
       class="form-input"
       style="font-size: 12px; height: 26px; flex: 1; min-width: 0"
       type="number"
       min="0"
-      placeholder="Max msgs"
+      :placeholder="t('chats.maxMsgs')"
       x-model="_chatMaxMessages"
       @change="applyChatFilters()"
-      aria-label="Maximum message count"
+      :aria-label="t('chats.maxMessages')"
     />
     <input
       class="form-input"
@@ -127,7 +145,7 @@
       type="date"
       x-model="_chatUpdatedSince"
       @change="applyChatFilters()"
-      aria-label="Updated since"
+      :aria-label="t('chats.updatedSince')"
     />
   </div>
   <!-- Active filters as removable chips (TASK-chat-room-filters) -->
@@ -141,7 +159,7 @@
       <button
         class="btn-xs chat-filter-chip"
         @click="clearChatFilter(chip.key)"
-        :aria-label="'Remove filter ' + chip.label"
+        :aria-label="t('chats.removeFilter', { label: chip.label })"
         :data-testid="'chat-filter-chip-' + chip.key"
         style="display: inline-flex; align-items: center; gap: 4px"
       >
@@ -153,13 +171,13 @@
       @click="clearAllChatFilters()"
       data-testid="chat-filters-clear-all"
       style="color: var(--text-secondary)"
+      x-text="t('common.clearAll')"
     >
-      Clear all
     </button>
   </div>
   <div id="chat-list">
     <template x-if="chats.length === 0 && _searchResults.length === 0">
-      <div class="nav-item" style="color: var(--text-tertiary); font-size: 13px">No chats yet</div>
+      <div class="nav-item" style="color: var(--text-tertiary); font-size: 13px" x-text="t('chats.noChatsYet')"></div>
     </template>
     <!-- Server-side search results -->
     <template x-if="_searchResults.length > 0">
@@ -167,8 +185,8 @@
         <div
           class="nav-item"
           style="color: var(--text-secondary); font-size: 11px; padding: var(--space-2) var(--space-3)"
+          x-text="t('chats.searchResults', { count: _searchResults.length })"
         >
-          Search results (<span x-text="_searchResults.length"></span>)
         </div>
         <template x-for="result in _searchResults" :key="result.chatId">
           <div class="nav-item-row">
@@ -188,8 +206,8 @@
             <span class="nav-item-actions">
               <button
                 class="btn-icon btn-xs"
-                title="Rename"
-                aria-label="Rename"
+                :title="t('chats.rename')"
+                :aria-label="t('chats.rename')"
                 @click.prevent="renameChat(result.chatId)"
               >
                 ✏️
@@ -205,7 +223,12 @@
         class="chat-world-tree"
         style="border-bottom: 1px solid var(--border-default); padding-bottom: var(--space-2)"
       >
-        <div class="nav-section-title" style="padding: var(--space-2) var(--space-3) 0">World channels</div>
+        <div
+          class="nav-section-title"
+          style="padding: var(--space-2) var(--space-3) 0"
+          x-text="t('chats.worldChannels')"
+        >
+        </div>
         <template x-for="world in _worlds" :key="world.id">
           <div class="world-node">
             <a
@@ -241,7 +264,12 @@
                   </div>
                 </template>
                 <template x-if="worldChatGroups(world.id).length === 0">
-                  <div class="nav-item" style="color: var(--text-tertiary); font-size: 13px">No channels yet</div>
+                  <div
+                    class="nav-item"
+                    style="color: var(--text-tertiary); font-size: 13px"
+                    x-text="t('chats.noChannelsYet')"
+                  >
+                  </div>
                 </template>
               </div>
             </template>
@@ -255,13 +283,17 @@
         type="text"
         class="form-input"
         x-model="worldJoinCode"
-        placeholder="World invite code"
+        :placeholder="t('chats.worldInviteCode')"
         style="font-size: 12px; padding: var(--space-1) var(--space-2); flex: 1; min-width: 0"
         @keydown.enter="joinWorldByCode()"
         data-testid="world-join-code"
       />
-      <button class="btn btn-ghost" @click="joinWorldByCode()" style="font-size: 12px; white-space: nowrap">
-        Join
+      <button
+        class="btn btn-ghost"
+        @click="joinWorldByCode()"
+        style="font-size: 12px; white-space: nowrap"
+        x-text="t('chats.join')"
+      >
       </button>
     </div>
     <!-- Join a chat via invite code -->
@@ -270,13 +302,17 @@
         type="text"
         class="form-input"
         x-model="_chatJoinCode"
-        placeholder="Chat invite code"
+        :placeholder="t('chats.chatInviteCode')"
         style="font-size: 12px; padding: var(--space-1) var(--space-2); flex: 1; min-width: 0"
         @keydown.enter="joinChatByCode()"
         data-testid="chat-join-code"
       />
-      <button class="btn btn-ghost" @click="joinChatByCode()" style="font-size: 12px; white-space: nowrap">
-        Join
+      <button
+        class="btn btn-ghost"
+        @click="joinChatByCode()"
+        style="font-size: 12px; white-space: nowrap"
+        x-text="t('chats.join')"
+      >
       </button>
     </div>
     <!-- Client-side filtered list -->
@@ -289,7 +325,7 @@
               :checked="selectedChats.includes(chat.id)"
               @change="toggleChatSelection(chat.id)"
               style="margin: 0 0 0 var(--space-2); flex-shrink: 0"
-              aria-label="Select chat"
+              :aria-label="t('chats.selectChatItem')"
             />
             <a
               class="nav-item"
@@ -303,8 +339,8 @@
             <span class="nav-item-actions">
               <button
                 class="btn-icon btn-xs"
-                :title="chat.isPinned === 'pinned' ? 'Unpin' : 'Pin'"
-                :aria-label="chat.isPinned === 'pinned' ? 'Unpin' : 'Pin'"
+                :title="chat.isPinned === 'pinned' ? t('chats.unpin') : t('chats.pin')"
+                :aria-label="chat.isPinned === 'pinned' ? t('chats.unpin') : t('chats.pin')"
                 @click.prevent="toggleChatPin(chat.id)"
                 :style="chat.isPinned === 'pinned' ? 'color:var(--accent-yellow)' : ''"
                 x-text="chat.isPinned === 'pinned' ? '★' : '☆'"
@@ -319,13 +355,18 @@
               >
                 ↩
               </button>
-              <button class="btn-icon btn-xs" title="Rename" aria-label="Rename" @click.prevent="renameChat(chat.id)">
+              <button
+                class="btn-icon btn-xs"
+                :title="t('chats.rename')"
+                :aria-label="t('chats.rename')"
+                @click.prevent="renameChat(chat.id)"
+              >
                 ✏️
               </button>
               <button
                 class="btn-icon btn-xs"
-                title="Delete"
-                aria-label="Delete"
+                :title="t('tooltips.delete')"
+                :aria-label="t('tooltips.delete')"
                 @click.prevent="deleteChat(chat.id, $event)"
               >
                 🗑
@@ -346,15 +387,15 @@
       hx-swap="innerHTML"
       hx-push-url="true"
     >
-      + New Chat
+      {{{t("chats.newChat")}}}
     </a>
     <template x-if="_joinableChats.length > 0">
       <div style="margin-top: var(--space-3)">
         <div
           class="nav-item"
           style="color: var(--text-secondary); font-size: 11px; padding: var(--space-1) var(--space-2)"
+          x-text="t('chats.discover')"
         >
-          Discover
         </div>
         <template x-for="room in _joinableChats" :key="room.chatId">
           <div class="nav-item-row" style="padding: var(--space-1) 0">
@@ -368,15 +409,15 @@
               <span
                 class="badge"
                 style="font-size: 10px; color: var(--text-tertiary)"
-                x-text="room.participantCount + ' participants'"
+                x-text="t('chats.participantCount', { count: room.participantCount })"
               ></span>
             </a>
             <button
               class="btn btn-xs btn-primary"
               @click.prevent="joinChat(room.chatId)"
               style="margin-left: var(--space-2); flex-shrink: 0"
+              x-text="t('chats.join')"
             >
-              Join
             </button>
           </div>
         </template>

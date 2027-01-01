@@ -4,12 +4,19 @@ import type { GmConfig, } from "../types";
 import {
   buildActorModels,
   buildGmConfig,
+  DEFAULT_AVATAR_BUBBLE_GAP,
   type GmSettingsFields,
+  MAX_AVATAR_BUBBLE_GAP,
+  parseAvatarBubbleGap,
   readGmSettings,
   setStoryPaused,
 } from "./gm-config";
 import {
+  buildChatPin,
+  chatPinTosBlocked,
   GM_CONFIG_PRESENTATION_KEYS,
+  isChatPinRestricted,
+  isChatPinTosNoticeVisible,
   presentationGmConfig,
 } from "./gm-config-presentation";
 import {
@@ -34,11 +41,14 @@ const fullFields = {
   dialogueBoxOpacity: 0.9,
   portraitSize: 50,
   splitRatio: 55,
+  avatarBubbleGap: 20,
   gmType: "hybrid",
   gmHumanActorId: "actor-7",
   gmEscalationThreshold: 0.8,
   gmModel: "glm-5",
   gmProvider: "zai",
+  chatPinProvider: "pin-prov",
+  chatPinModel: "pin-model",
   gmTemperature: 0.3,
   gmMaxTokens: 4096,
   assistantTemperature: 1.2,
@@ -47,8 +57,31 @@ const fullFields = {
   responseLengthCustom: 777,
   outputStylePreset: "noir",
   outputStyleIntensity: 0.9,
+  outputStylePov: "",
+  outputStyleVerbosity: "",
   carriageEnabled: true,
 } as const;
+
+describe("parseAvatarBubbleGap", () => {
+  test("defaults when missing", () => {
+    expect(parseAvatarBubbleGap(undefined,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap(null,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap("",),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+  });
+
+  test("defaults when invalid", () => {
+    expect(parseAvatarBubbleGap("abc",),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap(Number.NaN,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap(Number.POSITIVE_INFINITY,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+  });
+
+  test("clamps to 0..32 and rounds", () => {
+    expect(parseAvatarBubbleGap(-5,),).toBe(0,);
+    expect(parseAvatarBubbleGap(40,),).toBe(MAX_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap("8",),).toBe(8,);
+    expect(parseAvatarBubbleGap(7.6,),).toBe(8,);
+  });
+});
 
 describe("readGmSettings", () => {
   test("returns safe defaults for an empty config", () => {
@@ -66,11 +99,14 @@ describe("readGmSettings", () => {
       dialogueBoxOpacity: 0.75,
       portraitSize: 35,
       splitRatio: 40,
+      avatarBubbleGap: 12,
       gmType: "llm",
       gmHumanActorId: "",
       gmEscalationThreshold: 0.5,
       gmModel: "",
       gmProvider: "",
+      chatPinProvider: "",
+      chatPinModel: "",
       gmTemperature: 0.7,
       gmMaxTokens: 2000,
       assistantTemperature: null,
@@ -79,6 +115,8 @@ describe("readGmSettings", () => {
       responseLengthCustom: 1000,
       outputStylePreset: "",
       outputStyleIntensity: 0.5,
+      outputStylePov: "",
+      outputStyleVerbosity: "",
       carriageEnabled: false,
     },);
   });
@@ -105,6 +143,7 @@ describe("readGmSettings", () => {
       vnDialogueBoxOpacity: 0.5,
       vnPortraitSize: 25,
       vnSplitRatio: 60,
+      vnAvatarBubbleGap: 18,
       type: "human",
       humanGM: { actorId: "a9", notifications: true, },
       escalationThreshold: 0.2,
@@ -112,7 +151,7 @@ describe("readGmSettings", () => {
       assistantTuning: { temperature: 1.5, maxTokens: 1500, },
       responseLengthPreset: "short",
       responseLengthCustom: 42,
-      outputStyle: { preset: "noir", intensity: 1, },
+      outputStyle: { preset: "noir", intensity: 1, pov: "first", verbosity: "terse", },
       carriageEnabled: true,
     } as GmConfig;
 
@@ -120,6 +159,7 @@ describe("readGmSettings", () => {
     expect(fields.assistantRole,).toBe("helper",);
     expect(fields.vnLayout,).toBe("below",);
     expect(fields.gmType,).toBe("human",);
+    expect(fields.avatarBubbleGap,).toBe(18,);
     expect(fields.gmHumanActorId,).toBe("a9",);
     expect(fields.gmModel,).toBe("m",);
     expect(fields.assistantTemperature,).toBe(1.5,);
@@ -127,6 +167,8 @@ describe("readGmSettings", () => {
     expect(fields.responseLengthPreset,).toBe("short",);
     expect(fields.outputStylePreset,).toBe("noir",);
     expect(fields.outputStyleIntensity,).toBe(1,);
+    expect(fields.outputStylePov,).toBe("first",);
+    expect(fields.outputStyleVerbosity,).toBe("terse",);
     expect(fields.carriageEnabled,).toBe(true,);
   });
 });
@@ -154,6 +196,17 @@ describe("buildGmConfig", () => {
     expect(out.outputStyle,).toEqual({ preset: "noir", intensity: 0.9, },);
     expect(out.carriageEnabled,).toBe(true,);
     expect(out.assistantTuning,).toEqual({ temperature: 1.2, maxTokens: 3000, },);
+  });
+
+  test("omits output-style pov and verbosity valves (persisted through gm-guidance route)", () => {
+    const fields: GmSettingsFields = {
+      ...fullFields,
+      outputStylePov: "first",
+      outputStyleVerbosity: "lush",
+    };
+
+    const out = buildGmConfig({}, fields, {},);
+    expect(out.outputStyle,).toEqual({ preset: "noir", intensity: 0.9, },);
   });
 
   test("llm-only config prunes human GM, escalation and custom length", () => {
@@ -201,6 +254,110 @@ describe("buildGmConfig", () => {
     expect(out.actorModels,).toEqual({ keep: { model: "m", provider: "", }, },);
     const none = buildGmConfig({}, fields, { blank: { model: "", provider: "p", }, },);
     expect("actorModels" in none,).toBe(false,);
+  });
+});
+
+describe("chat pin", () => {
+  test("load populates pin fields from top-level gm_config provider/model", () => {
+    const fields = readGmSettings({ provider: "pin-prov", model: "pin-model", },);
+    expect(fields.chatPinProvider,).toBe("pin-prov",);
+    expect(fields.chatPinModel,).toBe("pin-model",);
+    // Distinct from the GM llmConfig provider/model.
+    expect(fields.gmProvider,).toBe("",);
+    expect(fields.gmModel,).toBe("",);
+  });
+
+  test("buildChatPin trims a set pin", () => {
+    expect(buildChatPin({ chatPinProvider: "  prov-x  ", chatPinModel: " model-y ", },),).toEqual({
+      provider: "prov-x",
+      model: "model-y",
+    },);
+  });
+
+  test("buildChatPin clears to nulls when blank (Auto)", () => {
+    expect(buildChatPin({ chatPinProvider: "", chatPinModel: "   ", },),).toEqual({
+      provider: null,
+      model: null,
+    },);
+  });
+
+  test("buildGmConfig writes the trimmed pin into the blob and it round-trips", () => {
+    const existing = { provider: "old-p", model: "old-m", modelId: "old-id", } as unknown as GmConfig;
+    const fields = { ...fullFields, chatPinProvider: "  prov-x  ", chatPinModel: " model-y ", };
+    const out = buildGmConfig(existing, fields, {},);
+    expect(out.provider,).toBe("prov-x",);
+    expect(out.model,).toBe("model-y",);
+    expect("modelId" in out,).toBe(false,);
+    const roundTripped = readGmSettings(out as unknown as GmConfig,);
+    expect(roundTripped.chatPinProvider,).toBe("prov-x",);
+    expect(roundTripped.chatPinModel,).toBe("model-y",);
+  });
+
+  test("buildGmConfig prunes provider/model/modelId from the blob when cleared", () => {
+    const existing = { provider: "old-p", model: "old-m", modelId: "old-id", } as unknown as GmConfig;
+    const fields = { ...fullFields, chatPinProvider: "  ", chatPinModel: "", };
+    const out = buildGmConfig(existing, fields, {},);
+    expect("provider" in out,).toBe(false,);
+    expect("model" in out,).toBe(false,);
+    expect("modelId" in out,).toBe(false,);
+  });
+
+  test("provider/model survive the presentation round trip (online-safe keys)", () => {
+    const out = presentationGmConfig({ provider: "pin-prov", model: "pin-model", },);
+    expect(out,).toEqual({ provider: "pin-prov", model: "pin-model", },);
+  });
+});
+
+describe("chat pin ToS click-through", () => {
+  test("restricted flavor pin warns and blocks save until acknowledged", () => {
+    expect(isChatPinRestricted("codex",),).toBe(true,);
+    expect(isChatPinRestricted(" cursor ",),).toBe(true,);
+    expect(chatPinTosBlocked("codex", false,),).toBe(true,);
+    expect(chatPinTosBlocked("codex", true,),).toBe(false,);
+  });
+
+  test("unrestricted, blank, and unknown instance pins never warn or block", () => {
+    expect(isChatPinRestricted("omp",),).toBe(false,);
+    expect(isChatPinRestricted("",),).toBe(false,);
+    expect(isChatPinRestricted("   ",),).toBe(false,);
+    expect(isChatPinRestricted("my-instance",),).toBe(false,);
+    expect(chatPinTosBlocked("omp", false,),).toBe(false,);
+    expect(chatPinTosBlocked("", false,),).toBe(false,);
+  });
+
+  test("server verdict warns for profile-named pins and overrides flavor defaults", () => {
+    expect(isChatPinRestricted("codex-sub", "coding-plan-restricted",),).toBe(true,);
+    expect(chatPinTosBlocked("codex-sub", false, "coding-plan-restricted",),).toBe(true,);
+    expect(chatPinTosBlocked("codex-sub", true, "coding-plan-restricted",),).toBe(false,);
+    expect(isChatPinRestricted("codex", "unrestricted-api",),).toBe(false,);
+    expect(isChatPinRestricted("codex", null,),).toBe(true,);
+  });
+
+  test("a denied use blocks even with the click-through and the stored ack", () => {
+    const uses = [
+      { use: "chat", verdict: "denied", acknowledged: true, },
+      { use: "agentic-tool-use", verdict: "allowed", acknowledged: false, },
+    ];
+
+    expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", uses,),).toBe(true,);
+    expect(chatPinTosBlocked("pin-prov", true, "coding-plan-restricted", uses,),).toBe(true,);
+  });
+
+  test("an acknowledged unknown use warns but proceeds; allowed-only rows do not warn", () => {
+    const acked = [{ use: "chat", verdict: "unknown", acknowledged: true, },];
+    expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", acked,),).toBe(false,);
+    expect(chatPinTosBlocked("pin-prov", false, "coding-plan-restricted", acked,),).toBe(false,);
+    expect(isChatPinTosNoticeVisible("pin-prov", "coding-plan-restricted", acked,),).toBe(true,);
+
+    const allowed = [{ use: "chat", verdict: "allowed", acknowledged: false, },];
+    expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", allowed,),).toBe(false,);
+    expect(isChatPinTosNoticeVisible("pin-prov", "coding-plan-restricted", allowed,),).toBe(false,);
+  });
+
+  test("an unacknowledged unknown use blocks until the click-through", () => {
+    const uses = [{ use: "roleplay", verdict: "unknown", acknowledged: false, },];
+    expect(chatPinTosBlocked("pin-prov", false, "coding-plan-restricted", uses,),).toBe(true,);
+    expect(chatPinTosBlocked("pin-prov", true, "coding-plan-restricted", uses,),).toBe(false,);
   });
 });
 

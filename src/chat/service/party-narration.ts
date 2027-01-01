@@ -7,7 +7,7 @@
  * Best-effort narrator-voiced timeline messages for party join/leave events.
  */
 import type { Kysely, } from "kysely";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import { assertChatKeyAvailable, encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
 import {
   ContentEncoding,
   MessageContentFormat,
@@ -57,6 +57,7 @@ export async function injectPartyNarration(
     const narrationId = crypto.randomUUID();
     let storedContent = text;
     let storedKeyId: string | null = null;
+    await assertChatKeyAvailable(database, chatId,);
     if (isEncryptionEnabled()) {
       const smk = getSmk()!;
       const enc = await encryptMessageContent({
@@ -80,6 +81,7 @@ export async function injectPartyNarration(
         role: MessageRole.System,
         content: storedContent,
         key_id: storedKeyId,
+        content_plaintext: text,
         content_type: MessageContentType.Narration,
         content_format: MessageContentFormat.Markdown,
         content_encoding: ContentEncoding.Identity,
@@ -88,13 +90,14 @@ export async function injectPartyNarration(
       },)
       .execute();
 
-    // The row carries no plaintext mirror: index blind tokens for the token
-    // tier (no-op unless ENABLE_TOKEN_INDEXING=1; best-effort like the insert).
+    // The mirror above feeds FTS5; blind tokens are only a fallback for rows
+    // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
     await indexMessageSearchTokens(database, {
       messageId: narrationId,
       chatId,
       plaintext: text,
       keyId: storedKeyId,
+      plaintextMirror: text,
     },);
   } catch {
     /* non-fatal — party mutation already applied */

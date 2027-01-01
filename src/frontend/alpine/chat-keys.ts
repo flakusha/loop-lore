@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { browserImportKey, } from "../browser";
 import { log as rootLog, } from "./logger";
 
@@ -41,7 +42,11 @@ export const chatKeys = {
         return;
       }
 
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as Record<string, any>;
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this._chatKey = await browserImportKey(data.rawKey,);
       this._keyId = data.keyId;
       this._encryptionEnabled = true;

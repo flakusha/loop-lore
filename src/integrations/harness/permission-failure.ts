@@ -11,6 +11,7 @@
 /** The queue's failure codes - the runtime values a failure carries. */
 export const PERMISSION_FAILURE = {
   unknownRequest: "unknown_request",
+  notOwner: "not_owner",
   noConnection: "no_connection",
   askGone: "ask_gone",
   refused: "refused",

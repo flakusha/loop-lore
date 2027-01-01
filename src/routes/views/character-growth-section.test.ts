@@ -14,7 +14,8 @@ import { growthSection, type GrowthSectionValues, } from "./character-growth-sec
 import { escapeHtml, } from "./escape-html";
 
 function escapeAttr(str: string,): string {
-  return escapeHtml(str,).replaceAll("'", "&#39;",);
+  // The canonical helper (Bun.escapeHTML) already encodes the apostrophe.
+  return escapeHtml(str,);
 }
 
 const BASE: GrowthSectionValues = {
@@ -72,14 +73,14 @@ describe("growthSection", () => {
     );
 
     // JSON-encoded seed: double-quoted, newline escaped, markup entity-encoded.
-    expect(html,).toContain("initialArcDescription: &quot;hero&#39;s fall\\nand rise &lt;b&gt;bold&lt;/b&gt;&quot;",);
+    expect(html,).toContain("initialArcDescription: &quot;hero&#x27;s fall\\nand rise &lt;b&gt;bold&lt;/b&gt;&quot;",);
     expect(html,).not.toContain("'hero",);
   });
 
   test("escapes the character id for quoted attributes", () => {
     const html = growthSection({ ...BASE, characterId: "evil'); alert(1); ('", }, escapeAttr,);
 
-    expect(html,).toContain("evil&#39;); alert(1); (&#39;",);
+    expect(html,).toContain("evil&#x27;); alert(1); (&#x27;",);
     expect(html,).not.toContain("evil'); alert(1); ('",);
   });
 });

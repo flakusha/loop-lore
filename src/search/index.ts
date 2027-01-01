@@ -35,11 +35,11 @@ export {
   reindexLoreTokens,
 } from "./lore-token-store";
 export type { AssetHit, } from "./providers/assets";
-export { ASSET_FUZZY_CANDIDATE_CAP, createAssetProviders, } from "./providers/assets";
+export { ASSET_FUZZY_CANDIDATE_CAP, countAssetMatches, createAssetProviders, } from "./providers/assets";
 export type { MemoryHit, MemoryProviderOptions, } from "./providers/memories";
 export { createMemoryProviders, } from "./providers/memories";
 export type { MessageHit, MessageProviderOptions, } from "./providers/messages";
-export { createMessageProviders, } from "./providers/messages";
+export { countMessageKeywordMatches, createMessageProviders, } from "./providers/messages";
 export { bm25ToScore, fuzzyScore, reciprocalRankFusion, RRF_K, } from "./rank";
 export type { ServiceOptions, ServiceProviders, UnifiedSearchService, } from "./service";
 export { createUnifiedSearchService, } from "./service";

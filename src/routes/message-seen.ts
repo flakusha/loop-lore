@@ -14,17 +14,13 @@
 // DELETE /api/messages/:id/seen     — remove actor's seen record
 
 import { Elysia, t, } from "elysia";
-import { type Kysely, sql, } from "kysely";
-import type { DB, } from "../db/schema";
+import { sql, } from "kysely";
 import { requireActorFromSession, } from "../middleware/scope-by-user";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { ErrorResponse, } from "../validation/schemas";
 import { resolveActorAccess, resolvePrimaryActorId, } from "./actor-access";
 import { extractAuth, jsonResponse, notFoundResponse, requireUserId, } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 import { resolveMessageAccess, seenAtFor, } from "./message-seen-helpers";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 /**
  * List grouped viewers for a message — seen/unseen + who is processing.
@@ -51,7 +47,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET /api/messages/:id/seen — grouped viewers
       .get(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -86,10 +82,16 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           response: {
             200: t.Array(
-              t.Object({ actorId: t.String(), state: t.String(), seenAt: t.String(), count: t.Number(), },),
+              t.Object({
+                actorId: t.String(),
+                state: t.String(),
+                seenAt: t.Union([t.String(), t.Null(),],),
+                count: t.Number(),
+              },),
             ),
             401: ErrorResponse,
             404: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Get grouped seen-state viewers for a message",
@@ -102,7 +104,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // POST /api/messages/:id/seen — record or clear seen for actor
       .post(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -172,10 +174,11 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           body: t.Object({ state: t.Optional(seenStateSchema,), },),
           response: {
-            200: SuccessResponse,
+            200: t.Any(),
             401: ErrorResponse,
             400: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Record or clear seen-state for an actor on a message",
@@ -188,7 +191,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // DELETE /api/messages/:id/seen — remove actor's seen record
       .delete(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           // Resolve the session actor via the dedicated helper. On success
           // `actor.userId` is the validated session user; on failure the
           // helper returns the same 401 Response that `requireUserId`
@@ -227,10 +230,11 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
           params: t.Object({ id: t.String(), },),
           query: t.Object({ actorId: t.String(), },),
           response: {
-            200: SuccessResponse,
+            200: t.Object({ ok: t.Boolean(), },),
             401: ErrorResponse,
             400: ErrorResponse,
             403: ErrorResponse,
+            422: ErrorResponse,
           },
           detail: {
             summary: "Remove actor's seen record from a message",

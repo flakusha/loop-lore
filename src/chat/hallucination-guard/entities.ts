@@ -23,8 +23,18 @@ export function extractProperNouns(text: string,): ExtractedEntity[] {
   let match;
 
   while ((match = properNounRe.exec(text,)) !== null) {
-    const name = match[1]!;
-    if (seen.has(name,) || COMMON_WORDS.has(name,)) { continue; }
+    const words = match[1]!.split(/\s+/,);
+    // Strip a sentence-initial common word ("However Elena" -> "Elena",
+    // "The Blacksmith" -> "Blacksmith") so a sentence-starter does not fuse
+    // onto the following proper noun. Mid-sentence names that legitimately
+    // begin with a common word ("The Red Keep", "Will Turner") stay intact.
+    const before = text.slice(0, match.index,);
+    if (/(?:^|[.!?])["')\]]*\s*$/.test(before,)) {
+      while (words.length > 1 && COMMON_WORDS.has(words[0]!,)) { words.shift(); }
+    }
+
+    const name = words.join(" ",);
+    if (!name || COMMON_WORDS.has(name,) || seen.has(name,)) { continue; }
     seen.add(name,);
 
     // Simple heuristic classification

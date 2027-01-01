@@ -6,14 +6,13 @@ import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { jsonResponse, requireUserId, } from "../http-utils";
-import type { AnalyticsCtx, } from "./types";
 
 /** Cap the comparison table; ordered by tokens desc so the top consumers win. */
 const CHARACTER_LIMIT = 50;
 
 // GET /api/analytics/characters — per-character rollup for the caller's own
 // characters, derived from assistant messages in the caller's chats.
-export async function charactersHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promise<Response> {
+export async function charactersHandler(db: Kysely<DB>, ctx: unknown,): Promise<Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
 

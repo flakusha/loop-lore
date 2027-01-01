@@ -32,8 +32,11 @@ import {
   BranchMergeInitiateBody,
   BranchMergeParams,
   BranchMergePreviewBody,
+  ErrorResponse,
+  SuccessResponse,
 } from "../../validation/schemas";
 import {
+  extractAuth,
   HttpStatus,
   type HttpStatusCode,
   jsonCreated,
@@ -71,12 +74,13 @@ function mergeRoute<P extends { id: string }, R extends object,>(
   envelope: (payload: R,) => Response = (payload,) => jsonCreated({ data: payload, },),
 ) {
   return async (ctx: { params: unknown; body?: unknown; [key: string]: unknown },) => {
-    const userId = requireUserId(ctx as never,);
+    const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
     const result = await run(ctx.params as P, userId, ctx,);
-    if ("code" in result) {
-      const error = result as unknown as MergeError;
-      return jsonError(error.message, mergeStatusFor(error.code,), error.code as never,);
+    if ("code" in result && "message" in result) {
+      const code = (result as { code: MergeError["code"] }).code;
+      const message = (result as { message: string }).message;
+      return jsonError(message, mergeStatusFor(code,), code as never,);
     }
 
     return envelope(result,);
@@ -95,21 +99,57 @@ export function branchMergeRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(`${prefix}/chats/:id/branch-merges`, handleInitiate(database, config,), {
       params: ChatIdParams.params,
       body: BranchMergeInitiateBody,
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Initiate a conversation content merge", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branch-merges/:mergeId/preview`, handlePreview(database, config,), {
       params: BranchMergeParams,
       body: BranchMergePreviewBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Build a merge preview", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branch-merges/:mergeId/confirm`, handleConfirm(database, config,), {
       params: BranchMergeParams,
       body: BranchMergeConfirmBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Confirm a merge and materialise the result", tags: ["Chats",], },
     },)
     .post(`${prefix}/chats/:id/branch-merges/:mergeId/continue`, handleContinue(database, config,), {
       params: BranchMergeParams,
       body: BranchMergeContinueBody,
+      response: {
+        201: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+        502: ErrorResponse,
+      },
       detail: { summary: "Continue from a confirmed merge", tags: ["Chats",], },
     },);
 }
@@ -131,7 +171,7 @@ function handleInitiate(database: Kysely<DB>, config: Config,) {
         params: {
           chatId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           mode: body.mode,
           sourceTips: body.sourceTips,
           idempotencyKey: body.idempotencyKey,
@@ -154,7 +194,7 @@ function handlePreview(database: Kysely<DB>, config: Config,) {
           chatId,
           mergeId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           regenerate: body.regenerate,
           styleHint: body.styleHint,
         },
@@ -183,7 +223,7 @@ function handleConfirm(database: Kysely<DB>, config: Config,) {
           chatId,
           mergeId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           content: body.content,
           conflictChoices: body.conflictChoices,
           branchName: body.branchName,
@@ -208,11 +248,12 @@ function handleContinue(database: Kysely<DB>, config: Config,) {
           chatId,
           mergeId,
           actorId,
-          userRole: null,
+          userRole: extractAuth(ctx,).userRole,
           prompt: body.prompt,
           responderId: actorId,
         },
         request: (ctx as { request: Request }).request,
+        requestId: "requestId" in ctx && typeof ctx.requestId === "string" ? ctx.requestId : undefined,
       },);
     },
   );

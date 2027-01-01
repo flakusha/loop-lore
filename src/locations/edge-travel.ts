@@ -13,6 +13,7 @@ import {
 } from "../worlds/karma-tiers";
 import { EDGE_MODE_SET, type EdgeCost, LocationEdgeError, parseEdgeCost, sqlStamp, } from "./edge-core";
 import { freeJumpOnCooldown, latchDiscovered, recordHop, } from "./edge-discovery";
+import { assertReachableHop, } from "./hop-validation";
 
 /** Accepted mode strings for the travel body. */
 const TRAVEL_MODES = EDGE_MODE_SET;
@@ -76,27 +77,6 @@ export class EdgeTravelService {
     }
 
     return first.id;
-  }
-
-  /**
-   * True when both edge endpoints carry the actor's discovery latch.
-   * @param worldId world
-   * @param fromId origin location
-   * @param toId destination location
-   * @param actorId traveling actor
-   * @returns {Promise<boolean>} whether both endpoints are latched
-   */
-  async bothDiscovered(worldId: string, fromId: string, toId: string, actorId: string,): Promise<boolean> {
-    const rows = await this.database
-      .selectFrom("location_discovery",)
-      .select("location_id",)
-      .where("world_id", "=", worldId,)
-      .where("actor_id", "=", actorId,)
-      .where("discovered", "=", 1,)
-      .where("location_id", "in", [fromId, toId,],)
-      .execute();
-
-    return rows.length === 2;
   }
 
   /**
@@ -196,24 +176,17 @@ export class EdgeTravelService {
 
     const typedMode = mode as LocationEdgeModeType;
 
-    const edge = await this.database
-      .selectFrom("location_edges",)
-      .selectAll()
-      .where("from_id", "=", fromId,)
-      .where("to_id", "=", toId,)
-      .where("mode", "=", typedMode,)
-      .where("world_id", "=", worldId,)
-      .executeTakeFirst();
+    const edge = await assertReachableHop(this.database, {
+      worldId,
+      fromId,
+      toId,
+      actorId,
+      mode: typedMode,
+      bypassDiscovery,
+    },);
 
     if (!edge) {
       throw new LocationEdgeError("not-found", "No such edge for the requested travel",);
-    }
-
-    if (edge.requires_discovery === 1 && !bypassDiscovery) {
-      const open = await this.bothDiscovered(worldId, fromId, toId, actorId,);
-      if (!open) {
-        throw new LocationEdgeError("not-yet-discovered", "not-yet-discovered",);
-      }
     }
 
     let goldCharged: number | null = null;

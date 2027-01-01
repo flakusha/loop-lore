@@ -7,7 +7,12 @@
  * triple into reusable helpers.
  */
 import { describe, expect, test, } from "bun:test";
-import { withOwnerAuth, withUserAuth, } from "./auth-narrowing";
+import {
+  requirePermissionUserId,
+  withOwnerAuth,
+  withPermissionAuth,
+  withUserAuth,
+} from "./auth-narrowing";
 
 describe("withUserAuth", () => {
   test("calls fn with userId from ctx", async () => {
@@ -88,5 +93,73 @@ describe("withOwnerAuth", () => {
     );
 
     expect(seen,).toEqual(["u-42",],);
+  });
+});
+
+describe("requirePermissionUserId", () => {
+  test("returns 401 Response when ctx has no userId", () => {
+    const result = requirePermissionUserId({}, "admin.settings",);
+
+    expect(result,).toBeInstanceOf(Response,);
+    expect((result as Response).status,).toBe(401,);
+  });
+
+  test("returns 403 Response when role lacks the permission", () => {
+    const result = requirePermissionUserId(
+      { userId: "u-1", userRole: "viewer", },
+      "admin.settings",
+    );
+
+    expect(result,).toBeInstanceOf(Response,);
+    expect((result as Response).status,).toBe(403,);
+  });
+
+  test("returns the userId when role holds the permission", () => {
+    const result = requirePermissionUserId(
+      { userId: "u-1", userRole: "admin", },
+      "admin.settings",
+    );
+
+    expect(result,).toBe("u-1",);
+  });
+});
+
+describe("withPermissionAuth", () => {
+  test("returns 401 without invoking fn when ctx has no userId", () => {
+    let fnCalled = false;
+    const result = withPermissionAuth({}, "admin.settings", () => {
+      fnCalled = true;
+      return "should-not-run";
+    },);
+
+    expect(fnCalled,).toBe(false,);
+    expect(result,).toBeInstanceOf(Response,);
+    expect((result as Response).status,).toBe(401,);
+  });
+
+  test("returns 403 without invoking fn when role lacks the permission", () => {
+    let fnCalled = false;
+    const result = withPermissionAuth(
+      { userId: "u-1", userRole: "viewer", },
+      "admin.settings",
+      () => {
+        fnCalled = true;
+        return "should-not-run";
+      },
+    );
+
+    expect(fnCalled,).toBe(false,);
+    expect(result,).toBeInstanceOf(Response,);
+    expect((result as Response).status,).toBe(403,);
+  });
+
+  test("calls fn with the resolved userId when the permission is held", () => {
+    const result = withPermissionAuth(
+      { userId: "u-7", userRole: "admin", },
+      "admin.settings",
+      (uid,) => `ok ${uid}`,
+    );
+
+    expect(result,).toBe("ok u-7",);
   });
 });

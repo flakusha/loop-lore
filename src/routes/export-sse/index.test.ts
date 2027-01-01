@@ -9,8 +9,10 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { createTestDb, } from "../../test-utils/create-test-db";
+import { createJobJournal, getJobJournal, INTERRUPTED_BY_RESTART, setJobJournal, } from "../../services/job-journal";
+import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import { exportSseRoutes, } from "./index";
+import { restoreExportJob, } from "./job-recovery";
 
 let db: Kysely<DB>;
 
@@ -52,5 +54,62 @@ describe("exportSseRoutes barrel", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+});
+
+// ── Restart proof: export status polls back as failed ─────────
+
+describe("GET /api/export/status/:jobId after a restart", () => {
+  test("a journaled in-flight export polls as failed after boot restore", async () => {
+    const fixture = await createTestDb();
+    const jobId = `ex-route-${crypto.randomUUID()}`;
+    setJobJournal(createJobJournal(fixture.db,),);
+    try {
+      const record = {
+        id: jobId,
+        userId: "user-restart-export",
+        status: "processing",
+        progress: 3,
+        total: 10,
+        currentStep: "Exporting chats...",
+        createdAt: new Date().toISOString(),
+      };
+
+      // Journal the in-flight job the way the live store does — the job is
+      // NOT in this process's Map (post-restart state).
+      getJobJournal()!.put({
+        id: record.id,
+        kind: "export_sse",
+        ownerId: record.userId,
+        status: record.status,
+        payload: record,
+      },);
+
+      await getJobJournal()!.flush();
+      const app = makeApp(record.userId,);
+
+      // Old behaviour: before the restore the poll 404s.
+      const before = await app.handle(new Request(`http://localhost/api/export/status/${jobId}`,),);
+      expect(before.status,).toBe(404,);
+
+      restoreExportJob(record,);
+
+      const res = await app.handle(new Request(`http://localhost/api/export/status/${jobId}`,),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        status: string;
+        error?: string;
+        createdAt: string;
+        completedAt?: string;
+      };
+
+      expect(body.status,).toBe("failed",);
+      expect(body.error,).toBe(INTERRUPTED_BY_RESTART,);
+      expect(Number.isNaN(Date.parse(body.createdAt,),),).toBe(false,);
+      expect(Number.isNaN(Date.parse(body.completedAt ?? "",),),).toBe(false,);
+    } finally {
+      setJobJournal(undefined,);
+      await destroyTestDb(fixture,);
+    }
   });
 });

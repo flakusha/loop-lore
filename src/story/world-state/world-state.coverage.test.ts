@@ -108,7 +108,7 @@ describe("WorldStateService seeding", () => {
 
 describe("WorldStateService lookups", () => {
   test("snapshot records a world state row and returns its id", async () => {
-    const id = await svc.snapshot("world-1",);
+    const id = await svc.snapshot({ worldId: "world-1", },);
 
     expect(id,).toBeTruthy();
     const row = await db

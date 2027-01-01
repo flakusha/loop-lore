@@ -13,6 +13,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
+import type { ListWindowOpts, } from "../../shared/rpg-service-utils";
 import {
   createAchievement as createAchievementDispatch,
   deleteAchievement as deleteAchievementDispatch,
@@ -78,13 +79,15 @@ export class AchievementsService {
    * List all achievements
    * @param category
    * @param includeSecret
+   * @param opts - Optional limit/offset window.
    * @returns matching achievements, secret ones only when includeSecret is set
    */
   async listAchievements(
     category?: AchievementCategory,
     includeSecret = false,
+    opts?: ListWindowOpts,
   ): Promise<Achievement[]> {
-    return listAchievementsDispatch(this.db, category, includeSecret,);
+    return listAchievementsDispatch(this.db, category, includeSecret, opts,);
   }
 
   /**

@@ -14,16 +14,31 @@ import type { Config, ObservabilityConfig, } from "../config/schema";
 import type { AcpProfileConfig, } from "../config/schema/harness";
 import { fakeFactory, } from "../integrations/harness/fakes";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../integrations/harness/runtime";
+import {
+  GAME_STATE_RESULTS,
+  recordGameStateBlock,
+  recordWorldEvent,
+  resetCanvasCounters,
+} from "../observability/canvas-counters";
+import {
+  recordRagEmbedFailure,
+  recordRagIngest,
+  recordRagRetrieve,
+  resetRagCounters,
+} from "../observability/rag-counters";
+import { canvasMetricsBlock, ragMetricsBlock, } from "./harness/prometheus";
 import { metricsRoutes, renderMetrics, } from "./metrics";
 
 // The harness runtime is a process singleton: reset it around every test so
 // the composed/reset state cannot leak into a sibling test file.
 beforeEach(() => {
   resetHarnessRuntime();
+  resetCanvasCounters();
 },);
 
 afterEach(() => {
   resetHarnessRuntime();
+  resetCanvasCounters();
 },);
 
 const LIVE: AcpProfileConfig = {
@@ -114,12 +129,13 @@ describe("renderMetrics", () => {
     for (const fam of families) {
       const block = fam.startsWith("# HELP ",) ? fam : "# HELP " + fam;
       const lines = block.split("\n",).filter((l: string,) => l.length > 0);
-      expect(lines.length,).toBe(3,);
+      expect(lines.length,).toBeGreaterThanOrEqual(3,);
       expect(lines[0],).toStartWith("# HELP",);
       expect(lines[1],).toStartWith("# TYPE",);
-      const metricLine = lines[2] ?? "";
-      const value = metricLine.split(/\s+/,)[1] ?? "";
-      expect(Number.isNaN(Number(value,),),).toBe(false,);
+      for (const line of lines.slice(2,)) {
+        const value = line.split(/\s+/,)[1] ?? "";
+        expect(Number.isNaN(Number(value,),),).toBe(false,);
+      }
     }
   });
 
@@ -205,5 +221,98 @@ describe("renderMetrics", () => {
         expect(Number.isNaN(Number(value,),),).toBe(false,);
       }
     }
+  });
+});
+
+describe("canvas/world counters", () => {
+  test("renders both families with fixed allowlisted labels", () => {
+    expect(GAME_STATE_RESULTS,).toEqual(["stored", "dropped",],);
+    const block = canvasMetricsBlock();
+    expect(block,).toContain('loop_lore_game_state_blocks_total{result="stored"} 0',);
+    const out = renderMetrics();
+    expect(out,).toContain('loop_lore_game_state_blocks_total{result="stored"} 0',);
+    expect(out,).toContain('loop_lore_game_state_blocks_total{result="dropped"} 0',);
+    for (
+      const label of [
+        "location:discovered",
+        "trade:route",
+        "transport:arrived",
+        "transport:departed",
+        "conditions:changed",
+        "resource:extracted",
+        "other",
+      ]
+    ) {
+      expect(out,).toContain(`loop_lore_world_events_total{event_type="${label}"} 0`,);
+    }
+  });
+
+  test("increments only allowlisted labels; unknown text never renders", () => {
+    recordGameStateBlock("stored",);
+    recordGameStateBlock("dropped",);
+    recordWorldEvent("location:discovered",);
+    recordWorldEvent("world-abc:prompt text with spaces",);
+
+    const out = renderMetrics();
+    expect(out,).toContain('loop_lore_game_state_blocks_total{result="stored"} 1',);
+    expect(out,).toContain('loop_lore_game_state_blocks_total{result="dropped"} 1',);
+    expect(out,).toContain('loop_lore_world_events_total{event_type="location:discovered"} 1',);
+    expect(out,).toContain('loop_lore_world_events_total{event_type="other"} 1',);
+    expect(out,).not.toContain("world-abc",);
+    expect(out,).not.toContain("prompt text",);
+  });
+
+  test("disabled route stays unmounted and exposes no canvas families", async () => {
+    const app = metricsRoutes({ config: configWith(false,), },);
+    const res = await app.handle(new Request("http://localhost/metrics",),);
+    expect(res.status,).toBe(404,);
+    const body = await res.text();
+    expect(body,).not.toContain("loop_lore_game_state_blocks_total",);
+    expect(body,).not.toContain("loop_lore_world_events_total",);
+  });
+});
+
+describe("rag counters", () => {
+  beforeEach(() => {
+    resetRagCounters();
+  },);
+
+  test("renders count-only families and a labelled latency histogram", () => {
+    recordRagIngest(3,);
+    recordRagEmbedFailure();
+    recordRagRetrieve(12, 2,);
+    recordRagRetrieve(1500, 0,);
+
+    const out = renderMetrics();
+    expect(out,).toContain("loop_lore_rag_documents_ingested_total 1",);
+    expect(out,).toContain("loop_lore_rag_chunks_stored_total 3",);
+    expect(out,).toContain("loop_lore_rag_embed_failures_total 1",);
+    expect(out,).toContain('loop_lore_rag_retrievals_total{result="hit"} 1',);
+    expect(out,).toContain('loop_lore_rag_retrievals_total{result="no_hit"} 1',);
+    expect(out,).toContain('loop_lore_rag_retrieve_duration_seconds_bucket{le="0.005"} 0',);
+    expect(out,).toContain('loop_lore_rag_retrieve_duration_seconds_bucket{le="0.025"} 1',);
+    expect(out,).toContain('loop_lore_rag_retrieve_duration_seconds_bucket{le="+Inf"} 2',);
+    expect(out,).toContain("loop_lore_rag_retrieve_duration_seconds_count 2",);
+  });
+
+  test("carries no label beyond the fixed result/le allowlists", () => {
+    recordRagRetrieve(5, 1,);
+    const lines = ragMetricsBlock()
+      .split("\n",)
+      .filter((line: string,) => line.length > 0 && !line.startsWith("#",));
+
+    expect(lines.length,).toBeGreaterThan(0,);
+    for (const line of lines) {
+      for (const labels of line.match(/\{[^}]*\}/g,) ?? []) {
+        expect(labels,).toMatch(/^\{(le|result)="/,);
+      }
+    }
+  });
+
+  test("disabled route stays unmounted and exposes no rag families", async () => {
+    const app = metricsRoutes({ config: configWith(false,), },);
+    const res = await app.handle(new Request("http://localhost/metrics",),);
+    expect(res.status,).toBe(404,);
+    expect(await res.text(),).not.toContain("loop_lore_rag_",);
   });
 });

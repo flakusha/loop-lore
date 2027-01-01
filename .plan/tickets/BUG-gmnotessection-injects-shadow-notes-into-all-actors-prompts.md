@@ -9,7 +9,7 @@
 
 
 **Status:** Done
-**Status Note:** already on dev, 2026-09-05
+**Status Note:** already on dev, 2026-09-05. 2026-12-26 re-verified (dev @af2cc666a): `isGmRole` gate still live at `src/assistant/prompt/sections/gm-notes.ts:222-234`; Done stands.
 **Priority:** high
 **Effort:** Small
 

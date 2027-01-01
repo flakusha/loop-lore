@@ -3,14 +3,17 @@
 
 import { spawnSync, } from "bun";
 import { Database, } from "bun:sqlite";
-import { copyFileSync, existsSync, readdirSync, statSync, unlinkSync, writeFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync, } from "node:fs";
 import { basename, join, } from "node:path";
+import { parseIntOr, } from "../src/utils/parse-number";
 
-const BACKUP_DIR = process.env.BACKUP_DIR ?? tmpdir();
+// ponytail: repo-local scratch, resolved from the script dir because cron/systemd
+// run these with an arbitrary cwd. Set BACKUP_DIR for durable/operator storage.
+const REPO_TMP = join(import.meta.dir, "..", ".tmp",);
+export const BACKUP_DIR = process.env.BACKUP_DIR ?? join(REPO_TMP, "backups",);
 const DB_PATH = process.env.DB_PATH ?? "/data/loop-lore.db";
 const NETWORK_MOUNT = process.env.NETWORK_MOUNT ?? "/mnt/backups/db";
-const RETENTION_DAYS = parseInt(process.env.RETENTION_DAYS ?? "7", 10,);
+const RETENTION_DAYS = parseIntOr(process.env.RETENTION_DAYS ?? "7", 7,);
 const GPG_RECIPIENT = process.env.GPG_RECIPIENT ?? "backup@loop-lore.local";
 
 const TIMESTAMP = new Date().toISOString().replace(/[:.]/g, "-",);
@@ -65,6 +68,8 @@ export async function createSnapshot(sourcePath: string, destPath: string,): Pro
 async function runBackup(): Promise<void> {
   try {
     log(`Starting backup: ${TIMESTAMP}`,);
+
+    mkdirSync(BACKUP_DIR, { recursive: true, },);
 
     // Step 1: Snapshot the database
     if (!existsSync(DB_PATH,)) {

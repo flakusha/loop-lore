@@ -1,0 +1,58 @@
+# Harness configuration example
+# Domain: harness — external ACP harness profiles, repo access, transcript import, turn queue
+
+[harness.acp]
+enabled = false # opt-in; disabled profiles are never probed or selected
+profiles = []
+# Example profile (credentials stay inside the harness CLI; command is its ACP spawn argv):
+# [[harness.acp.profiles]]
+# name = "gemini-cli"
+# harness = "gemini-cli" # omp | opencode | codex | claude-code | hermes | openclaw | antigravity | gemini-cli | cline | cursor | goose | kiro
+# command = ["gemini", "--acp"]
+# sandboxRoot = "/absolute/workspace" # required for fs-capable profiles
+# tiers.good.model = "gemini/gemini-2.5-pro" # concrete provider/id model id
+# tiers.good.capabilities = ["tools", "thinking"]
+
+[harness.repoAccess]
+enabled = false # dangerous capability: RSI repo-root access tier; keep off unless intended
+
+[harness.transcripts]
+enabled = false
+maxBytes = 1048576 # per-file max bytes (hard ceiling 16777216)
+maxTurns = 200
+sources = [] # { kind, enabled, roots } external transcript source roots
+
+[harness.transcripts.redaction]
+mode = "strict" # only strict accepted
+redactSecrets = true
+redactAbsoluteHomePaths = true
+
+[harness.queue]
+maxConcurrent = 2 # hard ceiling 32
+
+[harness.queue.rateLimit.urgent]
+enabled = true
+maxAttempts = 3
+baseDelayMs = 500
+maxDelayMs = 5000
+jitterRatio = 0.2
+respectResetAt = true
+maxTotalWaitMs = 15000
+
+[harness.queue.rateLimit.normal]
+enabled = true
+maxAttempts = 3
+baseDelayMs = 1000
+maxDelayMs = 30000
+jitterRatio = 0.2
+respectResetAt = true
+maxTotalWaitMs = 120000
+
+[harness.queue.rateLimit.background]
+enabled = true
+maxAttempts = 4
+baseDelayMs = 2000
+maxDelayMs = 120000
+jitterRatio = 0.2
+respectResetAt = true
+maxTotalWaitMs = 600000

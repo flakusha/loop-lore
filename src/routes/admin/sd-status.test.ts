@@ -16,6 +16,8 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { saveSdCppSetup, } from "../../generation/image-engine/sdcpp-setup";
+import { detectSystem, hardwareFingerprint, } from "../../models/llmfit-fit";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { sdStatusRoutes, } from "./sd-status";
 
@@ -248,7 +250,162 @@ describe("admin sd-status sdcpp discovery sweep", () => {
     expect(body.providers,).toHaveLength(1,);
     expect(body.providers[0]!.name,).toBe("auto-start",);
     expect(body.providers[0]!.source,).toBe("auto-start",);
-    expect(body.providers[0]!.dispatching,).toBe(false,);
+    // Auto-start-only deployment: the candidate is on the dispatch chain.
+    expect(body.providers[0]!.dispatching,).toBe(true,);
     expect(body.providers[0]!.reachable,).toBe(true,);
+  });
+
+  test("attaches cached llmfit verdicts to reachable sdcpp models", async () => {
+    globalThis.fetch = (async () =>
+      Response.json({
+        version: "ci-build",
+        runtime: { state: "ready", models: { diffusion_model: "checkpoints/qwen3-8b.gguf", }, },
+      },)) as unknown as typeof fetch;
+
+    const config = {
+      generation: {
+        providers: {
+          sd: [{
+            name: "local",
+            label: "Local",
+            baseUrl: "http://127.0.0.1:9010",
+            apiFamily: "sdcpp",
+            defaults: {},
+            timeout: 250,
+            generationTimeout: 250,
+          },],
+        },
+      },
+    } as unknown as Config;
+
+    const { db, } = await createTestDb();
+    const system = detectSystem();
+    if (system) {
+      await recordRanking(db, {
+        scope: "instance",
+        scopeKey: hardwareFingerprint(system,),
+        subjectKey: "llmfit:qwen3-8b|ctx8192",
+        metric: "fit_score",
+        value: 0.9,
+        unit: "score",
+        basis: "formula",
+        source: "llmfit",
+        observedAt: "2026-06-25T00:00:00.000Z",
+        meta: { fit_level: "Perfect", best_quant: "Q8_0", },
+      },);
+    }
+
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/sdcpp",),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { modelFits?: { id: string; fitLevel: string | null; bestQuant: string | null }[] }[];
+    };
+
+    if (system) {
+      expect(body.providers[0]!.modelFits,).toEqual([
+        { id: "checkpoints/qwen3-8b.gguf", fitLevel: "Perfect", bestQuant: "Q8_0", },
+      ],);
+    } else {
+      // No llmfit binary on this box: no fingerprint, hence no verdicts.
+      expect(body.providers[0]!.modelFits,).toBeUndefined();
+    }
+  });
+
+  test("an explicit provider at the auto-start URL shadows it with no duplicate row", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const config = {
+      generation: {
+        providers: {
+          sd: [{
+            name: "local",
+            label: "Local",
+            baseUrl: "http://127.0.0.1:9010/",
+            apiFamily: "sdcpp",
+            defaults: {},
+            timeout: 250,
+            generationTimeout: 250,
+          },],
+        },
+        autoStart: {
+          sdCpp: { enabled: true, port: 9010, modelType: "checkpoint", modelPath: "/m", },
+        },
+      },
+    } as unknown as Config;
+
+    const { db, } = await createTestDb();
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/sdcpp",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { name: string; source: string; dispatching: boolean }[];
+    };
+
+    expect(body.providers,).toHaveLength(1,);
+    expect(body.providers[0]!.name,).toBe("local",);
+    expect(body.providers[0]!.source,).toBe("config",);
+    expect(body.providers[0]!.dispatching,).toBe(true,);
+  });
+
+  test("omits the auto-start instance when disabled", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const config = {
+      generation: {
+        autoStart: { sdCpp: { enabled: false, port: 9010, modelType: "checkpoint", modelPath: "/m", }, },
+      },
+    } as unknown as Config;
+
+    const { db, } = await createTestDb();
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/sdcpp",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { providers: unknown[] };
+    expect(body.providers,).toEqual([],);
+  });
+
+  test("marks the auto-start row non-dispatching when an explicit provider uses its dispatch name", async () => {
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      throw new Error("down",);
+    };
+
+    const config = {
+      generation: {
+        providers: {
+          sd: [{
+            name: "auto-start-sdcpp",
+            label: "Explicit",
+            baseUrl: "http://127.0.0.1:9500",
+            apiFamily: "sdcpp",
+            defaults: {},
+            timeout: 250,
+            generationTimeout: 250,
+          },],
+        },
+        autoStart: {
+          sdCpp: { enabled: true, port: 9010, modelType: "checkpoint", modelPath: "/m", },
+        },
+      },
+    } as unknown as Config;
+
+    const { db, } = await createTestDb();
+    const app = makeApp(db, "admin", config,);
+    const res = await app.handle(new Request("http://localhost/api/admin/sd-status/sdcpp",),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      providers: { name: string; source: string; dispatching: boolean }[];
+    };
+
+    const autoEntry = body.providers.find((p,) => p.source === "auto-start");
+    expect(autoEntry?.name,).toBe("auto-start",);
+    expect(autoEntry?.dispatching,).toBe(false,);
   });
 });

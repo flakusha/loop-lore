@@ -8,6 +8,7 @@
  * answer. Mirrors ./choice-cards.ts: same module state, same apiFetch/jsonBody
  * seam, same "side effects never lose the recorded answer" discipline.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "../alpine/htmx";
 import { t, } from "../alpine/i18n";
 import { jsonBody, } from "../alpine/json";
@@ -108,7 +109,11 @@ export async function loadQuestions(): Promise<void> {
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}/vn-questions?sceneIndex=${sceneIndex}`,);
     if (!res.ok) { return; }
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as Record<string, any>;
+    if (data === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     const raw: VnQuestion[] = data.questions ?? data.data ?? [];
     questions = Array.from(raw, (q,) => ({ ...q, options: q.options ?? [], }),);
 
@@ -228,7 +233,11 @@ async function postAnswer(
       return null;
     }
 
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as Record<string, any>;
+    if (data === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     const { question: returned, option, nextSceneId, locationId, } = data as AnsweredPayload;
 
     // The server echoes the answered row: its selected_option_id is the

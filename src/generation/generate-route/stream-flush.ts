@@ -17,14 +17,24 @@ import type { StreamBuffer, } from "../stream-buffer";
  * @param controller
  * @param buffer
  * @param chunk
+ * @param text
+ * @param eventType - buffer event type; defaults to the content row type.
+ *   Thinking frames pass the dedicated thinking type so md-mode consumers
+ *   never replace the assistant row with them.
  * @returns {number}
  */
 export function flushChunk(
   controller: ReadableStreamDefaultController,
   buffer: StreamBuffer,
   chunk: string,
+  text?: string,
+  eventType: string = "stream-update",
 ): number {
-  const seq = buffer.append("stream-update", chunk,);
+  const seq = buffer.append(
+    eventType,
+    text === undefined ? { html: chunk, } : { html: chunk, text, },
+  );
+
   controller.enqueue(new TextEncoder().encode(chunk,),);
   return seq;
 }

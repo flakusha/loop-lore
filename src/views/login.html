@@ -5,6 +5,13 @@
   <div class="login-card">
     <div class="login-logo">loop-lore</div>
 
+    <div
+      id="login-success"
+      class="login-error"
+      data-testid="login-success"
+      style="display: none; color: var(--success, #2a7)"
+    >
+    </div>
     <div id="login-error" class="login-error" data-testid="login-error"></div>
 
     <form
@@ -22,21 +29,75 @@
       </button>
     </form>
 
+    <div x-data="authRecovery()" x-on:pagehide.window="destroy()" data-testid="auth-recovery">
+      <p x-show="error" class="login-error" x-text="error" data-testid="auth-recovery-error"></p>
+      <p
+        x-show="notice"
+        class="login-error"
+        style="color: var(--success, #2a7)"
+        x-text="notice"
+        data-testid="auth-recovery-notice"
+      >
+      </p>
+
+      <form @submit.prevent="forgot()" class="mt-4" data-testid="auth-forgot-form">
+        <div class="section-title">{{{t("auth.forgotTitle") || "Forgot your password?"}}}</div>
+        <label>
+          {{{t("auth.email") || "Email"}}}
+          <input type="email" x-model="forgotEmail" autocomplete="off" data-testid="auth-forgot-email" />
+        </label>
+        <button type="submit" class="btn login-btn" data-testid="auth-forgot-submit">
+          {{{t("auth.forgotSubmit") || "Send reset link"}}}
+        </button>
+      </form>
+
+      <form @submit.prevent="reset()" class="mt-4" data-testid="auth-reset-form">
+        <div class="section-title">{{{t("auth.resetTitle") || "Reset password"}}}</div>
+        <p class="text-sm">
+          {{{t("auth.resetWarning") || "Resetting your password revokes all sessions on all devices."}}}
+        </p>
+        <label>
+          {{{t("auth.resetToken") || "Reset token"}}}
+          <input type="text" x-model="resetToken" autocomplete="off" data-testid="auth-reset-token" />
+        </label>
+        <label>
+          {{{t("auth.newPassword") || "New password"}}}
+          <input type="password" x-model="resetPassword" autocomplete="off" data-testid="auth-reset-password" />
+        </label>
+        <button type="submit" class="btn login-btn" data-testid="auth-reset-submit">
+          {{{t("auth.resetSubmit") || "Reset password"}}}
+        </button>
+      </form>
+
+      <form @submit.prevent="verifyEmail()" class="mt-4" data-testid="auth-email-verify-form">
+        <div class="section-title">{{{t("auth.emailVerifyTitle") || "Verify your email"}}}</div>
+        <label>
+          {{{t("auth.emailToken") || "Verification token"}}}
+          <input type="text" x-model="emailToken" autocomplete="off" data-testid="auth-email-verify-token" />
+        </label>
+        <button type="submit" class="btn login-btn" data-testid="auth-email-verify-submit">
+          {{{t("auth.emailVerifySubmit") || "Verify email"}}}
+        </button>
+      </form>
+    </div>
+
     <div class="login-divider"></div>
 
-    <a
-      href="/"
-      class="login-demo-link"
-      hx-post="/api/v1/demo-login"
-      hx-target="body"
-      hx-swap="outerHTML"
-      data-testid="demo-login"
-    >
-      {{{t("auth.demoMode")}}}
-    </a>
+    {{demoLoginLink}}
+
+    <a href="/views/claim-solo" class="login-signup-link" data-testid="claim-solo-link">Claim local solo account</a>
 
     <a href="/register" class="login-signup-link" data-testid="signup-link">
       {{{t("auth.signupLink")}}}
     </a>
   </div>
 </div>
+<script>
+(() => {
+  if (new URLSearchParams(location.search,).get("claimed",) !== "1") { return; }
+  const el = document.getElementById("login-success",);
+  if (!el) { return; }
+  el.textContent = "Solo account claimed. Sign in with the new password.";
+  el.style.display = "block";
+})();
+</script>

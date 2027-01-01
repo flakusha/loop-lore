@@ -10,6 +10,8 @@
  * state/actions shape; rendered as a settings tab next to the keys tab.
  */
 
+import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { formatDisplayDate, } from "./chat-utils/time";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -40,20 +42,6 @@ type ApiFetch = typeof apiFetch;
 function requestFn(): ApiFetch {
   const g = globalThis as { apiFetch?: ApiFetch };
   return g.apiFetch ?? apiFetch;
-}
-
-/**
- * Extract the server's error message from a non-2xx response body
- * (`{ message }`), or null when the body is not parsable.
- * @param res failed response
- */
-async function errorMessage(res: Response,): Promise<string | null> {
-  try {
-    const body = (await res.json()) as { message?: unknown };
-    return typeof body.message === "string" ? body.message : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Public surface of the sessions panel component (Alpine state + actions). */
@@ -116,12 +104,11 @@ export function sessionsPanel(): SessionsPanelState {
           headers: { Accept: "application/json", },
         },);
 
-        if (!res.ok) {
-          log.warn("session list rejected", { status: res.status, },);
-          return null;
+        const body = (await safeResponseJson(res,)) as { data?: SessionInfo[] };
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
         }
 
-        const body = (await res.json()) as { data?: SessionInfo[] };
         return body.data ?? [];
       } catch (error) {
         log.warn("session list fetch failed", { error: String(error,), },);
@@ -141,20 +128,17 @@ export function sessionsPanel(): SessionsPanelState {
       this.loading = true;
       this.error = null;
       try {
-        const res = await requestFn()(`/api/v1/sessions/${id}`, {
+        await requestFn()(`/api/v1/sessions/${id}`, {
           method: "DELETE",
         },);
-
-        if (!res.ok) {
-          const serverMessage = await errorMessage(res,);
-          this.error = serverMessage ?? (t("sessions.revokeFailed",) || "Failed to revoke the session.");
-          return;
-        }
 
         this.sessions = this.sessions.filter((s,) => s.id !== id);
       } catch (error) {
         log.warn("session revoke failed", { id, error: String(error,), },);
-        this.error = t("sessions.revokeFailed",) || "Failed to revoke the session.";
+        const status = (error as { status?: number } | null)?.status;
+        this.error = status
+          ? getThrownErrorMessage(error, "",) || (t("sessions.revokeFailed",) || "Failed to revoke the session.")
+          : (t("sessions.revokeFailed",) || "Failed to revoke the session.");
       } finally {
         this.loading = false;
       }
@@ -174,12 +158,16 @@ export function sessionsPanel(): SessionsPanelState {
       this.loading = true;
       this.error = null;
       try {
-        const res = await requestFn()(`/api/v1/sessions/${id}/switch`, {
+        await requestFn()(`/api/v1/sessions/${id}/switch`, {
           method: "POST",
         },);
 
-        if (res.status === 410) {
-          this.error = (await errorMessage(res,)) ??
+        await this.load();
+      } catch (error) {
+        log.warn("session switch failed", { id, error: String(error,), },);
+        const status = (error as { status?: number } | null)?.status;
+        if (status === 410) {
+          this.error = getThrownErrorMessage(error, "",) ||
             (t("sessions.expired",) || "That session has expired — list refreshed.");
 
           const rows = await this.fetchSessions();
@@ -191,16 +179,9 @@ export function sessionsPanel(): SessionsPanelState {
           return;
         }
 
-        if (!res.ok) {
-          const serverMessage = await errorMessage(res,);
-          this.error = serverMessage ?? (t("sessions.switchFailed",) || "Failed to switch session.");
-          return;
-        }
-
-        await this.load();
-      } catch (error) {
-        log.warn("session switch failed", { id, error: String(error,), },);
-        this.error = t("sessions.switchFailed",) || "Failed to switch session.";
+        this.error = status
+          ? getThrownErrorMessage(error, "",) || (t("sessions.switchFailed",) || "Failed to switch session.")
+          : (t("sessions.switchFailed",) || "Failed to switch session.");
       } finally {
         this.loading = false;
       }

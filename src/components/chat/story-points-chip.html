@@ -23,7 +23,7 @@
       const res = await fetch(`/api/v1/agency/balance${qs}`, { credentials: 'include' })
         .catch(() => null);
       if (!res || !res.ok) { return; }
-      const data = await res.json().catch(() => null);
+      const data = await window.safeResponseJson(res);
       if (!data) { return; }
       this.balance = data.balance ?? 0;
       this.cap = data.cap ?? null;
@@ -31,7 +31,7 @@
   }"
   x-init="refresh()"
   data-testid="story-points-chip"
-  title="Story points — your Bennies / FATE points / Inspiration"
+  :title="t('status.storyPointsTitle')"
 >
   <span class="story-points-chip-label">⭐</span>
   <span class="story-points-chip-value" x-text="balance"></span>

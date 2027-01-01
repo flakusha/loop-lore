@@ -298,6 +298,7 @@ Out of scope (owned by other epics):
 
 ## Linked Tasks
 
+- `epic-restart-recovery.md` — job/request/attempt row reconciliation; this epic keeps DB integrity and safe mode
 - `TASK-runtime-integrity-watchdog-crash-recovery` — runtime integrity
   watchdog, crash recovery on startup, in-flight operation tracking
 - `TASK-fail-safe-execution-work-safety` — atomic operation framework,

@@ -94,3 +94,9 @@ DSL, no new intent taxonomy.
       src/db/migration-roundtrip.test.ts` green
 - [ ] No transport endpoint, template-interface change, or intent-taxonomy
       addition; `epic-comfyui-plugin.md` is not edited
+
+## Resolution (blocked, beyond-0101b lane D)
+
+BLOCKED — needs a migration, and lane D does not own `src/db/migrations/**` in this wave (Lane C owns migrations exclusively). Re-verified live at HEAD: no `referenceSet`/`reference_set` member in `src/db/enums-content.ts` (`AssetLinkEntity` unchanged), no reference-set table anywhere in `src/`.
+
+Exact remainder for the migration-owning lane: (1) one append-only `src/db/migrations/NNN_reference_sets.ts` with `up`/`down`: `reference_sets` (owner/scope, name, created_at) + ordered `reference_set_items` (set_id, asset_id, position, optional role); (2) exactly one new `AssetLinkEntity` member in `src/db/enums-content.ts`, every exhaustive consumer updated; (3) regeneration `db:sync-types && db:sync-manifest && schemas:check` + `bun test src/db/migrations.test.ts src/db/migration-roundtrip.test.ts`; (4) ordering/dedup/empty-set ACs above (all still open).

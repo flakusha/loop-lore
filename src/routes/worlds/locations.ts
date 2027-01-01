@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 264
+// size-allow: 268
 
 import type { Kysely, } from "kysely";
+import { sql, } from "kysely";
 import { PublicationStatus, } from "../../db/enums-story";
-import { LOCATION_DEPTH_LIMIT, } from "../../db/enums-story/world";
 import type { DB, } from "../../db/schema";
-import { LocationTreeService, } from "../../locations";
+import { withTransaction, } from "../../db/transaction";
+import { LocationInsertError, LocationTreeService, } from "../../locations";
 import { getLogger, } from "../../logger";
+import { escapeLike, } from "../../search/query";
 import { safeJsonStringify, uid, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import {
@@ -47,6 +49,8 @@ export async function handleListLocations(
   const worldErr = await requireWorldAccess(database, worldId, userId, userRole, { allowGuest: true, },);
   if (worldErr) { return worldErr; }
 
+  page = Number.isFinite(page,) ? Math.max(1, Math.floor(page,),) : 1;
+  pageSize = Number.isFinite(pageSize,) ? Math.min(Math.max(1, Math.floor(pageSize,),), 200,) : 20;
   const offset = (page - 1) * pageSize;
   let countQuery = database
     .selectFrom("locations",)
@@ -60,9 +64,9 @@ export async function handleListLocations(
 
   const trimmedQ = q?.trim() ?? "";
   if (trimmedQ) {
-    const like = `%${trimmedQ}%`;
-    countQuery = countQuery.where("name", "like", like,);
-    listQuery = listQuery.where("name", "like", like,);
+    const like = `%${escapeLike(trimmedQ,)}%`;
+    countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+    listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
   }
 
   const countResult = await countQuery.executeTakeFirst();
@@ -219,15 +223,18 @@ export async function handleUpdateLocation(
   const worldErr = await requireWorldOwner(database, worldId, userId, userRole,);
   if (worldErr) { return worldErr; }
 
+  const existing = await database
+    .selectFrom("locations",)
+    .select("id",)
+    .where("id", "=", locId,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!existing) { return notFound("Location not found",); }
+
   const updates: Record<string, unknown> = {};
   if (body.name) { updates.name = body.name; }
   if (body.description) { updates.description = body.description; }
-  const parentId = typeof body.parentLocationId === "string" ? body.parentLocationId : "";
-  if (parentId) {
-    const reparentErr = await reparentLocation(database, worldId, locId, parentId,);
-    if (reparentErr) { return reparentErr; }
-  }
-
   if (body.kind != null) { updates.kind = body.kind; }
   if (body.mobilityMode != null) { updates.mobility_mode = body.mobilityMode; }
   // Client-supplied `path` is never written: the path column is owned by the
@@ -250,22 +257,34 @@ export async function handleUpdateLocation(
 
   updates.updated_at = new Date().toISOString();
 
-  await database
-    .updateTable("locations",)
-    .set(updates,)
-    .where("id", "=", locId,)
-    .where("world_id", "=", worldId,)
-    .execute();
+  const parentId = typeof body.parentLocationId === "string" ? body.parentLocationId : "";
+  const writeErr = await withTransaction(database, async (trx,) => {
+    if (parentId) {
+      const reparentErr = await reparentLocation(trx, worldId, locId, parentId,);
+      if (reparentErr) { return reparentErr; }
+    }
+
+    await trx
+      .updateTable("locations",)
+      .set(updates,)
+      .where("id", "=", locId,)
+      .where("world_id", "=", worldId,)
+      .execute();
+
+    return null;
+  },);
+
+  if (writeErr) { return writeErr; }
 
   return jsonResponse({ ok: true, },);
 }
 
 /**
- * Depth/parent validation for HTTP creates, mirroring the app-layer checks in
- * LocationTreeService.insertLocation: the parent must exist in the same world
- * and the child must not exceed LOCATION_DEPTH_LIMIT. Without this the depth
- * ceiling only bound service callers — HTTP creates could nest arbitrarily
- * deep.
+ * Parent validation for HTTP creates, delegating to
+ * LocationTreeService.validateParent so the route and the service share one
+ * set of checks (parent exists, same world, LOCATION_DEPTH_LIMIT) instead of
+ * drifting apart. Without this the depth ceiling would only bind service
+ * callers — HTTP creates could nest arbitrarily deep.
  * @param database
  * @param worldId
  * @param parentLocationId
@@ -278,25 +297,18 @@ async function validateParentForCreate(
 ): Promise<Response | null> {
   if (typeof parentLocationId !== "string" || parentLocationId === "") { return null; }
 
-  const parent = await database
-    .selectFrom("locations",)
-    .where("id", "=", parentLocationId,)
-    .select(["id", "world_id", "path",],)
-    .executeTakeFirst();
+  try {
+    await new LocationTreeService(database,).validateParent(worldId, parentLocationId,);
+  } catch (error) {
+    if (error instanceof LocationInsertError) {
+      // Every insert rejection here is a malformed parent reference in the
+      // request body (missing id, foreign-world id, or too-deep parent) — the
+      // route's established convention is a 400 client error, and the depth
+      // message still names LOCATION_DEPTH_LIMIT.
+      return jsonError({ message: error.message, status: HttpStatus.BadRequest, },);
+    }
 
-  if (!parent) {
-    return jsonError({ message: "Parent location not found", status: HttpStatus.BadRequest, },);
-  }
-
-  if (parent.world_id !== worldId) {
-    return jsonError({ message: "Parent location belongs to another world", status: HttpStatus.BadRequest, },);
-  }
-
-  if (LocationTreeService.depth(parent.path,) + 1 > LOCATION_DEPTH_LIMIT) {
-    return jsonError({
-      message: `location depth exceeds limit (${LOCATION_DEPTH_LIMIT})`,
-      status: HttpStatus.BadRequest,
-    },);
+    throw error;
   }
 
   return null;

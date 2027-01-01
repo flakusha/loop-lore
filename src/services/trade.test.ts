@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { StackableState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
@@ -49,7 +50,14 @@ describe("TradeService — offer lifecycle", () => {
     await insertActors(db, "Stranger", { id: stranger as never, user_id: userId, },);
     defA = uid();
     defB = uid();
-    await insertItems(db, worldId, "Potion", "consumable", { id: defA as never, },);
+    // Stackable + uncapped (max_stack 0) so a quantity-2 transfer merges into
+    // one destination row under the max_stack transfer cap (W1 semantics).
+    await insertItems(db, worldId, "Potion", "consumable", {
+      id: defA as never,
+      stackable: StackableState.Stackable as never,
+      max_stack: 0 as never,
+    },);
+
     await insertItems(db, worldId, "Sword", "weapon", { id: defB as never, },);
     buyerItem = uid();
     sellerItem = uid();
@@ -132,6 +140,24 @@ describe("TradeService — offer lifecycle", () => {
     const doubleCancel = await svc.cancelOffer(id, buyer,);
     expect(doubleCancel.success,).toBe(false,);
     expect(doubleCancel.reason,).toContain("cancelled",);
+  });
+
+  test("world-bound mutations reject offers from another world", async () => {
+    const svc = new TradeService(db,);
+    const id = await svc.createOffer({
+      worldId,
+      buyerActorId: buyer,
+      sellerActorId: seller,
+      buyerItems: [{ worldItemId: buyerItem, quantity: 1, },],
+      price: 11,
+    },);
+
+    const wrongWorld = `${worldId}-other`;
+
+    // Both wrong-world calls fail before claiming or transferring anything.
+    expect((await svc.cancelOffer(id, buyer, wrongWorld,)).success,).toBe(false,);
+    expect((await svc.acceptOffer(id, seller, wrongWorld,)).success,).toBe(false,);
+    expect((await svc.cancelOffer(id, buyer, worldId,)).success,).toBe(true,);
   });
 
   // ── acceptOffer — happy path ──────────────────────────

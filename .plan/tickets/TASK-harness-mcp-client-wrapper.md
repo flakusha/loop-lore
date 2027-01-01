@@ -3,7 +3,8 @@
 
 # TASK: MCP client wrapper (ToolDefinition bridge)
 
-**Status:** Not Started
+**Status:** Done
+**Scope:** rank-5 generic MCP client to ToolDefinition bridge
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -24,12 +25,17 @@ No MCP at runtime: no `@modelcontextprotocol` dependency, no client, no `ctx_*` 
 - [ ] Registration through `registerTool()`; role-gating + timeout semantics identical to native tools (no second tool-execution path)
 - [ ] `onUnload()` closes every transport; unit tests cover the mapping surface
 - [ ] SDK choice pinned per the doc's open question 1 (`@modelcontextprotocol/sdk@1.x` vs v2 split) — one dependency added, decision recorded in the ticket before code lands
+- [ ] E2E: a fake lean-ctx stdio MCP server is bridged through the wrapper into `ToolDefinition`; `isError` stays a tool error (never a thrown exception), role-gating matches native tools, and `onUnload()` closes the transport before the test ends.
 - [ ] `bun run check` green
 
 ## Technical Notes
 
 - Sandbox isolation is NOT in scope — MCP tools inherit whatever `TASK-harness-tool-sandbox` gives every tool.
 - v1 surface excludes resources, prompts, sampling, elicitation, `outputSchema` (doc §Deliberately skipped).
+- **SDK decision (open question 1):** pin the already-declared `@modelcontextprotocol/sdk@^1.32.2` (installed 1.32.2), not the v2 split (`@modelcontextprotocol/client` + `@modelcontextprotocol/core`). `web-tools.ts` already imports `Client`/`StdioClientTransport` from the v1 paths and the inbound MCP server ships on the same package; v2 would add a second SDK and import convention. No dependency added: `package.json` already carries v1, which exports `StreamableHTTPClientTransport` at `client/streamableHttp.js`.
+- `isError` note: the wrapper returns a `ToolResult` with `isError: true` instead of throwing; `executePluginTool()` keeps its existing timeout/error contract and both paths surface the same `{ error }`-shaped result.
 
 
 git issue: ba2e03f
+
+**Resolved:** 2026-12-03 registry-driven close: git issue ba2e03f (registry tip: b6b1bfc2e Konstantin Fedotov Close issue)

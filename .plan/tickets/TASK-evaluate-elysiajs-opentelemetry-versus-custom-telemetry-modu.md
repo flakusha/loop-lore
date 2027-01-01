@@ -22,3 +22,8 @@ loop-lore has a custom telemetry module (src/telemetry/). Elysia offers @elysiaj
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+- [ ] Converge with `TASK-evaluate-elysia-opentelemetry.md` into one written decision (adopt / keep / merge), with `MetricsCollector` as the single source of truth — loop-lore-native from described behavior only; an Apache-2.0 OTel SDK / `@elysiajs/opentelemetry` is a decision to record, not a vendored source; no copied upstream code/manifest/schema/spec; comparator ≤1 line, pattern reference only; no AGPL/GPL source.
+- [ ] Add one OTLP sink beside `src/api-governance/telemetry/prometheus.ts` reading the same `MetricsCollector`; config flags via `src/telemetry/config.ts`; vendor-neutral attributes only — loop-lore-native from described behavior only; no vendored/copied upstream code/manifest/schema/spec; comparator ≤1 line, pattern reference only; no AGPL/GPL source.
+- [ ] JSON-lines log export cross-linked to `src/routes/admin/audit.ts` and `FEAT-queryable-audit-store.md` (Done); collector endpoint referenced in docs only, no vendored collector config — loop-lore-native from described behavior only; no vendored/copied upstream code/manifest/schema/spec; comparator ≤1 line, pattern reference only; no AGPL/GPL source.
+
+Scope note: the decision above is shared with `TASK-evaluate-elysia-opentelemetry.md` (one decision, not two evaluations); `TASK-observability-telemetry.md` is Not Started and is not reopened here.

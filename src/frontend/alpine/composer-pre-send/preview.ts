@@ -6,16 +6,8 @@
  * agnostic, importable by any text surface needing sanitized preview
  * rendering or the stream-preference keys.
  */
-import { escapeHtml, } from "../../html-escape";
-import { chatUtilsRender, } from "../chat-utils/render";
+import { chatUtilsRender, sanitizeHtml, } from "../chat-utils/render";
 import { STREAM_PREF_KEY, } from "./constants";
-
-/** Minimal DOMPurify surface the preview renderer accepts. */
-export interface PreviewSanitizer {
-  sanitize(html: string,): string;
-}
-
-const getPreviewSanitizer = () => (globalThis as unknown as { __DOMPurify?: PreviewSanitizer }).__DOMPurify;
 
 /** Markdown renderer installed app-wide by `src/frontend/chat-vendor.ts`. */
 const getMarked = () => (globalThis as unknown as { __marked?: unknown }).__marked;
@@ -84,8 +76,6 @@ export function isPreviewToggleEvent(event: Pick<KeyboardEvent, "ctrlKey" | "shi
  * @returns {string}
  */
 export function renderPreviewHtml(raw: string,): string {
-  const purify = getPreviewSanitizer();
-  if (!purify) { return escapeHtml(raw,); }
-  if (!getMarked()) { return purify.sanitize(raw,); }
-  return chatUtilsRender.renderMarkdown?.(raw,) ?? purify.sanitize(raw,);
+  if (!getMarked()) { return sanitizeHtml(raw,); }
+  return chatUtilsRender.renderMarkdown?.(raw,) ?? sanitizeHtml(raw,);
 }

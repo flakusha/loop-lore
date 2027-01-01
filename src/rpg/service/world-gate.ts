@@ -60,6 +60,9 @@ export interface MechanicsConfig {
   combat: boolean;
   xp: boolean;
   loot: boolean;
+  economy: boolean;
+  trading: boolean;
+  theft: boolean;
   quests: boolean;
   skills: boolean;
 }
@@ -71,6 +74,9 @@ export const RpgMechanic = {
   Combat: "combat",
   Xp: "xp",
   Loot: "loot",
+  Economy: "economy",
+  Trading: "trading",
+  Theft: "theft",
   Quests: "quests",
   Skills: "skills",
 } as const;
@@ -121,7 +127,19 @@ export async function getMechanicsConfig(
 ): Promise<MechanicsConfig | null> {
   const world = await database
     .selectFrom("worlds",)
-    .select(["rpg_enabled", "rpg_dice", "rpg_checks", "rpg_combat", "rpg_xp", "rpg_loot", "rpg_quests", "rpg_skills",],)
+    .select([
+      "rpg_enabled",
+      "rpg_dice",
+      "rpg_checks",
+      "rpg_combat",
+      "rpg_xp",
+      "rpg_loot",
+      "rpg_economy",
+      "rpg_trading",
+      "rpg_theft",
+      "rpg_quests",
+      "rpg_skills",
+    ],)
     .where("id", "=", worldId,)
     .executeTakeFirst();
 
@@ -132,6 +150,9 @@ export async function getMechanicsConfig(
     combat: Boolean(world.rpg_combat,),
     xp: Boolean(world.rpg_xp,),
     loot: Boolean(world.rpg_loot,),
+    economy: Boolean(world.rpg_economy,),
+    trading: Boolean(world.rpg_trading,),
+    theft: Boolean(world.rpg_theft,),
     quests: Boolean(world.rpg_quests,),
     skills: Boolean(world.rpg_skills,),
   };

@@ -231,6 +231,42 @@ describe("fetchImpersonatedActorIds (impersonation scope)", () => {
     }
   });
 
+  test("timeline scope: impersonation in another timeline does not suppress this chat", async () => {
+    const { db, userId, actorId, } = await seed();
+    try {
+      const { worldId, locId, } = await seedWorldLoc(db, userId,);
+      const prime = uid();
+      const alt = uid();
+      await insertChats(db, "Prime", userId, {
+        id: prime,
+        type: ChatType.Group,
+        world_id: worldId,
+        current_location_id: locId,
+        timeline_id: "prime",
+      },);
+
+      await insertChats(db, "Alt", userId, {
+        id: alt,
+        type: ChatType.Group,
+        world_id: worldId,
+        current_location_id: locId,
+        timeline_id: "alt",
+      },);
+
+      await insertChatParticipants(db, alt, actorId, {
+        impersonate_actor_id: actorId,
+      },);
+
+      // Same world+location, different timeline: the impersonation in the
+      // alt timeline must not suppress the actor's AI turns in prime...
+      expect((await fetchImpersonatedActorIds(db, prime,)).has(actorId,),).toBe(false,);
+      // ...while the alt chat itself still sees its own impersonation.
+      expect((await fetchImpersonatedActorIds(db, alt,)).has(actorId,),).toBe(true,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   test("no impersonation anywhere yields an empty set", async () => {
     const { db, userId, actorId, } = await seed();
     try {

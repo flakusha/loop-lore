@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../../alpine/json";
 import { $, } from "../../dom";
 import { feFetch, } from "../../fe-fetch";
-import { showToast, } from "../../ui";
+import { showToast, t, } from "../../ui";
 import { getErrorMessage, } from "../shared";
-import type { NewChatCtx, } from "./state";
+import { hasValidationHarness, type NewChatCtx, } from "./state";
 
 /** Forms already carrying a submit listener; htmx re-entry re-runs the page loader. */
 const boundForms = new WeakSet<HTMLFormElement>();
@@ -47,20 +48,31 @@ export function bindSubmitHandler(ctx: NewChatCtx,): void {
           payload.gmGuided as boolean,
         );
       } else {
-        showToast("error", await getErrorMessage(res, "Failed to create chat",),);
+        showToast("error", await getErrorMessage(res, t("toasts.failedCreateChat",),),);
         if (btn) {
           btn.disabled = false;
           btn.textContent = "Create Chat";
         }
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
       if (btn) {
         btn.disabled = false;
         btn.textContent = "Create Chat";
       }
     }
   },);
+}
+
+/**
+ * Read the greeting index selected for the current character. The picker's
+ * option values are zero-based indexes into that character's alternate_greetings;
+ * an empty value (or no picker) means the primary welcome message.
+ * @returns the selected index, or undefined for the primary greeting
+ */
+function readGreetingIndex(): number | undefined {
+  const value = $<HTMLSelectElement>("#greeting-select",)?.value;
+  return value && /^\d+$/.test(value,) ? Number(value,) : undefined;
 }
 
 /**
@@ -108,6 +120,19 @@ function collectNewChatPayload(ctx: NewChatCtx, name: string,): Record<string, u
   const isVariant = variant !== "standard";
   if (isVariant) { fineTunePayload.variant = variant; }
 
+  const harness = hasValidationHarness(variant,)
+    ? $<HTMLInputElement>("#chat-validation-harness",)?.value.trim()
+    : undefined;
+
+  if (harness) {
+    fineTunePayload.gmConfig = {
+      ...(fineTunePayload.gmConfig as Record<string, unknown> | undefined),
+      validation: { harness, },
+    };
+  }
+
+  const greetingIndex = readGreetingIndex();
+
   return {
     name,
     type: isVariant ? undefined : ctx.chatType?.value ?? "direct",
@@ -118,6 +143,7 @@ function collectNewChatPayload(ctx: NewChatCtx, name: string,): Record<string, u
     memoryCarry: memoryCarryMode,
     memoryCarryIds,
     templateId,
+    greetingIndex,
     ...fineTunePayload,
     ...(gmGuided && !isVariant && { gmConfig: { assistantRole: "gm", storyMode: true, }, }),
   };
@@ -136,7 +162,8 @@ async function handleCreateSuccess(
   impersonateId: string | undefined,
   gmGuided: boolean,
 ): Promise<void> {
-  const d = await res.json();
+  const d = await safeResponseJson(res,) as any;
+  if (d === null) { throw new Error("Malformed JSON response",); }
   // Attach persona/impersonation BEFORE navigating: a fire-and-forget PUT is
   // cancelled by the redirect's navigation, leaving the new chat without the
   // selected persona. Best-effort — an attach failure must not block opening

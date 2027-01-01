@@ -24,21 +24,21 @@ import { callLlm, } from "../../generation/auto-gen/call-llm";
 import { createDefaultDeps, } from "../../generation/auto-gen/deps";
 import type { GenerationMessage, } from "../../generation/gen-types-options";
 import { resolveProvider, } from "../../generation/providers/registry";
-import { createLogger, getLogger, } from "../../logger";
+import { getChildLogger, type Logger, } from "../../logger";
 import { jsonParseOr, } from "../../utils";
 import type { PlanRecomputeFn, } from "./bdi-nightly";
 import type { DailyPlan, PlanFacts, } from "./bdi-plan-shape";
 import { buildPlanPrompt, fallbackPlan, MAX_ACTIVITIES, parsePlan, } from "./bdi-plan-shape";
 
-// Lazy logger init — module body must not throw when the global logger has
-// not been initialized yet (e.g. direct module import in tests).
-try {
-  getLogger();
-} catch {
-  createLogger({ level: "error", },);
+/**
+ * The module logger (null before logger init). The child is memoized per
+ * module name and shares the root's queue and transports, so every call
+ * writes into the root's file (JSONL) and DB transports.
+ * @returns the child logger, or null when no root logger exists yet
+ */
+function log(): Logger | null {
+  return getChildLogger("agency/bdi-plan-recompute",);
 }
-
-const log = getLogger().child({ module: "agency/bdi-plan-recompute", },);
 
 /** Chat id handed to `callLlm`. Nothing in the cycle is chat-scoped — no
  *  buffer, no parent message, no user intent to classify — so this is the
@@ -79,7 +79,7 @@ export function createPlanRecompute(opts: PlanRecomputeOptions,): PlanRecomputeF
       const raw = await text({ actorId, actorName: facts.actorName, messages: buildPlanPrompt(facts, today,), },);
       const parsed = parsePlan(raw, maxActivities,);
       if (parsed === null) {
-        log.warn("bdi plan: unusable model output — using state-derived fallback", {
+        log()?.warn("bdi plan: unusable model output — using state-derived fallback", {
           actorId,
           planDate: today,
           contentLength: raw.length,
@@ -90,7 +90,7 @@ export function createPlanRecompute(opts: PlanRecomputeOptions,): PlanRecomputeF
 
       return parsed;
     } catch (error) {
-      log.error(
+      log()?.error(
         "bdi plan: recompute failed — using state-derived fallback",
         error instanceof Error ? error : undefined,
         { actorId, planDate: today, },

@@ -17,6 +17,7 @@
  *
  * @module alpine/model-catalog
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 
 /** One downloadable model file as served by GET /api/v1/local-inference/manifest. */
@@ -25,6 +26,10 @@ export interface CatalogModelFile {
   url: string;
   sizeBytes?: number;
   sha256?: string;
+  /** Origin source id of `url`; defaults to "huggingface". */
+  source?: string;
+  /** Alternate direct URLs keyed by source id. */
+  alternateUrls?: Record<string, string>;
 }
 
 /** Catalog entry as served by GET /api/v1/local-inference/manifest. */
@@ -35,11 +40,22 @@ export interface CatalogModel {
   parameters: string;
   quantization: string;
   files: CatalogModelFile[];
+  /** Preferred source id; defaults to "huggingface". */
+  source?: string;
 }
+
+/** Advertised enabled-source selection (tolerant of array or id->enabled map shapes). */
+export type EnabledSourceSelection =
+  | readonly string[]
+  | Readonly<Record<string, boolean | undefined>>;
 
 /** Capability subset the model manager gates downloads on. */
 export interface LocalInferenceCapability {
   downloadsAllowed: boolean;
+  /** Enabled sources; absent means legacy HF behavior. */
+  enabledSources?: EnabledSourceSelection;
+  /** Preferred source id. */
+  defaultSource?: string;
 }
 
 /**
@@ -53,7 +69,8 @@ export async function fetchCatalog(
 ): Promise<CatalogModel[]> {
   const res = await fetchImpl("/api/v1/local-inference/manifest",);
   if (!res.ok) { throw new Error(`Manifest request failed (${res.status})`,); }
-  const payload: unknown = await res.json();
+  const payload: unknown = await safeResponseJson(res,);
+  if (payload === null) { throw new Error("Malformed JSON response",); }
   if (payload && typeof payload === "object" && "models" in payload) {
     const models: unknown = payload.models;
     if (Array.isArray(models,) && models.every(isCatalogModel,)) {
@@ -65,12 +82,14 @@ export async function fetchCatalog(
 }
 
 /**
- * Fetch the download capability flag (admin `allowDownloads` default).
+ * Fetch the download capability flag (admin `allowDownloads` default) plus
+ * optional source advertisement. Tolerates `enabledSources` as an array or
+ * boolean map, and `sources` as an alias; unknown fields are ignored.
  * Fail-open: offline hosts, old servers, and unknown shapes keep current
  * behavior (allowed) — the manifest itself stays fail-closed, since a
  * failed manifest fetch yields an empty catalog with nothing to download.
  * @param fetchImpl - Request seam (defaults to apiFetch).
- * @returns Capability flag; allowed when unknown.
+ * @returns Capability flags; allowed when unknown.
  */
 export async function fetchCapability(
   fetchImpl: (url: string,) => Promise<Response> = apiFetch,
@@ -78,15 +97,161 @@ export async function fetchCapability(
   try {
     const res = await fetchImpl("/api/v1/local-inference/capability",);
     if (!res.ok) { return { downloadsAllowed: true, }; }
-    const payload: unknown = await res.json();
+    const payload: unknown = await safeResponseJson(res,);
+    if (payload === null) { throw new Error("Malformed JSON response",); }
     if (payload && typeof payload === "object" && "downloadsAllowed" in payload) {
-      return { downloadsAllowed: payload.downloadsAllowed !== false, };
+      return parseCapability(payload as Record<string, unknown>,);
     }
   } catch {
     /* offline or unreachable — keep current behavior */
   }
 
   return { downloadsAllowed: true, };
+}
+
+/** Read optional source advertisement from a capability payload. */
+function parseCapability(record: Record<string, unknown>,): LocalInferenceCapability {
+  const rawNested = record.modelSources ?? record.sources;
+  const nested = rawNested && !Array.isArray(rawNested,) && typeof rawNested === "object"
+    ? rawNested as Record<string, unknown>
+    : undefined;
+
+  const rawSources = record.enabledSources ?? nested?.enabled ?? record.sources;
+  const enabledSources = isSourceSelection(rawSources,) ? rawSources : undefined;
+  const fallback = nested?.default;
+  const defaultSource = typeof record.defaultSource === "string"
+    ? record.defaultSource
+    : typeof fallback === "string"
+    ? fallback
+    : undefined;
+
+  return {
+    downloadsAllowed: record.downloadsAllowed !== false,
+    ...(enabledSources ? { enabledSources, } : {}),
+    ...(defaultSource ? { defaultSource, } : {}),
+  };
+}
+
+/** Narrow an advertised source selection (array of ids or id->enabled map). */
+function isSourceSelection(value: unknown,): value is EnabledSourceSelection {
+  if (Array.isArray(value,)) { return value.every((id,) => typeof id === "string"); }
+  if (value && typeof value === "object") {
+    return Object.values(value,).every((enabled,) => typeof enabled === "boolean" || enabled === undefined);
+  }
+
+  return false;
+}
+
+/** Hosts that serve browser-downloadable bytes for each source id. */
+const BROWSER_SOURCE_HOSTS: Readonly<Record<string, readonly string[]>> = {
+  huggingface: ["huggingface.co", "hf.co",],
+  modelscope: ["modelscope.cn", "modelscope.com",],
+  huggingbay: ["huggingbay.xyz",],
+  // OpenFace publishes manifests + torrent/WebSeed handoff, no browser HTTP weights.
+  openface: [],
+};
+
+/** Normalize an enabled-source advertisement into ids; absent means legacy. */
+function normalizeEnabledSources(selection?: EnabledSourceSelection,): readonly string[] | undefined {
+  if (!selection) { return undefined; }
+  if (Array.isArray(selection,)) { return selection; }
+  return Object.entries(selection,).filter(([, on,],) => on === true).map(([id,],) => id);
+}
+
+/** Whether `url` is hosted by one of the enabled sources. */
+function isHostAllowed(url: string, enabled: readonly string[],): boolean {
+  let host: string;
+  try {
+    host = new URL(url,).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+
+  return enabled.some((id,) =>
+    BROWSER_SOURCE_HOSTS[id]?.some((allowed,) => host === allowed || host.endsWith(`.${allowed}`,))
+  );
+}
+
+/** Resolve a file's browser-hosted URL under enabled sources (never silent HF fallback). */
+function resolveFileUrl(
+  file: CatalogModelFile,
+  modelSource: string,
+  enabled: readonly string[],
+  preferredSource?: string,
+): string | undefined {
+  const source = file.source ?? modelSource;
+  const candidates: Array<[string, string,]> = [[source, file.url,], ...Object.entries(file.alternateUrls ?? {},),];
+  const seen = new Set<string>();
+
+  const pick = (id: string,): string | undefined => {
+    if (seen.has(id,)) { return undefined; }
+    seen.add(id,);
+    const candidate = candidates.find(([candidateId,],) => candidateId === id);
+    if (!candidate) { return undefined; }
+    const [, url,] = candidate;
+    return (BROWSER_SOURCE_HOSTS[id]?.length ?? 0) > 0 && enabled.includes(id,) && isHostAllowed(url, enabled,)
+      ? url
+      : undefined;
+  };
+
+  if (preferredSource) {
+    const preferred = pick(preferredSource,);
+    if (preferred) { return preferred; }
+  }
+
+  if (enabled.includes(source,) && isHostAllowed(file.url, enabled,)) { return file.url; }
+  for (const [id,] of candidates) {
+    const url = pick(id,);
+    if (url) { return url; }
+  }
+
+  return undefined;
+}
+
+/**
+ * Filter catalog entries to those with browser-hosted files under the
+ * advertised enabled sources, rewriting file URLs to an enabled alternate
+ * when the entry's default URL belongs to a disabled source. Never falls back
+ * to HF when HF is disabled; OpenFace and metadata-only Hugging Bay entries
+ * have no browser bytes.
+ * @param catalog - Raw manifest catalog entries.
+ * @param enabledSources - Advertised enabled sources (absent = legacy unfiltered).
+ * @param preferredSource - Preferred source id to select first when available.
+ * @returns Catalog entries safe to offer for browser download.
+ */
+export function filterCatalogBySources(
+  catalog: readonly CatalogModel[],
+  enabledSources?: EnabledSourceSelection,
+  preferredSource?: string,
+): CatalogModel[] {
+  const enabled = normalizeEnabledSources(enabledSources,);
+  if (!enabled) { return [...catalog,]; }
+  return catalog.flatMap((model,) => {
+    const source = model.source ?? "huggingface";
+    if (model.files.length === 0) {
+      return enabled.includes(source,) && (BROWSER_SOURCE_HOSTS[source]?.length ?? 0) > 0 ? [model,] : [];
+    }
+
+    const files: CatalogModelFile[] = [];
+    for (const file of model.files) {
+      const url = resolveFileUrl(file, source, enabled, preferredSource,);
+      if (!url) { return []; }
+      files.push(url === file.url ? file : { ...file, url, },);
+    }
+
+    return [{ ...model, files, },];
+  },);
+}
+
+/**
+ * Browser-downloadable enabled source ids (advertised order preserved).
+ * @param enabledSources - Advertised enabled sources.
+ * @returns Source ids that can serve browser bytes.
+ */
+export function browserSourceOptions(enabledSources?: EnabledSourceSelection,): string[] {
+  const enabled = normalizeEnabledSources(enabledSources,);
+  if (!enabled) { return ["huggingface",]; }
+  return enabled.filter((id,) => (BROWSER_SOURCE_HOSTS[id]?.length ?? 0) > 0);
 }
 
 /**
@@ -116,6 +281,15 @@ function isCatalogFile(entry: unknown,): entry is CatalogModelFile {
   if (!("url" in entry && typeof entry.url === "string")) { return false; }
   if ("sizeBytes" in entry && typeof entry.sizeBytes !== "number") { return false; }
   if ("sha256" in entry && typeof entry.sha256 !== "string") { return false; }
+  if ("source" in entry && typeof entry.source !== "string") { return false; }
+  if (
+    "alternateUrls" in entry &&
+    (entry.alternateUrls === null || typeof entry.alternateUrls !== "object" ||
+      !Object.values(entry.alternateUrls,).every((url,) => typeof url === "string"))
+  ) {
+    return false;
+  }
+
   return true;
 }
 

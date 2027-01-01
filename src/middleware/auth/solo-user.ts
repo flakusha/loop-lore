@@ -11,7 +11,8 @@ import { uid, } from "../../utils";
 
 // Per-DB-instance solo user cache — prevents cross-test-server corruption
 // when multiple Bun.serve instances share the same process (BUG.2).
-const soloUserCache = new Map<Kysely<DB>, { id: string } | null>();
+// WeakMap: the DB handle is the key, so entries vanish with the instance.
+let soloUserCache = new WeakMap<Kysely<DB>, { id: string } | null>();
 
 /**
  * Get or create the singleton solo/demo user.
@@ -123,5 +124,5 @@ export async function getOrCreateSoloUserForAuth(
  * @returns {void}
  */
 export function resetSoloUserCache(): void {
-  soloUserCache.clear();
+  soloUserCache = new WeakMap();
 }

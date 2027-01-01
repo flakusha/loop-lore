@@ -20,12 +20,19 @@
 import { ChatParticipantRole, } from "../../db/enums";
 import type { DiceSides, } from "../../rpg/dice";
 import {
-  buildBattleSummary,
   getActiveBattle,
+  getBattle,
   performAttack,
 } from "../../rpg/service/battles";
 import { checkCommandMechanic, RpgMechanic, } from "../../rpg/service/world-gate";
-import { findCombatant, formatBattle, formatRosterNames, } from "./battle-utils";
+import { parseIntOr, } from "../../utils/parse-number";
+import {
+  findCombatant,
+  formatBattle,
+  formatRosterNames,
+  loadBattlePanelPayload,
+} from "./battle-utils";
+import { sys, } from "./i18n/system-message";
 import { type CommandResult, registerCommand, } from "./registry";
 
 const VALID_SIDES = new Set<DiceSides>([4, 6, 8, 10, 12, 20, 100,],);
@@ -33,12 +40,12 @@ const VALID_SIDES = new Set<DiceSides>([4, 6, 8, 10, 12, 20, 100,],);
 registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**Attack unavailable:** command context missing database.", handled: true, };
+    return sys("assistant.attack.noDatabase",);
   }
 
   const userId = ctx.userId;
   if (!userId) {
-    return { systemMessage: "**Attack unavailable:** missing user context.", handled: true, };
+    return sys("assistant.attack.noUser",);
   }
 
   const denial = await checkCommandMechanic(db, ctx.activeChat?.worldId, RpgMechanic.Combat,);
@@ -46,15 +53,12 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
 
   const targetArg = (args[0] ?? "").trim();
   if (!targetArg) {
-    return { systemMessage: "Usage: `/attack <target> [damageDice] [damageSides] [str|dex]`", handled: true, };
+    return sys("assistant.attack.usage",);
   }
 
   const active = await getActiveBattle({ database: db, }, ctx.chatId,);
   if (!active) {
-    return {
-      systemMessage: "**Attack:** no active battle in this chat. Start one with `/battle start`.",
-      handled: true,
-    };
+    return sys("assistant.attack.noBattle",);
   }
 
   // The caller attacks as a command-side commander — pick the first player
@@ -63,23 +67,17 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
     active.combatants[0];
 
   if (!attacker) {
-    return {
-      systemMessage: "**Attack:** this battle has no combatants to act with.",
-      handled: true,
-    };
+    return sys("assistant.attack.noCombatants",);
   }
 
   const target = findCombatant(active.combatants, targetArg,);
   if (!target) {
     const names = formatRosterNames(active.combatants,);
-    return {
-      systemMessage: `**Attack:** target "${targetArg}" not found. Roster: ${names}`,
-      handled: true,
-    };
+    return sys("assistant.attack.targetNotFound", { target: targetArg, roster: names, },);
   }
 
   if (target.hp <= 0) {
-    return { systemMessage: `**Attack:** ${target.name} is already defeated.`, handled: true, };
+    return sys("assistant.attack.alreadyDefeated", { name: target.name, },);
   }
 
   const damageDice = parsePositiveInt(args[1],) ?? 1;
@@ -100,30 +98,26 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
     },);
 
     const updatedBattle = { ...active, combatants: result.combatants, };
-    const lines = [result.attack.narration, "", formatBattle(updatedBattle,),];
-
-    if (result.over) {
-      const finished = {
-        ...active,
-        status: "completed" as const,
-        combatants: result.combatants,
-        log: active.log,
-      };
-
-      lines.push("", ...buildBattleSummary(finished, result.winner,).lines,);
+    const persisted = (await getBattle({ database: db, }, active.id,)) ?? updatedBattle;
+    const panel = await loadBattlePanelPayload(db, persisted, { config: ctx.config, userId, },);
+    // The engine's narration and end-of-battle summary are English prose;
+    // only the roster panel is keyed.
+    const summary: string[] = [];
+    if (result.over && panel.summary) {
+      summary.push("", ...panel.summary.lines,);
+      if (panel.summary.prose) { summary.push("", panel.summary.prose,); }
     }
 
-    return {
-      systemMessage: lines.join("\n",),
+    return sys("assistant.attack.result", {
+      narration: result.attack.narration,
+      panel: formatBattle(updatedBattle,),
+      summary: summary.length === 0 ? "" : `\n${summary.join("\n",)}`,
+    }, {
       action: "battle-updated",
-      actionPayload: { battleId: active.id, over: result.over, winner: result.winner, },
-      handled: true,
-    };
+      actionPayload: { battleId: active.id, over: result.over, winner: result.winner, ...panel, },
+    },);
   } catch (error) {
-    return {
-      systemMessage: `**Attack failed:** ${error instanceof Error ? error.message : "Unknown error"}`,
-      handled: true,
-    };
+    return sys("assistant.attack.failed", { error: error instanceof Error ? error.message : "Unknown error", },);
   }
 }, { requiredRole: ChatParticipantRole.Owner, capabilities: ["write-world", "irreversible",], },);
 
@@ -134,8 +128,8 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
  */
 function parsePositiveInt(raw: string | undefined,): number | null {
   if (!raw) { return null; }
-  const n = Number.parseInt(raw, 10,);
-  return Number.isFinite(n,) && n > 0 ? n : null;
+  const n = parseIntOr(raw, 0,);
+  return n > 0 ? n : null;
 }
 
 /**
@@ -145,6 +139,6 @@ function parsePositiveInt(raw: string | undefined,): number | null {
  */
 function parseSides(raw: string | undefined,): DiceSides {
   if (!raw) { return 6; }
-  const n = Number.parseInt(raw, 10,);
+  const n = parseIntOr(raw, 6,);
   return VALID_SIDES.has(n as DiceSides,) ? (n as DiceSides) : 6;
 }

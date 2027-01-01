@@ -18,7 +18,7 @@
 >
   <div class="gm-panel-header">
     <h3>{{{t("story.gmAssistant")}}}</h3>
-    <button class="btn-icon" @click="$store.ui.showGmPanel = false" aria-label="Close GM & Assistant Panel">
+    <button class="btn-icon" @click="$store.ui.showGmPanel = false" :aria-label="t('story.closeGmAssistant')">
       &times;
     </button>
   </div>
@@ -31,16 +31,16 @@
         :class="$store.ui.gmAssistantTab === 'shadow' ? 'btn-primary' : 'btn-ghost'"
         @click="$store.ui.gmAssistantTab = 'shadow'"
         data-testid="gm-tab-shadow"
+        x-text="t('chat.gm.tabShadow')"
       >
-        Shadow Notes
       </button>
       <button
         class="btn btn-sm"
         :class="$store.ui.gmAssistantTab === 'white' ? 'btn-primary' : 'btn-ghost'"
         @click="$store.ui.gmAssistantTab = 'white'"
         data-testid="gm-tab-white"
+        x-text="t('chat.gm.tabWhitenotes')"
       >
-        Whitenotes
       </button>
       <button
         class="btn btn-sm"
@@ -48,8 +48,8 @@
         @click="$store.ui.gmAssistantTab = 'story'"
         x-show="isStoryMode"
         data-testid="gm-tab-story"
+        x-text="t('chat.gm.tabStory')"
       >
-        Story
       </button>
       <button
         class="btn btn-sm"
@@ -57,8 +57,8 @@
         @click="$store.ui.gmAssistantTab = 'quests'"
         x-show="isStoryMode"
         data-testid="gm-tab-quests"
+        x-text="t('chat.gm.tabQuests')"
       >
-        Quests
       </button>
       <button
         class="btn btn-sm"
@@ -66,30 +66,30 @@
         @click="$store.ui.gmAssistantTab = 'entities'; loadEntitySuggestions()"
         x-show="isStoryMode"
         data-testid="gm-tab-entities"
+        x-text="t('chat.gm.tabEntities')"
       >
-        Entities
       </button>
       <button
         class="btn btn-sm"
         :class="$store.ui.gmAssistantTab === 'assistant' ? 'btn-primary' : 'btn-ghost'"
-        @click="$store.ui.gmAssistantTab = 'assistant'"
+        @click="$store.ui.gmAssistantTab = 'assistant'; window.dispatchEvent(new CustomEvent('assistant-tab-opened'))"
         data-testid="gm-tab-assistant"
+        x-text="t('story.assistant')"
       >
-        Assistant
       </button>
     </div>
 
     <!-- Shadow Notes Tab -->
     <div x-show="$store.ui.gmAssistantTab === 'shadow'">
       <div class="gm-form-group">
-        <label class="form-label">Type</label>
+        <label class="form-label" x-text="t('chat.gm.typeLabel')"></label>
         <select class="form-input" x-model="newShadowType">
-          <option value="foreshadowing">Foreshadowing</option>
-          <option value="consequence">Consequence</option>
-          <option value="hidden_fact">Hidden Fact</option>
-          <option value="player_motivation">Player Motivation</option>
-          <option value="world_secret">World Secret</option>
-          <option value="narrative_hook">Narrative Hook</option>
+          <option value="foreshadowing" x-text="t('chat.gm.typeForeshadowing')"></option>
+          <option value="consequence" x-text="t('chat.gm.typeConsequence')"></option>
+          <option value="hidden_fact" x-text="t('chat.gm.typeHiddenFact')"></option>
+          <option value="player_motivation" x-text="t('chat.gm.typePlayerMotivation')"></option>
+          <option value="world_secret" x-text="t('chat.gm.typeWorldSecret')"></option>
+          <option value="narrative_hook" x-text="t('chat.gm.typeNarrativeHook')"></option>
         </select>
       </div>
       <div class="gm-form-group">
@@ -99,41 +99,63 @@
           x-model="newShadowContent"
           x-init="autoResize($el)"
           @input="autoResize($el)"
-          placeholder="Hidden narrative influence..."
+          :placeholder="t('chat.gm.contentPlaceholder')"
           rows="3"
         ></textarea>
       </div>
       <div class="gm-form-group">
-        <label class="form-label">Trigger condition</label>
+        <label class="form-label" x-text="t('chat.gm.triggerCondition')"></label>
         <input
           type="text"
           class="form-input"
           x-model="newShadowTrigger"
-          placeholder="When to activate (optional, free-form)..."
+          :placeholder="t('chat.gm.triggerPlaceholder')"
         />
       </div>
-      <button class="btn btn-primary btn-sm gm-full-width" @click="addShadowNote()">Add Shadow Note</button>
+      <div class="gm-form-group">
+        <label class="form-label" x-text="t('chat.gm.visibility')"></label>
+        <select class="form-input" x-model="newShadowVisibility" data-testid="gm-shadow-visibility">
+          <option value="user_visible" x-text="t('chat.gm.visibilityShared')"></option>
+          <option value="hidden" x-text="t('chat.gm.visibilityGmOnly')"></option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-sm gm-full-width" @click="addShadowNote()" x-text="t('chat.gm.addShadowNote')">
+      </button>
 
-      <div class="gm-count"><span x-text="shadowNotes.length"></span> shadow note(s)</div>
+      <div class="gm-count" x-text="t('chat.gm.shadowCount', { count: shadowNotes.length })"></div>
       <template x-for="note in shadowNotes" :key="note.id">
         <div class="gm-note-card">
           <div class="gm-note-header">
             <span class="gm-note-type" x-text="note.type"></span>
-            <span x-show="note.status === 'revealed'" class="gm-badge-revealed">Revealed</span>
+            <span x-show="note.status === 'revealed'" class="gm-badge-revealed" x-text="t('chat.gm.revealed')"></span>
           </div>
           <p class="gm-note-content" x-text="note.content"></p>
-          <p class="gm-note-content" x-show="note.trigger_condition" x-text="`Trigger: ${note.trigger_condition}`"></p>
+          <p
+            class="gm-note-content"
+            x-show="note.trigger_condition"
+            x-text="t('chat.gm.triggerPrefix', { value: note.trigger_condition })"
+          >
+          </p>
           <p
             class="gm-note-content"
             x-show="note.revealed_to && note.revealed_to.length > 0"
-            x-text="`Revealed to: ${note.revealed_to.join(', ')}`"
+            x-text="t('chat.gm.revealedToPrefix', { value: note.revealed_to.join(', ') })"
           >
           </p>
           <div class="gm-note-actions">
-            <button class="btn btn-ghost btn-sm" @click="revealShadowNote(note.id)" x-show="note.status !== 'revealed'">
-              Reveal to Players
+            <button
+              class="btn btn-ghost btn-sm"
+              @click="revealShadowNote(note.id)"
+              x-show="note.status !== 'revealed'"
+              x-text="t('chat.gm.revealToPlayers')"
+            >
             </button>
-            <button class="btn btn-ghost btn-sm gm-danger" @click="deleteShadowNote(note.id)">Delete</button>
+            <button
+              class="btn btn-ghost btn-sm gm-danger"
+              @click="deleteShadowNote(note.id)"
+              x-text="t('common.delete')"
+            >
+            </button>
           </div>
         </div>
       </template>
@@ -142,14 +164,14 @@
     <!-- Whitenotes Tab -->
     <div x-show="$store.ui.gmAssistantTab === 'white'">
       <div class="gm-form-group">
-        <label class="form-label">Type</label>
+        <label class="form-label" x-text="t('chat.gm.typeLabel')"></label>
         <select class="form-input" x-model="newWhiteneoteType">
-          <option value="narrative_direction">Narrative Direction</option>
-          <option value="character_context">Character Context</option>
-          <option value="world_state">World State</option>
-          <option value="tone">Tone</option>
-          <option value="pacing">Pacing</option>
-          <option value="theme">Theme</option>
+          <option value="narrative_direction" x-text="t('chat.gm.whiteNarrativeDirection')"></option>
+          <option value="character_context" x-text="t('chat.gm.whiteCharacterContext')"></option>
+          <option value="world_state" x-text="t('chat.gm.whiteWorldState')"></option>
+          <option value="tone" x-text="t('chat.gm.whiteTone')"></option>
+          <option value="pacing" x-text="t('chat.gm.whitePacing')"></option>
+          <option value="theme" x-text="t('chat.gm.whiteTheme')"></option>
         </select>
       </div>
       <div class="gm-form-group">
@@ -159,26 +181,27 @@
           x-model="newWhiteneoteContent"
           x-init="autoResize($el)"
           @input="autoResize($el)"
-          placeholder="Visible GM annotation..."
+          :placeholder="t('chat.gm.whiteContentPlaceholder')"
           rows="3"
         ></textarea>
       </div>
       <div class="gm-form-group">
-        <label class="form-label">Priority (<span x-text="newWhiteneotePriority"></span>)</label>
+        <label class="form-label" x-text="t('chat.gm.priorityLabel', { value: newWhiteneotePriority })"></label>
         <input type="range" min="1" max="10" x-model.number="newWhiteneotePriority" />
       </div>
       <div class="gm-form-group">
-        <label class="form-label">Message ID</label>
+        <label class="form-label" x-text="t('chat.gm.messageId')"></label>
         <input
           type="text"
           class="form-input"
           x-model="newWhiteneoteMessageId"
-          placeholder="Anchor to a message (optional)..."
+          :placeholder="t('chat.gm.anchorPlaceholder')"
         />
       </div>
-      <button class="btn btn-primary btn-sm gm-full-width" @click="addWhiteneote()">Add Whiteneote</button>
+      <button class="btn btn-primary btn-sm gm-full-width" @click="addWhiteneote()" x-text="t('chat.gm.addWhiteneote')">
+      </button>
 
-      <div class="gm-count"><span x-text="whitenotes.length"></span> whiteneote(s)</div>
+      <div class="gm-count" x-text="t('chat.gm.whiteCount', { count: whitenotes.length })"></div>
       <template x-for="note in whitenotes" :key="note.id">
         <div class="gm-note-card">
           <div class="gm-note-header">
@@ -186,8 +209,14 @@
             <span class="gm-note-priority">P<span x-text="note.priority"></span></span>
           </div>
           <p class="gm-note-content" x-text="note.content"></p>
-          <p class="gm-note-content" x-show="note.message_id" x-text="`Message: ${note.message_id}`"></p>
-          <button class="btn btn-ghost btn-sm gm-danger" @click="deleteWhiteneote(note.id)">Delete</button>
+          <p
+            class="gm-note-content"
+            x-show="note.message_id"
+            x-text="t('chat.gm.messagePrefix', { value: note.message_id })"
+          >
+          </p>
+          <button class="btn btn-ghost btn-sm gm-danger" @click="deleteWhiteneote(note.id)" x-text="t('common.delete')">
+          </button>
         </div>
       </template>
     </div>
@@ -227,12 +256,13 @@
     <!-- Entities Tab: in-place story-entity generation -->
     <div x-show="$store.ui.gmAssistantTab === 'entities'">
       <div class="gm-form-group">
-        <label class="form-label">Entity kind</label>
+        <label class="form-label" x-text="t('chat.gm.entityKind')"></label>
         <select class="form-input" x-model="entityKind" data-testid="gm-entity-kind">
-          <option value="character">Character</option>
-          <option value="location">Location</option>
-          <option value="world">World</option>
-          <option value="item">Item</option>
+          <option value="character" x-text="t('chat.gm.kindCharacter')"></option>
+          <option value="npc" x-text="t('chat.gm.kindNpc')"></option>
+          <option value="location" x-text="t('chat.gm.kindLocation')"></option>
+          <option value="world" x-text="t('chat.gm.kindWorld')"></option>
+          <option value="item" x-text="t('chat.gm.kindItem')"></option>
         </select>
       </div>
       <div class="gm-form-group">
@@ -244,7 +274,7 @@
             x-model="entitySeed"
             x-init="autoResize($el)"
             @input="autoResize($el)"
-            placeholder="Entity information gathered from the story..."
+            :placeholder="t('chat.gm.seedPlaceholder')"
             rows="4"
             data-testid="gm-entity-seed"
           ></textarea>
@@ -257,13 +287,13 @@
         class="btn btn-primary btn-sm gm-full-width"
         @click="generateEntity()"
         data-testid="gm-entity-generate"
+        x-text="t('chat.gm.startCreationChat')"
       >
-        Start Creation Chat
       </button>
       <p x-show="entityMessage" class="gm-note-content" x-text="entityMessage"></p>
       <template x-if="entitySuggestions.length > 0">
         <div class="gm-form-group">
-          <label class="form-label">Story suggestions</label>
+          <label class="form-label" x-text="t('chat.gm.storySuggestions')"></label>
           <template x-for="s in entitySuggestions" :key="s.kind + ':' + s.name">
             <div class="gm-note-card">
               <div class="gm-note-header">
@@ -271,7 +301,12 @@
                 <span x-text="s.name"></span>
               </div>
               <div class="gm-note-actions">
-                <button class="btn btn-ghost btn-sm" @click="useSuggestion(s)">Start creation chat</button>
+                <button
+                  class="btn btn-ghost btn-sm"
+                  @click="useSuggestion(s)"
+                  x-text="t('chat.gm.startCreationChatShort')"
+                >
+                </button>
               </div>
             </div>
           </template>

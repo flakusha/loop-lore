@@ -13,11 +13,17 @@ import type { ApiFetchMock, } from "../../tests/test-types";
 
 // All five sub-states use the ambient `apiFetch` global (no htmx import), so
 // stub globalThis directly and restore afterwards — never mock.module i18n.
-const g = globalThis as unknown as { apiFetch?: ApiFetchMock; showToast?: (...args: unknown[]) => void };
+const g = globalThis as unknown as {
+  apiFetch?: ApiFetchMock;
+  showToast?: (...args: unknown[]) => void;
+  confirm?: (message: string,) => boolean;
+};
+
 const originalFetch = g.apiFetch;
 const originalToast = g.showToast;
+const originalConfirm = g.confirm;
 
-let calls: { url: string; opts: RequestInit }[] = [];
+let calls: { url: string; opts: RequestInit & { allowNon2xx?: boolean } }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
 let toasts: { type: string; message: string }[] = [];
 
@@ -37,11 +43,14 @@ beforeEach(() => {
   g.showToast = (type, message,) => {
     toasts.push({ type: type as string, message: message as string, },);
   };
+
+  g.confirm = () => true;
 },);
 
 afterEach(() => {
   g.apiFetch = originalFetch;
   g.showToast = originalToast;
+  g.confirm = originalConfirm;
 },);
 
 describe("capabilitiesState fetch", () => {
@@ -131,6 +140,32 @@ describe("providerState fetch", () => {
     expect(ctx.loadingModels,).toBe(false,);
   });
 
+  test("loadModels fetches providers concurrently and isolates a failing provider", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    handler = async (url,) => {
+      if (url === "/api/v1/admin/providers") {
+        return Response.json({ providers: [{ name: "p1", }, { name: "p2", }, { name: "p3", },], },);
+      }
+
+      inFlight++;
+      peak = Math.max(peak, inFlight,);
+      await Bun.sleep(1,);
+      inFlight--;
+      if (url.includes("/p2/",)) { throw new Error("offline",); }
+      return Response.json({ models: [{ id: `${url}-m`, },], },);
+    };
+
+    const ctx = { ...providerState, providers: [], providerModels: {}, loadingModels: false, };
+    await providerState.loadModels!.call(ctx,);
+
+    expect(peak,).toBe(3,);
+    expect((ctx.providerModels as Record<string, { id: string }[]>)["p1"],).toHaveLength(1,);
+    expect((ctx.providerModels as Record<string, unknown>)["p2"],).toBeUndefined();
+    expect((ctx.providerModels as Record<string, { id: string }[]>)["p3"],).toHaveLength(1,);
+    expect(ctx.loadingModels,).toBe(false,);
+  });
+
   test("loadProviderModels keeps stale data on network error", async () => {
     handler = async () => {
       throw new Error("offline",);
@@ -163,6 +198,28 @@ describe("providerState fetch", () => {
     expect(toasts[0]?.type,).toBe("success",);
   });
 
+  test("rescanProviders rescans provider models concurrently", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    handler = async (url,) => {
+      if (url === "/api/v1/admin/providers/rescan") {
+        return Response.json({ providers: [{ name: "p1", status: "up", }, { name: "p2", status: "up", },], },);
+      }
+
+      inFlight++;
+      peak = Math.max(peak, inFlight,);
+      await Bun.sleep(1,);
+      inFlight--;
+      return Response.json({ models: [], },);
+    };
+
+    const ctx = { ...providerState, providers: [], providerModels: {}, scanning: false, };
+    await providerState.rescanProviders!.call(ctx,);
+
+    expect(peak,).toBe(2,);
+    expect(ctx.scanning,).toBe(false,);
+  });
+
   test("rescanProviders toasts on failure", async () => {
     mockFetch(500, {},);
     const ctx = { ...providerState, providers: [], providerModels: {}, scanning: true, };
@@ -188,6 +245,22 @@ describe("roleState fetch", () => {
     ] as never,);
 
     expect((ctx.roleTuning as Record<string, unknown>)["chat"],).toEqual({ temperature: "0.5", maxTokens: "", },);
+    expect(ctx.modelRolesError,).toBe("",);
+  });
+
+  test("loadModelRoles sets a visible error on failure and clears it on retry", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const ctx = { ...roleState, modelRoleList: [], overrides: {}, roleTuning: {}, modelRolesError: "", };
+    await roleState.loadModelRoles!.call(ctx,);
+    expect(ctx.modelRolesError,).toBe("Failed to load",);
+
+    mockFetch(200, { roles: [], overrides: {}, validRoles: ["chat",], },);
+    await roleState.loadModelRoles!.call(ctx,);
+    expect(ctx.modelRolesError,).toBe("",);
+    expect(ctx.modelRoleList,).toHaveLength(1,);
   });
 
   test("saveModelRole skips when provider or model missing", async () => {
@@ -215,6 +288,20 @@ describe("roleState fetch", () => {
     },);
   });
 
+  test("saveModelRole refuses a non-numeric tuning value instead of clearing the override", async () => {
+    mockFetch(200, {},);
+    const ctx = {
+      ...roleState,
+      modelRoleList: [{ role: "chat", provider: "p1", model: "m1", },],
+      roleTuning: { chat: { temperature: "abc", maxTokens: "100", }, },
+      loadModelRoles: async () => {},
+    };
+
+    await roleState.saveModelRole!.call(ctx, "chat",);
+    expect(calls,).toHaveLength(0,);
+    expect(toasts[0]?.type,).toBe("error",);
+  });
+
   test("clearModelRole reloads on success", async () => {
     mockFetch(200, {},);
     let reloaded = 0;
@@ -236,6 +323,7 @@ describe("pluginState fetch", () => {
     mockFetch(200, [{ name: "pl", },],);
     const ctx = { ...pluginState, pluginList: [], loadingPlugins: false, };
     await pluginState.loadPlugins!.call(ctx,);
+    expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
     expect(ctx.pluginList,).toHaveLength(1,);
     expect(ctx.loadingPlugins,).toBe(false,);
   });
@@ -261,6 +349,151 @@ describe("pluginState fetch", () => {
     await pluginState.togglePlugin!.call(ctx, "pl", false,);
     expect(toasts[0]?.type,).toBe("error",);
   });
+
+  test("loadPlugins shows a localized load error on non-ok and clears it on success", async () => {
+    mockFetch(500, {},);
+    const ctx = { ...pluginState, pluginsError: "", };
+    await pluginState.loadPlugins!.call(ctx,);
+    expect(ctx.pluginsError,).toBe("Failed to load",);
+
+    mockFetch(200, [],);
+    await pluginState.loadPlugins!.call(ctx,);
+    expect(ctx.pluginsError,).toBe("",);
+  });
+
+  test("loadPlugins shows a localized load error on network failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const ctx = { ...pluginState, pluginsError: "", };
+    await pluginState.loadPlugins!.call(ctx,);
+    expect(ctx.pluginsError,).toBe("Failed to load",);
+  });
+
+  test("loadDiscover shows a localized load error on non-ok and clears it on success", async () => {
+    mockFetch(500, {},);
+    const ctx = { ...pluginState, discoverError: "", };
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(ctx.discoverError,).toBe("Failed to load",);
+
+    mockFetch(200, [],);
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(ctx.discoverError,).toBe("",);
+  });
+
+  test("loadDiscover shows a localized load error on network failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const ctx = { ...pluginState, discoverError: "", };
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(ctx.discoverError,).toBe("Failed to load",);
+  });
+
+  test("loadDiscover stores the list and clears loading", async () => {
+    mockFetch(200, [{ name: "new", origin: "community", version: "1.0.0", description: "d", author: "a", },],);
+    const ctx = { ...pluginState, discoverList: [], loadingDiscover: false, };
+    await pluginState.loadDiscover!.call(ctx,);
+    expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
+    expect(ctx.discoverList,).toHaveLength(1,);
+    expect(ctx.loadingDiscover,).toBe(false,);
+  });
+
+  test("installPlugin posts the name and refreshes both lists", async () => {
+    mockFetch(200, { ok: true, },);
+    let loaded = 0;
+    let discovered = 0;
+    const ctx = {
+      ...pluginState,
+      loadPlugins: async () => {
+        loaded++;
+      },
+      loadDiscover: async () => {
+        discovered++;
+      },
+    };
+
+    await pluginState.installPlugin!.call(ctx, "pl",);
+    expect(calls[0]!.url,).toBe("/api/v1/plugins/install",);
+    expect(calls[0]!.opts.method,).toBe("POST",);
+    expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
+    expect(String(calls[0]!.opts.body,),).toBe('{"name":"pl"}',);
+    expect(toasts[0],).toEqual({ type: "success", message: "Plugin installed", },);
+    expect(loaded,).toBe(1,);
+    expect(discovered,).toBe(1,);
+  });
+
+  test("installPlugin toasts the server error without refreshing", async () => {
+    mockFetch(409, { error: "Plugin already installed", },);
+    let loaded = 0;
+    const ctx = {
+      ...pluginState,
+      loadPlugins: async () => {
+        loaded++;
+      },
+      loadDiscover: async () => {},
+    };
+
+    await pluginState.installPlugin!.call(ctx, "pl",);
+    expect(toasts[0],).toEqual({ type: "error", message: "Plugin already installed", },);
+    expect(loaded,).toBe(0,);
+  });
+
+  test("uninstallPlugin deletes by name and refreshes both lists", async () => {
+    mockFetch(200, { ok: true, },);
+    let loaded = 0;
+    let discovered = 0;
+    const ctx = {
+      ...pluginState,
+      loadPlugins: async () => {
+        loaded++;
+      },
+      loadDiscover: async () => {
+        discovered++;
+      },
+    };
+
+    await pluginState.uninstallPlugin!.call(ctx, "pl",);
+    expect(calls[0]!.url,).toBe("/api/v1/plugins/pl",);
+    expect(calls[0]!.opts.method,).toBe("DELETE",);
+    expect(toasts[0],).toEqual({ type: "success", message: "Plugin uninstalled", },);
+    expect(loaded,).toBe(1,);
+    expect(discovered,).toBe(1,);
+  });
+
+  test("uninstallPlugin surfaces the disabled precondition message", async () => {
+    mockFetch(400, { error: "Plugin must be disabled before uninstalling", },);
+    let loaded = 0;
+    const ctx = {
+      ...pluginState,
+      loadPlugins: async () => {
+        loaded++;
+      },
+      loadDiscover: async () => {},
+    };
+
+    await pluginState.uninstallPlugin!.call(ctx, "pl",);
+    expect(toasts[0],).toEqual({ type: "error", message: "Plugin must be disabled before uninstalling", },);
+    expect(loaded,).toBe(0,);
+  });
+
+  test("uninstallPlugin sends no DELETE when the operator cancels", async () => {
+    g.confirm = () => false;
+    let loaded = 0;
+    const ctx = {
+      ...pluginState,
+      loadPlugins: async () => {
+        loaded++;
+      },
+      loadDiscover: async () => {},
+    };
+
+    await pluginState.uninstallPlugin!.call(ctx, "pl",);
+    expect(calls,).toHaveLength(0,);
+    expect(loaded,).toBe(0,);
+  });
 });
 
 describe("sdState fetch", () => {
@@ -283,7 +516,7 @@ describe("sdState fetch", () => {
     expect(ctx.sdStatus,).toBe("unknown",);
   });
 
-  test("loadSdConfig maps every known key and ignores unknown keys", async () => {
+  test("loadSdConfig maps every known key and ignores unknown/retired keys", async () => {
     mockFetch(200, [
       { key: "sd_server_port", value: "9012", },
       { key: "sd_model_type", value: "lora", },
@@ -304,7 +537,6 @@ describe("sdState fetch", () => {
         llmPath: "",
         preferredBackend: "sd-server",
       },
-      comfyuiConfig: { url: "http://localhost:8188", enabled: false, },
     };
 
     await sdState.loadSdConfig!.call(ctx,);
@@ -312,8 +544,6 @@ describe("sdState fetch", () => {
     expect(ctx.sdConfig.modelType,).toBe("lora",);
     expect(ctx.sdConfig.llmPath,).toBe("/models/llm",);
     expect(ctx.sdConfig.enabled,).toBe(false,);
-    expect(ctx.comfyuiConfig.url,).toBe("http://x:8188",);
-    expect(ctx.comfyuiConfig.enabled,).toBe(true,);
   });
 
   test("loadSdConfig tolerates malformed port values", async () => {
@@ -321,14 +551,13 @@ describe("sdState fetch", () => {
     const ctx = {
       ...sdState,
       sdConfig: { enabled: true, port: 9010, modelPath: "", modelType: "c", llmPath: "", preferredBackend: "b", },
-      comfyuiConfig: { url: "u", enabled: false, },
     };
 
     await sdState.loadSdConfig!.call(ctx,);
     expect(ctx.sdConfig.port,).toBe(9010,);
   });
 
-  test("saveSdConfig PATCHes seven entries", async () => {
+  test("saveSdConfig PATCHes only the five sd.cpp entries", async () => {
     mockFetch(200, {},);
     const ctx = {
       ...sdState,
@@ -340,11 +569,51 @@ describe("sdState fetch", () => {
         llmPath: "",
         preferredBackend: "b",
       },
-      comfyuiConfig: { url: "http://localhost:8188", enabled: false, },
     };
 
     await sdState.saveSdConfig!.call(ctx,);
-    expect(calls,).toHaveLength(7,);
-    expect(JSON.parse(calls[0]!.opts.body as string,),).toMatchObject({ key: "sd_enabled", },);
+    expect(calls,).toHaveLength(5,);
+    expect(
+      calls.map((call,) => JSON.parse(call.opts.body as string,) as { key: string; value: string }),
+    ).toEqual([
+      { key: "sd_enabled", value: "true", },
+      { key: "sd_server_port", value: "9010", },
+      { key: "sd_model_path", value: "/m", },
+      { key: "sd_model_type", value: "checkpoint", },
+      { key: "sd_llm_path", value: "", },
+    ],);
+  });
+
+  test("saveSdConfig sends PATCHes concurrently and toasts once on failure", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    handler = async (_url, opts,) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight,);
+      await Bun.sleep(1,);
+      inFlight--;
+      const body = JSON.parse(opts?.body as string,) as { key: string };
+      if (body.key === "sd_model_type") { throw new Error("nope",); }
+      return Response.json({},);
+    };
+
+    const ctx = {
+      ...sdState,
+      sdConfig: {
+        enabled: true,
+        port: 9010,
+        modelPath: "/m",
+        modelType: "checkpoint",
+        llmPath: "",
+        preferredBackend: "b",
+      },
+    };
+
+    await sdState.saveSdConfig!.call(ctx,);
+
+    expect(peak,).toBe(5,);
+    expect(calls,).toHaveLength(5,);
+    expect(toasts,).toHaveLength(1,);
+    expect(toasts[0]?.type,).toBe("error",);
   });
 });

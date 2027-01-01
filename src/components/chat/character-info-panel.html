@@ -14,24 +14,98 @@
   class="right-panel"
   :style="{ display: $store?.ui?.showCharacterInfo ? 'flex' : 'none' }"
   x-cloak
-  :aria-label="t('Character Info')"
+  :aria-label="t('chat.characterInfo')"
   data-testid="character-info-panel"
 >
-  <button class="btn-icon" @click="$store.ui.showCharacterInfo = false" title="Close" aria-label="Close">&times;</button>
+  <button class="btn-icon" @click="$store.ui.showCharacterInfo = false" :title="t('common.close')" :aria-label="t('common.close')">&times;</button>
   <div class="panel-content">
-    <div class="nav-section-title">Character Info</div>
+    <div class="nav-section-title">{{{t("chat.characterInfo")}}}</div>
     <template x-if="currentCharacter">
-      <div>
-        <h3 class="name" x-text="currentCharacter.display_name || currentCharacter.name"></h3>
+      <div x-data="characterDuplicatePrefill()">
+        <div style="display: flex; align-items: center; gap: var(--space-2)">
+          <h3 class="name" x-text="currentCharacter.display_name || currentCharacter.name"></h3>
+          <button
+            type="button"
+            class="btn btn-secondary btn-xs"
+            :disabled="!activeChat"
+            :title="activeChat ? t('chat.duplicateCharacterHint') : t('chat.duplicateCharacterNeedsChat')"
+            @click="prefillDuplicate(currentCharacter.id)"
+            data-testid="character-duplicate-prefill"
+          >{{{t("chat.duplicateCharacter")}}}</button>
+        </div>
         <p class="description" x-text="currentCharacter.description"></p>
       </div>
     </template>
     <template x-if="!currentCharacter">
       <div class="empty-state character-panel-empty">
         <div class="icon">👤</div>
-        <div class="description">Character info will appear here when a chat is selected.</div>
+        <div class="description" x-text="t('chat.stats.empty')"></div>
       </div>
     </template>
+
+    <!-- Per-chat conversation stats (FEAT-059 AC3), loaded on panel open / chat switch -->
+    <div
+      class="rpg-stats-section"
+      x-data="chatAnalytics()"
+      x-effect="$store.ui.showCharacterInfo && activeChat && loadChatAnalytics(activeChat)"
+      data-testid="chat-analytics"
+    >
+      <div class="rpg-stats-header">
+        <h4 class="rpg-stats-title" x-text="t('chat.stats.title')"></h4>
+        <button
+          class="btn btn-secondary btn-xs"
+          @click="activeChat && loadChatAnalytics(activeChat)"
+          :title="t('chat.stats.refreshTitle')"
+          data-testid="chat-analytics-refresh"
+        >↻</button>
+      </div>
+      <template x-if="chatStatsLoading">
+        <div class="rpg-stat-label" data-testid="chat-analytics-loading" x-text="t('common.loading')"></div>
+      </template>
+      <template x-if="chatStatsError">
+        <div class="rpg-stat-label" style="color: #c00" data-testid="chat-analytics-error" x-text="chatStatsError"></div>
+      </template>
+      <template x-if="!chatStatsLoading && !chatStatsError">
+        <div class="rpg-core-stats" data-testid="chat-analytics-data">
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.messages')"></span>
+            <span x-text="chatStats.totalMessages" data-testid="chat-analytics-messages"></span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.roles')"></span>
+            <span>
+              <span x-text="chatStats.userMessages" data-testid="chat-analytics-user"></span> /
+              <span x-text="chatStats.assistantMessages" data-testid="chat-analytics-assistant"></span> /
+              <span x-text="chatStats.systemMessages" data-testid="chat-analytics-system"></span>
+            </span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.tokens')"></span>
+            <span x-text="chatStats.totalTokens" data-testid="chat-analytics-tokens"></span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.avgLength')"></span>
+            <span><span x-text="chatStats.avgMessageLength" data-testid="chat-analytics-avg-length"></span>&nbsp;<span x-text="t('chat.stats.chars')"></span></span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.activeSpan')"></span>
+            <span><span x-text="chatStats.activeTimeSpanMs" data-testid="chat-analytics-span"></span> ms</span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.generations')"></span>
+            <span x-text="chatStats.totalGenerations" data-testid="chat-analytics-generations"></span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.avgLatency')"></span>
+            <span><span x-text="chatStats.avgLatencyMs" data-testid="chat-analytics-latency"></span> ms</span>
+          </div>
+          <div class="rpg-stat-row">
+            <span class="rpg-stat-name" x-text="t('chat.stats.estCost')"></span>
+            <span>$<span x-text="chatStats.costEstimate" data-testid="chat-analytics-cost"></span></span>
+          </div>
+        </div>
+      </template>
+    </div>
 
     <!-- Mood Panel -->
     {{> chat/mood-panel.html }}
@@ -55,8 +129,8 @@
     <template x-if="rpgStats">
       <div class="rpg-stats-section">
         <div class="rpg-stats-header">
-          <h4 class="rpg-stats-title">Stats</h4>
-          <button class="btn btn-secondary btn-xs" @click="showRpgPanel = !showRpgPanel" title="Expand stats">
+          <h4 class="rpg-stats-title" x-text="t('chat.stats.rpgTitle')"></h4>
+          <button class="btn btn-secondary btn-xs" @click="showRpgPanel = !showRpgPanel" :title="t('chat.stats.expand')">
             <span x-text="showRpgPanel ? '−' : '+'"></span>
           </button>
         </div>
@@ -81,8 +155,8 @@
             <!-- Level and XP -->
             <div class="rpg-xp-section">
               <div class="rpg-xp-row">
-                <span>Level <span x-text="rpgStats?.level || 1"></span></span>
-                <span>XP: <span x-text="rpgStats?.xp || 0"></span>/<span
+                <span><span x-text="t('chat.stats.level')"></span> <span x-text="rpgStats?.level || 1"></span></span>
+                <span><span x-text="t('chat.stats.xpLabel')"></span> <span x-text="rpgStats?.xp || 0"></span>/<span
                     x-text="rpgStats?.xpToNext || 100"
                   ></span></span>
               </div>
@@ -99,15 +173,14 @@
             <template x-if="rpgStats?.pendingAsi > 0">
               <div class="rpg-asi-section" data-testid="rpg-asi-section">
                 <div class="rpg-xp-row">
-                  <span><span x-text="rpgStats?.pendingAsi || 0"></span> ability points pending</span>
+                  <span x-text="t('chat.stats.pointsPending', { count: rpgStats?.pendingAsi || 0 })"></span>
                   <button
                     class="btn btn-secondary btn-xs"
                     :disabled="rpgAsiBusy"
                     @click="resolveLevelUpAuto()"
                     data-testid="rpg-asi-auto"
-                  >
-                    Auto
-                  </button>
+                    x-text="t('chat.stats.auto')"
+                  ></button>
                 </div>
                 <div class="rpg-asi-grid">
                   <template x-for="a in ['str', 'dex', 'con', 'int', 'wis', 'cha']" :key="a">
@@ -134,7 +207,7 @@
             <!-- Status effects: conditions + buff/debuff badges -->
             <template x-if="statusEffects && statusEffects.length > 0">
               <div class="rpg-status-section" data-testid="rpg-status-section">
-                <div class="rpg-stat-label">Status Effects</div>
+                <div class="rpg-stat-label" x-text="t('chat.stats.statusEffects')"></div>
                 <div class="rpg-status-badges">
                   <template x-for="fx in statusEffects" :key="fx.id">
                     <span
@@ -150,7 +223,7 @@
             <!-- Equipment: equipped actor-items by slot -->
             <template x-if="equipment && equipment.length > 0">
             <div class="rpg-equip-section" data-testid="rpg-equip-section">
-              <div class="rpg-stat-label">Equipment</div>
+              <div class="rpg-stat-label" x-text="t('chat.stats.equipment')"></div>
               <div class="rpg-core-stats">
                 <template x-for="slot in equipment" :key="slot.slot">
                   <div class="rpg-stat-row">

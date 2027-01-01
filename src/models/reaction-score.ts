@@ -19,6 +19,12 @@ export const DEFAULT_POSITIVE_EMOJI = ["👍", "❤️", "😂", "✨",] as cons
 /** Hard floor: below this many generated messages the score is not published. */
 export const MIN_SAMPLE_FLOOR = 30;
 
+/** Anti-gaming: one account's positively reacted messages count for at most this share. */
+export const MAX_REACTOR_SHARE = 0.5;
+
+/** Anti-gaming: a grade needs this many distinct positive reactors before it can be published. */
+export const MIN_DISTINCT_REACTORS = 2;
+
 export interface ReactionScoreInput {
   messages: number;
   reactedMessages: number;

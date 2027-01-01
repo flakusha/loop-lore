@@ -4,10 +4,10 @@
 /**
  * Tests for frontend/vn/scene-renderer/render.ts — scene mapping, image
  * preloading, and the location-change fade. `Image` is stubbed with an
- * auto-loading fake; timers are driven by awaiting observable style changes.
+ * auto-loading fake; timers are driven by the fake clock.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { makeAttachment, tick, } from "../../tests/vn-fake-dom";
+import { afterEach, beforeEach, describe, expect, test, vi, } from "bun:test";
+import { makeAttachment, } from "../../tests/vn-fake-dom";
 import { clearCache, type LoadingIndicator, } from "../image-preloader";
 import { handleLocationChanged, msgToScene, preloadCurrentAndUpcoming, } from "./render";
 import { state, } from "./state";
@@ -92,15 +92,6 @@ class FakeImage {
   }
 }
 
-/** Await an observable condition; polls the timer queue without fixed sleeps. */
-async function until(cond: () => boolean, maxMs = 2000,): Promise<void> {
-  const deadline = Date.now() + maxMs;
-  while (!cond()) {
-    if (Date.now() > deadline) { throw new Error("condition not met before deadline",); }
-    await tick();
-  }
-}
-
 // ── msgToScene ──────────────────────────────────────────────────────────────
 
 describe("msgToScene", () => {
@@ -181,19 +172,26 @@ describe("preloadCurrentAndUpcoming", () => {
       scene({ messageId: "m4", backgroundUrl: "bg3.png", },),
     ],);
 
-    await preloadCurrentAndUpcoming();
-    // Window is current + next 2 scenes; scene 4 (bg3) is outside it.
-    expect(FakeImage.created.map((img,) => img.src).sort(),).toEqual(
-      ["/api/v1/assets/av0/thumb", "bg0.png", "bg1.png", "bg2.png",].sort(),
-    );
+    vi.useFakeTimers();
+    try {
+      await preloadCurrentAndUpcoming();
+      // Window is current + next 2 scenes; scene 4 (bg3) is outside it.
+      expect(FakeImage.created.map((img,) => img.src).sort(),).toEqual(
+        ["/api/v1/assets/av0/thumb", "bg0.png", "bg1.png", "bg2.png",].sort(),
+      );
 
-    expect(t.shown,).toBe(1,);
-    expect(t.calls,).toEqual([[4, 4,],],);
-    await until(() => t.hidden > 0);
+      expect(t.shown,).toBe(1,);
+      expect(t.calls,).toEqual([[4, 4,],],);
+      // The indicator hides 500ms after the preload settles.
+      vi.advanceTimersByTime(500,);
+      expect(t.hidden,).toBe(1,);
 
-    await preloadCurrentAndUpcoming();
-    expect(FakeImage.created,).toHaveLength(4,);
-    expect(t.calls,).toEqual([[4, 4,], [4, 4,],],);
+      await preloadCurrentAndUpcoming();
+      expect(FakeImage.created,).toHaveLength(4,);
+      expect(t.calls,).toEqual([[4, 4,], [4, 4,],],);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("failed loads count against progress but still resolve", async () => {
@@ -247,16 +245,24 @@ describe("handleLocationChanged", () => {
     return new globalThis.CustomEvent("chat:location-changed", { detail, },) as unknown as Event;
   }
 
-  test("fades the active scene out, in, and back to rest state", async () => {
+  test("fades the active scene out, in, and back to rest state", () => {
     const { sceneEl, } = mountScene();
     state.currentChatId = "chat-1";
 
-    handleLocationChanged(event({ chatId: "chat-1", },),);
-    expect(sceneEl.style.opacity,).toBe("0",);
-    expect(sceneEl.style.transition,).toContain("opacity",);
+    vi.useFakeTimers();
+    try {
+      handleLocationChanged(event({ chatId: "chat-1", },),);
+      expect(sceneEl.style.opacity,).toBe("0",);
+      expect(sceneEl.style.transition,).toContain("opacity",);
 
-    await until(() => sceneEl.style.opacity === "1");
-    await until(() => sceneEl.style.transition === "");
+      // Fade back in after 260ms, then drop the transition 300ms later.
+      vi.advanceTimersByTime(260,);
+      expect(sceneEl.style.opacity,).toBe("1",);
+      vi.advanceTimersByTime(300,);
+      expect(sceneEl.style.transition,).toBe("",);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("ignores events for other chats or an unmounted renderer", () => {
@@ -276,17 +282,22 @@ describe("handleLocationChanged", () => {
     expect(sceneEl.style.opacity,).toBeUndefined();
   });
 
-  test("leaves opacity out when the scene was unmounted mid-transition", async () => {
+  test("leaves opacity out when the scene was unmounted mid-transition", () => {
     const { sceneEl, } = mountScene();
     state.currentChatId = "chat-1";
 
-    handleLocationChanged(event({ chatId: "chat-1", },),);
-    sceneEl.isConnected = false;
+    vi.useFakeTimers();
+    try {
+      handleLocationChanged(event({ chatId: "chat-1", },),);
+      sceneEl.isConnected = false;
 
-    // The restore timer only touches connected scenes; bun:test has no fake
-    // timers, so wait out the 260ms window once and assert nothing changed.
-    await new Promise<void>((resolve,) => setTimeout(resolve, 320,));
-    expect(sceneEl.style.opacity,).toBe("0",);
-    expect(sceneEl.style.transition,).toContain("opacity",);
+      // The restore timer only touches connected scenes: let it fire and
+      // assert nothing changed.
+      vi.advanceTimersByTime(320,);
+      expect(sceneEl.style.opacity,).toBe("0",);
+      expect(sceneEl.style.transition,).toContain("opacity",);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

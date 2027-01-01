@@ -11,9 +11,15 @@ import type { UpdateRecipeOpts, } from "./types";
  * @param db
  * @param recipeId
  * @param opts
+ * @param worldId - The recipe must belong to that world.
  * @returns {Promise<boolean>}
  */
-export async function updateRecipe(db: Kysely<DB>, recipeId: string, opts: UpdateRecipeOpts,): Promise<boolean> {
+export async function updateRecipe(
+  db: Kysely<DB>,
+  recipeId: string,
+  opts: UpdateRecipeOpts,
+  worldId: string,
+): Promise<boolean> {
   const now = new Date().toISOString();
   const updates: Record<string, unknown> = { updated_at: now, };
 
@@ -37,6 +43,7 @@ export async function updateRecipe(db: Kysely<DB>, recipeId: string, opts: Updat
     .updateTable("crafting_recipes",)
     .set(updates,)
     .where("id", "=", recipeId,)
+    .where("world_id", "=", worldId,)
     .executeTakeFirst();
 
   return (result.numUpdatedRows ?? 0n) > 0n;

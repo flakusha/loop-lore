@@ -3,7 +3,7 @@
 
 // src/config/sections/dynamic-response.ts — Dynamic response config section
 
-import { ResponseCompression, } from "@/db/enums";
+import { ResponseCompression, } from "../../../../../src/db/enums";
 
 export const DYNAMIC_RESPONSE_DEFAULTS = {
   enabled: true,
@@ -12,6 +12,8 @@ export const DYNAMIC_RESPONSE_DEFAULTS = {
   compress: true,
   compressAlgorithm: "auto" as const,
   compressThreshold: 512,
+  /** Upper bound (bytes) on a body this policy may buffer/compress. */
+  maxBytes: 8 * 1024 * 1024,
 };
 
 /** */
@@ -22,6 +24,7 @@ export class DynamicResponseSection {
   compress = DYNAMIC_RESPONSE_DEFAULTS.compress;
   compressAlgorithm: ResponseCompression = DYNAMIC_RESPONSE_DEFAULTS.compressAlgorithm;
   compressThreshold = DYNAMIC_RESPONSE_DEFAULTS.compressThreshold;
+  maxBytes = DYNAMIC_RESPONSE_DEFAULTS.maxBytes;
 
   /**
    * @param overrides
@@ -64,6 +67,19 @@ export const dynamicResponseMeta = {
       default: DYNAMIC_RESPONSE_DEFAULTS.compressThreshold,
       description: "Minimum body size (bytes) before compression",
     },
+    maxBytes: {
+      type: "number",
+      default: DYNAMIC_RESPONSE_DEFAULTS.maxBytes,
+      description: "Maximum body size (bytes) this policy buffers; larger responses are served unmodified",
+    },
   },
-  required: ["enabled", "minify", "validate", "compress", "compressAlgorithm", "compressThreshold",] as const,
+  required: [
+    "enabled",
+    "minify",
+    "validate",
+    "compress",
+    "compressAlgorithm",
+    "compressThreshold",
+    "maxBytes",
+  ] as const,
 };

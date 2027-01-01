@@ -3,6 +3,8 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
+import { notFound, } from "../../validation/middleware";
 import { jsonNoContent, } from "../http-utils";
 import { requireWorldOwner, } from "./access";
 
@@ -24,19 +26,72 @@ export async function handleDeleteLocation(
   const worldErr = await requireWorldOwner(database, worldId, userId, userRole,);
   if (worldErr) { return worldErr; }
 
-  // Unlink any chats bound to this location (auto-created public chat) — the
-  // chats survive but are no longer location-bound (chats.current_location_id
-  // and .world_id are nullable FK columns; no ON DELETE CASCADE exists).
-  await database
-    .updateTable("chats",)
-    .set({ current_location_id: null, },)
-    .where("current_location_id", "=", locId,)
-    .execute();
+  // One transaction (mirrors handleDeleteWorld): every no-cascade FK to
+  // locations.id is released before the row delete, or SQLite aborts with a
+  // FOREIGN KEY constraint error (500) and the location survives.
+  return withTransaction(database, async (trx,) => {
+    const existing = await trx
+      .selectFrom("locations",)
+      .select("id",)
+      .where("id", "=", locId,)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirst();
 
-  // location_states rows hold an FK to locations.id without ON DELETE CASCADE —
-  // delete them first or the location delete violates the FK (500).
-  await database.deleteFrom("location_states",).where("location_id", "=", locId,).execute();
+    if (!existing) { return notFound("Location not found",); }
 
-  await database.deleteFrom("locations",).where("id", "=", locId,).where("world_id", "=", worldId,).execute();
-  return jsonNoContent();
+    // location_states rows hold an FK to locations.id without ON DELETE
+    // CASCADE (worlds-delete.ts:43).
+    await trx.deleteFrom("location_states",).where("location_id", "=", locId,).execute();
+
+    // travel_route_stops.location_id has no ON DELETE action
+    // (worlds-delete.ts:49-55).
+    await trx.deleteFrom("travel_route_stops",).where("location_id", "=", locId,).execute();
+
+    // Actor positions reference locations with no ON DELETE action
+    // (worlds-delete.ts:60-69).
+    await trx
+      .deleteFrom("actor_locations",)
+      .where((eb,) =>
+        eb.or([
+          eb("physical_location_id", "=", locId,),
+          eb("spatial_location_id", "=", locId,),
+        ],)
+      )
+      .execute();
+
+    // Chats survive but lose their location binding (worlds-delete.ts:72-80).
+    // chats.current_location_id names a unique location id, so no world_id
+    // predicate is needed — matching the reference teardown.
+    await trx
+      .updateTable("chats",)
+      .set({ current_location_id: null, },)
+      .where("current_location_id", "=", locId,)
+      .execute();
+
+    // Nested locations: release children before deleting the parent
+    // (worlds-delete.ts:88-96).
+    await trx
+      .updateTable("locations",)
+      .set({ parent_location_id: null, },)
+      .where("parent_location_id", "=", locId,)
+      .execute();
+
+    // Historical logs keep their rows but lose the location binding
+    // (worlds-delete.ts:98-104).
+    await trx
+      .updateTable("interaction_logs",)
+      .set({ location_id: null, },)
+      .where("location_id", "=", locId,)
+      .execute();
+
+    // World-scoped rows whose location ref is nullable: worlds-delete removes
+    // the rows because the whole world is gone; a single-location delete
+    // releases the reference so state/items/quests survive.
+    await trx.updateTable("npc_states",).set({ location_id: null, },).where("location_id", "=", locId,).execute();
+    await trx.updateTable("world_items",).set({ location_id: null, },).where("location_id", "=", locId,).execute();
+    await trx.updateTable("quests",).set({ time_location_id: null, },).where("time_location_id", "=", locId,).execute();
+
+    await trx.deleteFrom("locations",).where("id", "=", locId,).where("world_id", "=", worldId,).execute();
+    return jsonNoContent();
+  },);
 }

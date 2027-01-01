@@ -12,7 +12,7 @@ import type { MessageScore, PruneResult, PruningConfig, ScorableMessage, } from 
  * Algorithm:
  * 1. Score all messages
  * 2. Sort by combinedScore (ascending)
- * 3. Remove lowest-scoring messages until under budget
+ * 3. Remove lowest-scoring messages until under budget, then drop the largest leftovers if still over budget
  * 4. Promote high-importance messages to memory before removal
  * 5. Insert a system message noting what was pruned
  * @param messages - All messages in the chat
@@ -39,12 +39,34 @@ function selectMessagesToPrune(
     if (!score || !msg) { continue; }
 
     const msgTokens = estimateTokens(msg.content,);
-    // Never prune if it would drop below target
-    if (currentTokens - msgTokens < config.targetTokens * 0.8) { break; }
+    // One oversized message must not abort pruning of smaller candidates.
+    if (currentTokens - msgTokens < config.targetTokens * 0.8) { continue; }
 
     toPrune.add(idx,);
     currentTokens -= msgTokens;
     score.shouldPrune = true;
+  }
+
+  // The 0.8 floor can leave an oversized message as the only remaining
+  // candidate; the hard budget wins once scoring-based removals are exhausted.
+  while (currentTokens > config.targetTokens) {
+    let largestIdx = -1;
+    let largestTokens = 0;
+    for (let i = 0; i < messages.length; i++) {
+      if (toPrune.has(i,)) { continue; }
+
+      const tokens = estimateTokens(messages[i]!.content,);
+      if (tokens > largestTokens) {
+        largestIdx = i;
+        largestTokens = tokens;
+      }
+    }
+
+    if (largestIdx < 0) { break; }
+
+    toPrune.add(largestIdx,);
+    currentTokens -= largestTokens;
+    scores[largestIdx]!.shouldPrune = true;
   }
 
   return toPrune;
@@ -98,7 +120,7 @@ export function pruneMessages(
   }
 
   // Score all messages
-  const scores = Array.from(messages, (msg,) => scoreMessage(msg,),);
+  const scores = Array.from(messages, (msg,) => scoreMessage(msg, config,),);
 
   // Sort by score ascending (lowest first = most likely to prune)
   const sortedIndices = Array.from({ length: scores.length, }, (_, i,) => i,).sort(

@@ -49,6 +49,24 @@ describe("compileSafeRegExp", () => {
   test("escaped quantifiers are not treated as nested quantification", () => {
     expect(compileSafeRegExp("(a\\+)+",),).not.toBeNull();
   });
+
+  test("caches stateless compiles with parity across flags, lengths, and null results", () => {
+    expect(compileSafeRegExp("a+b", "i",),).toBe(compileSafeRegExp("a+b", "i",),);
+    expect(compileSafeRegExp("a+b",),).not.toBe(compileSafeRegExp("a+b", "i",),);
+    expect(compileSafeRegExp("a+b", "i", 2,),).toBeNull();
+    expect(compileSafeRegExp("(a+)+",),).toBeNull();
+    expect(compileSafeRegExp("a(",),).toBe(compileSafeRegExp("a(",),);
+    // Stateful flags must get fresh instances (lastIndex isolation).
+    expect(compileSafeRegExp("a", "g",),).not.toBe(compileSafeRegExp("a", "g",),);
+  });
+
+  test("bounds the cache so the oldest compiled pattern is evicted", () => {
+    const first = compileSafeRegExp("first-pattern", "i",)!;
+    for (let i = 0; i < 300; i++) { compileSafeRegExp(`p${i}`, "i",); }
+    const last = compileSafeRegExp("p299", "i",)!;
+    expect(compileSafeRegExp("p299", "i",),).toBe(last,);
+    expect(compileSafeRegExp("first-pattern", "i",),).not.toBe(first,);
+  });
 });
 
 describe("hasSafeShape", () => {

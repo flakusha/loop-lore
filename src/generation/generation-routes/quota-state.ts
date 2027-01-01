@@ -10,7 +10,10 @@
 // `admin.settings` gate on the admin-template surface.
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { restoreBackupForOwner, } from "../../resource/external-storage";
+import { getLogger, } from "../../logger";
+import { backupExistsForOwner, deleteBackupForOwner, } from "../../resource/backup-records";
+import { restoreBackupForOwner, } from "../../resource/backup-restore";
+import { hashContent, } from "../../resource/external-storage";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { can, } from "../../users/permissions";
 import { safeJsonParse, } from "../../utils";
@@ -132,6 +135,16 @@ export async function handleQuotaOverride(
     return jsonError({ message: "resourceId is required", status: HttpStatus.BadRequest, },);
   }
 
+  const existing = await database
+    .selectFrom("resource_quota_counters",)
+    .select("resource_id",)
+    .where("resource_id", "=", resourceId,)
+    .executeTakeFirst();
+
+  if (!existing) {
+    return jsonError({ message: "quota counter not found", status: HttpStatus.NotFound, },);
+  }
+
   await database.deleteFrom("resource_quota_counters",).where("resource_id", "=", resourceId,).execute();
 
   invalidateSharedQuota(resourceId,);
@@ -150,6 +163,8 @@ export interface BackupHashEntry {
   resourceId: string;
   serverHash: string;
   serverVersion: number;
+  /** Present (and true) only when the stored content_hash no longer matches the payload hash. */
+  hashMismatch?: true;
 }
 
 /** Best-effort resource id from a stored backup payload: the schedulers
@@ -198,13 +213,21 @@ export async function handleBackupHashes(
 
   const hashes: Record<string, BackupHashEntry> = {};
   for (const row of rows) {
-    hashes[row.id] = {
+    const storedHash = row.content_hash;
+    const payload = row.payload;
+    const hasPayload = typeof payload === "string";
+    const recomputedHash = hasPayload ? hashContent(payload,) : storedHash;
+    const mismatch = hasPayload ? recomputedHash !== storedHash : true;
+    const entry: BackupHashEntry = {
       id: row.id,
       resourceType: row.resource_type,
-      resourceId: backupResourceId(row.payload, row.id,),
-      serverHash: row.content_hash,
+      resourceId: backupResourceId(hasPayload ? payload : "", row.id,),
+      serverHash: recomputedHash,
       serverVersion: row.version,
     };
+
+    if (mismatch) { entry.hashMismatch = true; }
+    hashes[row.id] = entry;
   }
 
   return jsonResponse({ hashes, },);
@@ -214,12 +237,12 @@ export async function handleBackupHashes(
  * POST /api/v1/settings/backups/:id/restore
  *
  * User-scoped one-click recovery behind explicit confirmation: verifies the
- * backup belongs to the caller and re-hashes its payload, then records the
- * recovery as a fresh audit row. There is no server-side apply surface for
- * browser-local state, so the target is a no-op — the browser already holds
- * the payload (fetched via the hashes endpoint) and applies it locally.
+ * backup belongs to the caller, re-hashes its payload and applies it to the
+ * caller's own rows, then records the recovery as a fresh audit row — all in
+ * one transaction, so the success body is only sent after everything committed.
  *
- * Non-owners get restored:false (403); `confirm:true` missing gets 400
+ * The id is resolved owner-scoped before anything else, so a foreign id is
+ * 404 with the same body as an unknown one; `confirm:true` missing gets 400
  * without touching any row, so the dashboard confirm gate stays meaningful.
  * @param body
  * @param backupId
@@ -243,22 +266,75 @@ export async function handleBackupRestore(
     return jsonError({ message: "confirm is required", status: HttpStatus.BadRequest, },);
   }
 
-  void userRole;
-  const result = await restoreBackupForOwner(
-    database,
-    authUserId,
-    backupId,
-    true,
-    { applyPayload: () => {/* no server-side apply: the browser holds the payload */}, },
-  );
-
-  if (!result.restored && result.reason === "not owner") {
-    return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
+  if (!(await backupExistsForOwner(database, authUserId, backupId,))) {
+    return jsonError({ message: "backup not found", status: HttpStatus.NotFound, },);
   }
+
+  void userRole;
+  const result = await restoreBackupForOwner(database, {
+    ownerId: authUserId,
+    backupId,
+    confirmed: true,
+  },);
 
   if (!result.restored) {
-    return jsonError({ message: result.reason, status: HttpStatus.NotFound, },);
+    return jsonError({ message: result.reason, status: result.status, },);
   }
 
-  return jsonResponse({ ok: true, reason: result.reason, },);
+  return jsonResponse({
+    ok: true,
+    restored: true,
+    reason: result.reason,
+    resourceId: result.resourceId,
+    applied: result.applied,
+  },);
+}
+
+/** Best-effort failure log: the global logger is absent in unit-test scope. */
+function logDeleteFailure(backupId: string, error: unknown,): void {
+  try {
+    getLogger().child({ module: "generation.quota-state", },).error(
+      "backup delete failed",
+      undefined,
+      { backupId, error: error instanceof Error ? error.message : String(error,), },
+    );
+  } catch { /* logger not initialized */ }
+}
+
+/**
+ * DELETE /api/v1/settings/backups/:id
+ *
+ * Owner-scoped delete of one stored backup object. The payload lives in the
+ * server `backup_records` row, so deleting the row deletes the object; a
+ * failure is surfaced as 500 with the row left in place, never a silent
+ * success. The lookup is owner-scoped, so a foreign id answers 404 with the
+ * same body as an unknown one.
+ * @param backupId
+ * @param database
+ * @param userId
+ * @returns {Promise<Response>}
+ */
+export async function handleBackupDelete(
+  backupId: string,
+  database: Kysely<DB>,
+  userId?: string,
+): Promise<Response> {
+  const authUserId = requireUserId({ userId, },);
+  if (typeof authUserId !== "string") { return authUserId; }
+
+  try {
+    const result = await deleteBackupForOwner(database, authUserId, backupId,);
+
+    if (!result.deleted) {
+      return jsonError({ message: result.reason, status: HttpStatus.NotFound, },);
+    }
+
+    return jsonResponse({ ok: true, deleted: backupId, },);
+  } catch (error) {
+    logDeleteFailure(backupId, error,);
+    return jsonError({
+      message: "Backup delete failed",
+      status: HttpStatus.InternalServerError,
+    },);
+  }
 }

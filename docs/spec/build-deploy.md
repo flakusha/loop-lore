@@ -22,30 +22,35 @@ The application aims to be:
 
 ### Quick Start (Solo/Demo)
 
-That's it. No Docker, no Postgres, no build step. SQLite file created automatically.
+No external services are required by default: SQLite is created automatically. A frontend build step exists (`bun run dev` runs it) and Docker is optional — see below.
 
 ### Available Scripts
 
-| Command              | Purpose                                   |
-| -------------------- | ----------------------------------------- |
-| `bun run dev`        | Start dev server (hot reload via --watch) |
-| `bun run start`      | Start production server                   |
-| `bun run tui`        | Start TUI interface                       |
-| `bun run build`      | Build frontend + server bundle + native   |
-| `bun run db:migrate` | Run pending database migrations           |
-| `bun run db:reset`   | Drop and recreate DB (dev only)           |
-| `bun run lint`       | Lint TypeScript source                    |
-| `bun run format`     | Check formatting (dprint)                 |
+| Command              | Purpose                                                      |
+| -------------------- | ------------------------------------------------------------ |
+| `bun run dev`        | Build frontend bundles, then start dev server (`--watch`)    |
+| `bun run start`      | Start production server                                      |
+| `bun run tui`        | Start TUI interface                                          |
+| `bun run build`      | Build frontend + server bundle + native + egui wasm          |
+| `bun run db:migrate` | Run pending database migrations                              |
+| `bun run db:reinit`  | Reinitialize the database (dev only)                         |
+| `bun run lint`       | Lint TypeScript source (ESLint)                              |
+| `bun run format`     | Check formatting (dprint)                                    |
+| `bun run check`      | Run the parallel check gate suite                            |
 
 ## Build Process
 
 ### What Gets Built
 
-The build process maps source to distribution in three steps:
+The build pipeline has four stages (see the `build` script in `package.json`):
 
-1. **HTML templates** — `src/views/` files are preprocessed and written to `dist/public/`
-2. **Static assets** — `src/public/` files are copied to `dist/public/`
-3. **Server bundle** — `src/server/index.ts` is bundled via `bun build --outdir dist --target bun`
+1. **Frontend** (`scripts/build-frontend.mjs`) — bundles JS entry points from
+   `src/frontend/`, copies icons, compresses/copies HTML templates and static
+   assets into `dist/public/`, and stamps the service worker
+2. **Server** (`bun build src/server/index.ts --outdir dist --target bun`) —
+   bundles the server entry into `dist/`
+3. **Native** (Rust/cargo, optional) — native acceleration module
+4. **Egui WASM** (Rust/cargo, optional) — egui frontend host build
 
 ### Build Command
 
@@ -55,21 +60,20 @@ bun run build
 
 Steps:
 
-1. Copy/process HTML templates from `src/views/` to `dist/public/`
-2. Copy static assets from `src/public/` to `dist/public/`
-3. Pre-compress HTML/CSS/JS with gzip and brotli
-4. Bundle server entry (`src/server/index.ts`) into `dist/`
-5. Build native acceleration module (Rust/cargo, optional)
+1. Run the frontend build (`scripts/build-frontend.mjs`)
+2. Bundle the server entry (`src/server/index.ts`) into `dist/`
+3. Build the native acceleration module (Rust/cargo, optional)
+4. Build the egui WASM host (Rust/cargo, optional)
 
-### No-Build Dev Mode
+### Development Mode
 
-In development, `bun run dev` serves:
+`bun run dev` runs the frontend build once (`scripts/build-frontend.mjs`), then
+starts the server with Bun `--watch`:
 
-- Source TS files directly (Bun runs without compilation)
-- HTML templates from `src/views/` (no preprocessing)
-- Static assets from `src/public/`
-
-No watch/rebuild step needed for frontend assets — Bun's `--watch` restarts on server changes.
+- Server TS runs directly through Bun (no ahead-of-time compilation)
+- Frontend JS bundles, HTML, and static assets are served from `dist/public/`
+- Re-run `bun run build:frontend` after changing files under `src/frontend/`,
+  `src/views/`, or `src/public/`
 
 ## Static Asset Pre-compression
 
@@ -97,7 +101,7 @@ non-root user, data volume at `/app/loop-lore-data`). Build and run:
 
 ```bash
 docker build -t loop-lore:latest .
-# See deploy/docker-compose.yml for the full stack (Caddy TLS + app + Postgres)
+# See deploy/docker-compose.yml for the full stack (Caddy TLS + app; SQLite on app_data)
 ```
 
 ### Option C: Reverse proxy (multi-user production)
@@ -106,7 +110,7 @@ Production topology with three tiers:
 
 1. **Caddy** (automatic HTTPS via ACME, security headers) receives client traffic
 2. **Bun** (dynamic API routes, session management, WebSocket connections) processes application logic
-3. **Postgres** (persistent data, concurrent writes, cross-session consistency) stores all state
+3. **SQLite** (`bun:sqlite`, inside the app container on the `app_data` volume) stores all state — the runtime has no Postgres dialect; `db.type=postgres`/`db.url` are accepted by config but ignored
 
 Caddy handles (see `deploy/Caddyfile` + `deploy/docker-compose.yml`):
 
@@ -121,16 +125,18 @@ origin for federation nodeinfo + self-referential URLs). For trusted local
 HTTPS use `deploy/Caddyfile.local` (`tls internal`, one-time
 `caddy trust`).
 
+For the full pre-flight list (secrets, registration/demo defaults, cookie `Secure`, HSTS, listener exposure, firewall), see [`ops/secure-startup.md`](../ops/secure-startup.md).
+
 Bun handles:
 
 - Dynamic API routes
 - Session management
 - WebSocket connections
 
-Postgres handles:
+SQLite handles:
 
-- Persistent data
-- Concurrent writes
+- Persistent data (single file on the `app_data` volume)
+- Concurrent writes (serialized by the one app process)
 - Cross-session consistency
 
 ## Environment Configuration
@@ -145,7 +151,7 @@ diagram rendering wired in:
 | Command | Purpose |
 | --- | --- |
 | `bun run docs:dev` | VitePress dev server (hot reload) |
-| `bun run docs:build` | Build static site to `docs/.vitepress/dist/` |
+| `bun run docs:build` | Regenerate the OpenAPI spec + `reference/api.md`, then build static site to `docs/.vitepress/dist/` |
 | `bun run docs:preview` | Preview the built site locally |
 | `bun run mermaid:lint` | Parse-validate mermaid fence blocks in `docs/` and `.plan/` |
 
@@ -172,13 +178,39 @@ fails until that toggle is flipped).
 
 ## Docker Compose (Production Template)
 
-Canonical file: `deploy/docker-compose.yml` (Caddy + app + Postgres).
+Canonical file: `deploy/docker-compose.yml` (Caddy + app; SQLite on the
+`app_data` volume — no Postgres service, the runtime ignores `db.type`/`db.url`).
 Start with:
 
 ```bash
 DOMAIN=lore.example.com ACME_EMAIL=admin@example.com \
-  POSTGRES_PASSWORD=<secret> docker compose -f deploy/docker-compose.yml up -d
+  docker compose -f deploy/docker-compose.yml up -d
 ```
+
+
+### Supervised restart (first-boot contention)
+
+Exit-code contract (`src/server/index.ts`): `75` means the boot lost the
+first-boot promotion race — the winner's `config.local.yaml` is on disk, so
+re-running adopts it; `0` is clean shutdown; `1` is crash.
+
+- **systemd:** `ExecStart` points at the shipped `scripts/run-app.sh`
+  wrapper, which `exec`s the app (signals and exit codes propagate
+  unchanged). `Restart=on-failure` restarts `75` and `1`; install steps are
+  in `docs/ops/bare-metal-deploy.md` §7.
+- **compose:** services run `restart: unless-stopped`
+  (`deploy/docker-compose.yml`) — every exit restarts the container;
+  `docker compose stop` is the clean stop.
+- **manual:** re-run until the exit is not `75`:
+
+```sh
+scripts/run-app.sh "$@"
+until [ $? -ne 75 ]; do scripts/run-app.sh "$@"; done
+```
+
+### Supervision on compose
+
+All three services run `restart: unless-stopped`: any exit code — including `75` (first-boot contention retry) and `1` (crash) — restarts the container, and `0` does too (the policy is exit-code-blind; `docker compose stop`/`down` is the clean stop). Ordering comes from `depends_on` (`app` waits for `db` `service_healthy`); the service `healthcheck` polls `/api/health` (liveness). Readiness of the app itself is the `/health/ready` gate — the contract supervisors gate on. The full hierarchy (outer owns the app, app owns its in-process children, app never owns siblings), the per-launcher exit-code table, and the rejected alternatives (no standalone watchdog, no `SIGHUP`-as-reload, no app-level sibling supervision, no watcher on `config.local.yaml`) are declared once in `docs/ops/bare-metal-deploy.md` (§§5.5.1/7.2.1) and not duplicated here.
 
 ## Platform Support
 

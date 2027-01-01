@@ -139,7 +139,10 @@ export class ReproductionService {
     try {
       const bodySvc = new BodySystemService(this.db,);
       fertility = (await bodySvc.getHeatEffects(carrierId,)).fertilityBoost;
-    } catch {
+    } catch (error) {
+      // A heated carrier misread as baseline silently loses the heat bonus;
+      // the default stands, but the failure must stay visible.
+      log.warn("Heat-effects lookup failed; using baseline fertility", { carrierId, error, },);
       fertility = 1;
     }
 

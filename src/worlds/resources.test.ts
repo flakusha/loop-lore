@@ -16,9 +16,10 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { NodeInstanceState, } from "../db/enums";
+import { ItemCategory, NodeInstanceState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { insertItems, insertLocations, insertWorlds, } from "../test-utils/insert-helpers";
 import { attemptExtraction, ResourceError, } from "./resources";
 import {
   ACTOR,
@@ -167,5 +168,69 @@ describe("attemptExtraction rejection", () => {
     await expect(
       attemptExtraction(db, WORLD, LOCATION, node, ACTOR, { rngSeed: 3, now: T0, },),
     ).rejects.toBeInstanceOf(ResourceError,);
+  });
+
+  test("refuses a node that is not at the requested location without consuming or logging", async () => {
+    const node = await seedNode(db, { difficulty: TRIVIAL, remaining: 3, },);
+    await insertLocations(db, WORLD, "Quarry", { id: "loc-other", },);
+
+    await expect(
+      attemptExtraction(db, WORLD, "loc-other", node, ACTOR, { rngSeed: 1, now: T0, },),
+    ).rejects.toMatchObject({ name: "ResourceError", code: "location-mismatch", },);
+
+    expect((await readNode(db, node,)).remaining_amount,).toBe(3,);
+    expect(await db.selectFrom("extraction_rolls",).selectAll().execute(),).toEqual([],);
+  });
+
+  test("a failing grant rolls back consumption and writes no roll row", async () => {
+    const node = await seedNode(db, { difficulty: TRIVIAL, remaining: 3, },);
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const foreignItem = await insertItems(db, "w2", "Foreign Ore", ItemCategory.Material,);
+    const instance = await db
+      .selectFrom("gathering_node_instances",)
+      .select(["node_def_id",],)
+      .where("id", "=", node,)
+      .executeTakeFirstOrThrow();
+
+    await db
+      .updateTable("gathering_node_materials",)
+      .set({ item_id: foreignItem, },)
+      .where("node_def_id", "=", instance.node_def_id,)
+      .execute();
+
+    await expect(
+      attemptExtraction(db, WORLD, LOCATION, node, ACTOR, { rngSeed: 7, now: T0, },),
+    ).rejects.toThrow("not available in world",);
+
+    const after = await readNode(db, node,);
+    expect(after.remaining_amount,).toBe(3,);
+    expect(after.current_uses,).toBe(5,);
+    expect(after.state,).toBe(NodeInstanceState.Available,);
+    expect(await db.selectFrom("extraction_rolls",).selectAll().execute(),).toEqual([],);
+    expect(await db.selectFrom("world_items",).selectAll().execute(),).toEqual([],);
+  });
+});
+
+describe("attemptExtraction default seed", () => {
+  test("same now and ids reproduce the same verdict without an explicit rngSeed", async () => {
+    const node = await seedNode(db, { difficulty: 50, remaining: null, },);
+
+    const first = await attemptExtraction(db, WORLD, LOCATION, node, ACTOR, { now: T0, },);
+    const second = await attemptExtraction(db, WORLD, LOCATION, node, ACTOR, { now: T0, },);
+
+    expect(second,).toEqual(first,);
+    expect(first.succeeded,).toBe(false,);
+  });
+
+  test("different now derives a different seed instead of replaying the same roll", async () => {
+    const node = await seedNode(db, { difficulty: 50, remaining: null, },);
+
+    const first = await attemptExtraction(db, WORLD, LOCATION, node, ACTOR, { now: T0, },);
+    const later = new Date(T0.getTime() + 1,);
+    const second = await attemptExtraction(db, WORLD, LOCATION, node, ACTOR, { now: later, },);
+
+    expect(first.succeeded,).toBe(false,);
+    expect(second.succeeded,).toBe(true,);
+    expect(second.yield,).toHaveLength(1,);
   });
 });

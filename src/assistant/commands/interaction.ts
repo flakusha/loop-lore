@@ -13,6 +13,7 @@ import {
 } from "../../rpg/interaction";
 import { checkCommandMechanic, RpgMechanic, } from "../../rpg/service/world-gate";
 import { getReputationTier, } from "../../schemas/reputation";
+import { sys, } from "./i18n/system-message";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 const RELATIONSHIP_CHECK_MODIFIERS = {
@@ -117,7 +118,7 @@ const runInteraction = async (
   ctx: CommandContext,
 ): Promise<CommandResult> => {
   if (!ctx.db || !ctx.userId) {
-    return { systemMessage: "Interaction commands require an authenticated player and database.", handled: true, };
+    return sys("assistant.interaction.noContext",);
   }
 
   const denial = await checkCommandMechanic(ctx.db, ctx.activeChat?.worldId, RpgMechanic.Checks,);
@@ -129,7 +130,7 @@ const runInteraction = async (
     if (!target) { return { systemMessage: definition.usage, handled: true, }; }
     targetActorId = await resolveTargetActor(ctx.db, target,);
     if (!targetActorId) {
-      return { systemMessage: `**/${definition.command}:** target not found.`, handled: true, };
+      return sys("assistant.interaction.targetNotFound", { command: definition.command, },);
     }
   }
 

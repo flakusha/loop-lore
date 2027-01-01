@@ -7,6 +7,7 @@ import { TurnStrategy, } from "../../../db/enums-core/users";
 export type SendBlockedReason =
   | "no_active_chat"
   | "chat_paused"
+  | "pending_choice"
   | "not_your_turn"
   | "no_actor_selected";
 
@@ -26,6 +27,7 @@ export interface PreSendValidation {
  */
 export const HARD_GATE_REASONS: Partial<Record<SendBlockedReason, true>> = {
   chat_paused: true,
+  pending_choice: true,
   not_your_turn: true,
   no_actor_selected: true,
 };
@@ -40,6 +42,8 @@ export const HARD_GATE_REASONS: Partial<Record<SendBlockedReason, true>> = {
  */
 export interface SendGateInputs {
   activeChat: string | null;
+  /** Advisory VN-card flag; authoritative check is the server-side 409. */
+  pendingDecision?: boolean;
   isPaused: boolean;
   currentActorId: string | null;
   /**
@@ -79,14 +83,18 @@ export interface SendGateInputs {
  */
 export function computeSendBlocked(inputs: SendGateInputs,): SendBlockedReason | null {
   if (!inputs.activeChat) { return "no_active_chat"; }
+  if (inputs.pendingDecision) { return "pending_choice"; }
   if (inputs.isPaused) { return "chat_paused"; }
   const resolvedActorId = inputs.impersonatingActorId ?? inputs.userActorId;
   if (!resolvedActorId) { return "no_actor_selected"; }
   const blockingStrategies = new Set<string>([TurnStrategy.RoundRobin, TurnStrategy.SceneBased,],);
   if (!inputs.turnStrategy || !blockingStrategies.has(inputs.turnStrategy,)) { return null; }
   if (inputs.turnOrder.length === 0) { return null; }
-  const inOrder = inputs.turnOrder.includes(resolvedActorId,);
   const isCurrent = inputs.currentActorIdForTurn === resolvedActorId;
+  // An impersonated character is excluded from the AI-eligible turnOrder, so
+  // a human driving the current speaker does not need order membership.
+  const impersonatingCurrent = inputs.impersonatingActorId === resolvedActorId && isCurrent;
+  const inOrder = inputs.turnOrder.includes(resolvedActorId,) || impersonatingCurrent;
   if (!inOrder || !isCurrent) { return "not_your_turn"; }
   return null;
 }
@@ -102,6 +110,10 @@ export function sendBlockedReasonText(reason: SendBlockedReason,): string {
   switch (reason) {
     case "no_active_chat": {
       return "Open a chat before sending.";
+    }
+
+    case "pending_choice": {
+      return "Resolve the pending choice before sending — skip it from the card.";
     }
 
     case "chat_paused": {
@@ -126,6 +138,12 @@ export interface ComposerPreSendState {
   _sendBlockedHint: string;
   /** True while a hard gate blocks send — the skip control lights up. */
   _turnSkipSuggested: boolean;
+  /** Reactive verdict derived from the current ChatState — drives the button. */
+  get sendBlockedReason(): SendBlockedReason | null;
+  /** Visible text for the disabled send button / skip hint. */
+  get sendGateHint(): string;
+  /** True when the blocked reason has a skip escape hatch. */
+  get turnSkipSuggested(): boolean;
   restoreDraft(chatId: string,): string | null;
   persistDraft(chatId: string, text: string,): void;
   isSendBlocked(inputs: SendGateInputs,): SendBlockedReason | null;

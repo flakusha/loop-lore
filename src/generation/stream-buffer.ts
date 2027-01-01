@@ -16,8 +16,25 @@
 export interface StreamEvent {
   type: string;
   html: string;
+  /** Raw markdown source snapshot, when the producer has it in scope. */
+  text?: string;
   sequence: number;
 }
+
+/** Payload accepted by {@link StreamBuffer.append}. */
+export interface AppendPayload {
+  html: string;
+  /** Raw markdown source snapshot, when the producer has it in scope. */
+  text?: string;
+}
+
+/**
+ * Dedicated buffer event type for thinking snapshots. Markdown-mode
+ * consumers render thinking from this type alone, so it can never replace
+ * the assistant content row; HTML mode keeps the legacy framing (see the
+ * GET stream emitter).
+ */
+export const STREAM_THINKING_TYPE = "stream-thinking";
 
 type EventSubscriber = (event: StreamEvent,) => void;
 type DoneSubscriber = () => void;
@@ -42,19 +59,22 @@ export class StreamBuffer {
   /**
    * Append an event to the buffer. Returns sequence number for replay tracking.
    * @param type
-   * @param html
+   * @param payload
    * @returns The sequence number assigned to this event.
    */
-  append(type: string, html: string,): number {
+  append(type: string, { html, text, }: AppendPayload,): number {
     const seq = this.sequence++;
-    const event: StreamEvent = { type, html, sequence: seq, };
+    const event: StreamEvent = text === undefined
+      ? { type, html, sequence: seq, }
+      : { type, html, text, sequence: seq, };
+
     this.events.push(event,);
-    this.bytesUsed += html.length;
+    this.bytesUsed += html.length + (text?.length ?? 0);
 
     // Trim oldest when over limit
     while (this.events.length > MAX_EVENTS || this.bytesUsed > MAX_BYTES) {
       const removed = this.events.shift()!;
-      this.bytesUsed -= removed.html.length;
+      this.bytesUsed -= removed.html.length + (removed.text?.length ?? 0);
     }
 
     for (const sub of this.onEvent) { sub(event,); }
@@ -124,6 +144,11 @@ export class StreamBuffer {
   /** */
   get isEmpty(): boolean {
     return this.events.length === 0;
+  }
+
+  /** Live subscriber count (observability: cleanup paths must detach). */
+  get subscriberCount(): number {
+    return this.onEvent.size;
   }
 
   /** */

@@ -1,0 +1,10 @@
+# Web configuration example
+# Domain: web — web editor links and browser-terminal settings
+
+[web]
+editor = "vscode" # open-in-editor scheme: vscode | zed | cursor | idea
+
+[web.terminal]
+enabled = false # master toggle for the browser-terminal route (WS /api/v1/terminal)
+allowRemote = false # permit non-localhost clients to open the PTY
+allowedOrigins = [] # exact Origin values accepted on WS upgrades; empty = same-origin only

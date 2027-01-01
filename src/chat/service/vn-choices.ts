@@ -65,6 +65,8 @@ export interface SelectVnChoiceSuccess {
    * when application had no targets or failed (the selection still stands).
    */
   appliedAt: string | null;
+  /** Available sibling choices dismissed by this pick (they no longer block sends). */
+  dismissedSiblings: number;
 }
 
 /** */
@@ -257,6 +259,7 @@ export async function selectVnChoice(
   // systems. The selection itself (the flip above already won the single-shot
   // race) is kept — only appliedAt stays null.
   let appliedAt: string | null = null;
+  let dismissedSiblings = 0;
   try {
     appliedAt = await database.transaction().execute(async (trx,) => {
       const selectionId = await recordVnChoiceSelection(trx, {
@@ -275,6 +278,17 @@ export async function selectVnChoice(
         moodImpact: parsed.mood_impact,
       },);
 
+      // A pick resolves the pending decision set: dismiss every other
+      // available choice in this chat inside the same transaction, so the
+      // turn-send gate (any `available` row blocks) reopens atomically.
+      const dismissed = await trx.updateTable("vn_choices",).set({ status: "dismissed", },).where(
+        "chat_id",
+        "=",
+        chatId,
+      ).where("id", "!=", choiceId,).where("status", "=", "available",).executeTakeFirst();
+
+      dismissedSiblings = Number(dismissed.numUpdatedRows ?? 0,);
+
       // Only stamp when something was actually touched; a chat with no
       // character participants has no consequence to acknowledge.
       if (applied.moodActorIds.length > 0 || applied.relationshipActorIds.length > 0) {
@@ -289,9 +303,11 @@ export async function selectVnChoice(
       error instanceof Error ? error : new Error(String(error,),),
       { chatId, choiceId, },
     );
+
+    dismissedSiblings = 0;
   }
 
-  return { ok: true, choice: parsed, locationId, appliedAt, };
+  return { ok: true, choice: parsed, locationId, appliedAt, dismissedSiblings, };
 }
 
 /**

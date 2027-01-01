@@ -17,16 +17,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
-import type { MemoryType, } from "../db/enums";
+import { ChatVisibility, type MemoryType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { registerProvider, unregisterProvider, } from "../generation/providers/registry";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
-import { createLogger, } from "../logger";
+import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
 import { extractAndStoreMemories, extractMemories, } from "./extraction";
 import { extractFromBurst, } from "./extraction-burst";
-import { storeMemories, } from "./extraction-store";
+import { getLog, storeMemories, } from "./extraction-store";
+import { MAX_CHAIN_IDS, } from "./history-search";
 
 /**
  * Cast a raw string to MemoryType. The storing tests deliberately pass
@@ -94,6 +95,39 @@ function resetStub(): void {
   stubThrows = false;
   lastRequest = undefined;
 }
+
+describe("getLog", () => {
+  it("logs under the memory-extraction module", async () => {
+    let prevRoot: ReturnType<typeof getLogger> | undefined;
+    try {
+      prevRoot = getLogger();
+    } catch {
+      prevRoot = undefined;
+    }
+
+    const seen: Array<{ message: unknown; module?: string }> = [];
+    const root = createLogger({ level: "info", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        seen.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      getLog().info("probe-message",);
+      await root.flush();
+
+      expect(seen.map((entry,) => entry.message),).toEqual(["probe-message",],);
+      expect(seen[0]?.module,).toBe("memory-extraction",);
+    } finally {
+      setGlobalLogger(prevRoot ?? createLogger({ level: "error", },),);
+    }
+  });
+});
 
 describe("extractMemories", () => {
   let db: Kysely<DB>;
@@ -193,6 +227,35 @@ describe("extractMemories", () => {
 
     expect(memories,).toHaveLength(1,);
     expect(memories[0]?.content,).toBe("Buried in prose memory",);
+  });
+
+  it("parses the first array when prose has trailing brackets or multiple arrays", async () => {
+    stubContent =
+      'Found: [{"content":"First array with trailing bracket","memoryType":"fact","confidence":0.8,"importance":3,"keywords":[]}] and later [not json] ]';
+
+    const memories = await extractMemories(db, {
+      actorId: "a1",
+      chatId: "c1",
+      messageId: "m1",
+      aiContent: "ai",
+      config: makeConfig(),
+    },);
+
+    expect(memories,).toHaveLength(1,);
+    expect(memories[0]?.content,).toBe("First array with trailing bracket",);
+  });
+
+  it("returns no memories for a malformed embedded array", async () => {
+    stubContent = "Here is a broken payload: [{broken json}] and trailing text";
+    const memories = await extractMemories(db, {
+      actorId: "a1",
+      chatId: "c1",
+      messageId: "m1",
+      aiContent: "ai",
+      config: makeConfig(),
+    },);
+
+    expect(memories,).toEqual([],);
   });
 
   it("returns no memories for non-JSON prose", async () => {
@@ -392,9 +455,44 @@ describe("storeMemories", () => {
 
     expect(rows,).toHaveLength(2,);
     expect(rows[0]?.scope,).toBe("character",);
-    expect(rows[0]?.privacy,).toBe("shared",);
+    expect(rows[0]?.privacy,).toBe("private",);
     expect(rows[0]?.source_chat_id,).toBe("chat-ex",);
     expect(rows[0]?.keywords,).toBe('["fact"]',);
+  });
+
+  it("derives memory privacy from source chat visibility", async () => {
+    await insertChats(db, "Public Chat", "user-ex", {
+      id: "chat-public",
+      visibility: ChatVisibility.Public,
+    },);
+
+    await insertChats(db, "Unlisted Chat", "user-ex", {
+      id: "chat-unlisted",
+      visibility: ChatVisibility.Unlisted,
+    },);
+
+    const cases = [
+      ["chat-ex", "Private chat memory here",],
+      ["chat-unlisted", "Unlisted chat memory here",],
+      ["chat-public", "Public chat memory here",],
+    ] as const;
+
+    for (const [chatId, content,] of cases) {
+      await storeMemories(db, "actor-ex", chatId, [
+        { content, memoryType: mt("fact",), confidence: 0.9, importance: 3, keywords: [], },
+      ],);
+    }
+
+    const rows = await db
+      .selectFrom("actor_memories",)
+      .select(["content", "privacy",],)
+      .where("actor_id", "=", "actor-ex",)
+      .execute();
+
+    const privacyByContent = new Map(rows.map((row,) => [row.content, row.privacy,]),);
+    expect(privacyByContent.get("Private chat memory here",),).toBe("private",);
+    expect(privacyByContent.get("Unlisted chat memory here",),).toBe("private",);
+    expect(privacyByContent.get("Public chat memory here",),).toBe("shared",);
   });
 
   it("persists the emotion impact as JSON and stores null without one", async () => {
@@ -455,6 +553,42 @@ describe("storeMemories", () => {
     // Same content under a different actor is NOT a duplicate.
     await insertActors(db, "Other Actor", { id: "actor-other", } as never,);
     expect(await storeMemories(db, "actor-other", "chat-ex", [memory,],),).toBe(1,);
+  });
+
+  it("deduplicates across the 500-item lookup chunk boundary", async () => {
+    // 501 distinct contents cross the batched-SELECT boundary; repeats at
+    // both ends of the input must collapse exactly as the old row-wise SELECT
+    // did (a partial chunk would lose rows or store a duplicate).
+    const memories = Array.from({ length: 501, }, (_, i,) => ({
+      content: `chunked fact ${i}`,
+      memoryType: mt("fact",),
+      confidence: 0.9,
+      importance: 4,
+      keywords: [],
+    }),);
+
+    expect(
+      await storeMemories(db, "actor-ex", "chat-ex", [
+        ...memories,
+        memories[0]!,
+        memories[500]!,
+      ],),
+    ).toBe(501,);
+
+    const rows = await db
+      .selectFrom("actor_memories",)
+      .select("content",)
+      .where("actor_id", "=", "actor-ex",)
+      .execute();
+
+    expect(rows,).toHaveLength(501,);
+
+    // The second pass must find every stored content in both chunks.
+    expect(await storeMemories(db, "actor-ex", "chat-ex", [memories[0]!, memories[500]!,],),).toBe(0,);
+
+    // Ownership filter still applies: same content for another actor is new.
+    await insertActors(db, "Chunk Actor", { id: "actor-chunk", } as never,);
+    expect(await storeMemories(db, "actor-chunk", "chat-ex", [memories[0]!,],),).toBe(1,);
   });
 
   it("returns zero without touching the DB for an empty memory list", async () => {
@@ -750,6 +884,7 @@ describe("extractFromBurst", () => {
 
   it("storeMemories clamps oversized provenance", async () => {
     const padded = Array.from({ length: 600, }, (_, i,) => `prov-${i}`,);
+    const chatIds = Array.from({ length: 600, }, (_, i,) => `chat-prov-${i}`,);
     const stored = await storeMemories(db, "actor-b", "chat-b", [
       {
         content: "Provenance clamp summary of length",
@@ -758,17 +893,21 @@ describe("extractFromBurst", () => {
         importance: 3,
         keywords: [],
       },
-    ], { sourceMessageIds: padded, },);
+    ], { sourceMessageIds: padded, sourceChatIds: chatIds, },);
 
     expect(stored,).toBe(1,);
     const row = await db
       .selectFrom("actor_memories",)
-      .select("source_message_ids",)
+      .select(["source_message_ids", "source_chat_ids",],)
       .where("content", "=", "Provenance clamp summary of length",)
       .executeTakeFirstOrThrow();
 
     const bound = JSON.parse(row.source_message_ids ?? "[]",) as string[];
-    expect(bound.length,).toBe(500,);
+    expect(bound.length,).toBe(MAX_CHAIN_IDS,);
     expect(bound[0],).toBe("prov-0",);
+    const boundChats = JSON.parse(row.source_chat_ids ?? "[]",) as string[];
+    expect(boundChats.length,).toBe(MAX_CHAIN_IDS,);
+    expect(boundChats[0],).toBe("chat-prov-0",);
+    expect(boundChats.at(-1,),).toBe(`chat-prov-${MAX_CHAIN_IDS - 1}`,);
   });
 });

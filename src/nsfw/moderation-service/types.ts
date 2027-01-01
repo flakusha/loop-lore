@@ -115,6 +115,7 @@ export interface NsfwModerationService {
     userId: string,
     exportedBy: string,
     clientIp?: string | null,
+    options?: { limit?: number; offset?: number },
   ): Promise<{ preferences: NsfwUserPrefs | null; actions: ModAction[]; flags: ContentFlag[] }>;
   deleteUserData(userId: string, deletedBy: string,): Promise<void>;
   getEffectiveNsfw(chatId: string, userId: string,): Promise<{ enabled: boolean; source: string }>;

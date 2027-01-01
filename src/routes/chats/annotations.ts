@@ -22,13 +22,16 @@ import {
 } from "../../chat/proactive/annotations";
 import { checkChatAccess, checkChatSettingsAccess, } from "../../chat/service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { checkChatMembership, } from "../chat-membership-guard";
 import {
   badRequestResponse as badRequest,
+  forbiddenResponse,
   jsonCreated,
   jsonResponse,
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 const ANNOTATION_KINDS: readonly AnnotationKind[] = ["note", "shadow", "quest",];
@@ -46,7 +49,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-annotations", },)
     .post(
       `${prefix}/chats/:id/annotations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const chatId = (ctx.params as { id: string }).id;
@@ -56,19 +59,29 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           ttlMs?: unknown;
         };
 
-        const access = await checkChatAccess(
-          database,
-          chatId,
-          userId,
-          ctx.userRole as string | null,
-        );
+        const { userRole, } = requestAuth(ctx,);
+
+        const access = await checkChatAccess(database, chatId, userId, userRole,);
 
         if (!access.ok) { return notFound("Chat not found",); }
+
+        // Creating an annotation is a chat write: apply the shared
+        // membership gate (admin.chat / owner / participant).
+        const membership = await checkChatMembership(database, chatId, userId, userRole,);
+
+        if (!membership.ok) { return notFound("Chat not found",); }
 
         if (!isAnnotationKind(body.kind,)) {
           return badRequest(
             `Annotation kind must be one of: ${ANNOTATION_KINDS.join(", ",)}`,
           );
+        }
+
+        if (body.kind === "shadow") {
+          const gmAccess = await checkChatSettingsAccess(database, chatId, userId, userRole,);
+          if (!gmAccess.ok) {
+            return forbiddenResponse("Only the chat creator, an owner, or a GM can create shadow notes",);
+          }
         }
 
         if (typeof body.body !== "string" || body.body.length === 0) {
@@ -105,13 +118,15 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           201: SuccessResponse,
           400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     )
     .get(
       `${prefix}/chats/:id/annotations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const chatId = (ctx.params as { id: string }).id;
@@ -120,7 +135,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -131,7 +146,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         const shadowRows = gmAccess.ok
@@ -161,6 +176,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           200: SuccessResponse,
           401: ErrorResponse,
           404: ErrorResponse,
+          422: ErrorResponse,
         },
       },
     );

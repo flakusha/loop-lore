@@ -9,6 +9,7 @@
  */
 import { afterAll, afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { jsonRes, } from "../tests/json-res";
 import {
   destroyChoiceCards,
   initChoiceCards,
@@ -47,11 +48,6 @@ if (ISOLATED) {
     feFetch: async () => new Response("{}", { status: 200, },),
     getCsrfToken: () => "",
   }),);
-}
-
-/** */
-function jsonRes(body: unknown, status = 200,): Response {
-  return Response.json(body, { status, },);
 }
 
 // ── Fake DOM (choice-cards-render.test.ts convention) ───────────────────────
@@ -220,13 +216,13 @@ describeOrSkip("loadChoices", () => {
     // Available cards first (in order), selected card last.
     const cards = container.children[0]!.children;
     expect(cards.map((c,) => c.children[0]?.textContent ?? ""),)
-      .toEqual(["Custom label", "Untitled choice", "Open the door",],);
+      .toEqual(["Custom label", "vn.untitledChoice", "Open the door",],);
 
     expect(cards[0]!.children[1]?.textContent,).toBe("A narrow path",);
     const selectedCard = cards[2]!;
     expect(selectedCard.className,).toBe("vn-choice-card vn-choice-card--selected",);
     expect(selectedCard.disabled,).toBe(true,);
-    expect(selectedCard.attrs["aria-selected"],).toBe("true",);
+    expect(selectedCard.attrs["aria-pressed"],).toBe("true",);
   });
 
   test("accepts the {data: [...]} response shape", async () => {
@@ -392,16 +388,15 @@ describeOrSkip("submitCustomChoice", () => {
       sceneIndex: 2,
     },);
 
-    // The typed card is selected locally; the seeded generated card is not,
-    // so the gate stays closed (same rule as a card pick).
-    expect(isVnDecisionPending(),).toBe(true,);
+    // The typed card is selected locally and its siblings are dismissed
+    // server-side (same rule as a card pick), so the gate reopens.
+    expect(isVnDecisionPending(),).toBe(false,);
     expect(getAccumulatedImpacts(),).toEqual({ relationships: {}, moods: {}, },);
 
-    // Re-render includes both cards: available generated card first, then the
-    // selected custom card (both carry the vn-choice-card base class).
+    // Re-render holds exactly the selected custom card.
     const cards = container.children[0]!.children.filter((c,) => c.className.includes("vn-choice-card",));
-    expect(cardLabels(cards,),).toEqual(["Go left", "I bolt the door",],);
-    expect(cards[1]!.className,).toBe("vn-choice-card vn-choice-card--selected",);
+    expect(cardLabels(cards,),).toEqual(["I bolt the door",],);
+    expect(cards[0]!.className,).toBe("vn-choice-card vn-choice-card--selected",);
     setChoicePending(false,);
   });
 

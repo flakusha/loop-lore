@@ -7,7 +7,7 @@
 
 
 **Status:** In Progress
-**Status Note:** Gate C complete 2026-08-14; release blockers: tag + push
+**Status Note:** Gate C complete 2026-08-14; release blockers: tag + push. 2026-12-31 post-landing reconcile at dev `c23ffc3ac`: 1.0.0 scope work continues under `TASK-epic-release-1-0-0.md` (tracker status In Progress); this wave added cache-layer, harness hook/digest/transcripts/scratch/doctor, autoStart dispatch, OpenSCAD, TTS cap/voices, spoiler-free reads and ~35 TUI slash commands (`TASK-reconcile-full-1231-landing-actualization.md`). Force-finalize skipped full `bun run check` and coverage-floor gates.
 **Priority:** High
 **Effort:** Medium
 **Type:** Release Epic

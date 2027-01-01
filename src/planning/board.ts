@@ -14,7 +14,8 @@
  * `POST /api/v1/plans/:id/advance` and the board re-renders from persisted
  * state (snap back).
  */
-import { PlanItemKind, type PlanItemState, planItemStateMachine, } from "../db/enums-story/plans";
+import { PlanItemKind, PlanItemState, planItemStateMachine, } from "../db/enums-story/plans";
+import { parseExpiryMs, } from "../utils/date";
 import type { PlanItemRow, } from "./service";
 
 /** One swimlane row inside a column, keyed by `PlanItemKind`. */
@@ -41,6 +42,12 @@ export interface BoardCard {
   related: Array<{ id: string; title: string }>;
   /** States the card may legally move to, per the state machine. */
   targets: PlanItemState[];
+  /** The card's due instant (ISO), or null when unscheduled. */
+  dueAt: string | null;
+  /** Scheduling priority; 0 means unprioritised. */
+  priority: number;
+  /** The due instant already passed while the card is still open. */
+  overdue: boolean;
 }
 
 /** Options for {@link buildBoard}. */
@@ -51,6 +58,8 @@ export interface BuildBoardOptions {
   resolvableChatIds?: ReadonlySet<string>;
   /** from_id → linked plan item ids, for the per-card related list. */
   relatedByItem?: ReadonlyMap<string, readonly string[]>;
+  /** Clock for overdue detection; injectable so render tests are stable. */
+  now?: Date;
 }
 
 /** Column order — the state machine's own value order, not a private list. */
@@ -68,6 +77,20 @@ export function legalTargets(state: PlanItemState,): PlanItemState[] {
 }
 
 /**
+ * @param item - a row, or any `{ state, due_at }` slice
+ * @param now - clock, defaults to the wall clock
+ * @returns true when the card has a due instant in the past and is not done
+ */
+export function isPlanItemOverdue(
+  item: Pick<PlanItemRow, "state" | "due_at">,
+  now: Date = new Date(),
+): boolean {
+  if (item.state === PlanItemState.Done || item.due_at === null) { return false; }
+  const due = parseExpiryMs(item.due_at,);
+  return due !== null && due < now.getTime();
+}
+
+/**
  * @param opts
  * @param opts.items - every plan item the viewer owns
  * @param opts.resolvableChatIds - chat_ids with a backing chat row
@@ -75,7 +98,9 @@ export function legalTargets(state: PlanItemState,): PlanItemState[] {
  * @returns columns by state, each holding kind swimlanes; empty lanes are
  *   dropped so the board only renders lanes that hold cards
  */
-export function buildBoard({ items, resolvableChatIds, relatedByItem, }: BuildBoardOptions,): BoardColumn[] {
+export function buildBoard(
+  { items, resolvableChatIds, relatedByItem, now = new Date(), }: BuildBoardOptions,
+): BoardColumn[] {
   const byId = new Map(items.map((item,) => [item.id, item,]),);
 
   return BOARD_COLUMNS.map((state,) => {
@@ -85,7 +110,7 @@ export function buildBoard({ items, resolvableChatIds, relatedByItem, }: BuildBo
         kind,
         cards: inState
           .filter((item,) => item.kind === kind)
-          .map((item,) => toCard({ item, byId, resolvableChatIds, relatedByItem, },)),
+          .map((item,) => toCard({ item, byId, resolvableChatIds, relatedByItem, now, },)),
       }))
       .filter((lane,) => lane.cards.length > 0);
 
@@ -101,11 +126,12 @@ export function buildBoard({ items, resolvableChatIds, relatedByItem, }: BuildBo
  * @param args.relatedByItem
  * @returns the board card for one row
  */
-function toCard({ item, byId, resolvableChatIds, relatedByItem, }: {
+function toCard({ item, byId, resolvableChatIds, relatedByItem, now, }: {
   item: PlanItemRow;
   byId: ReadonlyMap<string, PlanItemRow>;
   resolvableChatIds: ReadonlySet<string> | undefined;
   relatedByItem: ReadonlyMap<string, readonly string[]> | undefined;
+  now: Date;
 },): BoardCard {
   const related = (relatedByItem?.get(item.id,) ?? [])
     .map((id,) => byId.get(id,))
@@ -126,5 +152,8 @@ function toCard({ item, byId, resolvableChatIds, relatedByItem, }: {
     chatUrl,
     related,
     targets: legalTargets(item.state,),
+    dueAt: item.due_at,
+    priority: item.priority,
+    overdue: isPlanItemOverdue(item, now,),
   };
 }

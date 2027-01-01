@@ -38,6 +38,12 @@ high
 Add `'X-Content-Type-Options': 'nosniff'` to the headers object in serveFile (src/assets/serve-file.ts:30-34). Remove the explicit nosniff from the encrypted branch in handleServeRaw since serveFile will now provide it centrally.
 
 
+## Resolution
+
+Fixed on dev in `0631089f1` (fix(p0): close memory, generation, security and harness gaps). Verified in the worktree at close time: `packages/assets/src/assets/serve-file.ts:38` sets `X-Content-Type-Options: nosniff` centrally on every serveFile response (caller extras cannot override it, see comment at :34), so the raw fallback and compressed-variant fallback inherit it; `packages/assets/src/assets/serve-raw.ts:82,163` sets nosniff explicitly on the decrypted/download paths.
+
+**Caveats:** documentation updates were deemed out of scope for this fix.
+
 ## Acceptance Criteria
 
 - [x] Implementation complete

@@ -8,7 +8,8 @@ import { getLogger, type Logger, } from "../../logger";
 import { canAccessNsfw, } from "../../middleware/nsfw-gate/access";
 import { checkNsfwWithConsent, } from "../../middleware/nsfw-gate/consent";
 import { checkActorOwnership, } from "../actor-auth";
-import { forbiddenResponse, jsonError, requireUserId, } from "../http-utils";
+import { forbiddenResponse, jsonError, unauthorizedResponse, } from "../http-utils";
+import type { AuthFields, } from "../http-utils/handler-context";
 
 /**
  * Logger bound to the NSFW routes module namespace.
@@ -48,7 +49,7 @@ export type NsfwRouteAccessFailure =
  * `underage:17`) into the stable {@link NsfwRouteAccessFailure} union.
  * @param reason
  */
-function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessFailure {
+export function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessFailure {
   if (!reason) { return "predefined"; }
   if (reason.startsWith("underage:",)) { return "underage"; }
   return reason as NsfwRouteAccessFailure;
@@ -56,19 +57,24 @@ function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessF
 
 /**
  * Require the caller to own `targetActor` (or be admin/solo). Returns userId on success, else a Response.
+ * Callers pass the auth fields they already parsed via `requestAuth(ctx)` — the
+ * helper never re-derives them from the raw context.
  * @param database
  * @param targetActor
- * @param ctx
+ * @param auth - auth fields the caller already parsed (`requestAuth(ctx)`)
  * @returns {Promise<string | Response>}
  */
 export async function requireNsfwActorAccess(
   database: Kysely<DB>,
   targetActor: string,
-  ctx: NsfwRouteAccessContext,
+  auth: AuthFields,
 ): Promise<string | Response> {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  const ok = await checkActorOwnership(database, targetActor, userId, ctx.userRole ?? null,);
+  const userId = auth.userId;
+  if (!userId) {
+    return unauthorizedResponse(auth.t?.("errors.unauthorized",) ?? "Unauthorized",);
+  }
+
+  const ok = await checkActorOwnership(database, targetActor, userId, auth.userRole ?? null,);
   if (!ok) { return forbiddenResponse(); }
   return userId;
 }
@@ -124,7 +130,9 @@ export async function requireNsfwRouteAccess(
  * allowed when it is owned by the caller (or admin/solo/tester via
  * `checkActorOwnership`) OR, when a `chatId` is supplied, it is a
  * participant in that chat. Prevents cross-user state mutation via
- * `targetActorId`/`targetId`/`participants` body fields.
+ * `targetActorId`/`targetId`/`participants` body fields. An empty
+ * targetActor is denied outright (deny-on-empty); callers with an
+ * optional target must guard emptiness themselves before calling.
  * @param database
  * @param targetActor
  * @param userId
@@ -139,7 +147,7 @@ export async function checkNsfwTargetAccess(
   userRole: string | null,
   chatId: string | null,
 ): Promise<boolean> {
-  if (!targetActor) { return true; }
+  if (!targetActor) { return false; }
   if (await checkActorOwnership(database, targetActor, userId, userRole,)) {
     return true;
   }

@@ -1,0 +1,350 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Templates Tab -->
+<div x-show="activeTab === 'templates'">
+  <div x-show="loadingTemplates" class="empty-state" style="padding: var(--space-12)">
+    <div class="icon">⏳</div>
+    <div class="title">{{{t("common.loading")}}}</div>
+  </div>
+  <div
+    x-show="!loadingTemplates && templatesError"
+    role="alert"
+    style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin: var(--space-4)"
+    data-testid="templates-load-error"
+  >
+    <span x-text="templatesError"></span>
+    <button class="btn btn-secondary btn-xs" @click="loadTemplates()" x-text="t('common.retry')"></button>
+  </div>
+  <template x-if="!loadingTemplates && !templatesError">
+    <div style="padding: var(--space-6)">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
+        <div>
+          <h2 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.templatesPanel.title")}}}</h2>
+          <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px">
+            <span x-text="t('admin.templatesPanel.builtinCount', { count: builtinCount })"></span> · <span
+              x-text="t('admin.templatesPanel.customCount', { count: customCount })"
+            ></span>
+          </div>
+        </div>
+        <div style="display: flex; gap: var(--space-2)">
+          <button class="btn btn-secondary btn-xs" @click="loadTemplates()" x-text="t('common.refresh')"></button>
+          <button
+            class="btn btn-primary btn-xs"
+            @click="showCreateModal = true"
+            x-text="t('admin.templatesPanel.newProfile')"
+          >
+          </button>
+        </div>
+      </div>
+
+      <div
+        x-show="selectedProfileError"
+        role="alert"
+        style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-4)"
+        data-testid="templates-profile-error"
+      >
+        <span x-text="selectedProfileError"></span>
+        <button
+          class="btn btn-secondary btn-xs"
+          @click="selectProfile(selectedProfileId)"
+          x-text="t('common.retry')"
+        >
+        </button>
+      </div>
+
+      <!-- Selected Profile Detail View -->
+      <template x-if="selectedProfile">
+        <div style="margin-bottom: var(--space-6); padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3)">
+            <div>
+              <h3 style="font-size: 14px; font-weight: 600; margin: 0" x-text="selectedProfile.name"></h3>
+              <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px">
+                <span x-text="selectedProfile.id"></span>
+                · <span x-text="selectedProfile.promptFormat + ' ' + t('admin.templatesPanel.format')"></span> · <span
+                  x-text="selectedProfile.maxTokenHint + ' ' + t('admin.templatesPanel.maxTokens')"
+                ></span>
+                <span x-show="selectedProfile.isBuiltin" style="color: var(--color-primary)">
+                  · {{{t("admin.templatesPanel.builtin")}}}</span>
+              </div>
+            </div>
+            <button
+              class="btn btn-secondary btn-xs"
+              @click="clearSelection()"
+              x-text="t('admin.templatesPanel.backToList')"
+            >
+            </button>
+          </div>
+
+          <!-- Model Defaults -->
+          <div style="margin-bottom: var(--space-4); padding: var(--space-3); background: var(--bg-tertiary, #fff); border-radius: 4px">
+            <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">
+              {{{t("admin.templatesPanel.modelDefaults")}}}
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2)">
+              <div>
+                <label style="font-size: 11px; color: var(--text-secondary)"
+                >{{{t("admin.templatesPanel.cfgScale")}}}</label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="number"
+                  step="0.5"
+                  x-model.number="selectedProfile.defaults.cfgScale"
+                />
+              </div>
+              <div>
+                <label style="font-size: 11px; color: var(--text-secondary)"
+                >{{{t("admin.templatesPanel.steps")}}}</label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="number"
+                  x-model.number="selectedProfile.defaults.steps"
+                />
+              </div>
+              <div>
+                <label style="font-size: 11px; color: var(--text-secondary)"
+                >{{{t("admin.templatesPanel.sampler")}}}</label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="text"
+                  x-model="selectedProfile.defaults.sampler"
+                />
+              </div>
+              <div>
+                <label style="font-size: 11px; color: var(--text-secondary)"
+                >{{{t("admin.templatesPanel.scheduler")}}}</label>
+                <input
+                  class="form-input"
+                  style="font-size: 12px; padding: 4px 8px"
+                  type="text"
+                  x-model="selectedProfile.defaults.scheduler"
+                />
+              </div>
+            </div>
+            <button
+              class="btn btn-primary btn-xs"
+              style="margin-top: var(--space-2)"
+              @click="saveDefaults()"
+              x-text="t('admin.templatesPanel.saveDefaults')"
+            >
+            </button>
+          </div>
+
+          <!-- Templates Grid -->
+          <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">
+            {{{t("admin.templatesPanel.gridTitle")}}}
+          </div>
+          <div style="display: grid; gap: var(--space-3)">
+            <template x-for="detail in ['instant', 'balanced', 'detailed']" :key="detail">
+              <div>
+                <div
+                  style="font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: var(--space-1)"
+                  x-text="formatDetail(detail)"
+                >
+                </div>
+                <div style="display: grid; gap: var(--space-2)">
+                  <template
+                    x-for="mode in ['yourself', 'face', 'me', 'scene', 'last', 'background']"
+                    :key="detail + '-' + mode"
+                  >
+                    <div style="display: flex; gap: var(--space-2); align-items: flex-start">
+                      <div
+                        style="font-size: 11px; color: var(--text-secondary); min-width: 90px; padding-top: 6px"
+                        x-text="formatMode(mode)"
+                      >
+                      </div>
+                      <template
+                        x-if="editingTemplate && editingTemplate.detail === detail && editingTemplate.mode === mode"
+                      >
+                        <div style="flex: 1; display: flex; gap: var(--space-2)">
+                          <textarea
+                            class="form-input"
+                            style="flex: 1; font-size: 11px; min-height: 60px; font-family: monospace"
+                            x-model="editingTemplate.value"
+                          ></textarea>
+                          <div style="display: flex; flex-direction: column; gap: 4px">
+                            <button
+                              class="btn btn-primary btn-xs"
+                              @click="saveTemplate()"
+                              :disabled="savingTemplate"
+                              x-text="t('common.save')"
+                            >
+                            </button>
+                            <button
+                              class="btn btn-secondary btn-xs"
+                              @click="cancelEditTemplate()"
+                              x-text="t('common.cancel')"
+                            >
+                            </button>
+                          </div>
+                        </div>
+                      </template>
+                      <template
+                        x-if="!editingTemplate || editingTemplate.detail !== detail || editingTemplate.mode !== mode"
+                      >
+                        <div style="flex: 1; display: flex; gap: var(--space-2); align-items: flex-start">
+                          <div
+                            style="flex: 1; font-size: 11px; font-family: monospace; padding: 6px 8px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 4px; white-space: pre-wrap; max-height: 80px; overflow-y: auto"
+                            x-text="selectedProfile.templates?.[detail]?.[mode] || '(empty)'"
+                          >
+                          </div>
+                          <button
+                            class="btn btn-secondary btn-xs"
+                            @click="startEditTemplate(detail, mode, selectedProfile.templates?.[detail]?.[mode] || '')"
+                            x-text="t('common.edit')"
+                          >
+                          </button>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+
+      <!-- Profile List -->
+      <template x-if="!selectedProfile">
+        <div style="display: grid; gap: var(--space-3)">
+          <template x-if="templateProfiles.length === 0">
+            <div class="empty-state" style="padding: var(--space-8)">
+              <div class="title">{{{t("admin.templatesPanel.noTemplates")}}}</div>
+            </div>
+          </template>
+          <template x-for="p in templateProfiles" :key="p.id">
+            <div
+              style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef); cursor: pointer"
+              @click="selectProfile(p.id)"
+            >
+              <div style="display: flex; justify-content: space-between; align-items: center">
+                <div>
+                  <strong x-text="p.name"></strong>
+                  <span
+                    style="font-size: 11px; color: var(--text-secondary); margin-left: var(--space-2)"
+                    x-text="'(' + p.id + ')'"
+                  ></span>
+                  <span
+                    x-show="p.isBuiltin"
+                    style="font-size: 10px; padding: 1px 6px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 10px; color: var(--text-secondary); margin-left: var(--space-2)"
+                    x-text="t('admin.templatesPanel.builtin')"
+                  ></span>
+                  <span
+                    x-show="!p.isBuiltin"
+                    style="font-size: 10px; padding: 1px 6px; background: #28a74522; border: 1px solid #28a74544; border-radius: 10px; color: #28a745; margin-left: var(--space-2)"
+                    x-text="t('admin.templatesPanel.custom')"
+                  ></span>
+                </div>
+                <div style="display: flex; align-items: center; gap: var(--space-3)">
+                  <span
+                    style="font-size: 12px; color: var(--text-secondary)"
+                    x-text="t('admin.templatesPanel.templatesCount', { count: p.templateCount })"
+                  ></span>
+                  <span
+                    style="font-size: 12px; color: var(--text-secondary)"
+                    x-text="p.promptFormat + ' ' + t('admin.templatesPanel.format')"
+                  ></span>
+                  <span
+                    style="font-size: 12px; color: var(--text-secondary)"
+                    x-text="p.maxTokenHint + ' ' + t('admin.templatesPanel.maxTokens')"
+                  ></span>
+                  <template x-if="!p.isBuiltin && p.id !== defaultProfileId">
+                    <button class="btn btn-danger btn-xs" @click.stop="deleteProfile(p.id)" x-text="t('common.delete')">
+                    </button>
+                  </template>
+                </div>
+              </div>
+              <div style="font-size: 11px; color: var(--text-secondary); margin-top: var(--space-2)">
+                {{{t("admin.templatesPanel.families")}}}: <span x-text="p.families.join(', ')"></span>
+              </div>
+              <div style="font-size: 11px; color: var(--text-secondary)">
+                {{{t("admin.templatesPanel.defaults")}}}: CFG <span x-text="p.defaults.cfgScale"></span> ·
+                {{{t("admin.templatesPanel.steps")}}} <span x-text="p.defaults.steps"></span> · <span
+                  x-text="p.defaults.sampler"
+                ></span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- Create Profile Modal -->
+      <template x-if="showCreateModal">
+        <div
+          class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+          @click.self="showCreateModal = false"
+        >
+          <div style="background: var(--bg-primary, #fff); border-radius: 8px; padding: var(--space-6); width: 100%; max-width: 480px; display: grid; gap: var(--space-4)">
+            <h2 style="font-size: 16px; font-weight: 600; margin: 0">{{{t("admin.templatesPanel.createProfile")}}}</h2>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+              >{{{t("admin.templatesPanel.profileId")}}}</label>
+              <input
+                class="form-input"
+                style="font-size: 13px"
+                x-model="newProfile.id"
+                :placeholder="t('admin.templatesPanel.profileIdPlaceholder')"
+              />
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+              >{{{t("worlds.name")}}}</label>
+              <input
+                class="form-input"
+                style="font-size: 13px"
+                x-model="newProfile.name"
+                :placeholder="t('admin.templatesPanel.namePlaceholder')"
+              />
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+              >{{{t("admin.templatesPanel.familiesComma")}}}</label>
+              <input
+                class="form-input"
+                style="font-size: 13px"
+                x-model="newProfile.families"
+                :placeholder="t('admin.templatesPanel.familiesPlaceholder')"
+              />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
+              <div>
+                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+                >{{{t("admin.templatesPanel.promptFormat")}}}</label>
+                <select class="form-input" style="font-size: 13px" x-model="newProfile.promptFormat">
+                  <option value="tags">{{{t("admin.templatesPanel.formatTags")}}}</option>
+                  <option value="natural">{{{t("admin.templatesPanel.formatNatural")}}}</option>
+                  <option value="tags-and-natural">{{{t("admin.templatesPanel.formatMixed")}}}</option>
+                </select>
+              </div>
+              <div>
+                <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+                >{{{t("admin.templatesPanel.maxTokens")}}}</label>
+                <input
+                  class="form-input"
+                  style="font-size: 13px"
+                  type="number"
+                  x-model.number="newProfile.maxTokenHint"
+                />
+              </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: var(--space-2)">
+              <button class="btn btn-secondary btn-xs" @click="showCreateModal = false" x-text="t('common.cancel')">
+              </button>
+              <button
+                class="btn btn-primary btn-xs"
+                @click="createProfile()"
+                :disabled="!newProfile.id || !newProfile.name"
+                x-text="t('common.create')"
+              >
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </template>
+</div>

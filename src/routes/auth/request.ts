@@ -8,6 +8,9 @@ import {
 } from "../../middleware/rate-limit";
 import { HttpStatus, } from "../http-utils";
 import { errorJson, escapeHtml, wantsJson, } from "./responses";
+
+/** Upper bound on a credentials form body (username + password + email + field names fit comfortably). */
+export const MAX_CREDENTIALS_BODY_BYTES = 4096;
 /**
  * Parse the registration/login form body — returns null when malformed.
  * BUG-auth-login-silent-fail / BUG-auth-register-silent-fail: the previous
@@ -29,9 +32,37 @@ async function parseCredentials(
     return null;
   }
 
+  const declaredLength = Number(request.headers.get("Content-Length",),);
+  if (Number.isFinite(declaredLength,) && declaredLength > MAX_CREDENTIALS_BODY_BYTES) {
+    return null;
+  }
+
   let body: string;
   try {
-    body = await request.text();
+    if (!request.body) {
+      body = "";
+    } else {
+      // Bounded read: stop as soon as the body exceeds the cap instead of
+      // buffering an unbounded payload into memory before validating it.
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value, } = await reader.read();
+        if (done) { break; }
+        total += value.byteLength;
+        if (total > MAX_CREDENTIALS_BODY_BYTES) {
+          await reader.cancel();
+          return null;
+        }
+
+        chunks.push(value,);
+      }
+
+      body = new TextDecoder().decode(
+        chunks.length === 1 ? chunks[0] : Buffer.concat(chunks.map((c,) => Buffer.from(c,)),),
+      );
+    }
   } catch {
     return null;
   }

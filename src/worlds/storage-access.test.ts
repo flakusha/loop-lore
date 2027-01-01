@@ -14,7 +14,18 @@ import type { Kysely, } from "kysely";
 import { StorageAccessDenial, } from "../db/enums-story/resources";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { checkStorageAccess, depositItem, getStorageContents, listStorages, withdrawItem, } from "./storage";
+import {
+  checkStorageAccess,
+  depositItem,
+  getStorageContents,
+  listStorages,
+  StorageError,
+  withdrawItem,
+} from "./storage";
+import {
+  assertMayAccess,
+  readAccessControl,
+} from "./storage-access";
 import {
   expectStorageError,
   OWNER,
@@ -153,5 +164,92 @@ describe("access is enforced on the writes", () => {
     },);
 
     expect(usage.used,).toBe(3,);
+  });
+});
+
+describe("readAccessControl", () => {
+  test("parses the stored rules back", async () => {
+    await seedStorage(db, {
+      access: { ownerActorId: OWNER, allowedActorIds: [STRANGER,], requireSecurity: 30, },
+    },);
+
+    expect(readAccessControl(await onlyStorage(),),).toEqual({
+      ownerActorId: OWNER,
+      allowedActorIds: [STRANGER,],
+      requireSecurity: 30,
+    },);
+  });
+
+  test("a malformed blob degrades to no rules instead of deny-everything", async () => {
+    const storageId = await seedStorage(db, {},);
+    await db.updateTable("location_storage",).set({ access_control: "{not json", },)
+      .where("id", "=", storageId,).execute();
+
+    const row = await db.selectFrom("location_storage",).selectAll()
+      .where("id", "=", storageId,).executeTakeFirstOrThrow();
+
+    expect(readAccessControl(row,),).toEqual({},);
+  });
+
+  test("drops unknown keys and wrong-typed values", async () => {
+    const storageId = await seedStorage(db, {},);
+    await db.updateTable("location_storage",).set({
+      access_control: JSON.stringify({
+        ownerActorId: 7,
+        allowedActorIds: "everyone",
+        requireSecurity: "high",
+        backdoor: true,
+      },),
+    },).where("id", "=", storageId,).execute();
+
+    const row = await db.selectFrom("location_storage",).selectAll()
+      .where("id", "=", storageId,).executeTakeFirstOrThrow();
+
+    expect(readAccessControl(row,),).toEqual({},);
+  });
+});
+
+describe("assertMayAccess", () => {
+  test("the owner passes and the call returns void", async () => {
+    await seedStorage(db, { access: { ownerActorId: OWNER, requireSecurity: 90, }, },);
+    const storage = await onlyStorage();
+
+    expect(() => assertMayAccess(storage, OWNER, WORLD,)).not.toThrow();
+  });
+
+  test("a listed guest passes", async () => {
+    await seedStorage(db, { access: { ownerActorId: OWNER, allowedActorIds: [STRANGER,], }, },);
+    const storage = await onlyStorage();
+
+    expect(() => assertMayAccess(storage, STRANGER, WORLD,)).not.toThrow();
+  });
+
+  test("refuses an excluded actor with an access-denied StorageError naming the chest", async () => {
+    await seedStorage(db, { access: { ownerActorId: OWNER, }, },);
+    const storage = await onlyStorage();
+
+    try {
+      assertMayAccess(storage, STRANGER, WORLD,);
+      throw new Error("assertMayAccess allowed a stranger",);
+    } catch (caught) {
+      expect(caught,).toBeInstanceOf(StorageError,);
+      const error = caught as StorageError;
+      expect(error.code,).toBe("access-denied",);
+      expect(error.message,).toContain(storage.id,);
+      expect(error.message,).toContain(StorageAccessDenial.NotAllowed,);
+    }
+  });
+
+  test("refuses a cross-world caller even when they are the owner", async () => {
+    await seedStorage(db, { access: { ownerActorId: OWNER, }, },);
+    const storage = await onlyStorage();
+
+    try {
+      assertMayAccess(storage, OWNER, "other-world",);
+      throw new Error("assertMayAccess allowed a cross-world owner",);
+    } catch (caught) {
+      expect(caught,).toBeInstanceOf(StorageError,);
+      expect((caught as StorageError).code,).toBe("access-denied",);
+    }
   });
 });

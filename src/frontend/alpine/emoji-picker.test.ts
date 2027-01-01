@@ -41,6 +41,9 @@ interface PickerCtx {
   _emojiPickerQuery?: string;
   _emojiPickerResults: EmojiCandidate[];
   _emojiPickerActiveIndex: number;
+  // Sibling-popover state (mutual-exclusion contract).
+  _gifOpen: boolean;
+  _scheduleOpen: boolean;
   $refs: { messageInput?: FakeTa };
 }
 
@@ -50,6 +53,8 @@ function makeCtx(ta?: FakeTa, query = "",): PickerCtx {
     _emojiPickerQuery: query,
     _emojiPickerResults: [] as EmojiCandidate[],
     _emojiPickerActiveIndex: 0,
+    _gifOpen: false,
+    _scheduleOpen: false,
     $refs: ta ? { messageInput: ta, } : {},
   } as PickerCtx;
 
@@ -57,6 +62,13 @@ function makeCtx(ta?: FakeTa, query = "",): PickerCtx {
     closeEmojiPicker: emojiPicker.closeEmojiPicker,
     filterEmojiPicker: emojiPicker.filterEmojiPicker,
     insertEmoji: emojiPicker.insertEmoji,
+    // Sibling closers mirror the bootstrap merge (chat/bootstrap.ts).
+    closeGifPicker: () => {
+      ctx._gifOpen = false;
+    },
+    closeSchedulePicker: () => {
+      ctx._scheduleOpen = false;
+    },
   },);
 
   return ctx;
@@ -86,6 +98,33 @@ describe("emojiPicker toggle/close", () => {
     expect(ctx._emojiPickerQuery,).toBe("",);
     expect(ctx._emojiPickerResults,).toEqual([],);
     expect(ctx._emojiPickerActiveIndex,).toBe(0,);
+  });
+});
+
+describe("emojiPicker sibling popover exclusion", () => {
+  test("opening the emoji picker closes the GIF and schedule pickers", () => {
+    const ctx = makeCtx();
+    ctx._gifOpen = true;
+    ctx._scheduleOpen = true;
+
+    emojiPicker.toggleEmojiPicker!.call(ctx as never,);
+    expect(ctx._emojiPickerOpen,).toBe(true,);
+    expect(ctx._gifOpen,).toBe(false,);
+    expect(ctx._scheduleOpen,).toBe(false,);
+  });
+
+  test("closing the emoji picker leaves sibling popovers untouched", () => {
+    const ctx = makeCtx();
+
+    emojiPicker.toggleEmojiPicker!.call(ctx as never,);
+    // Re-open the siblings after the open path closed them, so the close
+    // path itself is proven not to touch them.
+    ctx._gifOpen = true;
+    ctx._scheduleOpen = true;
+    emojiPicker.toggleEmojiPicker!.call(ctx as never,);
+    expect(ctx._emojiPickerOpen,).toBe(false,);
+    expect(ctx._gifOpen,).toBe(true,);
+    expect(ctx._scheduleOpen,).toBe(true,);
   });
 });
 

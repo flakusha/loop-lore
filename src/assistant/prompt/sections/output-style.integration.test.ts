@@ -55,16 +55,55 @@ describe("output style binds to context construction", () => {
       .find((c,) => c.includes("<output_style>",));
   };
 
+  const setStyleConfig = async (
+    preset: string | null,
+    gmConfig: Record<string, unknown> | null,
+  ): Promise<void> => {
+    await db.updateTable("chats",)
+      .set({
+        output_style_preset: preset,
+        gm_config: gmConfig ? JSON.stringify(gmConfig,) : null,
+      },)
+      .where("id", "=", chatId,)
+      .execute();
+  };
+
   test("null output_style_preset → no <output_style> message (existing prompts unchanged)", async () => {
-    await db.updateTable("chats",).set({ output_style_preset: null, },).where("id", "=", chatId,).execute();
+    await setStyleConfig(null, null,);
     expect(await collect(),).toBeUndefined();
   });
 
   test("noir preset → XML-wrapped system message with noir directive", async () => {
-    await db.updateTable("chats",).set({ output_style_preset: "noir", },).where("id", "=", chatId,).execute();
+    await setStyleConfig("noir", null,);
     const content = await collect();
     expect(content,).toContain("<output_style>",);
     expect(content,).toContain("</output_style>",);
     expect(content,).toContain("hard-boiled cynicism",);
+  });
+
+  test("unset pov/verbosity keys keep the exact current </output_style> directive", async () => {
+    await setStyleConfig(null, { outputStyle: { preset: "noir", }, },);
+    expect(await collect(),).toBe(
+      "<output_style>\nAdopt the following writing style. Moderately favor it in every reply:\nWrite in a noir register: hard-boiled cynicism, terse sentences, moral ambiguity, and rain-slick fatalism.\n</output_style>",
+    );
+  });
+
+  test("pov valve directive reaches the assembled messages", async () => {
+    await setStyleConfig(null, { outputStyle: { pov: "first", }, },);
+    const content = await collect();
+    expect(content,).toContain("<output_style>",);
+    expect(content,).toContain("first person",);
+  });
+
+  test("verbosity valve directive reaches the assembled messages", async () => {
+    await setStyleConfig(null, { outputStyle: { verbosity: "terse", }, },);
+    const content = await collect();
+    expect(content,).toContain("<output_style>",);
+    expect(content,).toContain("Keep the prose terse",);
+  });
+
+  test("unknown pov/verbosity values emit no directive", async () => {
+    await setStyleConfig(null, { outputStyle: { pov: "sideways", verbosity: "epic", }, },);
+    expect(await collect(),).toBeUndefined();
   });
 });

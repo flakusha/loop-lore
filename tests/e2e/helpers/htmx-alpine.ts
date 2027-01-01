@@ -79,16 +79,23 @@ function failedResourceMessage(status: number, reason: string, url: string,): st
   return `Failed to load resource: the server responded with a status of ${status} (${reason}) [${url}]`;
 }
 
+/** Collected page errors from a live page, with guard methods. */
+export interface PageErrorTracker {
+  errors: string[];
+  assert(): void;
+  detach(): void;
+}
+
 /**
  * Collect page errors (uncaught exceptions), console.error messages and failing
  * network responses for a page. Wire in before the interesting interaction,
- * then call `assertNoPageErrors` after. Returns a collector object with
+ * then call `tracker.assert()` after (or `closeGuardedPage` in `finally`). Returns a collector object with
  * `errors`, `assert()`, and `detach()`.
  */
 export function trackPageErrors(
   page: Page,
   options: { allowlist?: readonly RegExp[] } = {},
-): { errors: string[]; assert: () => void; detach: () => void } {
+): PageErrorTracker {
   const errors: string[] = [];
   const allowlist = options.allowlist ?? [];
   // A 404 produces both a console error and a response event; dedupe per URL so
@@ -159,15 +166,21 @@ export function trackPageErrors(
 }
 
 /**
- * Assert no page errors occurred since tracking started. Throws with collected
- * messages otherwise. Call at end of test (after the interesting interaction).
+ * Default page-error guard for a spec page: assert the tracker, detach its
+ * listeners and close the page in one step. Call from `finally` so a page can
+ * never leak into the next test and page errors are reported on every exit
+ * path. Tests needing a custom allowlist still build their own tracker.
  */
-export async function assertNoPageErrors(page: Page, options: { allowlist?: readonly RegExp[] } = {},): Promise<void> {
-  const tracker = trackPageErrors(page, options,);
-  // Give the event loop a beat so late errors are captured, then assert.
-  await page.waitForTimeout(50,);
-  tracker.assert();
-  tracker.detach();
+export async function closeGuardedPage(
+  page: Page,
+  errors: PageErrorTracker,
+): Promise<void> {
+  try {
+    errors.assert();
+  } finally {
+    errors.detach();
+    await page.close();
+  }
 }
 
 // ── Wait for Alpine ─────────────────────────────────────────
@@ -355,4 +368,19 @@ export async function waitForAlpineState<T = Record<string, unknown>,>(
 
     await page.waitForTimeout(100,);
   }
+}
+
+/**
+ * Web-first poll for a browser-side predicate. Use when readiness is a DOM or
+ * global state (e.g. a deferred framework bundle) rather than an Alpine
+ * component's reactive state; replaces fixed `waitForTimeout` sleeps that only
+ * guess at framework readiness.
+ */
+export function waitForDomState(
+  page: Page,
+  predicate: () => boolean,
+  timeoutMs = 8000,
+): Promise<void> {
+  // Explicit polling: rAF can be starved when browser workers share a busy box.
+  return page.waitForFunction(predicate, null, { polling: 100, timeout: timeoutMs, },).then(() => undefined);
 }

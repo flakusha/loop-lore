@@ -113,6 +113,13 @@ function makeSelectCtx(overrides: Record<string, unknown> = {},): Record<string,
     _activeSectionId: "s1",
     _background: { url: "old.png", },
     _locations: [{ id: "loc1", },],
+    _locationStates: [{
+      location_id: "loc1",
+      atmosphere: "dark",
+      weather: null,
+      time_of_day: "night",
+      description_override: null,
+    },],
     _selectedLocationId: "loc1",
     _chatWorldId: "old-world",
     _chatCurrentLocationId: "old-loc",
@@ -126,6 +133,7 @@ function makeSelectCtx(overrides: Record<string, unknown> = {},): Record<string,
     loadGalleryAssets: noop,
     loadCharacterInfo: noop,
     loadMood: noop,
+    loadLocations: noop,
     markChatAsRead: noop,
     loadChatKey: noop,
     loadImpersonationState: noop,
@@ -384,6 +392,7 @@ describeOrSkip("chatWorld._selectChatInner happy path", () => {
     expect(ctx._activeSectionId,).toBeNull();
     expect(ctx._background,).toBeNull();
     expect(ctx._locations,).toEqual([],);
+    expect(ctx._locationStates,).toEqual([],);
     expect(ctx._selectedLocationId,).toBe("",);
     expect(ctx._chatWorldId,).toBeNull();
     expect(ctx._chatCurrentLocationId,).toBeNull();

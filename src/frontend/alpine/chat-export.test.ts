@@ -25,6 +25,7 @@ let failFetch = false;
 let clickedHrefs: (string | null)[] = [];
 let revoked: string[] = [];
 let createdUrls: string[] = [];
+let createdBlobTypes: string[] = [];
 
 beforeEach(() => {
   calls = [];
@@ -32,6 +33,7 @@ beforeEach(() => {
   clickedHrefs = [];
   revoked = [];
   createdUrls = [];
+  createdBlobTypes = [];
 
   globalThis.fetch = (async (input: string | URL | Request,) => {
     const url = typeof input === "string" ? input : String(input,);
@@ -67,7 +69,8 @@ beforeEach(() => {
     }),
   };
 
-  URL.createObjectURL = (() => {
+  URL.createObjectURL = ((blob: Blob,) => {
+    createdBlobTypes.push(blob.type,);
     const url = `blob:mock-${createdUrls.length}`;
     createdUrls.push(url,);
     return url;
@@ -97,6 +100,12 @@ describe("exportChat", () => {
     expect(calls,).toEqual(["/api/v1/chats/chat-1/export?format=markdown",],);
     expect(clickedHrefs,).toEqual(createdUrls.slice(0, 1,),);
     expect(revoked,).toEqual(createdUrls,);
+  });
+
+  test("maps jsonl to the NDJSON MIME type", async () => {
+    await exportChat("jsonl",);
+    expect(calls,).toEqual(["/api/v1/chats/chat-1/export?format=jsonl",],);
+    expect(createdBlobTypes,).toEqual(["application/x-ndjson",],);
   });
 
   test("no-ops when no chat is selected", async () => {

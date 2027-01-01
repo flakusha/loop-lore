@@ -13,8 +13,9 @@
 
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { safeJsonParse, } from "../../utils";
+import { msg, sys, } from "./i18n/system-message";
 import { parseLocationUpdates, } from "./locations-update";
-import { type CommandResult, registerCommand, } from "./registry";
+import { type CommandResult, registerCommand, type SystemMessageParam, } from "./registry";
 
 // `parseLocationUpdates` moved to `./locations-update`, the module that owns
 // `/loc-update`. It is re-exported here so existing importers keep working,
@@ -25,20 +26,15 @@ export { parseLocationUpdates, };
 registerCommand("loc-list", async (args, ctx,): Promise<CommandResult> => {
   const worldId = args[0] ?? ctx.activeChat?.worldId;
   if (!worldId) {
-    return {
-      systemMessage: "Usage: /loc-list [world-id] — pass a world-id when the chat has no world.",
-      handled: true,
-    };
+    return sys("assistant.locations.listUsage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Locations unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.locations.noDatabase",); }
 
   const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `World ${worldId} not found or access denied.`, handled: true, };
+    return sys("assistant.worlds.denied", { worldId, },);
   }
 
   const rows = await db
@@ -49,28 +45,24 @@ registerCommand("loc-list", async (args, ctx,): Promise<CommandResult> => {
     .execute();
 
   if (rows.length === 0) {
-    return { systemMessage: `No locations in world ${worldId}.`, handled: true, };
+    return sys("assistant.locations.none", { worldId, },);
   }
 
-  const list = rows.map((l,) => `- **${l.name}** (${l.kind}) [${l.id}]`).join("\n",);
-  return {
-    systemMessage: `**Locations (${rows.length}):**\n\n${list}`,
+  const list = rows.map((l,) => msg("assistant.locations.row", { name: l.name, kind: l.kind, id: l.id, },));
+  return sys("assistant.locations.list", { count: rows.length, lines: list, }, {
     action: "loc-list",
     actionPayload: { worldId, locations: rows, },
-    handled: true,
-  };
+  },);
 }, { requiredRole: "member", capabilities: ["read-world", "cross-user",], },);
 
 registerCommand("loc-get", async (args, ctx,): Promise<CommandResult> => {
   const locId = args[0];
   if (!locId) {
-    return { systemMessage: "Usage: /loc-get <loc-id>", handled: true, };
+    return sys("assistant.locations.getUsage",);
   }
 
   const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**Locations unavailable:** command context missing database.", handled: true, };
-  }
+  if (!db) { return sys("assistant.locations.noDatabase",); }
 
   const loc = await db
     .selectFrom("locations",)
@@ -100,12 +92,12 @@ registerCommand("loc-get", async (args, ctx,): Promise<CommandResult> => {
   // Moving the guard earlier would need a world argument this command does not
   // take; deleting it would remove the only access control on the row.
   if (!loc) {
-    return { systemMessage: `Location ${locId} not found or access denied.`, handled: true, };
+    return sys("assistant.locations.denied", { id: locId, },);
   }
 
   const denied = await requireWorldAccess(db, loc.world_id, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: `Location ${locId} not found or access denied.`, handled: true, };
+    return sys("assistant.locations.denied", { id: locId, },);
   }
 
   const parsed = safeJsonParse<unknown>(loc.connections,);
@@ -113,27 +105,24 @@ registerCommand("loc-get", async (args, ctx,): Promise<CommandResult> => {
     ? parsed.value.filter((id,): id is string => typeof id === "string")
     : [];
 
-  const connList = connIds.length === 0
-    ? "_none_"
-    : connIds.map((id,) => `- [${id}]`).join("\n",);
+  const connList: SystemMessageParam[] = connIds.length === 0
+    ? ["_none_",]
+    : connIds.map((id,) => msg("assistant.locations.connectionRow", { id, },));
 
   const coords = [loc.coord_x, loc.coord_y, loc.coord_z,];
-  const coordStr = coords.every((c,) => c === null)
-    ? ""
-    : `**Coords:** (${coords.map((c,) => c ?? 0).join(", ",)})`;
+  const coordLine = coords.every((c,) => c === null)
+    ? []
+    : [msg("assistant.locations.coordsLine", { coords: coords.map((c,) => c ?? 0).join(", ",), },),];
 
-  return {
-    systemMessage: [
-      `**Location:** ${loc.name} [${loc.id}]`,
-      `**World:** ${loc.world_id}`,
-      `**Kind:** ${loc.kind} · **Mobility:** ${loc.mobility_mode}`,
-      loc.parent_location_id ? `**Parent:** ${loc.parent_location_id}` : "",
-      coordStr,
-      loc.description ? `**Description:** ${loc.description}` : "",
-      `**Connections (${connIds.length}):**\n${connList}`,
-    ].filter(Boolean,).join("\n",),
-    action: "loc-get",
-    actionPayload: { location: loc, connections: connIds, },
-    handled: true,
-  };
+  return sys("assistant.locations.detail", {
+    lines: [
+      msg("assistant.locations.header", { name: loc.name, id: loc.id, },),
+      msg("assistant.locations.worldLine", { world: loc.world_id, },),
+      msg("assistant.locations.kindLine", { kind: loc.kind, mobility: loc.mobility_mode, },),
+      ...(loc.parent_location_id ? [msg("assistant.locations.parentLine", { id: loc.parent_location_id, },),] : []),
+      ...coordLine,
+      ...(loc.description ? [msg("assistant.locations.descriptionLine", { description: loc.description, },),] : []),
+      msg("assistant.locations.connectionsLine", { count: connIds.length, lines: connList, },),
+    ],
+  }, { action: "loc-get", actionPayload: { location: loc, connections: connIds, }, },);
 }, { requiredRole: "member", capabilities: ["read-world", "cross-user",], },);

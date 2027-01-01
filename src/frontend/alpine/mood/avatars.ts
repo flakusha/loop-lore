@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
+import { createFocalLoader, focalObjectPosition, makeExplicitRowFetcher, } from "../../avatar-focal";
 import { apiFetch, } from "./../htmx";
 import { t, } from "./../i18n";
 import { jsonBody, } from "./../json";
@@ -10,6 +12,9 @@ import { emotionVariantsOf, pickEmotionAsset, } from "./emotion-variants";
 
 const log = rootLog.child({ module: "mood", },);
 
+/** One explicit-row fetch per asset; misses cache as null. */
+const chatBubbleFocal = createFocalLoader(makeExplicitRowFetcher("chat_bubble",),);
+
 export type { EmotionVariant, } from "./emotion-variants";
 export { emotionVariantsOf, pickEmotionAsset, } from "./emotion-variants";
 
@@ -18,14 +23,18 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadEmotionAvatars() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._emotionAvatarsLoading = true;
     this._emotionAvatarsByActor = {};
     this._actorBaseAvatars = {};
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
-      const participants = await res.json();
+      const participants = await safeResponseJson(res,) as any;
+      if (participants === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       const npcs = Array.isArray(participants,)
         ? participants.filter((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : [];
@@ -46,13 +55,17 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
         try {
           const memberRes = await apiFetch(`/api/v1/actors/${id}/avatars`,);
           if (!memberRes.ok) { return; }
-          const rows = await memberRes.json();
+          const rows = await safeResponseJson(memberRes,) as any;
+          if (rows === null) { throw new Error("Malformed JSON response",); }
+          if (this.activeChat !== chatId) { return; }
           this._emotionAvatarsByActor[id] = emotionVariantsOf(rows,);
         } catch {
           // One author's failure must not cost the other authors their map.
         }
       },),);
 
+      // Stale-response guard: the user switched chats while avatars were in flight.
+      if (this.activeChat !== chatId) { return; }
       // Direct-chat flat list reuses the first npc's map entry — one fetch
       // serves both paths, and group chats never pay a duplicate request.
       this._emotionAvatars = this._emotionAvatarsByActor[npc.actor_id] ?? [];
@@ -62,9 +75,10 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
         this._currentEmotionAvatar = this.selectEmotionAvatar(this._mood.currentMood,);
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.error("Failed to load emotion avatars", error instanceof Error ? error : undefined, {},);
     } finally {
-      this._emotionAvatarsLoading = false;
+      if (this.activeChat === chatId) { this._emotionAvatarsLoading = false; }
     }
   },
 
@@ -76,7 +90,8 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (!res.ok) { return; }
-      const participants = await res.json();
+      const participants = await safeResponseJson(res,) as any;
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       const npc = Array.isArray(participants,)
         ? participants.find((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : null;
@@ -100,7 +115,9 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
 
         let genBody: { message?: string; jobId?: string | null } = {};
         try {
-          genBody = (await genRes.json()) as { message?: string; jobId?: string | null };
+          const parsed = await safeResponseJson(genRes,) as any;
+          if (parsed === null) { throw new Error("Malformed JSON response",); }
+          genBody = parsed as { message?: string; jobId?: string | null };
         } catch { /* non-JSON error body */ }
 
         if (!genRes.ok) {
@@ -138,7 +155,8 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
       try {
         const res = await apiFetch(`/api/v1/actors/${actorId}/emotion-avatars/jobs/${jobId}`,);
         if (!res.ok) { continue; }
-        const job = await res.json();
+        const job = await safeResponseJson(res,) as any;
+        if (job === null) { throw new Error("Malformed JSON response",); }
         const status = job.status as string;
         if (status === "completed") {
           this._emotionGenStatus = t("status.emotionAvatarsGenerated",);
@@ -193,6 +211,32 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
     return pickEmotionAsset(this._emotionAvatars, msg.emotion,) ??
       this.currentCharacter?.avatar_asset_id ??
       null;
+  },
+
+  /**
+   * CSS object-position for a message avatar. Reads only an explicit
+   * chat_bubble row; starts the memoized fetch on first sight and returns
+   * null until it resolves so today's rendering is unchanged.
+   * @param msg - The message being rendered.
+   * @returns "X% Y%", or null when nothing explicit is set.
+   */
+  avatarFocalStyle(msg: {
+    role?: string;
+    emotion?: string | null;
+    avatar_asset_id?: string | null;
+    actor_id?: string | null;
+  },): string | null {
+    // Same resolution as the bubble's img src (avatarForMessage || base).
+    const assetId = this.avatarForMessage(msg,) || this.currentCharacter?.avatar_asset_id;
+    if (!assetId) { return null; }
+    const known = this._avatarFocalStyles[assetId];
+    if (known !== undefined) { return known || null; }
+    void chatBubbleFocal(assetId,).then((anchor,) => {
+      // Fresh object keeps Alpine's proxy reactive; "" caches a miss.
+      this._avatarFocalStyles = { ...this._avatarFocalStyles, [assetId]: focalObjectPosition(anchor,), };
+    },);
+
+    return null;
   },
 
   /**

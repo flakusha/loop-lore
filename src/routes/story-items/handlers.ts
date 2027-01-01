@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 260
+// size-allow: 310
 
 import type { Kysely, } from "kysely";
 import { ItemCategory, ItemRarity, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { DuplicateItemDefinitionError, ItemsService, } from "../../story/items";
 import { parseItemEffects, } from "../../story/items/effects";
 import { can, } from "../../users/permissions";
@@ -124,6 +125,7 @@ export async function handleDefinition(
     .execute();
 
   const updated = await items.getDefinition(itemId, worldId,);
+  if (!updated) { return notFound("Item not found",); }
   return jsonResponse(updated,);
 }
 
@@ -138,8 +140,24 @@ export async function handleDeleteDefinition(
     return jsonError({ message: "Item not found", status: HttpStatus.NotFound, },);
   }
 
-  await database.deleteFrom("world_items",).where("item_id", "=", itemId,).execute();
-  await database.deleteFrom("items",).where("id", "=", itemId,).where("world_id", "=", worldId,).execute();
+  const deleted = await withTransaction(database, async (trx,) => {
+    const existing = await trx.selectFrom("items",)
+      .select("id",)
+      .where("id", "=", itemId,)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirst();
+
+    if (!existing) { return false; }
+
+    await trx.deleteFrom("world_items",).where("item_id", "=", itemId,).where("world_id", "=", worldId,).execute();
+    await trx.deleteFrom("items",).where("id", "=", itemId,).where("world_id", "=", worldId,).execute();
+    return true;
+  },);
+
+  if (!deleted) {
+    return jsonError({ message: "Item not found", status: HttpStatus.NotFound, },);
+  }
+
   return jsonNoContent();
 }
 
@@ -217,15 +235,72 @@ export async function handleTransfer(
     return jsonError({ message: "Item instance not found", status: HttpStatus.NotFound, },);
   }
 
+  const quantity = body?.quantity ?? 1;
+  if (typeof quantity !== "number" || !Number.isInteger(quantity,) || quantity <= 0) {
+    return jsonError({ message: "quantity must be a positive integer", status: HttpStatus.BadRequest, },);
+  }
+
+  const toLocationId = typeof body?.toLocationId === "string" ? body.toLocationId : undefined;
+  const toActorId = typeof body?.toActorId === "string" ? body.toActorId : undefined;
+  if (Boolean(toLocationId,) === Boolean(toActorId,)) {
+    return jsonError({
+      message: "exactly one of toLocationId or toActorId is required",
+      status: HttpStatus.BadRequest,
+    },);
+  }
+
+  const source = await database
+    .selectFrom("world_items",)
+    .select("item_id",)
+    .where("id", "=", instanceId,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!source) {
+    return jsonError({ message: "Item instance not found", status: HttpStatus.NotFound, },);
+  }
+
+  const definition = await database
+    .selectFrom("items",)
+    .select("id",)
+    .where("id", "=", source.item_id,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!definition) {
+    return jsonError({ message: "Item not found", status: HttpStatus.NotFound, },);
+  }
+
+  if (toLocationId) {
+    const location = await database
+      .selectFrom("locations",)
+      .select("id",)
+      .where("id", "=", toLocationId,)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirst();
+
+    if (!location) {
+      return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
+    }
+  }
+
+  if (toActorId) {
+    const actor = await database
+      .selectFrom("actors",)
+      .select("id",)
+      .where("id", "=", toActorId,)
+      .executeTakeFirst();
+
+    if (!actor) {
+      return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
+    }
+  }
+
   const items = new ItemsService(database,);
-  const quantity = (body?.quantity as number) ?? 1;
-  const result = await items.transfer(
-    instanceId,
-    worldId,
-    quantity,
-    (body?.toLocationId as string) ?? undefined,
-    (body?.toActorId as string) ?? undefined,
-  );
+  const result = await items.transfer(instanceId, worldId, quantity, toLocationId, toActorId,);
+  if (!result.success) {
+    return conflictResponse("Item instance changed concurrently",);
+  }
 
   return jsonResponse(result,);
 }
@@ -242,6 +317,10 @@ export async function handleInstance(
   }
 
   const items = new ItemsService(database,);
-  await items.destroy(instanceId, worldId,);
+  const destroyed = await items.destroy(instanceId, worldId,);
+  if (!destroyed) {
+    return jsonError({ message: "Item instance not found", status: HttpStatus.NotFound, },);
+  }
+
   return jsonNoContent();
 }

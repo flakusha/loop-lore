@@ -1,0 +1,176 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<div x-show="activeTab === 'audit'">
+  <div style="padding: var(--space-6)">
+    <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap">
+      <input
+        class="form-input"
+        type="search"
+        :placeholder="t('admin.searchAudit')"
+        x-model="auditSearch"
+        @input.debounce.300ms="searchAudit()"
+        style="flex: 1; min-width: 200px"
+      />
+      <input
+        class="form-input"
+        type="search"
+        :placeholder="t('admin.filterByUserId')"
+        x-model="auditUserId"
+        @input.debounce.300ms="searchAudit()"
+        style="flex: 1; min-width: 160px"
+      />
+      <select class="form-input" style="width: auto" x-model="auditEventType" @change="searchAudit()">
+        <option value="" x-text="t('admin.allEventTypes')"></option>
+        <option value="auth" x-text="t('admin.auth')"></option>
+        <option value="user" x-text="t('admin.user')">User</option>
+        <option value="chat" x-text="t('admin.chat')">Chat</option>
+        <option value="world" x-text="t('admin.world')">World</option>
+        <option value="asset" x-text="t('admin.asset')">Asset</option>
+        <option value="system" x-text="t('admin.system')"></option>
+        <option value="plugin" x-text="t('admin.plugin')"></option>
+      </select>
+      <select class="form-input" style="width: auto" x-model="auditEntityType" @change="searchAudit()">
+        <option value="" x-text="t('admin.allEntities')"></option>
+        <option value="user" x-text="t('admin.user')">User</option>
+        <option value="chat" x-text="t('admin.chat')">Chat</option>
+        <option value="world" x-text="t('admin.world')">World</option>
+        <option value="asset" x-text="t('admin.asset')">Asset</option>
+      </select>
+      <button
+        class="btn btn-secondary btn-xs"
+        x-show="auditSearch || auditUserId || auditEventType || auditEntityType"
+        @click="clearAuditFilters()"
+      >
+        {{{t("common.clear")}}}
+      </button>
+      <button
+        class="btn btn-secondary btn-xs"
+        :disabled="exportingAudit"
+        @click="exportAudit('json')"
+        x-text="t('admin.auditExportJson')"
+      >
+      </button>
+      <button
+        class="btn btn-secondary btn-xs"
+        :disabled="exportingAudit"
+        @click="exportAudit('csv')"
+        x-text="t('admin.auditExportCsv')"
+      >
+      </button>
+    </div>
+    <div x-show="auditError" class="muted" role="alert" x-text="auditError"></div>
+    <div
+      x-show="auditDetail"
+      class="admin-detail-panel"
+      style="border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); margin-bottom: var(--space-4)"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2)">
+        <strong x-text="t('admin.auditDetailTitle')"></strong>
+        <button class="btn btn-secondary btn-xs" @click="closeAuditDetail()" x-text="t('admin.auditClose')"></button>
+      </div>
+      <div x-show="loadingAuditDetail" class="muted" x-text="t('common.loading')"></div>
+      <div
+        x-show="auditDetail"
+        style="display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--space-3); font-size: 12px"
+      >
+        <span class="muted" x-text="t('admin.id')"></span>
+        <span x-text="auditDetail?.id"></span>
+        <span class="muted" x-text="t('admin.auditLevel')"></span>
+        <span x-text="auditDetail?.level"></span>
+        <span class="muted" x-text="t('admin.time')"></span>
+        <span x-text="auditDetail ? formatDate(auditDetail.created_at) : ''"></span>
+        <span class="muted" x-text="t('admin.module')"></span>
+        <span x-text="auditDetail?.module ?? '-' "></span>
+        <span class="muted" x-text="t('admin.event')"></span>
+        <span x-text="auditDetail?.event_type ?? '-'"></span>
+        <span class="muted" x-text="t('admin.auditEntityType')"></span>
+        <span x-text="auditDetail?.entity_type ?? '-'"></span>
+        <span class="muted" x-text="t('admin.auditEntityId')"></span>
+        <span x-text="auditDetail?.entity_id ?? '-'"></span>
+        <span class="muted" x-text="t('admin.auditUserId')"></span>
+        <span x-text="auditDetail?.user_id ?? '-'"></span>
+        <span class="muted" x-text="t('admin.auditSessionId')"></span>
+        <span x-text="auditDetail?.session_id ?? '-'"></span>
+        <span class="muted" x-text="t('admin.auditRequestId')"></span>
+        <span x-text="auditDetail?.request_id ?? '-'"></span>
+        <span class="muted" x-text="t('admin.auditAction')"></span>
+        <span x-text="auditDetail?.action ?? '-'"></span>
+        <span class="muted" x-text="t('admin.message')"></span>
+        <span x-text="auditDetail?.message"></span>
+        <span class="muted" x-text="t('admin.auditMeta')"></span>
+        <span style="word-break: break-all" x-text="auditDetail?.meta ?? '-'"></span>
+      </div>
+    </div>
+    <div x-show="loadingAudit" class="empty-state" style="padding: var(--space-8)">
+      <div class="icon">⏳</div>
+    </div>
+    <template x-if="!loadingAudit">
+      <div>
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th x-text="t('admin.time')"></th>
+              <th x-text="t('admin.module')"></th>
+              <th x-text="t('admin.event')"></th>
+              <th x-text="t('admin.message')"></th>
+              <th x-text="t('admin.actions')"></th>
+            </tr>
+          </thead>
+          <tbody aria-busy="true">
+            <template x-if="auditEntries.length === 0">
+              <tr>
+                <td colspan="5" class="empty-state" style="padding: var(--space-8)">
+                  {{{t("admin.noAuditEntries")}}}
+                </td>
+              </tr>
+            </template>
+            <template x-for="e in auditEntries" :key="e.id">
+              <tr>
+                <td x-text="formatDate(e.created_at)" style="white-space: nowrap; font-size: 12px"></td>
+                <td x-text="e.module || '-'" style="font-size: 12px"></td>
+                <td x-text="e.event_type || '-'" style="font-size: 12px"></td>
+                <td
+                  x-text="e.message"
+                  style="font-size: 12px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
+                >
+                </td>
+                <td>
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    @click="loadAuditDetail(e.id)"
+                    x-text="t('admin.details')"
+                  >
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div
+          x-show="auditPages > 1"
+          style="display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-4)"
+        >
+          <button
+            class="btn btn-secondary btn-xs"
+            :disabled="auditPage === 1"
+            @click="goAuditPage(auditPage - 1)"
+          >
+            {{{t("common.prev")}}}
+          </button>
+          <span
+            style="display: flex; align-items: center; font-size: 13px"
+            x-text="t('admin.pagination.pageOf', { page: auditPage, pages: auditPages })"
+          ></span>
+          <button
+            class="btn btn-secondary btn-xs"
+            :disabled="auditPage >= auditPages"
+            @click="goAuditPage(auditPage + 1)"
+          >
+            {{{t("common.next")}}}
+          </button>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>

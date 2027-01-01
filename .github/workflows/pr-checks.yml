@@ -10,12 +10,12 @@ concurrency:
 
 env:
   # Pinned to the local toolchain; `bun --check` (the `typecheck - bun` gate) needs Bun 1.4.3+.
-  BUN_VERSION: "1.4.4"
+  BUN_VERSION: "1.4.5"
 
 jobs:
   commit-lint:
     name: Commit Message Validation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -43,3 +43,50 @@ jobs:
 
       - name: Validate commit messages
         run: bun run commit:check
+
+  docs-drift:
+    name: Docs Drift Gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Self-generating: regenerates the OpenAPI spec + api.md, then diffs
+      # against the tracked docs/reference/api.md. No preamble needed.
+      - name: API doc drift (api-doc-drift)
+        run: bun run scripts/check/api-doc-drift.mjs
+
+      - name: Docs path drift (docs:paths)
+        run: bun run docs:paths
+
+      # The .plan artifacts are gitignored/untracked, so a fresh CI checkout
+      # has no committed baseline to diff against and the bare check fails
+      # (every artifact reported STALE). Generation is therefore required
+      # first; this step then verifies the generators run on the PR tree and
+      # their outputs are self-consistent. It cannot detect drift against a
+      # committed baseline — none exists in the checkout.
+      - name: Plan artifacts freshness (plan:artifacts:check)
+        run: |
+          bun run plan:artifacts
+          bun run plan:artifacts:check
