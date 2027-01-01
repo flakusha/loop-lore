@@ -15,7 +15,7 @@
       type="text"
       x-model="saWorldId"
       @change="setBinding(actorId, saWorldId); load()"
-      placeholder="world id"
+      :placeholder="t('rpg.statAllocation.worldId')"
     /></label>
 
   <template x-if="!configLoaded">

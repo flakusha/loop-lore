@@ -76,7 +76,7 @@
               class="wizard-field-input"
               :value="wizardDraft?.worldId ?? ''"
               @input="if (wizardDraft) wizardDraft.worldId = $event.target.value"
-              placeholder="world-id (optional)"
+              :placeholder="t('wizard.worldScopePlaceholder')"
             />
           </div>
           <div class="wizard-field">
