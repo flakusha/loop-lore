@@ -5742,7 +5742,7 @@
     "cfgScale": "مقياس CFG",
     "musicLength": "طول الموسيقى (بالثواني)",
     "workflowDefault": "الافتراضي لسير العمل",
-    "voiceNote": "السرد الصوتي يتبع مزود TTS المُعد؛ اختر صوتًا من خيارات الوسائط.",
+    "voiceNote": "يتبع السرد الصوتي مزوّد TTS المُعدّ؛ اختر صوتًا من خيارات توليد الوسائط.",
     "delayUntilLater": "تأجيل إلى لاحقًا",
     "seedRandom": "عشوائي",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

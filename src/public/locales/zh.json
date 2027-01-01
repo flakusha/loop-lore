@@ -5742,7 +5742,7 @@
     "cfgScale": "CFG 强度",
     "musicLength": "音乐长度（秒）",
     "workflowDefault": "工作流默认值",
-    "voiceNote": "语音旁白遵循已配置的 TTS 提供商；请在媒体选项中选择声音。",
+    "voiceNote": "语音旁白遵循已配置的 TTS 提供商；请在媒体生成选项中选择声音。",
     "delayUntilLater": "延后处理",
     "seedRandom": "随机",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

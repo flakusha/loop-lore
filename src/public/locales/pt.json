@@ -5742,7 +5742,7 @@
     "cfgScale": "Escala CFG",
     "musicLength": "Duração da música (segundos)",
     "workflowDefault": "Padrão do fluxo de trabalho",
-    "voiceNote": "A narração de voz segue o fornecedor de TTS configurado; escolha uma voz nas opções de mídia.",
+    "voiceNote": "A narração de voz segue o fornecedor de TTS configurado; escolha uma voz nas opções de geração de mídia.",
     "delayUntilLater": "Adiar para mais tarde",
     "seedRandom": "Aleatório",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",

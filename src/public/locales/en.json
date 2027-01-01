@@ -5065,7 +5065,6 @@
     "loadMore": "Load More",
     "loadMoreFailed": "Failed to load more journal entries."
   },
-
   "harnessQueue": {
     "tab": "Harness Queue",
     "title": "Harness turn queue",

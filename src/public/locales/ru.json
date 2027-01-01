@@ -5742,7 +5742,7 @@
     "cfgScale": "Масштаб CFG",
     "musicLength": "Длительность музыки (секунды)",
     "workflowDefault": "По умолчанию процесса",
-    "voiceNote": "Голосовое повествование следует настроенному TTS-провайдеру; выберите голос в параметрах медиа.",
+    "voiceNote": "Голосовое повествование следует настроенному TTS-провайдеру; выберите голос в параметрах генерации медиа.",
     "delayUntilLater": "Отложить на позже",
     "seedRandom": "Случайно",
     "activityUnavailableStatus": "Generation activity unavailable ({status})",
