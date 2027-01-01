@@ -115,3 +115,39 @@ describe("orderReferences", () => {
     ],);
   });
 });
+
+describe("shipped capability records", () => {
+  const families = ["qwen-image-edit", "flux-kontext", "krea-2", "klein",];
+
+  test("every shipped family resolves through the lookup; unknown families do not", () => {
+    for (const family of families) {
+      expect(findReferenceCapability(family,)?.family,).toBe(family,);
+    }
+
+    expect(findReferenceCapability("not-a-family",),).toBeUndefined();
+  });
+
+  test("every shipped record declares exactly the ReferenceCapability keys", () => {
+    for (const family of families) {
+      const cap = findReferenceCapability(family,);
+      expect(Object.keys(cap!,).sort(),).toEqual(Object.keys(probedSingle,).sort(),);
+    }
+  });
+
+  test("all shipped records are unprobed: null probe facts, no permissive defaults", () => {
+    for (const family of families) {
+      const cap = findReferenceCapability(family,)!;
+      expect(isProbed(cap,),).toBe(false,);
+      expect(cap.probedAt,).toBeNull();
+      expect(cap.probedHost,).toBeNull();
+      expect(cap.maxReferences,).toBeNull();
+    }
+  });
+
+  test("qwen-image-edit carries the measured 20GB VRAM floor; peers stay null", () => {
+    expect(findReferenceCapability("qwen-image-edit",)?.vramFloorGb,).toBe(20,);
+    expect(findReferenceCapability("flux-kontext",)?.vramFloorGb,).toBeNull();
+    expect(findReferenceCapability("krea-2",)?.vramFloorGb,).toBeNull();
+    expect(findReferenceCapability("klein",)?.vramFloorGb,).toBeNull();
+  });
+});

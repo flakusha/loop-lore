@@ -211,6 +211,7 @@ describe("prompt config integration", () => {
       memorySemanticMinScore: 0.7,
       compactionModelRole: "general",
     },);
+
     expect(prompt.loreMaxCandidates,).toBe(42,);
     expect(prompt.loreMaxSteerings,).toBe(0,);
     expect(prompt.memoryFetchLimit,).toBe(7,);
@@ -228,5 +229,46 @@ describe("prompt config integration", () => {
     const brokenPrefilter = structuredClone(createConfigSchema().defaults,) as { prompt: { lorePrefilter: unknown } };
     brokenPrefilter.prompt.lorePrefilter = "bogus";
     expect(() => validate(brokenPrefilter as never,)).toThrow(/prompt\.lorePrefilter/,);
+  });
+});
+
+describe("lore prefilter mode guard", () => {
+  test("every declared mode passes the guard", () => {
+    for (const mode of ["auto", "off"] as const) {
+      expect(isLorePrefilterMode(mode,),).toBe(true,);
+    }
+  });
+
+  test("near-misses and non-strings fail the guard", () => {
+    const misses: unknown[] = [
+      "Auto",
+      "AUTO",
+      "Off",
+      "auto ",
+      " auto",
+      "autto",
+      "on",
+      "",
+      null,
+      undefined,
+      0,
+      1,
+      true,
+      {},
+      ["auto",],
+    ];
+
+    for (const value of misses) {
+      expect(isLorePrefilterMode(value,),).toBe(false,);
+    }
+  });
+
+  test("the guard narrows to a member of the declared mode set", () => {
+    const value: unknown = "off";
+    if (isLorePrefilterMode(value,)) {
+      expect(["auto", "off",],).toContain(value,);
+    } else {
+      throw new Error("guard rejected a declared mode",);
+    }
   });
 });

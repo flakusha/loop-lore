@@ -506,3 +506,71 @@ describe("spoiler-free branch scope resolution + cross-surface reads", () => {
     expect(chatAfter,).toEqual(chatBefore,);
   });
 });
+
+describe("isSpoilerScopeActive", () => {
+  test("null and undefined scopes are inactive", () => {
+    expect(isSpoilerScopeActive(null,),).toBe(false,);
+    expect(isSpoilerScopeActive(undefined,),).toBe(false,);
+  });
+
+  test("the default-off scope is inactive", () => {
+    expect(isSpoilerScopeActive(UNRESTRICTED_SPOILER_SCOPE,),).toBe(false,);
+  });
+
+  test("opted-in but unresolved scope parts keep it inactive", () => {
+    expect(
+      isSpoilerScopeActive({
+        active: true,
+        chatId: "c1",
+        branchId: null,
+        allowedMessageIds: new Set(["m1",],),
+      },),
+    ).toBe(false,);
+
+    expect(
+      isSpoilerScopeActive({
+        active: true,
+        chatId: "c1",
+        branchId: "b1",
+        allowedMessageIds: null,
+      },),
+    ).toBe(false,);
+  });
+
+  test("opt-out flag wins over resolved scope parts", () => {
+    expect(
+      isSpoilerScopeActive({
+        active: false,
+        chatId: "c1",
+        branchId: "b1",
+        allowedMessageIds: new Set(["m1",],),
+      },),
+    ).toBe(false,);
+  });
+
+  test("an active scope with a resolved chain is active even when it allows nothing", () => {
+    expect(
+      isSpoilerScopeActive({
+        active: true,
+        chatId: "c1",
+        branchId: "b1",
+        allowedMessageIds: new Set<string>(),
+      },),
+    ).toBe(true,);
+
+    expect(
+      isSpoilerScopeActive({ ...activeScope, chatId: null, },),
+    ).toBe(true,);
+  });
+
+  test("an active scope filters rows to the allowed chain ids; default-off passes rows through", () => {
+    const rows = [{ id: "m1", }, { id: "m9", }, { id: null, },];
+    expect(filterMessagesBySpoilerScope(rows, activeScope,),).toEqual([
+      { id: "m1", },
+    ],);
+
+    expect(filterMessagesBySpoilerScope(rows, UNRESTRICTED_SPOILER_SCOPE,),).toBe(
+      rows,
+    );
+  });
+});
