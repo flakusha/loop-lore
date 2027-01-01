@@ -8,6 +8,7 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import type { LLMProvider, } from "../../../generation/providers/types";
 import { api, applyLocalePin, } from "./api";
 import { general, } from "./general";
 
@@ -327,6 +328,49 @@ describe("settings api write path", () => {
     await host.testConnection();
     expect(host.apiTestOk,).toBe(false,);
     expect(host.apiTestNotice.length > 0,).toBe(true,);
+  });
+
+  test("testConnection posts the selected provider and model — the body the live handler requires", async () => {
+    const host = freshHost() as unknown as {
+      provider: string;
+      model: string;
+      testConnection(): Promise<void>;
+    };
+
+    host.provider = "settings-contract-provider";
+    host.model = "contract-model";
+
+    let sent: { url: string; opts?: RequestInit } | undefined;
+    globals.apiFetch = (url: string, opts?: RequestInit,) => {
+      sent = { url, opts, };
+      return Promise.resolve(Response.json({ ok: true, },),);
+    };
+
+    await host.testConnection();
+
+    expect(sent?.url,).toBe("/api/v1/generation/test-connection",);
+    expect(sent?.opts?.method,).toBe("POST",);
+    const raw = sent?.opts?.body;
+    expect(typeof raw,).toBe("string",);
+    const body = JSON.parse(typeof raw === "string" ? raw : "",) as Record<string, unknown>;
+    expect(body,).toEqual({ provider: "settings-contract-provider", model: "contract-model", },);
+
+    // Round-trip the exact payload through the live handler. Before the fix the
+    // request carried no body and the handler answered 400 "provider is required".
+    const { handleTestConnection, } = await import("../../../generation/generation-routes/test-connection");
+    const { registerProvider, unregisterProvider, } = await import("../../../generation/providers/registry");
+    registerProvider("settings-contract-provider", {
+      capabilities: { streaming: false, tools: false, vision: false, thinking: false, },
+      healthCheck: async () => ({ status: "ok" as const, model: "contract-model", latencyMs: 1, }),
+    } as unknown as LLMProvider,);
+
+    try {
+      const res = await handleTestConnection(body, undefined, "user-1",);
+      expect(res.status,).toBe(200,);
+      expect(await res.json(),).toMatchObject({ ok: true, status: "ok", model: "contract-model", },);
+    } finally {
+      unregisterProvider("settings-contract-provider",);
+    }
   });
 
   test("persistSettings with a displayName also updates the profile", async () => {

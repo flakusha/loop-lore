@@ -10,7 +10,13 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { backup, classifyBackupStatus, reconcileBackups, } from "./backup";
+import {
+  backup,
+  type BackupLocalRecord,
+  type BackupServerState,
+  classifyBackupStatus,
+  reconcileBackups,
+} from "./backup";
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 
@@ -22,7 +28,7 @@ interface Call {
 interface Host {
   backupEnabled: boolean;
   backupTypes: Record<string, boolean>;
-  backupReport: { resourceId: string; status: string }[];
+  backupReport: { backupId: string; resourceId: string; status: string }[];
   backupNotice: string;
   persistSettings(payload: Record<string, unknown>,): Promise<void>;
   loadBackupPrefs(): Promise<void>;
@@ -122,15 +128,61 @@ describe("classifyBackupStatus", () => {
 });
 
 describe("reconcileBackups", () => {
-  test("per-item report carries status and action", () => {
-    const report = reconcileBackups(
-      [{ resourceId: "chat:x", resourceType: "chat", contentHash: "a", version: 1, },],
-      {},
-    );
+  const local: BackupLocalRecord = { resourceId: "chat:x", resourceType: "chat", contentHash: "a", version: 1, };
+
+  function serverCopy({ backupId, serverHash, serverVersion = 1, }: {
+    backupId: string;
+    serverHash: string;
+    serverVersion?: number;
+  },): Record<string, BackupServerState> {
+    return { [backupId]: { resourceId: "chat:x", serverHash, serverVersion, }, };
+  }
+
+  test("no server copy of the resource is orphaned", () => {
+    const report = reconcileBackups([local,], {
+      "srv-1": { resourceId: "chat:y", serverHash: "a", serverVersion: 1, },
+    },);
 
     expect(report.length,).toBe(1,);
     expect(report[0]?.status,).toBe("orphaned",);
     expect(report[0]?.action,).toBe("push (create server counterpart)",);
+    expect(report[0]?.backupId,).toBe("chat:x",);
+  });
+
+  test("a local record without a server backup id correlates through resourceId", () => {
+    const report = reconcileBackups([local,], serverCopy({ backupId: "srv-1", serverHash: "a", },),);
+    expect(report[0]?.status,).toBe("consistent",);
+    expect(report[0]?.backupId,).toBe("srv-1",);
+  });
+
+  test("a named server backup id matches by key", () => {
+    const report = reconcileBackups(
+      [{ ...local, backupId: "srv-1", contentHash: "z", },],
+      serverCopy({ backupId: "srv-1", serverHash: "a", },),
+    );
+
+    expect(report[0]?.status,).toBe("drifted",);
+    expect(report[0]?.backupId,).toBe("srv-1",);
+  });
+
+  test("among several server copies the matching hash wins, else the newest", () => {
+    const both = {
+      ...serverCopy({ backupId: "srv-1", serverHash: "b", },),
+      ...serverCopy({ backupId: "srv-2", serverHash: "c", serverVersion: 2, },),
+    };
+
+    expect(reconcileBackups([local,], both,)[0]?.status,).toBe("stale",);
+    expect(reconcileBackups([{ ...local, contentHash: "b", },], both,)[0]?.backupId,).toBe("srv-1",);
+  });
+
+  test("a named server backup id the server no longer lists falls back to the resource", () => {
+    const report = reconcileBackups(
+      [{ ...local, backupId: "gone", },],
+      serverCopy({ backupId: "srv-1", serverHash: "a", },),
+    );
+
+    expect(report[0]?.status,).toBe("consistent",);
+    expect(report[0]?.backupId,).toBe("srv-1",);
   });
 });
 
@@ -150,10 +202,14 @@ describe("settings backup mixin", () => {
     expect(persisted.length,).toBe(1,);
   });
 
-  test("dashboard renders per-item reconcile statuses", async () => {
+  test("dashboard GETs the server hashes and reconciles per-item statuses", async () => {
     handler = async (url: string,) => {
       if (url === "/api/v1/settings/backups/hashes") {
-        return Response.json({ hashes: { "chat:x": { serverHash: "b", serverVersion: 1, }, }, },);
+        return Response.json({
+          hashes: {
+            "srv-1": { id: "srv-1", resourceType: "chat", resourceId: "chat:x", serverHash: "b", serverVersion: 1, },
+          },
+        },);
       }
 
       return Response.json({},);
@@ -167,6 +223,9 @@ describe("settings backup mixin", () => {
       version: 1,
     },],);
 
+    expect(calls[0]?.url,).toBe("/api/v1/settings/backups/hashes",);
+    expect(calls[0]?.opts?.method,).toBeUndefined();
+    expect(calls[0]?.opts?.headers,).toEqual({ Accept: "application/json", },);
     expect(host.backupReport.length,).toBe(1,);
     expect(host.backupReport[0]?.status,).toBe("drifted",);
     expect(host.backupNotice,).toBe("backupDrift",);
@@ -174,6 +233,23 @@ describe("settings backup mixin", () => {
 
   test("non-ok dashboard response fails safe (report untouched)", async () => {
     handler = async () => new Response("err", { status: 500, },);
+    const host = freshHost();
+    await host.refreshBackupDashboard([{
+      resourceId: "chat:x",
+      resourceType: "chat",
+      contentHash: "a",
+      version: 1,
+    },],);
+
+    expect(host.backupReport,).toEqual([],);
+    expect(host.backupNotice,).toBe("",);
+  });
+
+  test("a refused hashes call leaves the report untouched", async () => {
+    handler = async () => {
+      throw Object.assign(new Error("Forbidden",), { status: 403, },);
+    };
+
     const host = freshHost();
     await host.refreshBackupDashboard([{
       resourceId: "chat:x",
@@ -194,12 +270,19 @@ describe("settings backup mixin", () => {
     expect(calls.length,).toBe(0,);
   });
 
-  test("confirmed recovery calls the restore endpoint directly", async () => {
-    handler = async () => Response.json({ ok: true, },);
+  test("confirmed recovery POSTs the confirm body to the restore endpoint", async () => {
+    handler = async () => Response.json({ ok: true, reason: "restored chat:x v1", },);
     const host = freshHost();
     await host.recoverBackup("b1",);
     expect(calls.length,).toBe(1,);
     expect(calls[0]?.url,).toBe("/api/v1/settings/backups/b1/restore",);
+    expect(calls[0]?.opts?.method,).toBe("POST",);
+    expect(calls[0]?.opts?.headers,).toEqual({
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },);
+
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ confirm: true, },);
     expect(host.backupNotice,).toBe("backupRestored",);
   });
 
@@ -218,6 +301,50 @@ describe("settings backup mixin", () => {
     const host = freshHost();
     await host.recoverBackup("b1",);
     expect(host.backupNotice,).toBe("backupRecoverFailed",);
+  });
+
+  test("the server's refusals surface as backupRecoverFailed", async () => {
+    async function refusedNotice(status: number,): Promise<string> {
+      handler = async () => {
+        throw Object.assign(new Error(`refused ${status}`,), { status, },);
+      };
+
+      const host = freshHost();
+      await host.recoverBackup("b1",);
+      return host.backupNotice;
+    }
+
+    expect(await refusedNotice(400,),).toBe("backupRecoverFailed",);
+    expect(await refusedNotice(403,),).toBe("backupRecoverFailed",);
+    expect(await refusedNotice(404,),).toBe("backupRecoverFailed",);
+  });
+
+  test("recovery targets the server backup id the dashboard correlated", async () => {
+    handler = async (url: string,) => {
+      if (url === "/api/v1/settings/backups/hashes") {
+        return Response.json({
+          hashes: {
+            "srv-1": { id: "srv-1", resourceType: "chat", resourceId: "chat:x", serverHash: "a", serverVersion: 1, },
+          },
+        },);
+      }
+
+      return Response.json({ ok: true, reason: "restored chat:x v1", },);
+    };
+
+    const host = freshHost();
+    await host.refreshBackupDashboard([{
+      resourceId: "chat:x",
+      resourceType: "chat",
+      contentHash: "a",
+      version: 1,
+    },],);
+
+    expect(host.backupReport[0]?.backupId,).toBe("srv-1",);
+
+    await host.recoverBackup(host.backupReport[0]?.backupId ?? "",);
+    expect(calls[1]?.url,).toBe("/api/v1/settings/backups/srv-1/restore",);
+    expect(host.backupNotice,).toBe("backupRestored",);
   });
 
   test("loadBackupPrefs merges server settings over defaults", async () => {

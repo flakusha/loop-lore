@@ -52,6 +52,7 @@ function hasSetLocale(value: unknown,): value is { setLocale: (locale: string,) 
  */
 export function api(): Partial<SettingsState> & ThisType<SettingsState> {
   return {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     apiTestNotice: "",
     apiTestOk: false,
 
