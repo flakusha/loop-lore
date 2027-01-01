@@ -11,6 +11,7 @@ import {
 } from "../../integrations/harness/admin-settings";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { harnessTranscriptRoutes, } from "./transcripts";
+import { harnessTranscriptSearchRoutes, } from "./transcripts-search";
 
 let fixture: TestDb;
 let root: string;
@@ -489,5 +490,29 @@ describe("harness transcript routes", () => {
 
     expect((await userPost("search", { query: "x", },)).status,).toBe(403,);
     expect((await userPost("export", { source: "omp", locator: files.parent, },)).status,).toBe(403,);
+  });
+
+  it("harnessTranscriptSearchRoutes mounts the same guarded search/export plugin", async () => {
+    initHarnessTranscriptsSettings({
+      enabled: false,
+      maxBytes: 1024 * 1024,
+      maxTurns: 200,
+      redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+      sources: [],
+    },);
+
+    const searchApp = new Elysia()
+      .derive(() => ({ userId: "admin-1", userRole: "admin", }))
+      .use(harnessTranscriptSearchRoutes({ database: fixture.db, }, "/api/v1",),);
+
+    const res = await searchApp.handle(
+      new Request("http://local/api/v1/harness/transcripts/search", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ query: "x", },),
+      },),
+    );
+
+    expect(res.status,).toBe(503,);
   });
 });

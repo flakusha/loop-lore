@@ -3,7 +3,7 @@
 
 /** Local readiness probes for `lolo harness doctor` (no server dependency). */
 import { spawnSync, } from "node:child_process";
-import { readFileSync, statfsSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { isAbsolute, join, relative, } from "node:path";
 
 import { getExecLogPath, } from "../harness/exec-log";
@@ -41,7 +41,7 @@ function checkReportProbe(options: HarnessDoctorOptions, cwd: string,): HarnessD
   const display = displayPath(reportPath, cwd,);
   let raw: string;
   try {
-    raw = readFileSync(reportPath, "utf8",);
+    raw = fs.readFileSync(reportPath, "utf8",);
   } catch (error: unknown) {
     const code = isRecord(error,) ? error.code : undefined;
     if (code === "ENOENT") {
@@ -186,7 +186,7 @@ function humanGiB(bytes: number,): string {
 function diskProbe(options: HarnessDoctorOptions, cwd: string,): HarnessDoctorCheck {
   let stats: HarnessDoctorFsStats;
   try {
-    stats = options.statfs !== undefined ? options.statfs(cwd,) : statfsSync(cwd,);
+    stats = options.statfs !== undefined ? options.statfs(cwd,) : fs.statfsSync(cwd,);
   } catch (error: unknown) {
     return check("local", "disk", "skipped", `disk free unavailable: ${toErrorMessage(error,)}`,);
   }
@@ -234,7 +234,7 @@ function execLogProbe(options: HarnessDoctorOptions, cwd: string,): HarnessDocto
   const display = displayPath(path, cwd,);
   let info: { size: number; mtimeMs: number };
   try {
-    const stats = statSync(path,);
+    const stats = fs.statSync(path,);
     info = { size: stats.size, mtimeMs: stats.mtimeMs, };
   } catch (error: unknown) {
     const code = isRecord(error,) ? error.code : undefined;

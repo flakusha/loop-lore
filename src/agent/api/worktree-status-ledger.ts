@@ -6,15 +6,7 @@
  * `.ledger.jsonl` tail, and the last `.tmp/check-report*.json` digest.
  * Every path is canonicalised + confined to the repo/worktree root first.
  */
-import {
-  closeSync,
-  lstatSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  statSync,
-} from "node:fs";
+import fs from "node:fs";
 import { join, relative, resolve, } from "node:path";
 import { readConfiguredTreeDir, } from "../../integrations/harness/repo-access/worktree-roots";
 import { asNumber, asRecord, asString, safeJsonParse, } from "../../utils";
@@ -66,9 +58,9 @@ export function readFinalizeLock(
   let pid: number | null = null;
   let lockAlive = false;
   try {
-    const stat = lstatSync(lockPath,);
+    const stat = fs.lstatSync(lockPath,);
     if (stat.isFile() && stat.size <= 64) {
-      const parsed = /^\s*(\d+)\s*$/.exec(readFileSync(lockPath, "utf8",),);
+      const parsed = /^\s*(\d+)\s*$/.exec(fs.readFileSync(lockPath, "utf8",),);
       if (parsed?.[1]) {
         pid = Number(parsed[1],);
         lockAlive = isPidAlive(pid,);
@@ -81,8 +73,8 @@ export function readFinalizeLock(
   const queuedPids: number[] = [];
   try {
     const queueDir = `${lockPath}.queue`;
-    if (lstatSync(queueDir,).isDirectory()) {
-      for (const name of readdirSync(queueDir,)) {
+    if (fs.lstatSync(queueDir,).isDirectory()) {
+      for (const name of fs.readdirSync(queueDir,)) {
         const match = /^\d{6}-(\d+)$/.exec(name,);
         if (!match?.[1]) { continue; }
         const queued = Number(match[1],);
@@ -101,20 +93,20 @@ const LEDGER_TAIL_BYTES = 256 * 1024;
 /** Read at most `capBytes` from the tail of a regular file. */
 function readTailText(file: string, capBytes: number,): string | null {
   try {
-    const stat = lstatSync(file,);
+    const stat = fs.lstatSync(file,);
     if (!stat.isFile()) { return null; }
     const length = Math.min(stat.size, capBytes,);
     const offset = Math.max(0, stat.size - length,);
     const buffer = Buffer.alloc(length,);
-    const fd = openSync(file, "r",);
+    const fd = fs.openSync(file, "r",);
     try {
-      const read = readSync(fd, buffer, 0, length, offset,);
+      const read = fs.readSync(fd, buffer, 0, length, offset,);
       const text = buffer.subarray(0, read,).toString("utf8",);
       if (offset === 0) { return text; }
       const newline = text.indexOf("\n",);
       return newline === -1 ? "" : text.slice(newline + 1,);
     } finally {
-      closeSync(fd,);
+      fs.closeSync(fd,);
     }
   } catch {
     return null;
@@ -122,7 +114,7 @@ function readTailText(file: string, capBytes: number,): string | null {
 }
 
 /** Parse one JSONL ledger record into the narrow safe shape. */
-export function parseLedgerLine(line: string,): LedgerLine | null {
+function parseLedgerLine(line: string,): LedgerLine | null {
   const parsed = safeJsonParse<unknown>(line,);
   if (!parsed.ok) { return null; }
   const row = asRecord(parsed.value,);
@@ -143,7 +135,7 @@ export function parseLedgerLine(line: string,): LedgerLine | null {
 /** Read `[paths] ledger_dir` from giwt.toml when the path stays local. */
 function readConfiguredLedgerDir(repoRoot: string,): string | undefined {
   try {
-    const text = readFileSync(join(repoRoot, "giwt.toml",), "utf8",);
+    const text = fs.readFileSync(join(repoRoot, "giwt.toml",), "utf8",);
     let inPaths = false;
     for (const raw of text.split("\n",)) {
       const line = raw.trim();
@@ -208,7 +200,7 @@ export function readCheckReport(canonicalWt: string, limitBytes = 8 * 1024 * 102
   try {
     const canonicalTmp = canonicalReal(tmpDir,);
     if (canonicalTmp === null || !isPathInside(canonicalWt, canonicalTmp,)) { return null; }
-    names = readdirSync(tmpDir,).filter((name,) =>
+    names = fs.readdirSync(tmpDir,).filter((name,) =>
       name === "check-report.json" || /^check-report-[A-Za-z0-9._-]+\.json$/.test(name,)
     );
   } catch {
@@ -219,7 +211,7 @@ export function readCheckReport(canonicalWt: string, limitBytes = 8 * 1024 * 102
   for (const name of names) {
     try {
       const file = join(tmpDir, name,);
-      const stat = statSync(file,);
+      const stat = fs.statSync(file,);
       if (!stat.isFile() || stat.size > limitBytes) { continue; }
       const real = canonicalReal(file,);
       if (real === null || !isPathInside(canonicalWt, real,)) { continue; }
@@ -234,7 +226,7 @@ export function readCheckReport(canonicalWt: string, limitBytes = 8 * 1024 * 102
   const file = join(tmpDir, chosen.name,);
   let row: Record<string, unknown> = {};
   try {
-    const parsed = safeJsonParse<unknown>(readFileSync(file, "utf8",),);
+    const parsed = safeJsonParse<unknown>(fs.readFileSync(file, "utf8",),);
     if (parsed.ok) { row = asRecord(parsed.value,) ?? {}; }
   } catch {
     row = {};

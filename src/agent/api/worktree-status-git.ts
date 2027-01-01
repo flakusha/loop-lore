@@ -6,7 +6,7 @@
  * enumeration + confinement, dirty counts, ahead/behind, rebase state.
  * Only read verbs run (`worktree list`, `status`, `rev-list`, `rev-parse`).
  */
-import { existsSync, readFileSync, realpathSync, } from "node:fs";
+import fs from "node:fs";
 import { basename, join, resolve, sep, } from "node:path";
 import { scrubEnv, } from "../../integrations/harness/env-scrub";
 import {
@@ -46,14 +46,14 @@ export function isPathInside(root: string, candidate: string,): boolean {
 /** `realpathSync` without throwing; `null` when unresolvable. */
 export function canonicalReal(path: string,): string | null {
   try {
-    return realpathSync(path,);
+    return fs.realpathSync(path,);
   } catch {
     return null;
   }
 }
 
 /** Spawn one TTY-free read-only command with a wall-clock cap. */
-export async function runReadOnly(cmd: string[], cwd: string, timeoutMs = 5_000,): Promise<GitResult> {
+async function runReadOnly(cmd: string[], cwd: string, timeoutMs = 5_000,): Promise<GitResult> {
   const child = Bun.spawn({
     cmd,
     cwd,
@@ -213,8 +213,8 @@ export async function collectWorktreeGit(opts: {
       if (canonical === null || !isPathInside(opts.canonicalRepoRoot, canonical,)) {
         error = "git directory escapes repository root";
       } else {
-        rebaseInProgress = existsSync(join(canonical, "rebase-merge",),) ||
-          existsSync(join(canonical, "rebase-apply",),);
+        rebaseInProgress = fs.existsSync(join(canonical, "rebase-merge",),) ||
+          fs.existsSync(join(canonical, "rebase-apply",),);
       }
     }
   }
@@ -232,7 +232,7 @@ export async function collectWorktreeGit(opts: {
 /** Read `[branches] root` from giwt.toml, defaulting to `dev`. */
 export function readConfiguredBase(repoRoot: string,): string {
   try {
-    const text = readFileSync(join(repoRoot, "giwt.toml",), "utf8",);
+    const text = fs.readFileSync(join(repoRoot, "giwt.toml",), "utf8",);
     let inBranches = false;
     for (const raw of text.split("\n",)) {
       const line = raw.trim();

@@ -17,6 +17,16 @@ import {
   redactDoctorText,
   runHarnessDoctor,
 } from "./harness-doctor";
+import { collectHarnessHttpChecks, } from "./harness-doctor-http";
+import { httpFailure, recordsFrom, } from "./harness-doctor-http-common";
+import { runsCheck, statsCheck, } from "./harness-doctor-http-history";
+import { collectHarnessLocalChecks, } from "./harness-doctor-local";
+import {
+  CHECK_REPORT_RELATIVE,
+  DEFAULT_TIMEOUT_MS,
+  MAX_DETAIL_CHARS,
+  MAX_ERROR_CHARS,
+} from "./harness-doctor-types";
 
 const BASE = "http://harness-doctor.test";
 const originalFetch = globalThis.fetch;
@@ -549,5 +559,87 @@ describe("lolo harness doctor", () => {
     const settings = checkById(report, "settings",);
     expect(settings.status,).toBe("fail",);
     expect(settings.detail,).toContain("restart required",);
+  });
+});
+
+describe("harness doctor probe helpers", () => {
+  test("httpFailure maps auth, composition, unavailable and network failures", () => {
+    const forbidden = httpFailure("runtime", "settings", { error: "Bearer secret", status: 403, },);
+    expect(forbidden.status,).toBe("fail",);
+    expect(forbidden.detail,).toContain("unauthorized (HTTP 403)",);
+    expect(forbidden.detail,).not.toContain("secret",);
+
+    const notComposed = httpFailure("runtime", "settings", { error: "not composed", status: 503, },);
+    expect(notComposed.status,).toBe("skipped",);
+    expect(notComposed.detail,).toContain("HTTP 503",);
+
+    const missing = httpFailure("runtime", "settings", { error: "missing", status: 404, },);
+    expect(missing.status,).toBe("skipped",);
+    expect(missing.detail,).toContain("HTTP 404",);
+
+    const server = httpFailure("runtime", "settings", { error: "boom", status: 500, },);
+    expect(server.status,).toBe("fail",);
+    expect(server.detail,).toContain("HTTP 500",);
+
+    const offline = httpFailure("runtime", "settings", { error: "ECONNREFUSED", },);
+    expect(offline.status,).toBe("fail",);
+    expect(offline.detail,).toContain("unreachable",);
+  });
+
+  test("recordsFrom only returns record arrays", () => {
+    expect(recordsFrom({ items: [{ a: 1, }, "x",], }, "items",),).toEqual([{ a: 1, },],);
+    expect(recordsFrom({ items: "nope", }, "items",),).toBeUndefined();
+    expect(recordsFrom(null, "items",),).toBeUndefined();
+  });
+
+  test("statsCheck and runsCheck summarize queue history diagnostics", () => {
+    const stats = statsCheck({
+      ok: true,
+      data: { totals: { runs: 2, failures: 1, costUsd: 0.5, tokensIn: 10, tokensOut: 20, }, },
+    },);
+
+    expect(stats.status,).toBe("warn",);
+    expect(stats.detail,).toBe("runs 2, failures 1, cost $0.5000, tokens 10/20",);
+    expect(statsCheck({ ok: true, data: { totals: {}, }, },).detail,).toBe("stats totals missing",);
+    expect(statsCheck({ ok: true, data: {}, },).detail,).toBe("unexpected stats response shape",);
+
+    const failedRun = runsCheck({
+      ok: true,
+      data: {
+        items: [{ runId: "run-2", result: "error", taskType: "chat", error: "x".repeat(200,), },],
+      },
+    },);
+
+    expect(failedRun.status,).toBe("warn",);
+    expect(failedRun.detail,).toContain("last run failed: run-2 error chat",);
+    expect(failedRun.detail.length,).toBeLessThanOrEqual(MAX_DETAIL_CHARS,);
+    expect(runsCheck({ ok: true, data: { items: [], }, },).status,).toBe("skipped",);
+    const allOk = runsCheck({
+      ok: true,
+      data: { items: [{ runId: "run-1", result: "ok", taskType: "chat", durationMs: 5, },], },
+    },);
+
+    expect(allOk.status,).toBe("ok",);
+    expect(allOk.detail,).toContain("no failures in 1 recent run(s)",);
+  });
+
+  test("collectHarnessHttpChecks and collectHarnessLocalChecks run probes", async () => {
+    stubFetch(healthyHandler,);
+    const httpChecks = await collectHarnessHttpChecks(healthyOptions(),);
+    expect(httpChecks.length,).toBe(6,);
+    expect(httpChecks.some((entry,) => entry.id === "stats"),).toBe(true,);
+
+    const localChecks = collectHarnessLocalChecks(healthyOptions(), dir,);
+    expect(localChecks.length,).toBe(4,);
+    expect(localChecks.map((entry,) => entry.id),).toContain("gpg",);
+    expect(localChecks.map((entry,) => entry.id),).toContain("disk",);
+    expect(localChecks.map((entry,) => entry.id),).toContain("exec-log",);
+  });
+
+  test("doctor constants pin documented bounds and report path", () => {
+    expect(CHECK_REPORT_RELATIVE,).toBe(".tmp/check-report.json",);
+    expect(DEFAULT_TIMEOUT_MS,).toBe(5_000,);
+    expect(MAX_DETAIL_CHARS,).toBe(240,);
+    expect(MAX_ERROR_CHARS,).toBe(120,);
   });
 });

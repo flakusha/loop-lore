@@ -13,11 +13,26 @@ import {
 import { tmpdir, } from "node:os";
 import { basename, join, } from "node:path";
 import { collectWorktreeStatus, WorktreeStatusError, type WorktreeStatusOptions, } from "./worktree-status";
-import { listEnrolledWorktrees, parsePorcelainStatus, } from "./worktree-status-git";
-import { readCheckReport, readFinalizeLock, readLedger, } from "./worktree-status-ledger";
-import { preflightSpawn, preflightWorktree, } from "./worktree-status-preflight";
+import {
+  canonicalReal,
+  collectWorktreeGit,
+  isPathInside,
+  listEnrolledWorktrees,
+  parsePorcelainStatus,
+  readConfiguredBase,
+  REF_RE,
+  runGitReadOnly,
+} from "./worktree-status-git";
+import { defaultPidAlive, readCheckReport, readFinalizeLock, readLedger, } from "./worktree-status-ledger";
+import {
+  deriveWorktreeState,
+  isPreflightAction,
+  nextActionFor,
+  preflightSpawn,
+  preflightWorktree,
+} from "./worktree-status-preflight";
 import { probeGpgWarmth, readSlotOccupancy, } from "./worktree-status-runtime";
-import type { ReadOnlyGit, } from "./worktree-status-types";
+import { type ReadOnlyGit, STATE_PRIORITY, } from "./worktree-status-types";
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -535,5 +550,168 @@ describe("worktree status against a real git fixture", () => {
     wt = report.worktrees.find((item,) => item.name === "feature-real")!;
     expect(wt.state,).toBe("rebase-in-progress",);
     expect(wt.rebaseInProgress,).toBe(true,);
+  });
+});
+
+describe("worktree status low-level helpers", () => {
+  test("REF_RE accepts safe refs and rejects options or spaces", () => {
+    expect(REF_RE.test("dev",),).toBe(true,);
+    expect(REF_RE.test("feature/gates-fix",),).toBe(true,);
+    expect(REF_RE.test("-evil",),).toBe(false,);
+    expect(REF_RE.test("has space",),).toBe(false,);
+  });
+
+  test("canonicalReal resolves existing temp dirs and returns null for missing paths", () => {
+    const dir = tempDir("wt-canon-",);
+    expect(canonicalReal(dir,),).toBe(dir,);
+    expect(canonicalReal(join(dir, "missing",),),).toBeNull();
+  });
+
+  test("isPathInside accepts root itself and descendants only", () => {
+    expect(isPathInside("/repo", "/repo",),).toBe(true,);
+    expect(isPathInside("/repo", "/repo/tree/a",),).toBe(true,);
+    expect(isPathInside("/repo", "/repo-other/a",),).toBe(false,);
+  });
+
+  test("runGitReadOnly runs git read-only commands in cwd", async () => {
+    const dir = tempDir("wt-git-read-",);
+    const result = await runGitReadOnly(dir, ["--version",],);
+    expect(result.code,).toBe(0,);
+    expect(result.stdout,).toContain("git version",);
+  });
+
+  test("collectWorktreeGit reports dirty/ahead/behind and confined git dir", async () => {
+    const fixture = makeFixture();
+    const git = fakeGit({
+      porcelain: porcelain(fixture.root, fixture.feature,),
+      status: { [fixture.feature]: " M a.txt\n?? b.txt\n", },
+      counts: { [fixture.feature]: "3\t2\n", },
+      gitDirs: { [fixture.feature]: join(fixture.feature, ".git",), },
+    },);
+
+    const facts = await collectWorktreeGit({
+      cwd: fixture.feature,
+      base: "dev",
+      canonicalRepoRoot: fixture.root,
+      git,
+    },);
+
+    expect(facts.dirty,).toEqual({ staged: 0, unstaged: 1, untracked: 1, total: 2, },);
+    expect(facts.clean,).toBe(false,);
+    expect(facts.ahead,).toBe(2,);
+    expect(facts.behind,).toBe(3,);
+    expect(facts.rebaseInProgress,).toBe(false,);
+    expect(facts.error,).toBeUndefined();
+  });
+
+  test("collectWorktreeGit refuses a git dir that escapes the repo root", async () => {
+    const fixture = makeFixture();
+    const outside = tempDir("wt-outside-",);
+    const git = fakeGit({
+      porcelain: porcelain(fixture.root, fixture.feature,),
+      gitDirs: { [fixture.feature]: outside, },
+    },);
+
+    const facts = await collectWorktreeGit({
+      cwd: fixture.feature,
+      base: "dev",
+      canonicalRepoRoot: fixture.root,
+      git,
+    },);
+
+    expect(facts.error,).toBe("git directory escapes repository root",);
+  });
+
+  test("readConfiguredBase reads [branches] root and falls back to dev", () => {
+    const dir = tempDir("wt-base-",);
+    expect(readConfiguredBase(dir,),).toBe("dev",);
+    writeFileSync(join(dir, "giwt.toml",), '[branches]\nroot = "main"\n',);
+    expect(readConfiguredBase(dir,),).toBe("main",);
+    writeFileSync(join(dir, "giwt.toml",), '[branches]\nroot = "../escape"\n',);
+    expect(readConfiguredBase(dir,),).toBe("dev",);
+  });
+
+  test("defaultPidAlive recognizes the current process and rejects invalid pids", () => {
+    expect(defaultPidAlive(process.pid,),).toBe(true,);
+    expect(defaultPidAlive(0,),).toBe(false,);
+    expect(defaultPidAlive(-1,),).toBe(false,);
+  });
+
+  test("STATE_PRIORITY orders blockers by refusal priority", () => {
+    expect(STATE_PRIORITY,).toEqual([
+      "unknown",
+      "rebase-in-progress",
+      "active-finalize",
+      "dirty",
+      "slot-busy",
+      "gpg-cold",
+      "behind",
+      "branch-in-use",
+    ],);
+  });
+
+  test("deriveWorktreeState surfaces every blocker in priority order", () => {
+    const derived = deriveWorktreeState({
+      error: "boom",
+      rebaseInProgress: true,
+      activeFinalize: { pid: 42, run: "run-1", branch: "feature-1", queued: 0, held: true, },
+      dirty: { staged: 1, unstaged: 1, untracked: 1, total: 3, },
+      slots: {
+        admission: { inUse: 1, ceiling: 2, busy: true, },
+        checkSlots: { occupied: 1, capacity: 1, busy: true, },
+        agentWorktrees: { active: 0, max: 1, busy: false, },
+        busy: true,
+      },
+      gpg: { state: "cold", },
+      behind: 2,
+    },);
+
+    expect(derived.state,).toBe("unknown",);
+    expect(derived.blockers,).toEqual([
+      "unknown",
+      "rebase-in-progress",
+      "active-finalize",
+      "dirty",
+      "slot-busy",
+      "gpg-cold",
+      "behind",
+    ],);
+
+    const ready = deriveWorktreeState({
+      rebaseInProgress: false,
+      activeFinalize: null,
+      dirty: { staged: 0, unstaged: 0, untracked: 0, total: 0, },
+      slots: {
+        admission: { inUse: 0, ceiling: null, busy: false, },
+        checkSlots: { occupied: 0, capacity: 1, busy: false, },
+        agentWorktrees: { active: 0, max: 1, busy: false, },
+        busy: false,
+      },
+      gpg: { state: "warm", },
+      behind: 0,
+    },);
+
+    expect(ready,).toEqual({ state: "ready", blockers: [], },);
+  });
+
+  test("isPreflightAction accepts known actions only", () => {
+    for (const action of ["finalize", "commit", "check", "spawn",]) {
+      expect(isPreflightAction(action,),).toBe(true,);
+    }
+
+    expect(isPreflightAction("delete",),).toBe(false,);
+  });
+
+  test("nextActionFor returns actionable hints per state", () => {
+    expect(nextActionFor("ready",),).toBe("ready — no blockers",);
+    expect(nextActionFor("dirty", { name: "wt-1", },),).toContain("wt-1",);
+    expect(nextActionFor("behind", { base: "main", behind: 3, },),).toContain("behind main by 3",);
+    expect(
+      nextActionFor("active-finalize", {
+        activeFinalize: { pid: 99, run: null, branch: null, queued: 0, held: true, },
+      },),
+    ).toContain("pid 99",);
+
+    expect(nextActionFor("gpg-cold",),).toContain("gpg-unlock",);
   });
 });

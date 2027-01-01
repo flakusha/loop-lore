@@ -6,7 +6,7 @@
  * existing admin-gated `/api/v1/harness/transcripts*` routes; import is the
  * only mutation and its `--yes` gate lives in bin/lolo.ts.
  */
-import { lstatSync, writeFileSync, } from "node:fs";
+import fs from "node:fs";
 import { resolve, } from "node:path";
 import { call, type HarnessOptions, } from "./harness-client";
 import type { HeadlessResult, } from "./headless";
@@ -169,7 +169,7 @@ export function writeTranscriptExportOutput(
 
   const target = resolve(options.out,);
   try {
-    const st = lstatSync(target,);
+    const st = fs.lstatSync(target,);
     if (st.isSymbolicLink()) {
       return { ok: false, error: "refusing to write transcript export to a symlink target", };
     }
@@ -178,7 +178,7 @@ export function writeTranscriptExportOutput(
   }
 
   try {
-    writeFileSync(target, content, "utf8",);
+    fs.writeFileSync(target, content, "utf8",);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };
   }

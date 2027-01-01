@@ -5,7 +5,7 @@
  * Read-only runtime collectors: slot occupancy (shared admission budget,
  * giwt check slots, agent worktree cap) and a bounded GPG cache probe.
  */
-import { lstatSync, readdirSync, readFileSync, } from "node:fs";
+import fs from "node:fs";
 import { freemem, homedir, } from "node:os";
 import { join, } from "node:path";
 import { scrubEnv, } from "../../integrations/harness/env-scrub";
@@ -36,7 +36,7 @@ export function readSlotOccupancy(opts: {
 
   let occupied = 0;
   try {
-    for (const entry of readdirSync(slotDir, { withFileTypes: true, },)) {
+    for (const entry of fs.readdirSync(slotDir, { withFileTypes: true, },)) {
       if (entry.isDirectory() && /^\d+$/.test(entry.name,)) { occupied++; }
     }
   } catch {
@@ -73,10 +73,10 @@ export async function probeGpgWarmth(repoRoot: string, timeoutMs = 3_000,): Prom
   let keyId: string | null = null;
   try {
     const credentials = join(repoRoot, ".credentials.env",);
-    const stat = lstatSync(credentials,);
+    const stat = fs.lstatSync(credentials,);
     if (!stat.isFile()) { return { state: "cold", reason: "no-credentials", }; }
     if (stat.size > 64 * 1024) { return { state: "unknown", reason: "credentials-unreadable", }; }
-    keyId = GPG_KEY_RE.exec(readFileSync(credentials, "utf8",),)?.[1] ?? null;
+    keyId = GPG_KEY_RE.exec(fs.readFileSync(credentials, "utf8",),)?.[1] ?? null;
   } catch {
     return { state: "cold", reason: "no-credentials", };
   }
