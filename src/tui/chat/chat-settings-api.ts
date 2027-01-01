@@ -16,88 +16,28 @@
  * Envelope: most routes answer a bare payload (`jsonResponse` merges `meta`);
  * a few wrap as `{ data, meta }` — unwrapped here.
  */
-import { safeFetch as _realFetch, } from "../../utils";
-import { API_BASE, } from "./api";
+import { call, type ChatSettingsResult, enc, type SettingsRow, } from "./chat-settings-transport";
 
-/** Result of any chat-settings call. */
-export type ChatSettingsResult<T,> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; status?: number };
-
-/** Loose row payload for endpoints whose full shape this layer does not render. */
-export type SettingsRow = Record<string, unknown>;
+export {
+  addOwner,
+  createInvite,
+  joinByCode,
+  type JoinData,
+  listInvites,
+  loadOwners,
+  type OwnersListData,
+  removeOwner,
+  revokeInvite,
+  transferOwnership,
+} from "./chat-settings-ownership";
+export { setFetch, } from "./chat-settings-transport";
+export { type ChatSettingsResult, type SettingsRow, };
 
 /** Prompt-template summary: source + prompt length only, never the prompt text. */
 export interface PromptTemplateSummary {
   source: string;
   length: number;
 }
-
-/** Payload of GET /chats/:id/owners. */
-export interface OwnersListData {
-  chatId: string;
-  owners: string[];
-}
-
-/** Payload of POST /invites/:code/join. */
-export interface JoinData {
-  chatId: string;
-  alreadyMember: boolean;
-}
-
-let _fetch = _realFetch;
-
-/** Swap the HTTP client (tests only). */
-export function setFetch(fn: typeof _realFetch,): void {
-  _fetch = fn;
-}
-
-interface CallOptions {
-  method?: string;
-  body?: unknown;
-}
-
-/** Unwrap a `{ data, meta }` envelope; pass bare payloads (arrays included) through. */
-function unwrap(payload: unknown,): unknown {
-  if (payload !== null && typeof payload === "object" && !Array.isArray(payload,)) {
-    const keys = Object.keys(payload,);
-    if (keys.includes("data",) && keys.every((key,) => key === "data" || key === "meta") && "data" in payload) {
-      return payload.data;
-    }
-  }
-
-  return payload;
-}
-
-/** One authenticated JSON call against `/api/v1...`. */
-async function call<T,>(
-  path: string,
-  sessionToken: string | undefined,
-  options: CallOptions = {},
-): Promise<ChatSettingsResult<T>> {
-  try {
-    const result = await _fetch<unknown>(`${API_BASE}${path}`, {
-      method: options.method ?? "GET",
-      auth: sessionToken ? { sessionToken, } : undefined,
-      body: options.body,
-      handle401: false,
-    },);
-
-    if (!result.ok) {
-      return {
-        ok: false,
-        error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message,
-        status: result.status,
-      };
-    }
-
-    return { ok: true, data: unwrap(result.data,) as T, };
-  } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
-  }
-}
-
-const enc = encodeURIComponent;
 
 /** POST /chats/:id/rename — routes/chats/manage.ts. */
 export function renameChat(options: {
@@ -269,113 +209,6 @@ export async function loadPromptTemplateSummary(options: {
       length: typeof prompt === "string" ? prompt.length : 0,
     },
   };
-}
-
-/** GET /chats/:id/owners — owner user ids. */
-export function loadOwners(options: {
-  chatId: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<OwnersListData>> {
-  return call<OwnersListData>(`/api/v1/chats/${enc(options.chatId,)}/owners`, options.sessionToken,);
-}
-
-/** POST /chats/:id/owners — grant co-ownership. */
-export function addOwner(options: {
-  chatId: string;
-  actorId: string;
-  reason?: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<SettingsRow>> {
-  const body: { actorId: string; reason?: string } = { actorId: options.actorId, };
-  if (options.reason !== undefined) { body.reason = options.reason; }
-  return call<SettingsRow>(`/api/v1/chats/${enc(options.chatId,)}/owners`, options.sessionToken, {
-    method: "POST",
-    body,
-  },);
-}
-
-/** DELETE /chats/:id/owners/:userId — remove an owner (`reason` as query). */
-export function removeOwner(options: {
-  chatId: string;
-  userId: string;
-  reason?: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<SettingsRow>> {
-  const suffix = options.reason !== undefined ? `?reason=${enc(options.reason,)}` : "";
-  return call<SettingsRow>(
-    `/api/v1/chats/${enc(options.chatId,)}/owners/${enc(options.userId,)}${suffix}`,
-    options.sessionToken,
-    { method: "DELETE", },
-  );
-}
-
-/** POST /chats/:id/transfer-ownership — `confirm: true` is always built in. */
-export function transferOwnership(options: {
-  chatId: string;
-  newOwnerId: string;
-  reason?: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<SettingsRow>> {
-  const body: { newOwnerId: string; confirm: true; reason?: string } = {
-    newOwnerId: options.newOwnerId,
-    confirm: true,
-  };
-
-  if (options.reason !== undefined) { body.reason = options.reason; }
-  return call<SettingsRow>(`/api/v1/chats/${enc(options.chatId,)}/transfer-ownership`, options.sessionToken, {
-    method: "POST",
-    body,
-  },);
-}
-
-/** GET /chats/:id/invites — list invites (route wraps as `{ data }`). */
-export function listInvites(options: {
-  chatId: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<SettingsRow[]>> {
-  return call<SettingsRow[]>(`/api/v1/chats/${enc(options.chatId,)}/invites`, options.sessionToken,);
-}
-
-/** POST /chats/:id/invites — create an invite. */
-export function createInvite(options: {
-  chatId: string;
-  expiresAt?: string;
-  maxUses?: number;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<SettingsRow>> {
-  const body: { expiresAt?: string; maxUses?: number } = {};
-  if (options.expiresAt !== undefined) { body.expiresAt = options.expiresAt; }
-  if (options.maxUses !== undefined) { body.maxUses = options.maxUses; }
-  return call<SettingsRow>(`/api/v1/chats/${enc(options.chatId,)}/invites`, options.sessionToken, {
-    method: "POST",
-    body,
-  },);
-}
-
-/** DELETE /chats/:id/invites/:inviteId — revoke (204; mapped to `{ revoked: true }`). */
-export async function revokeInvite(options: {
-  chatId: string;
-  inviteId: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<{ revoked: true }>> {
-  const result = await call<unknown>(
-    `/api/v1/chats/${enc(options.chatId,)}/invites/${enc(options.inviteId,)}`,
-    options.sessionToken,
-    { method: "DELETE", },
-  );
-
-  return result.ok ? { ok: true, data: { revoked: true, }, } : result;
-}
-
-/** POST /invites/:code/join — redeem an invite code. */
-export function joinByCode(options: {
-  code: string;
-  sessionToken?: string;
-},): Promise<ChatSettingsResult<JoinData>> {
-  return call<JoinData>(`/api/v1/invites/${enc(options.code,)}/join`, options.sessionToken, {
-    method: "POST",
-    body: {},
-  },);
 }
 
 /** GET /backgrounds — background catalog (route wraps as `{ data }`). */
