@@ -6,10 +6,11 @@
  *
  * Resolves a `MattingProvider` from the `generation.matting` config section.
  * Selection is pure construction — no network here. The honkbox endpoint comes
- * from the configured provider instance (`generation.providers.openaiCompatible`
- * entry named "honkbox") or from `HONKBOX_BASE_URL`; its capability is read
- * from the shared probe cache. `auto` orders the backends honkbox → ComfyUI →
- * rembg → generic HTTP and tries them in that order at call time. Honkbox takes
+ * from the shared resolver (file provider instance, stored server provider
+ * when a database is passed, `HONKBOX_BASE_URL`, or an enabled auto-start
+ * config); its capability is read from the shared probe cache. `auto` orders
+ * the backends honkbox → ComfyUI → rembg → generic HTTP and tries them in
+ * that order at call time. Honkbox takes
  * the first slot only once a probe proves it can serve matting; until then a
  * local backend serves the call and honkbox stays the last resort, so an
  * instance nobody probed yet (an external honkbox no boot probe covers) stays
@@ -30,7 +31,11 @@ import {
   isHonkboxFeatureEnabled,
   peekHonkboxCapabilities,
 } from "../../integrations/honkbox/capabilities";
-import { resolveHonkboxEndpoint as resolveStoredHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
+import {
+  type HonkboxEndpoint,
+  resolveHonkboxEndpoint as resolveStoredHonkboxEndpoint,
+  resolveHonkboxEndpointSync,
+} from "../../integrations/honkbox/endpoint";
 import { honkboxChatBaseUrl, } from "../../integrations/honkbox/provider-config";
 import { getChildLogger, } from "../../logger";
 import { ComfyUIClient, } from "../providers/comfyui";
@@ -41,17 +46,6 @@ import {
   createRembgMattingProvider,
 } from "./providers";
 import type { MattingProvider, } from "./types";
-
-/** Config-file provider instance name that marks the honkbox endpoint. */
-const HONKBOX_PROVIDER_NAME = "honkbox";
-
-/** The honkbox endpoint a matting dispatch talks to. */
-interface HonkboxEndpoint {
-  /** Honkbox base URL, `/v1`-inclusive. */
-  readonly baseUrl: string;
-  /** Optional bearer credential. */
-  readonly apiKey?: string;
-}
 
 /**
  * Pick the comfyui-family SD provider to execute matting with.
@@ -72,28 +66,33 @@ function resolveComfyClient(config: Config,): ComfyUIClient | null {
   },);
 }
 
+/** Normalise an endpoint to the `/v1`-inclusive form the probe and dispatch use. */
+function withChatBaseUrl(endpoint: HonkboxEndpoint | undefined,): HonkboxEndpoint | undefined {
+  return endpoint ? { ...endpoint, baseUrl: honkboxChatBaseUrl(endpoint.baseUrl,), } : undefined;
+}
+
 /**
- * Resolve the honkbox endpoint: the configured provider instance first, then
- * the environment variables. The base URL is normalised to the `/v1`-inclusive
- * form the capabilities probe and the image-ops route both expect.
- * ponytail: config-only resolver; stored providers need DB threading, which
- * resolveMattingProvider* does not receive. Align to shared resolver then.
+ * Resolve the honkbox endpoint through the shared resolver: file provider
+ * instance > stored server provider (when a database is passed) > env >
+ * enabled auto-start.
  * @param config - server config
- * @returns the endpoint, or undefined when honkbox is not configured
+ * @param database - optional database for stored provider instances
+ * @returns the `/v1`-inclusive endpoint, or undefined when honkbox is not configured
  */
-function resolveHonkboxEndpoint(config: Config,): HonkboxEndpoint | undefined {
-  const fromFile = config.generation?.providers?.openaiCompatible?.find(
-    (provider,) => provider.name === HONKBOX_PROVIDER_NAME,
-  );
+async function resolveMattingEndpoint(
+  config: Config,
+  database?: Kysely<DB>,
+): Promise<HonkboxEndpoint | undefined> {
+  if (!database) { return withChatBaseUrl(resolveHonkboxEndpointSync(config,),); }
 
-  const baseUrl = fromFile?.baseUrl ?? process.env.HONKBOX_BASE_URL;
-  if (!baseUrl) { return undefined; }
+  let resolved: HonkboxEndpoint | undefined;
+  try {
+    resolved = await resolveStoredHonkboxEndpoint({ config, database, },);
+  } catch {
+    resolved = resolveHonkboxEndpointSync(config,);
+  }
 
-  const apiKey = fromFile?.apiKey ?? process.env.HONKBOX_API_KEY;
-  return {
-    baseUrl: honkboxChatBaseUrl(baseUrl,),
-    ...(apiKey ? { apiKey, } : {}),
-  };
+  return withChatBaseUrl(resolved,);
 }
 
 /**
@@ -248,13 +247,7 @@ export async function resolveMattingProviderWithProbe(
     return resolveMattingProvider(config, honkboxProbe, database as Kysely<DB>,);
   }
 
-  const endpoint = database
-    ? await resolveStoredHonkboxEndpoint({ config, database, },).then((resolved,) =>
-      resolved
-        ? { baseUrl: honkboxChatBaseUrl(resolved.baseUrl,), ...(resolved.apiKey ? { apiKey: resolved.apiKey, } : {}), }
-        : undefined
-    ).catch(() => resolveHonkboxEndpoint(config,))
-    : resolveHonkboxEndpoint(config,);
+  const endpoint = await resolveMattingEndpoint(config, database,);
 
   const cached = endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined;
   if (!endpoint || cached) { return resolveMattingProvider(config, honkboxProbe, database as Kysely<DB>,); }
@@ -271,13 +264,7 @@ async function resolveMattingProviderAsync(
   const matting = config.generation.matting;
   if (!matting || matting.backend === "none") { return null; }
 
-  const endpoint = database
-    ? await resolveStoredHonkboxEndpoint({ config, database, },).then((resolved,) =>
-      resolved
-        ? { baseUrl: honkboxChatBaseUrl(resolved.baseUrl,), ...(resolved.apiKey ? { apiKey: resolved.apiKey, } : {}), }
-        : undefined
-    ).catch(() => resolveHonkboxEndpoint(config,))
-    : resolveHonkboxEndpoint(config,);
+  const endpoint = await resolveMattingEndpoint(config, database,);
 
   const probe = honkboxProbe ??
     (endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined);
@@ -319,7 +306,7 @@ function resolveMattingProviderSync(
   const matting = config.generation.matting;
   if (!matting || matting.backend === "none") { return null; }
 
-  const endpoint = resolveHonkboxEndpoint(config,);
+  const endpoint = withChatBaseUrl(resolveHonkboxEndpointSync(config,),);
   const probe = honkboxProbe ??
     (endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined);
 

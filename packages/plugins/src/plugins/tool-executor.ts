@@ -45,16 +45,42 @@ function attachInstruction(result: ToolResult,): ToolResult {
   return { ...result, content: result.content + "\n_instruction: " + instruction, };
 }
 
-/** Undo handles retained per destructive call, keyed by the returned receipt. */
-// ponytail: receipts live until undo or process exit; add TTL pruning if a long-lived server accumulates calls.
-const undoTickets = new Map<string, () => Promise<void>>();
+/** Undo window: a destructive call's receipt stays redeemable for 15 minutes. */
+const UNDO_TICKET_TTL_MS = 15 * 60_000;
 
-/** Reverse one destructive call. False for an unknown or already-used receipt. */
+/** Receipts retained before the oldest is evicted. */
+const MAX_UNDO_TICKETS = 100;
+
+interface UndoTicket {
+  readonly undo: () => Promise<void>;
+  readonly expiresAt: number;
+}
+
+/** Undo handles retained per destructive call, keyed by the returned receipt. */
+const undoTickets = new Map<string, UndoTicket>();
+
+/** Store an undo handle, pruning expired receipts and evicting the oldest over the bound. */
+function retainUndoTicket(receipt: string, undo: () => Promise<void>,): void {
+  const now = Date.now();
+  for (const [key, ticket,] of undoTickets) {
+    if (ticket.expiresAt <= now) undoTickets.delete(key,);
+  }
+
+  undoTickets.set(receipt, { undo, expiresAt: now + UNDO_TICKET_TTL_MS, },);
+  while (undoTickets.size > MAX_UNDO_TICKETS) {
+    const oldest = undoTickets.keys().next().value;
+    if (oldest === undefined) break;
+    undoTickets.delete(oldest,);
+  }
+}
+
+/** Reverse one destructive call. False for an unknown, expired or already-used receipt. */
 export async function undoPluginTool(receipt: string,): Promise<boolean> {
-  const undo = undoTickets.get(receipt,);
-  if (undo === undefined) return false;
+  const ticket = undoTickets.get(receipt,);
+  if (ticket === undefined) return false;
   undoTickets.delete(receipt,);
-  await undo();
+  if (ticket.expiresAt <= Date.now()) return false;
+  await ticket.undo();
   return true;
 }
 
@@ -63,7 +89,7 @@ function withReceipt(result: ToolResult, destructive: DestructiveToolSpec | unde
   const attached = attachInstruction(result,);
   if (destructive === undefined) return attached;
   const receipt = crypto.randomUUID();
-  undoTickets.set(receipt, () => destructive.undo(receipt,),);
+  retainUndoTicket(receipt, () => destructive.undo(receipt,),);
   return { ...attached, metadata: { ...attached.metadata, receipt, }, };
 }
 

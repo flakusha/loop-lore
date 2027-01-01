@@ -10,7 +10,6 @@
 import { type Kysely, sql, } from "kysely";
 import { randomBytes, } from "node:crypto";
 import type { DB, } from "../../../db";
-import { refreshActorStoryPointsCache, } from "../actor-story-points-cache";
 import { getStoryPointBalance, } from "./queries";
 import {
   assertValidAmount,
@@ -121,7 +120,6 @@ export async function earnStoryPoints(
   },);
 
   const after = await getStoryPointBalance(db, params.actorId, worldKey,);
-  void refreshActorStoryPointsCache(db, params.actorId, worldKey,); // never rejects; logs its own failures
   return {
     ...after,
     ledger_id: storedId,
@@ -227,7 +225,6 @@ export async function spendStoryPoints(
   },);
 
   const after = await getStoryPointBalance(db, params.actorId, worldKey,);
-  void refreshActorStoryPointsCache(db, params.actorId, worldKey,); // never rejects; logs its own failures
   return {
     ...after,
     ledger_id: storedId,

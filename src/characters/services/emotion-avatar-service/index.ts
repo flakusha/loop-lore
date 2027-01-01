@@ -129,7 +129,7 @@ export class EmotionAvatarService {
         const matting = loadConfig().generation.matting;
         const mattingEnabled = matting ? matting.autoEnqueue !== false : false;
         const mattingProvider = opts.mattingProvider ??
-          (mattingEnabled ? await resolveMattingProviderWithProbe(loadConfig(),) : null) ??
+          (mattingEnabled ? await resolveMattingProviderWithProbe(loadConfig(), undefined, this.db,) : null) ??
           undefined;
 
         await runBatchGeneration(

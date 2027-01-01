@@ -338,6 +338,29 @@ describe("resolveMattingProvider", () => {
     expect(calls.some((url,) => url.startsWith("http://127.0.0.1:9999",)),).toBe(false,);
   });
 
+  test("an enabled auto-start config supplies the endpoint with its /v1 base URL", async () => {
+    const config = {
+      generation: {
+        matting: { backend: "auto", },
+        providers: { sd: [], },
+        autoStart: { honkbox: { enabled: true, port: 9017, }, },
+      },
+    } as unknown as Config;
+
+    await withStubbedFetch(
+      (url,) =>
+        url.endsWith("/capabilities",)
+          ? Response.json(capabilitiesBody(true,),)
+          : new Response("not found", { status: 404, },),
+      async (calls,) => {
+        const provider = await resolveMattingProviderWithProbe(config,);
+
+        expect(provider?.name,).toBe("honkbox",);
+        expect(calls.some((url,) => url === "http://127.0.0.1:9017/v1/capabilities"),).toBe(true,);
+      },
+    );
+  });
+
   test("honkbox request body sends inputs as data_uri objects", async () => {
     let captured: Record<string, unknown> | undefined;
     const provider = resolveMattingProvider(
