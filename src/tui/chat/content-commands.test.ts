@@ -237,3 +237,107 @@ describe("dispatchContentCommand proactive + chains validate", () => {
     expect(calls[0]?.url,).toContain("/comfyui-builder/validate",);
   });
 });
+
+describe("dispatchContentCommand branch coverage", () => {
+  it("covers tags usage, rename, dismiss and error branches", async () => {
+    const { host, state, } = commandHost();
+    stub(null,);
+    await dispatchContentCommand(host, "/tags",);
+    expect(state.errors.at(-1,),).toContain("Usage: /tags <assetId>",);
+    await dispatchContentCommand(host, "/tags a1 add",);
+    expect(state.errors.at(-1,),).toContain("Usage: /tags <assetId> add",);
+    await dispatchContentCommand(host, "/tags a1 rename",);
+    expect(state.errors.at(-1,),).toContain("Usage: /tags <assetId> rename",);
+    await dispatchContentCommand(host, "/tags a1 rename old new global",);
+    expect(state.errors.at(-1,),).toContain("confirm",);
+    await dispatchContentCommand(host, "/tags a1 dismiss",);
+    expect(state.errors.at(-1,),).toContain("Usage: /tags <assetId> dismiss",);
+
+    stub({ tag: { tag: "new", }, },);
+    await dispatchContentCommand(host, "/tags a1 rename old new",);
+    expect(state.messages[0]?.content,).toBe("Tag old renamed to new.",);
+
+    stub({},);
+    await dispatchContentCommand(host, "/tags a1 dismiss prop",);
+    expect(state.messages[1]?.content,).toBe("Proposition prop dismissed.",);
+
+    stub(null, 500,);
+    await dispatchContentCommand(host, "/tags a1",);
+    expect(state.errors.at(-1,),).toContain("not configured",);
+  });
+
+  it("covers face-anchor, matte, gif and review-queue branch paths", async () => {
+    const { host, state, } = commandHost();
+    stub(null,);
+    await dispatchContentCommand(host, "/face-anchor",);
+    expect(state.errors.at(-1,),).toContain("Usage: /face-anchor",);
+    await dispatchContentCommand(host, "/matte",);
+    expect(state.errors.at(-1,),).toContain("Usage: /matte",);
+    await dispatchContentCommand(host, "/gif",);
+    expect(state.errors.at(-1,),).toContain("Usage: /gif",);
+
+    stub(null, 400,);
+    await dispatchContentCommand(host, "/face-anchor a1",);
+    expect(state.errors.at(-1,),).toContain("not configured",);
+
+    stub({ status: "queued", },);
+    await dispatchContentCommand(host, "/matte a1 enqueue",);
+    expect(state.messages[0]?.content,).toBe("Matte queued (queued).",);
+
+    stub([{ title: "kitty", url: "https://x/cat.gif", },],);
+    await dispatchContentCommand(host, "/gif cat",);
+    expect(state.messages[1]?.content,).toContain("kitty",);
+
+    stub([],);
+    await dispatchContentCommand(host, "/review-queue",);
+    expect(state.messages[2]?.content,).toBe("Review queue is empty.",);
+  });
+
+  it("covers rag-docs listing, config, bad row and list error", async () => {
+    const { host, state, } = commandHost();
+    stub({ documents: [{ id: "d1", title: "One", status: "ready", },], },);
+    await dispatchContentCommand(host, "/rag-docs",);
+    expect(state.messages[0]?.content,).toContain("1. One ready",);
+    await dispatchContentCommand(host, "/rag-docs config",);
+    expect(state.messages[1]?.content,).toContain("One ready",);
+
+    stub({ documents: [], },);
+    await dispatchContentCommand(host, "/rag-docs delete",);
+    expect(state.errors.at(-1,),).toContain("Usage: /rag-docs delete",);
+    await dispatchContentCommand(host, "/rag-docs reindex nope",);
+    expect(state.errors.at(-1,),).toContain("Usage: /rag-docs reindex",);
+    await dispatchContentCommand(host, "/rag-docs delete 3 confirm",);
+    expect(state.errors.at(-1,),).toContain("No RAG document #3",);
+
+    stub(null, 500,);
+    await dispatchContentCommand(host, "/rag-docs",);
+    expect(state.errors.at(-1,),).toContain("not configured",);
+  });
+
+  it("covers proactive check, chains validate issues and analytics fallbacks", async () => {
+    const { host, state, } = commandHost();
+    stub(null,);
+    await dispatchContentCommand(host, "/proactive check",);
+    expect(state.errors.at(-1,),).toContain("Usage: /proactive check",);
+
+    stub({ shouldMessage: true, reason: "due", },);
+    await dispatchContentCommand(host, "/proactive check ac1",);
+    expect(state.messages[0]?.content,).toContain("shouldMessage=true — due",);
+
+    stub({ configs: [], },);
+    await dispatchContentCommand(host, "/proactive status",);
+    expect(state.messages[1]?.content,).toBe("No proactive configs for this chat.",);
+
+    stub(null,);
+    await dispatchContentCommand(host, "/chains validate {not-json",);
+    expect(state.errors.at(-1,),).toContain("Invalid graph JSON",);
+
+    stub({ ok: false, issues: [{ kind: "missing", message: "bad node", },], },);
+    await dispatchContentCommand(host, '/chains validate {"1":{}}',);
+    expect(state.messages[2]?.content,).toContain("- missing: bad node",);
+
+    stub(null, 503,);
+    await dispatchContentCommand(host, "/analytics",);
+    expect(state.messages[3]?.content,).toContain("Analytics unavailable",);
+  });
+});

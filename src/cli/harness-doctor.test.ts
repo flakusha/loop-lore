@@ -636,6 +636,104 @@ describe("harness doctor probe helpers", () => {
     expect(localChecks.map((entry,) => entry.id),).toContain("exec-log",);
   });
 
+  test("local probes cover unreadable fixtures and alternate gpg/disk failures", () => {
+    stubFetch(healthyHandler,);
+
+    const reportPath = join(dir, ".tmp", "check-report.json",);
+    mkdirSync(reportPath, { recursive: true, },);
+    const unreadableReport = collectHarnessLocalChecks(healthyOptions(), dir,).find((c,) => c.id === "check-report");
+    expect(unreadableReport?.status,).toBe("warn",);
+    expect(unreadableReport?.detail,).toContain("unreadable",);
+
+    rmSync(reportPath, { recursive: true, force: true, },);
+    writeFileSync(reportPath, "not-json", "utf8",);
+    const invalidReport = collectHarnessLocalChecks(healthyOptions(), dir,).find((c,) => c.id === "check-report");
+    expect(invalidReport?.status,).toBe("warn",);
+    expect(invalidReport?.detail,).toContain("not valid JSON",);
+
+    const noSecretKey = collectHarnessLocalChecks(
+      healthyOptions({
+        runner: () => ({ code: 2, stdout: "", stderr: "gpg: no secret keys found", }),
+      },),
+      dir,
+    ).find((c,) => c.id === "gpg");
+
+    expect(noSecretKey?.status,).toBe("skipped",);
+    expect(noSecretKey?.detail,).toBe("no secret key configured",);
+
+    const gpgExit = collectHarnessLocalChecks(
+      healthyOptions({
+        runner: () => ({ code: 2, stdout: "", stderr: "gpg: fatal error", }),
+      },),
+      dir,
+    ).find((c,) => c.id === "gpg");
+
+    expect(gpgExit?.status,).toBe("warn",);
+    expect(gpgExit?.detail,).toContain("gpg unavailable (exit 2)",);
+
+    const thrown = collectHarnessLocalChecks(
+      healthyOptions({
+        runner: () => {
+          throw new Error("spawn failed",);
+        },
+      },),
+      dir,
+    ).find((c,) => c.id === "gpg");
+
+    expect(thrown?.status,).toBe("warn",);
+    expect(thrown?.detail,).toBe("gpg probe could not be started",);
+
+    let runnerCalls = 0;
+    const signCrash = collectHarnessLocalChecks(
+      healthyOptions({
+        runner: () => {
+          runnerCalls += 1;
+          return runnerCalls === 1
+            ? { code: 0, stdout: "sec:u:1:2:KEYID:0:0:::u:::\n", stderr: "", }
+            : { code: null, stdout: "", stderr: "", spawnError: "closed", };
+        },
+      },),
+      dir,
+    ).find((c,) => c.id === "gpg");
+
+    expect(signCrash?.status,).toBe("warn",);
+    expect(signCrash?.detail,).toContain("signing probe could not start",);
+
+    runnerCalls = 0;
+    const signFailed = collectHarnessLocalChecks(
+      healthyOptions({
+        runner: () => {
+          runnerCalls += 1;
+          return runnerCalls === 1
+            ? { code: 0, stdout: "sec:u:1:2:KEYID:0:0:::u:::\n", stderr: "", }
+            : { code: 2, stdout: "", stderr: "gpg: signing failed", };
+        },
+      },),
+      dir,
+    ).find((c,) => c.id === "gpg");
+
+    expect(signFailed?.status,).toBe("warn",);
+    expect(signFailed?.detail,).toContain("signing probe failed (exit 2)",);
+
+    const invalidDisk = collectHarnessLocalChecks(
+      healthyOptions({
+        statfs: () => ({} as ReturnType<NonNullable<HarnessDoctorOptions["statfs"]>>),
+      },),
+      dir,
+    ).find((c,) => c.id === "disk");
+
+    expect(invalidDisk?.status,).toBe("skipped",);
+    expect(invalidDisk?.detail,).toContain("invalid statfs result",);
+
+    const unreadableLog = collectHarnessLocalChecks(
+      healthyOptions({ execLogPath: join(reportPath, "child",), },),
+      dir,
+    ).find((c,) => c.id === "exec-log");
+
+    expect(unreadableLog?.status,).toBe("warn",);
+    expect(unreadableLog?.detail,).toContain("exec log unreadable",);
+  });
+
   test("doctor constants pin documented bounds and report path", () => {
     expect(CHECK_REPORT_RELATIVE,).toBe(".tmp/check-report.json",);
     expect(DEFAULT_TIMEOUT_MS,).toBe(5_000,);

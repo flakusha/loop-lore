@@ -241,3 +241,134 @@ describe("parseIsoInstant", () => {
     expect(parseIsoInstant("2026-13-45T99:99:99Z",),).toBeNull();
   });
 });
+
+describe("dispatchChatSettingsCommand branch coverage", () => {
+  it("reports server failures and validates missing arguments", async () => {
+    const { host, state, } = commandHost();
+    setSettingsFetch(
+      <T,>() => Promise.resolve({ ok: false, error: new Error("boom",), status: 500, } as FetchResult<T>,),
+    );
+
+    await dispatchChatSettingsCommand(host, "/rename New name",);
+    expect(state.errors.at(-1,),).toContain("HTTP 500",);
+
+    stubAll({},);
+    await dispatchChatSettingsCommand(host, "/join",);
+    expect(state.errors.at(-1,),).toContain("Usage: /join",);
+    await dispatchChatSettingsCommand(host, "/rename",);
+    expect(state.errors.at(-1,),).toContain("Usage: /rename",);
+    await dispatchChatSettingsCommand(host, "/scheduled cancel",);
+    expect(state.errors.at(-1,),).toContain("Usage: /scheduled cancel",);
+  });
+
+  it("cancels scheduled messages and reminders by number and id", async () => {
+    const { host, state, } = commandHost();
+    stubAll([{ id: "s1", sendAt: "2026-01-01T09:00:00.000Z", body: "one", }, { id: "s2", body: "two", },], {
+      id: "s2",
+    },);
+
+    await dispatchChatSettingsCommand(host, "/scheduled cancel 2",);
+    expect(calls[0]!.url,).toContain("/scheduled",);
+    expect(calls[1]!.options.method,).toBe("DELETE",);
+    expect(calls[1]!.url,).toContain("/scheduled/s2",);
+
+    stubAll({ id: "raw-id", },);
+    await dispatchChatSettingsCommand(host, "/scheduled cancel raw-id",);
+    expect(calls.at(-1,)!.url,).toContain("/scheduled/raw-id",);
+
+    stubAll([],);
+    await dispatchChatSettingsCommand(host, "/scheduled cancel 9",);
+    expect(state.errors.at(-1,),).toContain('No scheduled message "9"',);
+
+    stubAll([{ id: "r1", remindAt: "2026-01-02T00:00:00.000Z", messageId: "m1", },],);
+    await dispatchChatSettingsCommand(host, "/reminders",);
+    expect(state.messages.at(-1,)!.content,).toContain("m1",);
+    stubAll([{ id: "r1", remindAt: "2026-01-02T00:00:00.000Z", messageId: "m1", },], { id: "r1", },);
+    await dispatchChatSettingsCommand(host, "/reminders cancel 1",);
+    expect(calls.some((c,) => c.options.method === "DELETE" && c.url.includes("/reminders/r1",)),).toBe(true,);
+
+    stubAll({ id: "direct", },);
+    await dispatchChatSettingsCommand(host, "/reminders cancel direct",);
+    expect(calls.at(-1,)!.url,).toContain("/reminders/direct",);
+
+    stubAll([],);
+    await dispatchChatSettingsCommand(host, "/reminders cancel 9",);
+    expect(state.errors.at(-1,),).toContain('No reminder "9"',);
+  });
+
+  it("renders prompt sections, owner/invite mutations, background views and key revoke", async () => {
+    const { host, state, } = commandHost();
+    stubAll({
+      sections: [
+        { name: "world", tokens: 120, chars: 500, dropped: "true", },
+        { name: "chat", tokens: 80, chars: 200, },
+      ],
+      budget: 4000,
+    },);
+
+    await dispatchChatSettingsCommand(host, "/prompt-sections",);
+    expect(state.messages.at(-1,)!.content,).toContain("(dropped)",);
+    expect(state.messages.at(-1,)!.content,).toContain("budget: 4000",);
+
+    stubAll({ budget: 10, },);
+    await dispatchChatSettingsCommand(host, "/prompt-sections",);
+    expect(state.messages.at(-1,)!.content,).toContain("budget: 10",);
+
+    stubAll({},);
+    await dispatchChatSettingsCommand(host, "/owners add u9 reason here",);
+    expect(calls.at(-1,)!.options.body,).toEqual({ actorId: "u9", reason: "reason here", },);
+    await dispatchChatSettingsCommand(host, "/owners add",);
+    expect(state.errors.at(-1,),).toContain("Usage: /owners add",);
+
+    stubAll({},);
+    await dispatchChatSettingsCommand(host, "/owners remove u9 confirm",);
+    expect(calls.at(-1,)!.options.method,).toBe("DELETE",);
+    await dispatchChatSettingsCommand(host, "/owners remove u9",);
+    expect(state.errors.at(-1,),).toContain("Usage: /owners remove",);
+
+    stubAll([{ id: "i1", code: "abc", },],);
+    await dispatchChatSettingsCommand(host, "/invite",);
+    expect(state.messages.at(-1,)!.content,).toContain("i1",);
+    stubAll({ id: "i2", code: "def", },);
+    await dispatchChatSettingsCommand(host, "/invite create",);
+    expect(state.messages.at(-1,)!.content,).toContain("def",);
+    stubAll({},);
+    await dispatchChatSettingsCommand(host, "/invite revoke i9 confirm",);
+    expect(calls.at(-1,)!.options.method,).toBe("DELETE",);
+    await dispatchChatSettingsCommand(host, "/invite revoke i9",);
+    expect(state.errors.at(-1,),).toContain("Usage: /invite revoke",);
+
+    stubAll([{ id: "b1", name: "dawn", },],);
+    await dispatchChatSettingsCommand(host, "/background list",);
+    expect(state.messages.at(-1,)!.content,).toContain("dawn",);
+    stubAll({},);
+    await dispatchChatSettingsCommand(host, "/background clear",);
+    expect(calls.at(-1,)!.options.method,).toBe("DELETE",);
+    stubAll(null,);
+    await dispatchChatSettingsCommand(host, "/background",);
+    expect(state.messages.at(-1,)!.content,).toBe("No background assigned.",);
+    stubAll({ id: "b9", name: "dusk", },);
+    await dispatchChatSettingsCommand(host, "/background",);
+    expect(state.messages.at(-1,)!.content,).toContain("dusk",);
+    await dispatchChatSettingsCommand(host, "/background set",);
+    expect(state.errors.at(-1,),).toContain("Usage: /background set",);
+    stubAll([],);
+    await dispatchChatSettingsCommand(host, "/background set 5",);
+    expect(state.errors.at(-1,),).toContain('No background "5"',);
+
+    stubAll({},);
+    await dispatchChatSettingsCommand(host, "/keys create",);
+    expect(state.errors.at(-1,),).toContain("Usage: /keys create",);
+    stubAll({ id: "k3", },);
+    await dispatchChatSettingsCommand(host, "/keys revoke k3 confirm",);
+    expect(calls.at(-1,)!.url,).toContain("/keys/k3",);
+    stubAll({ keys: [], },);
+    await dispatchChatSettingsCommand(host, "/keys",);
+    expect(state.messages.at(-1,)!.content,).toBe("(no keys)",);
+    stubAll({ encryptionEnabled: false, anonymousMode: true, },);
+    await dispatchChatSettingsCommand(host, "/encryption",);
+    expect(state.messages.at(-1,)!.content,).toContain("disabled",);
+    await dispatchChatSettingsCommand(host, "/encryption verify",);
+    expect(state.errors.at(-1,),).toContain("not available",);
+  });
+});

@@ -453,6 +453,124 @@ describe("SettingsOverlay", () => {
     expect(rows,).not.toContain("tok-secret",);
     expect(rows,).not.toContain("new@b.c",);
   });
+
+  it("disables TOTP, deletes an enrolled factor and handles cancel paths", async () => {
+    const bodies: Array<{ url: string; method?: string; body?: unknown }> = [];
+    let factors = [
+      { factorId: "t1", kind: "totp", target: null, verifiedAt: 1, createdAt: 2, },
+      { factorId: "f2", kind: "webauthn", target: "yubikey", verifiedAt: null, createdAt: 3, },
+    ];
+
+    stub((url, options,) => {
+      bodies.push({ url, method: options.method, body: options.body, },);
+      if (url.includes("/auth/me",)) { return Promise.resolve(meOk("alice", "Alice",),); }
+      if (url.includes("/auth/factors/totp/verify",)) {
+        factors = factors.filter((f,) => f.factorId !== "t1");
+        return Promise.resolve({ ok: true, data: { disabled: true, }, status: 200, headers: new Headers(), } as const,);
+      }
+
+      if (url.includes("/auth/factors/",) && options.method === "DELETE") {
+        const id = url.split("/",).pop();
+        factors = factors.filter((f,) => f.factorId !== id);
+        return Promise.resolve({ ok: true, data: { ok: true, }, status: 200, headers: new Headers(), } as const,);
+      }
+
+      if (url.includes("/auth/factors",)) {
+        return Promise.resolve({ ok: true, data: { factors, }, status: 200, headers: new Headers(), } as const,);
+      }
+
+      return Promise.resolve(offline,);
+    },);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    await flush();
+    await flush();
+
+    overlay.handleInput("e",);
+    for (const ch of "123456") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    overlay.handleInput("n",);
+    overlay.handleInput("\r",);
+    await flush();
+    expect(overlay.render(90,).join("\n",),).toContain("Disable cancelled",);
+    expect(bodies.some((b,) => b.url.includes("/auth/factors/totp/verify",)),).toBe(false,);
+
+    overlay.handleInput("e",);
+    for (const ch of "123456") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    overlay.handleInput("y",);
+    overlay.handleInput("\r",);
+    await flush();
+    await flush();
+    expect(
+      bodies.some((b,) => b.url.includes("/auth/factors/totp/verify",) && JSON.stringify(b.body,).includes("123456",)),
+    ).toBe(true,);
+
+    expect(overlay.render(90,).join("\n",),).toContain("TOTP disabled",);
+
+    for (let i = 0; i < 14; i++) { overlay.handleInput("j",); }
+    overlay.handleInput("\r",);
+    for (const ch of "delete") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    await flush();
+    await flush();
+    expect(bodies.some((b,) => b.method === "DELETE" && b.url.includes("/auth/factors/f2",)),).toBe(true,);
+    expect(overlay.render(90,).join("\n",),).toContain("Factor deleted",);
+
+    overlay.handleInput("e",);
+    expect(overlay.render(90,).join("\n",),).toContain("No TOTP factor enrolled",);
+  });
+
+  it("runs forgot/reset password prompts and surfaces request errors", async () => {
+    const bodies: unknown[] = [];
+    stub((url, options,) => {
+      bodies.push(options.body,);
+      if (url.includes("/auth/me",)) { return Promise.resolve(meOk("alice", "Alice",),); }
+      if (url.includes("/auth/factors",)) {
+        return Promise.resolve({ ok: true, data: { factors: [], }, status: 200, headers: new Headers(), } as const,);
+      }
+
+      if (url.includes("/auth/password/forgot",) || url.includes("/auth/password/reset",)) {
+        return Promise.resolve({ ok: true, data: { ok: true, }, status: 200, headers: new Headers(), } as const,);
+      }
+
+      if (url.includes("/auth/email/change/request",)) {
+        return Promise.resolve(
+          { ok: false, error: new Error("email down",), status: 500, headers: new Headers(), } as const,
+        );
+      }
+
+      return Promise.resolve(offline,);
+    },);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    await flush();
+    await flush();
+
+    overlay.handleInput("f",);
+    for (const ch of "a@b.c") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    await flush();
+    expect(bodies,).toContainEqual({ email: "a@b.c", },);
+    expect(overlay.render(90,).join("\n",),).toContain("Reset email requested",);
+
+    overlay.handleInput("g",);
+    for (const ch of "tok-1") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    for (const ch of "newpw") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    await flush();
+    expect(bodies,).toContainEqual({ token: "tok-1", password: "newpw", },);
+    expect(overlay.render(90,).join("\n",),).toContain("Password reset",);
+
+    overlay.handleInput("n",);
+    for (const ch of "x@y.z") { overlay.handleInput(ch,); }
+    overlay.handleInput("\r",);
+    await flush();
+    expect(overlay.render(90,).join("\n",),).toContain("HTTP 500",);
+  });
 });
 
 describe("SettingsOverlay config filter", () => {
