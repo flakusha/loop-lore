@@ -4440,9 +4440,9 @@
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
     "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
-    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
-    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
-    "refine": "Amend an answered workflow step (/refine <step> <value>)"
+    "cancel": "Отменить активный запуск рабочего процесса — псевдоним /workflow cancel",
+    "confirm": "Подтвердить и выполнить активный запуск рабочего процесса — псевдоним /workflow confirm",
+    "refine": "Изменить уже отвеченный шаг рабочего процесса (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6330,7 +6330,7 @@
       "stepRecommendations": " (напр. {items})",
       "stepRejected": "**Шаг отклонён:** {reason}",
       "stepSaved": "**{name}** — шаг {current}/{total} сохранён. Далее: **{stepName}**{description}",
-      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
+      "refineUsage": "**Использование:** `/refine <step> <value>` — изменить уже отвеченный шаг. Шаги: {steps}"
     },
     "workflowz": {
       "usage": "Использование: `/workflowz [воркфлоу] [цель...]` - запускает многошаговый воркфлоу harness; каждый шаг запрашивается по очереди."

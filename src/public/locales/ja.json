@@ -4440,9 +4440,9 @@
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
     "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
-    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
-    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
-    "refine": "Amend an answered workflow step (/refine <step> <value>)"
+    "cancel": "実行中のワークフローを中止 — /workflow cancel の別名",
+    "confirm": "実行中のワークフローを確認して実行 — /workflow confirm の別名",
+    "refine": "回答済みのワークフローステップを修正 (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6330,7 +6330,7 @@
       "stepRecommendations": " (例: {items})",
       "stepRejected": "**ステップを拒否しました:** {reason}",
       "stepSaved": "**{name}** — ステップ {current}/{total} を保存しました。次: **{stepName}**{description}",
-      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
+      "refineUsage": "**使い方:** `/refine <step> <value>` — 回答済みのステップを修正します。ステップ: {steps}"
     },
     "workflowz": {
       "usage": "使い方: `/workflowz [ワークフロー] [目標...]` - 複数ステップのハーネスワークフローを実行します。各ステップが順に質問します。"

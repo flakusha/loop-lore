@@ -4440,9 +4440,9 @@
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
     "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
-    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
-    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
-    "refine": "Amend an answered workflow step (/refine <step> <value>)"
+    "cancel": "활성 워크플로 실행 취소 — /workflow cancel 의 별칭",
+    "confirm": "활성 워크플로 실행을 확인하고 실행 — /workflow confirm 의 별칭",
+    "refine": "이미 답한 워크플로 단계 수정 (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6330,7 +6330,7 @@
       "stepRecommendations": " (예: {items})",
       "stepRejected": "**단계 거부됨:** {reason}",
       "stepSaved": "**{name}** — {current}/{total} 단계 저장됨. 다음: **{stepName}**{description}",
-      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
+      "refineUsage": "**사용법:** `/refine <step> <value>` — 이미 답한 단계를 수정합니다. 단계: {steps}"
     },
     "workflowz": {
       "usage": "사용법: `/workflowz [워크플로] [목표...]` - 다단계 하네스 워크플로를 실행합니다. 각 단계가 차례로 안내합니다."

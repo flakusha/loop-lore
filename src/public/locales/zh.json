@@ -4440,9 +4440,9 @@
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
     "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
-    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
-    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
-    "refine": "Amend an answered workflow step (/refine <step> <value>)"
+    "cancel": "取消当前活跃的工作流运行 — /workflow cancel 的别名",
+    "confirm": "确认并执行当前活跃的工作流运行 — /workflow confirm 的别名",
+    "refine": "修改已回答的工作流步骤 (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6330,7 +6330,7 @@
       "stepRecommendations": " (例如 {items})",
       "stepRejected": "**步骤被拒绝：**{reason}",
       "stepSaved": "**{name}** — 第 {current}/{total} 步已保存。下一步：**{stepName}**{description}",
-      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
+      "refineUsage": "**用法：** `/refine <step> <value>` — 修改已回答的步骤。步骤：{steps}"
     },
     "workflowz": {
       "usage": "用法：`/workflowz [工作流] [目标...]` - 运行多步骤 harness 工作流；每一步依次提示。"

@@ -4440,9 +4440,9 @@
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
     "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
-    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
-    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
-    "refine": "Amend an answered workflow step (/refine <step> <value>)"
+    "cancel": "Den aktiven Workflow-Lauf abbrechen — Alias für /workflow cancel",
+    "confirm": "Den aktiven Workflow-Lauf bestätigen und starten — Alias für /workflow confirm",
+    "refine": "Einen beantworteten Workflow-Schritt ändern (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6330,7 +6330,7 @@
       "stepRecommendations": " (z. B. {items})",
       "stepRejected": "**Schritt abgelehnt:** {reason}",
       "stepSaved": "**{name}** — Schritt {current}/{total} gespeichert. Nächster: **{stepName}**{description}",
-      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
+      "refineUsage": "**Verwendung:** `/refine <step> <value>` — einen beantworteten Schritt ändern. Schritte: {steps}"
     },
     "workflowz": {
       "usage": "Verwendung: `/workflowz [workflow] [ziel...]` - führt einen mehrstufigen Harness-Workflow aus; jeder Schritt fragt der Reihe nach."
