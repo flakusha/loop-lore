@@ -248,6 +248,46 @@ describeOrSkip("handleBlenderGeneration - messageId ownership", () => {
     }
   });
 
+  it("refuses a paused chat after auth without dispatching", async () => {
+    const db = await seededDb();
+    try {
+      await db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+        .where("id", "=", "own-chat",).execute();
+
+      const paused = await handleBlenderGeneration(
+        makeBody({ chatId: "own-chat", },),
+        db,
+        "owner-user",
+      );
+
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+      expect(submitCalls,).toHaveLength(0,);
+      expect(collectCalls,).toHaveLength(0,);
+
+      const foreign = await handleBlenderGeneration(
+        makeBody({ chatId: "own-chat", },),
+        db,
+        "other-user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(submitCalls,).toHaveLength(0,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", "own-chat",).execute();
+      const unpaused = await handleBlenderGeneration(
+        makeBody({ chatId: "own-chat", },),
+        db,
+        "owner-user",
+      );
+
+      expect(unpaused.status,).toBe(200,);
+      expect(submitCalls,).toHaveLength(1,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   it("returns 404 for an unknown messageId without dispatching", async () => {
     const db = await seededDb();
     try {

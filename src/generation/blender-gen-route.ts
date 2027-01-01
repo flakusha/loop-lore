@@ -24,6 +24,7 @@ import {
   BlenderBackendUnavailableError,
   resolveBlenderBackend,
 } from "./blender-backend";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { isGenerationHeld, } from "./global-hold";
 import { resolveGenerationChat, } from "./route-guards";
 
@@ -80,6 +81,9 @@ export async function handleBlenderGeneration(
       { status: 400, },
     );
   }
+
+  // Per-chat pause hold after chat auth (no pause oracle) and before backend work.
+  if (resolvedChatId && await isChatPaused(db, resolvedChatId,)) { return chatPausedResponse(); }
 
   const config = loadConfig();
   const resolution = await resolveBlenderBackend({ config, database: db, },);

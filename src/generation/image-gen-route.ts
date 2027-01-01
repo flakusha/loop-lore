@@ -18,6 +18,7 @@ import { getLogger, } from "../logger";
 import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveActorAccess, } from "../routes/actor-access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { emitGenerationProgressToChat, } from "./generation-progress";
 import { isGenerationHeld, } from "./global-hold";
 
@@ -508,6 +509,10 @@ export async function handleImageGeneration(
       status: 409,
     },);
   }
+
+  // Per-chat pause hold after chat resolution (no pause oracle) and before
+  // any provider, quota or job work.
+  if (resolvedChatId && await isChatPaused(db, resolvedChatId,)) { return chatPausedResponse(); }
 
   // FEAT-065-IMG: a user template renders the final prompt from {{variables}}
   // when provided; the raw `prompt` field is then optional.

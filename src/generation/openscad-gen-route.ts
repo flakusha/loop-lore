@@ -42,6 +42,7 @@ import {
   openHonkboxEventStream,
 } from "../integrations/honkbox/provider";
 import { honkboxCustomProviderConfig, } from "../integrations/honkbox/provider-config";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { isGenerationHeld, } from "./global-hold";
 import { requireObjectBody, resolveGenerationChat, } from "./route-guards";
 
@@ -122,6 +123,9 @@ export async function handleOpenScadGeneration(
       { status: 400, },
     );
   }
+
+  // Per-chat pause hold after chat auth (no pause oracle) and before backend work.
+  if (resolvedChatId && await isChatPaused(db, resolvedChatId,)) { return chatPausedResponse(); }
 
   const config = loadConfig();
   const endpoint = await resolveHonkboxEndpoint({ config, database: db, },);

@@ -31,6 +31,7 @@ import type { Logger, } from "../logger/index";
 import { getLogger, } from "../logger/index";
 import { resolveSystemPrompt, } from "../prompts";
 import { forbiddenResponse, } from "../routes/http-utils";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import type { GenerationMessage, } from "./gen-types-options";
 import { isGenerationHeld, } from "./global-hold";
 import { getProvider, resolveProvider, } from "./providers/registry";
@@ -100,6 +101,9 @@ export async function handleImageCaption(
     const dbForAccess = database ?? getDatabase();
     const access = await checkChatAccess(dbForAccess, req.chatId, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
+    // Per-chat pause hold after auth so non-members keep the 403 (no pause
+    // oracle) and before any aux-model work.
+    if (await isChatPaused(dbForAccess, req.chatId,)) { return chatPausedResponse(); }
   }
 
   const config = loadConfig();

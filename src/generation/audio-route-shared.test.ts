@@ -238,6 +238,22 @@ describe("beginAudioRoute", () => {
     }
   });
 
+  test("409s a paused chat after auth without registering a discard handle", async () => {
+    await testDb.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", chatId,).execute();
+
+    try {
+      const paused = await refusal(beginAudioRoute<GenerationChatLink>({ chatId, }, testDb, ownerId, null,),);
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+
+      const foreign = await refusal(beginAudioRoute<GenerationChatLink>({ chatId, }, testDb, strangerId, null,),);
+      expect(foreign.status,).toBe(403,);
+    } finally {
+      await testDb.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+    }
+  });
+
   test("returns the resolved context and the discard handle", async () => {
     const body: GenerationChatLink = { messageId, };
     const result = await beginAudioRoute<GenerationChatLink>(body, testDb, ownerId, null,);

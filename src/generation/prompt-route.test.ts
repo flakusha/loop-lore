@@ -51,6 +51,9 @@ if (ISOLATED) {
   ({ handlePromptImprove, } = await import("./prompt-route"));
 }
 
+/** Aux provider call count observed by the stub (pause side-effect assertions). */
+let providerCalls = 0;
+
 /** Build a stub LLM provider whose complete returns a fixed body. */
 function makeStubProvider(content: string,): LLMProvider {
   const response = (): GenerateResponse => ({
@@ -70,7 +73,10 @@ function makeStubProvider(content: string,): LLMProvider {
       tools: false,
       thinking: false,
     },
-    complete: async (_req: GenerateRequest,) => response(),
+    complete: async (_req: GenerateRequest,) => {
+      providerCalls += 1;
+      return response();
+    },
     stream: async (_req: GenerateRequest, _handler: never,) => response(),
     healthCheck: async () => ({ status: "ok", model: "mock-improve-model", }),
     listModels: async () => [],
@@ -251,6 +257,36 @@ describeOrSkip("prompt route", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  it("returns 409 for a paused chat after auth and before aux work", async () => {
+    await db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", promptChatId,).execute();
+
+    try {
+      const before = providerCalls;
+      const paused = await postPrompt({ text: "x", chatId: promptChatId, },);
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json()).error,).toBe("Chat is paused - resume to generate",);
+      expect(providerCalls,).toBe(before,);
+
+      const foreign = await handlePromptImprove(
+        { text: "x", chatId: promptChatId, },
+        db,
+        "prompt-stranger",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(providerCalls,).toBe(before,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", promptChatId,).execute();
+      const unpaused = await postPrompt({ text: "x", chatId: promptChatId, },);
+      expect(unpaused.status,).toBe(200,);
+      expect(providerCalls,).toBeGreaterThan(before,);
+    } finally {
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", promptChatId,).execute();
+    }
   });
 
   it("route: keeps the legacy 400 envelope for invalid bodies", async () => {

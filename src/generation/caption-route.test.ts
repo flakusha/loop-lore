@@ -29,6 +29,7 @@ let testConfigOverride: Record<string, unknown> | undefined;
 let stubContent = "A red door.";
 let stubThrows = false;
 let lastRequest: GenerateRequest | undefined;
+let providerCalls = 0;
 let handleImageCaption: typeof captionRoute.handleImageCaption;
 let resolveVisionRole: typeof captionRoute.resolveVisionRole;
 
@@ -69,6 +70,7 @@ function makeStubProvider(): LLMProvider {
     },
     complete: async (req: GenerateRequest,) => {
       lastRequest = req;
+      providerCalls += 1;
       if (stubThrows) { throw new Error("provider exploded",); }
       return response();
     },
@@ -85,6 +87,7 @@ describeOrSkip("caption route", () => {
   let unregisterProvider: (name: string,) => void;
   let insertModelRoleOverrides: typeof import("../test-utils/insert-helpers").insertModelRoleOverrides;
   let insertAssets: typeof import("../test-utils/insert-helpers").insertAssets;
+  let insertChats: typeof import("../test-utils/insert-helpers").insertChats;
   let insertUsers: typeof import("../test-utils/insert-helpers").insertUsers;
   let ModelRole: typeof import("../db/enums").ModelRole;
 
@@ -110,6 +113,7 @@ describeOrSkip("caption route", () => {
     unregisterProvider = registry.unregisterProvider as typeof unregisterProvider;
     insertModelRoleOverrides = helpers.insertModelRoleOverrides;
     insertAssets = helpers.insertAssets;
+    insertChats = helpers.insertChats;
     insertUsers = helpers.insertUsers;
     ModelRole = enums.ModelRole;
     setTestDatabase(db,);
@@ -162,6 +166,50 @@ describeOrSkip("caption route", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  it("returns 409 for a paused chat after auth and before provider work", async () => {
+    const chatId = await insertChats(db, "Paused caption chat", OWNER, {
+      id: "caption-paused-chat",
+      story_state: JSON.stringify({ isPaused: true, },),
+    } as never,);
+
+    try {
+      const before = providerCalls;
+      const paused = await handleImageCaption(
+        { assetIds: [ownAsset,], chatId, },
+        db,
+        OWNER,
+        "user",
+      );
+
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+      expect(providerCalls,).toBe(before,);
+
+      const foreign = await handleImageCaption(
+        { assetIds: [ownAsset,], chatId, },
+        db,
+        "caption-other",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(providerCalls,).toBe(before,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+      const unpaused = await handleImageCaption(
+        { assetIds: [ownAsset,], chatId, },
+        db,
+        OWNER,
+        "user",
+      );
+
+      expect(unpaused.status,).toBe(200,);
+      expect(providerCalls,).toBeGreaterThan(before,);
+    } finally {
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+    }
   });
 
   it("returns 503 when no captioning model is configured", async () => {

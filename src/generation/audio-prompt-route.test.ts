@@ -117,6 +117,63 @@ describe("handleAudioGeneration", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("409s a paused chat after auth and before quota or provider work", async () => {
+    let providerCalls = 0;
+    const counting: AudioProvider = {
+      id: "test:paused-counted",
+      async generate(request,) {
+        providerCalls += 1;
+        return { ok: true, buffer: Buffer.from(`fake-audio:${request.prompt}`,), mimeType: "audio/wav", };
+      },
+    };
+
+    registerAudioProvider(counting,);
+    await db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", chatId,).execute();
+
+    await insertInstanceStorageBudgets(db, {
+      asset_class: StorageBudgetScope.Audio,
+      hard_limit_bytes: 1,
+    },);
+
+    try {
+      const paused = await handleAudioGeneration(
+        { prompt: "rain on a window", chatId, seconds: 2, provider: counting.id, },
+        db,
+        ownerId,
+      );
+
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+      expect(providerCalls,).toBe(0,);
+
+      const foreign = await handleAudioGeneration(
+        { prompt: "rain on a window", chatId, provider: counting.id, },
+        db,
+        strangerId,
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(providerCalls,).toBe(0,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+      const unpaused = await handleAudioGeneration(
+        { prompt: "   ", chatId, provider: counting.id, },
+        db,
+        ownerId,
+      );
+
+      expect(unpaused.status,).toBe(400,);
+      expect(providerCalls,).toBe(0,);
+    } finally {
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+      await db.deleteFrom("instance_storage_budgets",)
+        .where("asset_class", "=", StorageBudgetScope.Audio,).execute();
+
+      unregisterAudioProvider(counting.id,);
+    }
+  });
+
   test("400s for an unknown provider id after passing validation", async () => {
     const res = await handleAudioGeneration({ prompt: "thunder", provider: "nope", }, db, ownerId,);
     expect(res.status,).toBe(400,);

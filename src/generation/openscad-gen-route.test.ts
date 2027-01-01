@@ -533,6 +533,43 @@ describeOrSkip("handleOpenScadGeneration - capability and auth refusals", () => 
     expect(submitCalls(),).toHaveLength(0,);
   });
 
+  it("refuses a paused chat after auth without touching upstream", async () => {
+    await fixture.db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "own-chat",).execute();
+
+    const paused = await handleOpenScadGeneration(
+      boxBody({ chatId: "own-chat", },),
+      fixture.db,
+      "owner-user",
+    );
+
+    expect(paused.status,).toBe(409,);
+    expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+    expect(submitCalls(),).toHaveLength(0,);
+    expect(fetchCalls,).toHaveLength(0,);
+
+    const foreign = await handleOpenScadGeneration(
+      boxBody({ chatId: "own-chat", },),
+      fixture.db,
+      "other-user",
+    );
+
+    expect(foreign.status,).toBe(403,);
+    expect(fetchCalls,).toHaveLength(0,);
+
+    await fixture.db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", "own-chat",)
+      .execute();
+
+    const unpaused = await handleOpenScadGeneration(
+      boxBody({ chatId: "own-chat", },),
+      fixture.db,
+      "owner-user",
+    );
+
+    expect(unpaused.status,).toBe(200,);
+    expect(submitCalls(),).toHaveLength(1,);
+  });
+
   it("refuses a foreign messageId without dispatch", async () => {
     const res = await handleOpenScadGeneration(
       boxBody({ messageId: "other-msg", },),

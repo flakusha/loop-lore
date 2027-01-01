@@ -25,6 +25,7 @@ import {
 import { forbiddenResponse, } from "../routes/http-utils";
 import { detectInjectionSignals, } from "../validation/prompt-injection";
 import { promptBodyError, } from "../validation/schemas/generation";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { isGenerationHeld, } from "./global-hold";
 
 const STYLE_CONTEXT_MESSAGES = 5;
@@ -81,6 +82,9 @@ export async function handlePromptImprove(
     const dbForAccess = database ?? getDatabase();
     const access = await checkChatAccess(dbForAccess, req.chatId, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
+    // Per-chat pause hold after auth so non-members keep the 403 (no pause
+    // oracle) and before any aux-model work.
+    if (await isChatPaused(dbForAccess, req.chatId,)) { return chatPausedResponse(); }
   }
 
   // Deterministic injection scan on the outbound draft — a strong signal set

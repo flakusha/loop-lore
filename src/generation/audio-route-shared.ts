@@ -15,6 +15,7 @@ import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { uid, } from "../utils";
 import { type DiscardOnCancelHandle, registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { isGenerationHeld, } from "./global-hold";
 import {
   cancelledGenerationResponse,
@@ -67,6 +68,10 @@ export async function beginAudioRoute<T extends GenerationChatLink,>(
       status: 409,
     },);
   }
+
+  // Per-chat pause hold after chat authorization (no pause oracle) and before
+  // cancel registration or provider work.
+  if (resolvedChatId && await isChatPaused(db, resolvedChatId,)) { return chatPausedResponse(); }
 
   const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
   return { req, db, userId, resolvedChatId, discard, };

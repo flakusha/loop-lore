@@ -158,6 +158,36 @@ describe("handleAmbientGeneration", () => {
     }
   });
 
+  test("409s a paused chat after auth and before quota or persist work", async () => {
+    await db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", chatId,).execute();
+
+    await insertInstanceStorageBudgets(db, {
+      asset_class: StorageBudgetScope.Audio,
+      hard_limit_bytes: 1,
+    },);
+
+    const assetsBefore = await db.selectFrom("assets",).select("id",).execute();
+    try {
+      const paused = await handleAmbientGeneration({ tags: ["rain",], chatId, }, db, ownerId,);
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+      const assetsAfter = await db.selectFrom("assets",).select("id",).execute();
+      expect(assetsAfter,).toHaveLength(assetsBefore.length,);
+
+      const foreign = await handleAmbientGeneration({ tags: ["rain",], chatId, }, db, strangerId,);
+      expect(foreign.status,).toBe(403,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+      const unpaused = await handleAmbientGeneration({ tags: [], chatId, }, db, ownerId,);
+      expect(unpaused.status,).toBe(400,);
+    } finally {
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+      await db.deleteFrom("instance_storage_budgets",)
+        .where("asset_class", "=", StorageBudgetScope.Audio,).execute();
+    }
+  });
+
   test("400s for an unknown provider id after passing validation", async () => {
     const res = await handleAmbientGeneration({ tags: ["rain",], provider: "nope", }, db, ownerId,);
     expect(res.status,).toBe(400,);

@@ -744,6 +744,53 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
     }
   });
 
+  it("returns 409 for a paused chat after auth and before provider or persist work", async () => {
+    const db = await migratedDb();
+    await seedGateUser(db, "image-foreign-user",);
+    await insertChats(db, "Paused image chat", "test-user", {
+      id: "paused-image-chat",
+      story_state: JSON.stringify({ isPaused: true, },),
+    } as never,);
+
+    try {
+      const paused = await handleImageGeneration(
+        makeBody({ chatId: "paused-image-chat", },),
+        db,
+        "test-user",
+      );
+
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+      expect(generateImagesCalls,).toHaveLength(0,);
+      expect(persistGeneratedCalls,).toHaveLength(0,);
+      expect(honkboxCalls,).toHaveLength(0,);
+
+      const foreign = await handleImageGeneration(
+        makeBody({ chatId: "paused-image-chat", },),
+        db,
+        "image-foreign-user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(generateImagesCalls,).toHaveLength(0,);
+
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", "paused-image-chat",)
+        .execute();
+
+      const unpaused = await handleImageGeneration(
+        makeBody({ chatId: "paused-image-chat", prompt: "", },),
+        db,
+        "test-user",
+      );
+
+      expect(unpaused.status,).toBe(200,);
+      expect((await unpaused.json() as { requiresConfirmation: boolean }).requiresConfirmation,).toBe(true,);
+      expect(generateImagesCalls,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   // (10) Template path: unknown template → HTTP 404
 
   it("returns HTTP 404 when the prompt template is not found", async () => {

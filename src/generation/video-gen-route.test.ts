@@ -366,6 +366,62 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     }
   });
 
+  test("409s a paused chat after auth and before quota, provider or persist work", async () => {
+    await insertChats(db, "Paused video chat", "video-route-user", {
+      id: "route-chat-paused",
+      story_state: JSON.stringify({ isPaused: true, },),
+    } as never,);
+
+    quotaRefusal = new StorageWriteRefusedError("storage quota exceeded", {
+      errorCode: ErrorCode.QuotaExceeded,
+      scope: StorageBudgetScope.Total,
+      limitBytes: 1,
+      wouldUseBytes: 2,
+    },);
+
+    const engineBefore = engineCalls;
+    const persistBefore = lastPersistOpts;
+    try {
+      const paused = await handleVideoGeneration(
+        { prompt: "a clip", chatId: "route-chat-paused", },
+        db,
+        "video-route-user",
+        "user",
+      );
+
+      expect(paused.status,).toBe(409,);
+      expect((await paused.json() as { error: string }).error,).toBe("Chat is paused - resume to generate",);
+      expect(engineCalls,).toBe(engineBefore,);
+      expect(lastPersistOpts,).toBe(persistBefore,);
+
+      const foreign = await handleVideoGeneration(
+        { prompt: "a clip", chatId: "route-chat-paused", },
+        db,
+        "video-route-stranger",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(engineCalls,).toBe(engineBefore,);
+
+      quotaRefusal = null;
+      await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", "route-chat-paused",)
+        .execute();
+
+      const unpaused = await handleVideoGeneration(
+        { prompt: "", chatId: "route-chat-paused", },
+        db,
+        "video-route-user",
+        "user",
+      );
+
+      expect(unpaused.status,).toBe(400,);
+    } finally {
+      quotaRefusal = null;
+      await db.deleteFrom("chats",).where("id", "=", "route-chat-paused",).execute();
+    }
+  });
+
   test("404 when the linked message does not exist", async () => {
     const res = await handleVideoGeneration(
       { prompt: "a clip", messageId: "no-such-message", },

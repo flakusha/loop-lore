@@ -21,6 +21,7 @@ import type { DB, } from "../db/schema";
 import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { isGenerationHeld, } from "./global-hold";
 import { parseDeferTarget, } from "./job-control";
 import { formatMinimaxPrompt, minimaxModeForWorkflow, } from "./minimax/prompt-format";
@@ -127,6 +128,10 @@ export async function handleVideoGeneration(
       status: 409,
     },);
   }
+
+  // Per-chat pause hold after chat resolution (no pause oracle) and before
+  // any provider, quota or job work.
+  if (resolvedChatId && await isChatPaused(db, resolvedChatId,)) { return chatPausedResponse(); }
 
   // Parse the defer target before any template, AUX or provider work: an
   // unacceptable schedule must not pay for a request it will reject.
