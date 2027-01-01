@@ -102,4 +102,54 @@ describe("index-flows", () => {
     expect(sent,).toEqual(["🎙",],);
     expect(host.errors,).toEqual([],);
   });
+
+  it("generateImageFlow surfaces a generation failure without a transcript line", async () => {
+    const host = makeHost({
+      generateImage: async () => ({ ok: false, error: "quota blown", }),
+    },);
+
+    let refreshed = false;
+    await generateImageFlow(host, "a cat", undefined, () => {
+      refreshed = true;
+    },);
+
+    expect(host.errors,).toEqual(["quota blown",],);
+    expect(host.messages,).toEqual([],);
+    expect(refreshed,).toBe(false,);
+  });
+
+  it("uploadFlow links the asset and reports the sidebar hint", async () => {
+    const host = makeHost();
+    const linked: string[] = [];
+    await uploadFlow(host, "/tmp/f.png", () => {}, async (assetId: string,) => {
+      linked.push(assetId,);
+      return true;
+    },);
+
+    expect(linked,).toEqual(["a1",],);
+    expect(host.messages[0]?.content,).toContain("Uploaded a1 — Enter in the F2 sidebar attaches it to this chat.",);
+    expect(host.errors,).toEqual([],);
+  });
+
+  it("uploadFlow without a link callback reports the unlinked id inline", async () => {
+    const host = makeHost();
+    await uploadFlow(host, "/tmp/f.png", () => {},);
+
+    expect(host.messages[0]?.content,).toContain("Uploaded a1 but linking to this chat failed",);
+    expect(host.errors,).toEqual([],);
+  });
+
+  it("voiceNoteFlow surfaces an upload failure and never sends", async () => {
+    const sent: string[] = [];
+    const host = makeHost({
+      uploadVoiceNote: async () => ({ ok: false, error: "too large", }),
+      handleSend: async (text: string,) => {
+        sent.push(text,);
+      },
+    },);
+
+    await voiceNoteFlow(host, "/tmp/n.wav",);
+    expect(host.errors,).toEqual(["too large",],);
+    expect(sent,).toEqual([],);
+  });
 });
