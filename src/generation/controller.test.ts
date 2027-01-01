@@ -6,7 +6,7 @@ import { createConfigSchema, } from "../config/schema-class";
 import { GenerationStatus, } from "../db/enums";
 import { activeGenerations, } from "./cancellation-manager";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
-import { isMarkdownFormat, } from "./controller";
+import { generationRoutes, } from "./controller";
 import {
   type ActiveMeCtx,
   handleCancelGeneration,
@@ -16,6 +16,7 @@ import {
   handleRegenerate,
   handleRetryGeneration,
 } from "./generation-routes";
+import { getOrCreateBuffer, removeBuffer, } from "./stream-buffer";
 
 /**
  * Tests for generation controller (input validation and non-DB paths).
@@ -40,6 +41,7 @@ import {
 // Parallel-safety: each test gets its own in-memory DB via createTestDb()
 // and unique participant/actor IDs — no shared mutable state.
 import { afterEach, describe, expect, test, } from "bun:test";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { earnStoryPoints, getStoryPointBalance, } from "../services/agency/story-points";
 
@@ -325,20 +327,64 @@ let memberId = "";
 
 let outsiderId = "";
 
-describe("isMarkdownFormat", () => {
-  test("accepts md and markdown case-insensitively", () => {
-    expect(isMarkdownFormat("md",),).toBe(true,);
-    expect(isMarkdownFormat("MD",),).toBe(true,);
-    expect(isMarkdownFormat("markdown",),).toBe(true,);
-    expect(isMarkdownFormat("Markdown",),).toBe(true,);
+describe("generation stream negotiation", () => {
+  test("negotiates Accept: text/markdown into markdown payloads with Vary: Accept", async () => {
+    const { owner, } = await makeFixtures();
+    const buf = getOrCreateBuffer(chatId,);
+    buf.append("stream-update", { html: "<p>rendered</p>", text: "**raw**", },);
+    buf.signalDone();
+    try {
+      const app = new Elysia()
+        .derive(() => ({ userId: owner, userRole: "user", }))
+        .use(generationRoutes({ database: testDb!, config: testConfig, },),);
+
+      const res = await app.handle(
+        new Request(`http://localhost/api/v1/generation/stream/${chatId}`, {
+          headers: { Accept: "text/markdown", },
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(res.headers.get("Vary",),).toBe("Accept",);
+      const body = await res.text();
+      expect(body,).toContain(": format markdown",);
+      expect(body,).toContain("data: **raw**",);
+    } finally {
+      removeBuffer(chatId,);
+    }
   });
 
-  test("rejects json, unknown and missing values", () => {
-    expect(isMarkdownFormat("json",),).toBe(false,);
-    expect(isMarkdownFormat("html",),).toBe(false,);
-    expect(isMarkdownFormat("mdx",),).toBe(false,);
-    expect(isMarkdownFormat("",),).toBe(false,);
-    expect(isMarkdownFormat(null,),).toBe(false,);
-    expect(isMarkdownFormat(undefined,),).toBe(false,);
+  test("explicit ?format= takes precedence over Accept", async () => {
+    const { owner, } = await makeFixtures();
+    const buf = getOrCreateBuffer(chatId,);
+    buf.append("stream-update", { html: "<p>rendered</p>", text: "**raw**", },);
+    buf.signalDone();
+    try {
+      const app = new Elysia()
+        .derive(() => ({ userId: owner, userRole: "user", }))
+        .use(generationRoutes({ database: testDb!, config: testConfig, },),);
+
+      const forcedJson = await app.handle(
+        new Request(`http://localhost/api/v1/generation/stream/${chatId}?format=json`, {
+          headers: { Accept: "text/markdown", },
+        },),
+      );
+
+      const jsonBody = await forcedJson.text();
+      expect(jsonBody,).not.toContain(": format markdown",);
+      expect(jsonBody,).toContain("data: <p>rendered</p>",);
+
+      const forcedMd = await app.handle(
+        new Request(`http://localhost/api/v1/generation/stream/${chatId}?format=md`, {
+          headers: { Accept: "application/json", },
+        },),
+      );
+
+      const mdBody = await forcedMd.text();
+      expect(mdBody,).toContain(": format markdown",);
+      expect(mdBody,).toContain("data: **raw**",);
+    } finally {
+      removeBuffer(chatId,);
+    }
   });
 });

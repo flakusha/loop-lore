@@ -252,6 +252,7 @@ export async function handleGenerationStream(
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
+      Vary: "Accept",
     },
   },);
 }

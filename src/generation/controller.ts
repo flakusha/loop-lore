@@ -29,6 +29,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getClientIp, } from "../routes/auth/shared";
 import { requestAuth, } from "../routes/http-utils/handler-context";
+import { wantsMarkdown, } from "../routes/http-utils/markdown-negotiation";
 import { handleAmbientGeneration, } from "./audio-gen-route";
 import { handleAudioGeneration, handleAudioVoices, } from "./audio-prompt-route";
 import { handleBlenderGeneration, } from "./blender-gen-route";
@@ -106,11 +107,10 @@ export function generationRoutes(
 
   app.get(`${prefix}/generation/stream/:chatId`, async (ctx,) => {
     const auth = requestAuth(ctx,);
-    // Self-contained negotiation: explicit `?format=md`/`?format=markdown`
-    // (case-insensitive) swaps stream-update payloads to raw markdown.
-    // FOLLOWUP(headers-fix-2026-12-31): swap to wantsMarkdown(request, format)
-    // once that helper lands.
-    const markdown = isMarkdownFormat(new URL(ctx.request.url,).searchParams.get("format",),);
+    // Explicit `?format=md`/`?format=markdown` (case-insensitive) wins;
+    // otherwise Accept negotiation selects markdown stream payloads.
+    const format = new URL(ctx.request.url,).searchParams.get("format",);
+    const markdown = wantsMarkdown(ctx.request, format,);
     return handleGenerationStream(
       ctx.params.chatId,
       ctx.request.headers,
@@ -283,13 +283,4 @@ export function generationRoutes(
   registerGenerationAdminRoutes(app, { database, config, prefix, },);
 
   return app;
-}
-
-/**
- * True when the stream `format` query asks for markdown payloads.
- * @param format
- */
-export function isMarkdownFormat(format: string | null | undefined,): boolean {
-  const value = format?.toLowerCase();
-  return value === "md" || value === "markdown";
 }

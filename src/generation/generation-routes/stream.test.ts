@@ -99,6 +99,7 @@ describe("handleGenerationStream", () => {
     expect(res.headers.get("Cache-Control",),).toBe("no-cache",);
     expect(res.headers.get("Connection",),).toBe("keep-alive",);
     expect(res.headers.get("X-Accel-Buffering",),).toBe("no",);
+    expect(res.headers.get("Vary",),).toBe("Accept",);
   });
 
   test("replays buffered events and closes when the buffer is done", async () => {
