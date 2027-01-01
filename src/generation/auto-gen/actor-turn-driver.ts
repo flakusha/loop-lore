@@ -19,7 +19,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { fetchImpersonatedActorIds, } from "../../group-chat/turn-selector";
 import { getLogger, } from "../../logger";
-import { registry, } from "../../plugins/registry";
+import type { ToolDefinition, } from "../../plugins/types";
 import { executeToolCalls, MAX_TOOL_ROUNDS, } from "../generate-route/tool-execution";
 import { gatePluginToolsByRole, } from "../generate-route/tool-gate";
 import { isGenerationHeld, } from "../global-hold";
@@ -62,7 +62,7 @@ async function checkGates(
   database: Kysely<DB>,
   input: AutonomousActorTurnInput,
 ): Promise<AutonomousActorTurnResult | null> {
-  const log = getLogger().child({ module: "actor-autonomy", chatId: input.chatId, actorId: input.actorId, },);
+  const log = getLogger().child({ module: "actor-autonomy", chatId: input.chatId, },);
 
   const chat = await database
     .selectFrom("chats",)
@@ -126,8 +126,8 @@ export async function runAutonomousActorTurn(
   return { ok: true, reason: "generated", };
 }
 
-function toToolDefs(): ToolDef[] {
-  return registry.getAllTools().map((tool,) => ({
+function toToolDefs(tools: ToolDefinition[],): ToolDef[] {
+  return tools.map((tool,) => ({
     type: "function" as const,
     function: {
       name: tool.name,
@@ -145,7 +145,7 @@ export async function runAutonomousActorToolLoop(
   const blocked = await checkGates(database, input,);
   if (blocked) { return blocked; }
 
-  const log = getLogger().child({ module: "actor-autonomy", chatId: input.chatId, actorId: input.actorId, },);
+  const log = getLogger().child({ module: "actor-autonomy", chatId: input.chatId, },);
   const d = createDefaultDeps();
   const resolved = await d.resolveProvider({
     provider: undefined,
@@ -165,7 +165,7 @@ export async function runAutonomousActorToolLoop(
 
   if (!actor) { return { ok: false, reason: "actor_not_participant", }; }
 
-  const gatedTools = gatePluginToolsByRole(toToolDefs(), (actor.agent_role ?? "primary") as never,);
+  const gatedTools = gatePluginToolsByRole(actor.agent_role ?? null,);
   if (gatedTools.length === 0) {
     return { ok: true, reason: "no_tool_calls", toolRounds: 0, toolCalls: 0, };
   }
@@ -189,7 +189,7 @@ export async function runAutonomousActorToolLoop(
     const result = await resolved.provider.complete({
       model: resolved.resolvedModel,
       messages,
-      tools: gatedTools,
+      tools: toToolDefs(gatedTools,),
       apiKey: resolved.resolvedApiKey,
       params: { temperature: 0.2, maxTokens: 500, },
     },);
@@ -216,7 +216,7 @@ export async function runAutonomousActorToolLoop(
         db: database,
         actorId: input.actorId,
         chatId: input.chatId,
-        allowedToolNames: gatedTools.map((t,) => t.function.name),
+        allowedToolNames: gatedTools.map((t,) => t.name),
       },
     );
 

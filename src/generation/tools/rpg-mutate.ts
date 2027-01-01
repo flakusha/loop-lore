@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+// Cohesive mutating RPG tools (currency transfer + trade-offer lifecycle) sharing actor/world gating helpers.
 
 /**
  * Mutating RPG mechanic tools for autonomous LLM actors.
@@ -13,6 +15,7 @@
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { OfferService, } from "../../services/trade/lifecycle";
+import type { TradeLine, } from "../../services/trade/types";
 import { jsonStringifyOr, uid, } from "../../utils";
 import { resolveWorldId, } from "./create-wizard-utils";
 
@@ -179,14 +182,14 @@ export const rpgTransferCurrencyTool: ToolDefinition = {
   },
 };
 
-function parseBuyerItems(value: unknown,): { itemId: string; quantity: number }[] {
+function parseBuyerItems(value: unknown,): TradeLine[] {
   if (!Array.isArray(value,)) { return []; }
-  const items: { itemId: string; quantity: number }[] = [];
+  const items: TradeLine[] = [];
   for (const entry of value) {
     if (!entry || typeof entry !== "object") { continue; }
     const itemId = "itemId" in entry ? asTrimmedString(entry.itemId,) : null;
     const quantity = "quantity" in entry ? asPositiveInt(entry.quantity,) : null;
-    if (itemId && quantity) { items.push({ itemId, quantity, },); }
+    if (itemId && quantity) { items.push({ worldItemId: itemId, quantity, },); }
   }
 
   return items;

@@ -56,7 +56,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-464 of 1258 operations have no `summary`/`description` in the spec; those rows render as `—`.
+466 of 1260 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -615,6 +615,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/story/configure | — |
 | POST | /api/v1/chats/{id}/story/narration | — |
 | POST | /api/v1/chats/{id}/story/pause | — |
+| POST | /api/v1/chats/{id}/story/plot/accept | — |
+| POST | /api/v1/chats/{id}/story/plot/propose | — |
 | POST | /api/v1/chats/{id}/story/resume | — |
 | GET | /api/v1/chats/{id}/story/state | — |
 | POST | /api/v1/chats/{id}/story/step | — |

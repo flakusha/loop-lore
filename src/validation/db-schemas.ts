@@ -1355,6 +1355,9 @@ export const WorldsSchema = t.Object({
   prompt_budget_ratio: t.Optional(t.Number(),),
   system_prompt: t.Optional(t.String(),),
   item_generation_approval: t.Optional(ItemGenerationApprovalSchema,),
+  rpg_economy: t.Optional(t.Number(),),
+  rpg_trading: t.Optional(t.Number(),),
+  rpg_theft: t.Optional(t.Number(),),
 },);
 
 // ── playthroughs ────────────────────────────────────────────

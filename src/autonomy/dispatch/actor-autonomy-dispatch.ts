@@ -23,7 +23,13 @@ export function buildActorAutonomyDispatch(config: Config, maxActors = 1,): Auto
         .selectFrom("chat_participants as cp",)
         .innerJoin("actors as a", "a.id", "cp.actor_id",)
         .innerJoin("chats as c", "c.id", "cp.chat_id",)
-        .select(["cp.chat_id as chatId", "cp.actor_id as actorId", "c.user_id as userId",],)
+        .select((
+          eb,
+        ) => [
+          eb.ref("cp.chat_id",).as("chatId",),
+          eb.ref("cp.actor_id",).as("actorId",),
+          eb.ref("c.created_by",).as("userId",),
+        ])
         .where("c.world_id", "=", ctx.worldId,)
         .where("a.agent_type", "=", "ai",)
         .orderBy("cp.joined_at", "asc",)

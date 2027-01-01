@@ -1199,9 +1199,6 @@ export async function insertWorlds(
     rpg_combat?: number;
     rpg_xp?: number;
     rpg_loot?: number;
-    rpg_economy?: number;
-    rpg_trading?: number;
-    rpg_theft?: number;
     rpg_quests?: number;
     rules?: string;
     autonomy_config?: string;
@@ -1213,6 +1210,9 @@ export async function insertWorlds(
     prompt_budget_ratio?: number;
     system_prompt?: string | null;
     item_generation_approval?: ItemGenerationApproval;
+    rpg_economy?: number;
+    rpg_trading?: number;
+    rpg_theft?: number;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
