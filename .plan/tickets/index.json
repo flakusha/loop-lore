@@ -3162,7 +3162,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-comfyui-model-folder-comments-and-mocks-must-match-stock-server-shape.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "13d3d27"
   },
   "BUG-COMMAND-DISPATCH-ASYNC-HANDLER-UNCAUGHT": {
@@ -3981,7 +3981,7 @@
       "docs"
     ],
     "source": ".plan/tickets/BUG-docs-readme-and-spec-path-drift-1216.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-DOCS-SITE-BUILD-EMITS-DANGLING-VP-ICONS-CSS-LINK-FAILING-EVE": {
     "epic": "",
@@ -5403,11 +5403,11 @@
     "title": "Game state stays stale after location change",
     "label": "bug",
     "priority": "medium",
-    "epic": "epic-worlds-extension.md",
+    "epic": "",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-game-state-stays-stale-after-location-change.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-GATES-CSV-EQUALS-FORM-IS-SILENTLY-IGNORED-ONLY-THE-SPACE-SEP": {
     "hash": "fcbfd8f",
@@ -6304,11 +6304,11 @@
     "title": "Hi-DPI resize breaks canvas hit-testing",
     "label": "bug",
     "priority": "medium",
-    "epic": "epic-game-frontend-scenes.md",
+    "epic": "",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-hi-dpi-resize-breaks-canvas-hit-testing.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-HONKBOX-TTS-VOICE-ENGINE-FAMILY": {
     "hash": "pending",
@@ -7272,11 +7272,11 @@
     "title": "Loot POST re-mints without idempotency key",
     "label": "bug",
     "priority": "medium",
-    "epic": "epic-battle-action-systems.md",
+    "epic": "",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-loot-post-re-mints-without-idempotency-key.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-LORA-DISCOVER-MANAGE-ROUTES-LACK-ADMIN-GUARD": {
     "hash": "9310882",
@@ -8686,11 +8686,11 @@
     "title": "Overlapping map zones resolve by first match",
     "label": "bug",
     "priority": "medium",
-    "epic": "epic-worlds-extension.md",
+    "epic": "",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-overlapping-map-zones-resolve-by-first-match.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-OWNERSHIP-TRANSFER-BUTTON-IS-SHOWN-TO-EVERY-NON-OWNER-WHO-TH": {
     "hash": "ca3a02b",
@@ -11967,7 +11967,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-w07-w08-residuals-manifest-defaults-labels-delete-license.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "4a5ba7b"
   },
   "BUG-WEB-UI-NEVER-SETS-DB-IDEMPOTENCYKEY": {
