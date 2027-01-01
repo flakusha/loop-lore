@@ -5,18 +5,21 @@
  * Read-only RPG mechanic tools for autonomous LLM actors:
  * - rpg_inventory_list: list an actor's carried items
  * - rpg_trade_balance: list an actor's currency balances
+ * - rpg_trade_offers: list trade offers involving an actor
  *
- * Both require generation ToolExecutionContext (chat/actor/db), resolve the
- * chat's world, enforce chat participation, and fail closed when RPG/economy is
- * disabled.
+ * All require generation ToolExecutionContext (chat/actor/db), resolve the
+ * chat's world, enforce chat participation, and fail closed when RPG/mechanic
+ * is disabled.
  */
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
+import { listOffers, } from "../../services/trade/counter";
 import { jsonStringifyOr, } from "../../utils";
 import { resolveWorldId, } from "./create-wizard-utils";
 
 export const RPG_INVENTORY_LIST = "rpg_inventory_list";
 export const RPG_TRADE_BALANCE = "rpg_trade_balance";
+export const RPG_TRADE_OFFERS = "rpg_trade_offers";
 
 type ResolvedActor = { ok: true; actorId: string } | { ok: false; result: ToolResult };
 
@@ -51,19 +54,21 @@ async function resolveTargetActor(
   return { ok: true, actorId, };
 }
 
-async function resolveEconomyWorld(
+async function resolveMechanicWorld(
   ctx: ToolExecutionContext,
+  mechanic: RpgMechanic,
+  reason: string,
 ): Promise<{ ok: true; worldId: string } | { ok: false; result: ToolResult }> {
   const world = await resolveWorldId(ctx.db, { chatId: ctx.chatId, actorId: ctx.actorId, },);
   if (!world.ok) {
     return { ok: false, result: err({ error: world.message, },), };
   }
 
-  const gate = await checkMechanicEnabled(ctx.db, world.worldId, RpgMechanic.Economy,);
+  const gate = await checkMechanicEnabled(ctx.db, world.worldId, mechanic,);
   if (!gate.allowed) {
     return {
       ok: false,
-      result: err({ error: gate.reason ?? "RPG economy is disabled for this world", reason: "rpg_economy_disabled", },),
+      result: err({ error: gate.reason ?? `RPG ${mechanic} is disabled for this world`, reason, },),
     };
   }
 
@@ -91,7 +96,7 @@ export const rpgInventoryListTool: ToolDefinition = {
   },
   handler: async (params, ctx,): Promise<ToolResult> => {
     if (!ctx) { return err({ error: "rpg_inventory_list requires generation context", },); }
-    const world = await resolveEconomyWorld(ctx,);
+    const world = await resolveMechanicWorld(ctx, RpgMechanic.Economy, "rpg_economy_disabled",);
     if (!world.ok) { return world.result; }
     const target = await resolveTargetActor(ctx, params,);
     if (!target.ok) { return target.result; }
@@ -135,7 +140,7 @@ export const rpgTradeBalanceTool: ToolDefinition = {
   },
   handler: async (params, ctx,): Promise<ToolResult> => {
     if (!ctx) { return err({ error: "rpg_trade_balance requires generation context", },); }
-    const world = await resolveEconomyWorld(ctx,);
+    const world = await resolveMechanicWorld(ctx, RpgMechanic.Economy, "rpg_economy_disabled",);
     if (!world.ok) { return world.result; }
     const target = await resolveTargetActor(ctx, params,);
     if (!target.ok) { return target.result; }
@@ -154,6 +159,37 @@ export const rpgTradeBalanceTool: ToolDefinition = {
         actorId: target.actorId,
         worldId: world.worldId,
         balances: rows,
+      },),
+    };
+  },
+};
+
+export const rpgTradeOffersTool: ToolDefinition = {
+  name: RPG_TRADE_OFFERS,
+  description:
+    "List RPG trade offers involving an actor in the current chat world. Read-only. Fails when RPG trading is disabled.",
+  parameters: {
+    type: "object",
+    properties: {
+      actor: { type: "string", description: "Actor id to inspect. Defaults to the acting actor.", },
+    },
+    additionalProperties: false,
+  },
+  handler: async (params, ctx,): Promise<ToolResult> => {
+    if (!ctx) { return err({ error: "rpg_trade_offers requires generation context", },); }
+    const world = await resolveMechanicWorld(ctx, RpgMechanic.Trading, "rpg_trading_disabled",);
+    if (!world.ok) { return world.result; }
+    const target = await resolveTargetActor(ctx, params,);
+    if (!target.ok) { return target.result; }
+
+    const offers = await listOffers(ctx.db, world.worldId, target.actorId,);
+
+    return {
+      content: jsonStringifyOr({
+        ok: true,
+        actorId: target.actorId,
+        worldId: world.worldId,
+        offers,
       },),
     };
   },

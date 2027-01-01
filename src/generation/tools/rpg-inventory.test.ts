@@ -15,7 +15,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
-import { rpgInventoryListTool, rpgTradeBalanceTool, } from "./rpg-inventory";
+import { rpgInventoryListTool, rpgTradeBalanceTool, rpgTradeOffersTool, } from "./rpg-inventory";
 
 describe("rpg LLM read tools", () => {
   let db: Kysely<DB>;
@@ -38,6 +38,7 @@ describe("rpg LLM read tools", () => {
       id: "world-noecon",
       rpg_enabled: 1,
       rpg_economy: 0,
+      rpg_trading: 0,
     } as never,);
 
     await insertActors(db, "Player", { id: actorId, user_id: userId, } as never,);
@@ -70,29 +71,35 @@ describe("rpg LLM read tools", () => {
   test("rpg_inventory_list returns actor items when economy enabled", async () => {
     const swordId = await insertItems(db, "world-econ", "Sword", "weapon", {},);
     const potionId = await insertItems(db, "world-econ", "Potion", "consumable", {},);
-    await db.insertInto("actor_items",).values(
-      {
-        id: "ai-1",
-        actor_id: npcId,
-        item_id: swordId,
-        name: "Sword",
-        item_type: "weapon",
-        quantity: 1,
-        equipped: 0,
-      } as never,
-    ).execute();
+    await db
+      .insertInto("actor_items",)
+      .values(
+        {
+          id: "ai-1",
+          actor_id: npcId,
+          item_id: swordId,
+          name: "Sword",
+          item_type: "weapon",
+          quantity: 1,
+          equipped: 0,
+        } as never,
+      )
+      .execute();
 
-    await db.insertInto("actor_items",).values(
-      {
-        id: "ai-2",
-        actor_id: npcId,
-        item_id: potionId,
-        name: "Potion",
-        item_type: "consumable",
-        quantity: 2,
-        equipped: 1,
-      } as never,
-    ).execute();
+    await db
+      .insertInto("actor_items",)
+      .values(
+        {
+          id: "ai-2",
+          actor_id: npcId,
+          item_id: potionId,
+          name: "Potion",
+          item_type: "consumable",
+          quantity: 2,
+          equipped: 1,
+        } as never,
+      )
+      .execute();
 
     const result = await rpgInventoryListTool.handler(
       { actor: npcId, },
@@ -156,5 +163,26 @@ describe("rpg LLM read tools", () => {
 
     expect(result.isError,).toBe(true,);
     expect(JSON.parse(result.content,).error,).toContain("not a participant",);
+  });
+
+  test("rpg_trade_offers lists offers when trading enabled and denies when disabled", async () => {
+    const ok = await rpgTradeOffersTool.handler(
+      { actor: npcId, },
+      { db, actorId, chatId: "chat-econ", } as never,
+    );
+
+    expect(ok.isError,).not.toBe(true,);
+    const body = JSON.parse(ok.content,);
+    expect(body.ok,).toBe(true,);
+    expect(body.actorId,).toBe(npcId,);
+    expect(Array.isArray(body.offers,),).toBe(true,);
+
+    const denied = await rpgTradeOffersTool.handler(
+      { actor: actorId, },
+      { db, actorId, chatId: "chat-noecon", } as never,
+    );
+
+    expect(denied.isError,).toBe(true,);
+    expect(JSON.parse(denied.content,).reason,).toBe("rpg_trading_disabled",);
   });
 });
