@@ -57,6 +57,13 @@ function withOwnerLanes(
   };
 }
 
+/** Drop every alias pointing at `key` (its probe-cache entry is gone or being replaced). */
+function deleteProbeAliases(key: string,): void {
+  for (const [alias, mapped,] of probeCacheAliases) {
+    if (mapped === key) { probeCacheAliases.delete(alias,); }
+  }
+}
+
 /** Cached live summary for `repoRoot` within the TTL, lanes re-applied. */
 export function cachedProbe(
   repoRoot: string,
@@ -68,6 +75,7 @@ export function cachedProbe(
   if (entry === undefined) { return null; }
   if (entry.expiresAt <= Date.now()) {
     probeCache.delete(key,);
+    deleteProbeAliases(key,);
     return null;
   }
 
@@ -81,12 +89,11 @@ export function rememberProbe(summary: ProjectSummary, repoRoot: string,): void 
     const oldest = probeCache.keys().next().value;
     if (oldest !== undefined) {
       probeCache.delete(oldest,);
-      for (const [alias, key,] of probeCacheAliases) {
-        if (key === oldest) { probeCacheAliases.delete(alias,); }
-      }
+      deleteProbeAliases(oldest,);
     }
   }
 
+  deleteProbeAliases(commonDir,);
   probeCache.set(commonDir, { summary, expiresAt: Date.now() + PROBE_CACHE_TTL_MS, },);
   const aliases = [
     resolve(repoRoot,),

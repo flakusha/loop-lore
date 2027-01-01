@@ -9,7 +9,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import { AssetType, } from "../db/enums";
+import { AssetType, AssetVisibility, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertAssetReviews, insertAssets, insertUsers, } from "../test-utils/insert-helpers";
@@ -137,7 +137,11 @@ describe("asset review write routes", () => {
 
   async function freshAsset(): Promise<string> {
     const id = uid();
-    await insertAssets(db, reviewerId, `${id}.png`, "image/png", AssetType.Image, 10, `/${id}.png`, { id, },);
+    await insertAssets(db, reviewerId, `${id}.png`, "image/png", AssetType.Image, 10, `/${id}.png`, {
+      id,
+      visibility: AssetVisibility.Private,
+    },);
+
     return id;
   }
 
@@ -155,6 +159,29 @@ describe("asset review write routes", () => {
     expect(body.asset_id,).toBe(id,);
     expect(body.state,).toBe("flagged",);
     expect(body.reason,).toBe("spam",);
+  });
+
+  test("unrelated user cannot flag another user\u0027s private asset", async () => {
+    const id = await freshAsset();
+    // freshAsset is owned by reviewerId with default (private) visibility.
+    const res = await post(appAs(uid(), "user",), `/api/assets/${id}/review/flag`, { reason: "spam", },);
+    expect(res.status,).toBe(404,);
+  });
+
+  test("owner (non-admin) can flag their own private asset", async () => {
+    const ownerId = uid();
+    await insertUsers(db, `review-flag-owner-${ownerId}`, "Flag Owner", { id: ownerId, },);
+    const id = uid();
+    await insertAssets(db, ownerId, `${id}.png`, "image/png", AssetType.Image, 10, `/${id}.png`, {
+      id,
+      visibility: AssetVisibility.Private,
+    },);
+
+    const res = await post(appAs(ownerId, "user",), `/api/assets/${id}/review/flag`, { reason: "spam", },);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { asset_id: string; state: string };
+    expect(body.asset_id,).toBe(id,);
+    expect(body.state,).toBe("flagged",);
   });
 
   test("non-admin approve is refused", async () => {

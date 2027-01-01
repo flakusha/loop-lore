@@ -3,6 +3,7 @@
 
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { resolveAsset, } from "../assets/serve-handlers";
 import {
   decideAsset,
   flagAsset,
@@ -57,10 +58,13 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
     .post(`${prefix}/assets/:id/review/flag`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
+      const { userRole, } = requestAuth(ctx,);
+      const resolved = await resolveAsset(database, ctx.params.id, userId, userRole,);
+      if (resolved instanceof Response) { return resolved; }
       const body = ctx.body as { reason?: string };
       const rec = await flagAsset({ database, assetId: ctx.params.id, actorId: userId, reason: body?.reason, },);
       return jsonResponse(rec,);
-    }, { response: { 401: ErrorResponse, }, },)
+    }, { response: { 401: ErrorResponse, 404: ErrorResponse, }, },)
     .post(`${prefix}/assets/:id/review/approve`, async (ctx,) => {
       const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }

@@ -84,9 +84,9 @@ export const BACKENDS: BackendEntry[] = [
     installRoot: "~/.local/bin",
     defaultPort: 8081,
     healthPath: "/health",
-    installHint: "legacy; router-first replacement pending",
+    installHint: "install llama-swap",
     provisionMode: "self",
-    legacy: true,
+    legacy: false,
   },
   {
     id: "honkbox",
