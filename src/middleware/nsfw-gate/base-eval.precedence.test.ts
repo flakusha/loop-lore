@@ -16,6 +16,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { initAgeGate, } from "../../age-gate/controller";
 import { AgeGateMode, } from "../../db/enums";
+import { calculateAge, } from "../../utils/date";
 import { evaluateNsfwBase, type GateInputs, } from "./base-eval";
 
 /** Adult fixture: birth date ~1990, accepted. */
@@ -25,9 +26,16 @@ const adult: GateInputs = {
   accessStatus: null,
 };
 
-/** Minor fixture: accepted the gate but born 2015. */
+/** 11 years ago today, UTC — keeps the minor fixture date-robust forever. */
+function minorBirthDate(): string {
+  const now = new Date();
+  now.setUTCFullYear(now.getUTCFullYear() - 11,);
+  return now.toISOString().slice(0, 10,);
+}
+
+/** Minor fixture: accepted the gate, under 18. */
 const acceptedMinor: GateInputs = {
-  birthDate: "2015-01-01",
+  birthDate: minorBirthDate(),
   ageGateAcceptedAt: "2026-01-01T00:00:00Z",
   accessStatus: null,
 };
@@ -41,7 +49,7 @@ const neverAccepted: GateInputs = {
 
 /** Minor who ALSO never accepted — fails the age stage twice over. */
 const minorNeverAccepted: GateInputs = {
-  birthDate: "2015-01-01",
+  birthDate: minorBirthDate(),
   ageGateAcceptedAt: null,
   accessStatus: null,
 };
@@ -95,15 +103,16 @@ describe("evaluateNsfwBase stage precedence", () => {
 
   test("accepted minor reports the underage:<age> diagnostic with the real age", () => {
     const result = evaluateNsfwBase({ allowNsfw: true, }, acceptedMinor,);
+    const age = calculateAge(acceptedMinor.birthDate!,);
     expect(result.allowed,).toBe(false,);
-    expect(result.reason,).toBe("underage:11",);
+    expect(result.reason,).toBe(`underage:${age}`,);
   });
 
   test("ignoreModeration skips the moderation stage but not the age stage", () => {
     const bannedMinor: GateInputs = { ...acceptedMinor, accessStatus: "banned", };
     expect(
       evaluateNsfwBase({ allowNsfw: true, }, bannedMinor, { ignoreModeration: true, },),
-    ).toEqual({ allowed: false, reason: "underage:11", },);
+    ).toEqual({ allowed: false, reason: `underage:${calculateAge(acceptedMinor.birthDate!,)}`, },);
 
     const bannedAdult: GateInputs = { ...adult, accessStatus: "banned", };
     expect(

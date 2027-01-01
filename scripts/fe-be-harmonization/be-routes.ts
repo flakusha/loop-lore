@@ -16,7 +16,7 @@ export { expandEntityFactories, };
 
 const BE_SCAN_DIRS = ["src/routes", "src", "plugins", "packages/assets", "packages/plugins",];
 const BE_EXTRA_FILES = new Set(["src/elysia-app.ts", "src/server/handler.ts",],);
-const BE_FILE_RE = /(route|controller)\.ts$/i;
+const BE_FILE_RE = /(routes?|controller)(?:[-_][\w-]+)?\.ts$/i;
 function isBeFile(p: string,): boolean {
   if (p.includes("/routes/",)) { return true; }
   const rel = path.relative(ROOT, p,);

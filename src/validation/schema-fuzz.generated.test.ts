@@ -43,6 +43,7 @@ import * as routes_gmNotes_schemas from "@/routes/gm-notes/schemas";
 import * as routes_harness_querySchema from "@/routes/harness/query-schema";
 import * as routes_ivss_authoring_schemas from "@/routes/ivss/authoring.schemas";
 import * as routes_messages_readHandlers from "@/routes/messages/read-handlers";
+import * as routes_messages_readHandlersVariants from "@/routes/messages/read-handlers-variants";
 import * as routes_nsfwModeration_appeals from "@/routes/nsfw-moderation/appeals";
 import * as routes_nsfwModeration_shared from "@/routes/nsfw-moderation/shared";
 import * as routes_omniSearch_types from "@/routes/omni-search/types";
@@ -2434,11 +2435,19 @@ describe("MessageVariantItemSchema", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageVariantItemSchema,));
 });
 
-describe("MessageVariantPatchBody", () => {
+describe("MessageVariantPatchBody [routes/messages/read-handlers]", () => {
   test("accepts generated values", async () => checkAllValid(routes_messages_readHandlers.MessageVariantPatchBody,));
 
   test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_messages_readHandlers.MessageVariantPatchBody,));
+});
+
+describe("MessageVariantPatchBody [routes/messages/read-handlers-variants]", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(routes_messages_readHandlersVariants.MessageVariantPatchBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_messages_readHandlersVariants.MessageVariantPatchBody,));
 });
 
 describe("MessageVariantQuery", () => {
@@ -3865,4 +3874,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 600 schemas discovered across 736 module(s).
+// 601 schemas discovered across 741 module(s).

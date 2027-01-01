@@ -4410,6 +4410,7 @@ export const AccountTokensSchema = t.Object({
   created_at: t.Number(),
   consumed_at: t.Optional(t.Number(),),
   channel: t.Optional(t.String(),),
+  target: t.Optional(t.String(),),
 },);
 
 // ── user_worktree_grants ────────────────────────────────────────────

@@ -1178,6 +1178,7 @@ function emitWorktreeFormat(
   process.stdout.write(`${format(result.data,)}\n`,);
   process.exitCode = 0;
 }
+
 function formatHuman(data: unknown,): string {
   if (typeof data === "string") { return data; }
   if (data !== null && typeof data === "object" && !Array.isArray(data,)) {
@@ -1625,6 +1626,7 @@ function runHarnessScratch(scratch: HarnessScratchSub, json: boolean,): void {
       );
   }
 }
+
 /** Harness reads plus explicitly confirmed mutations. */
 async function runHarness(
   sub: HarnessSub,
@@ -2363,6 +2365,7 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
     const words = commandWords(filtered,);
     const readOnly = words[0] === "state" ||
       (words[0] === "harness" && (words[1] === "doctor" || words[1] === "scratch"));
+
     const config = loadConfig(undefined, readOnly ? { skipFirstBootPromotion: true, } : {},);
     setEffectiveServerBind(config.server,);
     configureSymbols(config.tui.symbols,);

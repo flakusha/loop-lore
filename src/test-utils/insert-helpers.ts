@@ -7131,7 +7131,7 @@ export async function insertAccountTokens(
   token_hash: string,
   expires_at: number,
   created_at: number,
-  opts?: { id?: string; consumed_at?: number | null; channel?: string },
+  opts?: { id?: string; consumed_at?: number | null; channel?: string; target?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
   const id = providedId ?? crypto.randomUUID();

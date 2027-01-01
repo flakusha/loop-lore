@@ -2268,6 +2268,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
       }
     },
   );
+
   test(
     "harness transcripts search and export reach their routes and write bounded output",
     { timeout: 30_000, },
@@ -2655,6 +2656,7 @@ describe("bin/lolo.ts admin/harness dispatch", () => {
     },
   );
 });
+
 test(
   "harness scratch claim/list/release/prune stays local and requires --yes",
   { timeout: 30_000, },

@@ -134,11 +134,13 @@ export const ROUTE_SOURCE_FILES = [
   "src/agent/api/router.ts",
   "src/agent/api/tasks.ts",
   "src/agent/api/tickets.ts",
+  "src/agent/api/worktree-status-routes.ts",
   "src/agent/api/worktree.ts",
   // The served app assembly: it mounts the same route modules, so a change
   // there can change the surface too.
   "src/elysia-app.ts",
   "src/generation/controller.ts",
+  "src/generation/controller-admin.ts",
   "src/generation/lora/routes/discover.ts",
   "src/generation/lora/routes/management.ts",
   "src/generation/lora/routes/validate.ts",

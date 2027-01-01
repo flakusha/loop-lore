@@ -230,6 +230,7 @@
     // Standalone bench entrypoints (run directly, never imported) --
     // same class as the standalone gate CLIs listed further down.
     "tests/benchmarks/blake3.bench.ts",
+    "tests/benchmarks/cosine.bench.ts",
     "tests/benchmarks/zstd.bench.ts",
     "tests/benchmarks/smoke-chat-memory.bench.ts",
     "tests/benchmarks/smoke-i18n-lookup.bench.ts",
