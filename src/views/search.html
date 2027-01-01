@@ -121,7 +121,7 @@
         <details class="omni-help" data-testid="omni-search-help">
           <summary>{{{t("search.help.summary")}}}</summary>
           <p class="omni-help-label">{{{t("search.help.fieldsLabel")}}}</p>
-          <ul class="omni-help-list">
+          <ul class="omni-help-list" aria-busy="true">
             <template x-for="field in helpFields" :key="field.name">
               <li>
                 <code x-text="field.name + ':'"></code> <span x-text="field.detail"></span>
@@ -129,7 +129,7 @@
             </template>
           </ul>
           <p class="omni-help-label">{{{t("search.help.examplesLabel")}}}</p>
-          <ul class="omni-help-list">
+          <ul class="omni-help-list" aria-busy="true">
             <template x-for="example in helpExamples" :key="example">
               <li><code x-text="example"></code></li>
             </template>
@@ -141,6 +141,7 @@
           id="omni-search-suggest-listbox"
           class="omni-suggest"
           role="listbox"
+          aria-busy="true"
           x-show="suggestOpen"
           x-bind:aria-label="$t('search.suggestions')"
           data-testid="omni-search-suggest"
@@ -191,7 +192,7 @@
                 x-bind:data-testid="'omni-notice-group-' + (group.surface || 'general')"
               >
                 <span class="omni-notice-surface" x-text="group.label"></span>
-                <ul class="omni-notice-list">
+                <ul class="omni-notice-list" aria-busy="true">
                   <template x-for="(line, index) in group.notices" :key="index">
                     <li x-text="line"></li>
                   </template>

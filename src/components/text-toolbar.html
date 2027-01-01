@@ -179,13 +179,13 @@
           data-testid="text-toolbar-review-no-issues"
         >
         </p>
-        <ul>
+        <ul aria-busy="true">
           <template x-for="issue in reviewProfile.issues" :key="issue">
             <li x-text="issue"></li>
           </template>
         </ul>
         <h4 x-text="t('textTools.suggestions')"></h4>
-        <ul>
+        <ul aria-busy="true">
           <template x-for="suggestion in reviewProfile.suggestions" :key="suggestion">
             <li x-text="suggestion"></li>
           </template>

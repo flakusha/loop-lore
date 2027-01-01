@@ -224,7 +224,7 @@
       x-text="t('chat.pin.tosNotice')"
     >Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or
       harnesses.</span></small>
-  <ul style="margin: 0; padding-left: var(--space-4)" data-testid="settings-chat-pin-tos-uses">
+  <ul style="margin: 0; padding-left: var(--space-4)" aria-busy="true" data-testid="settings-chat-pin-tos-uses">
     <template x-for="row in chatPinTosUses()" :key="row.use">
       <li>
         <span x-text="row.use"></span>: <span

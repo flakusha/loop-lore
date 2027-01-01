@@ -40,7 +40,6 @@ import type {
   ImageGenResult,
   MessageAttachment,
   UploadResult,
-  uploadVoiceNote as uploadVoiceNoteDispatch,
 } from "./api";
 import { loadArgCandidates, } from "./arg-candidates";
 import { listAssetsFlow, tryHandleAssetDeleteCommand, } from "./assets-commands";
