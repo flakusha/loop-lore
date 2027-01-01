@@ -21,3 +21,13 @@ GM-only quests currently impossible: every existing quest is user-visible. The w
 - GM UI: separate "GM/secret quest log" (`epic-gm-shadow-notes` linker).
 - Timeline backfill: when a trigger fires, GM quest log records it; optionally emits a `whitenote` per `epic-gm-shadow-notes`.
 - Tests: GM-only quest hidden from player UI; trigger fires on event; reveal-on-trigger updates visibility.
+
+## Verification
+
+Verified 2027-01-01 against current source:
+
+- `quests` has no `visibility` column: `src/db/schema-story.ts:314-336` (`Quests` interface lists name/type/category/status/priority/giver/assignee but no visibility); `quest_triggers` does not exist in the consolidated golden schema or migrations.
+- Quest list returns all non-abandoned quests with no visibility filter: `src/routes/quests/handlers.ts:120-129` (`selectFrom(quests)` filtered only by world/status).
+- No separate GM/secret quest log UI in `src/components/chat/gm-panel.html` / `src/views/quests.html`.
+- Reusable primitives that exist: `shadow_notes.visibility` (`hidden` = gm_only) + `trigger_condition` text (`src/db/migrations/012_content_blog.ts:14-28`), `world_timeline_events` table. `trigger_condition` is stored/metadata-only (no trigger evaluation engine in `src/`).
+- Premise valid; status left Not Started.

@@ -21,3 +21,11 @@ Define and enforce the role-access matrix for the GM assistant story-notes panel
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Verification
+
+Verified 2027-01-01 against current source:
+
+- Frontend gap confirmed: `src/components/chat/gm-panel.html` renders the tab strip purely from `$store.ui.gmAssistantTab` with no role condition, and `src/frontend/alpine/gm-panel.ts` loads `/api/v1/chats/:id/shadow-notes` and `/whitenotes` without role checks. `src/views/chat.html:268` mounts the panel unconditionally.
+- Server side is already gated: all GM-notes CRUD/reveal routes call `checkChatSettingsAccess` (`src/chat/service/access.ts:201` — `admin.chat`, chat creator, `role_in_chat = owner`, `role_in_chat = gm`), via `src/routes/gm-notes/shared.ts`, `whitenotes.ts`, and `shadow.ts` reveal (`shadow.ts:108`).
+- Remaining scope is therefore the frontend panel/tab role-access matrix plus documenting it; status left Not Started.

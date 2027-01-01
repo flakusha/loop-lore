@@ -3789,6 +3789,7 @@
     "configSaved": "Story configuration saved",
     "configSaveFailed": "Story configuration save failed",
 // hint: Logic changed on both sides. Requires understanding intent of each change.
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     "offeredQuests": "Offered Quests",
     "acceptQuest": "Accept",
     "questGiver": "Giver",

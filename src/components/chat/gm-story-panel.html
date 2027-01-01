@@ -38,9 +38,9 @@
   <!-- Active quests → moved to the unified panel's Quests tab (gm-quests-panel) -->
 
   <!-- World state -->
-  <div class="gm-section">
+  <div class="gm-section" data-testid="gm-location-state">
     <h4 class="gm-section-title">{{{t("story.worldState")}}}</h4>
-    <div class="gm-world-state">
+    <div class="gm-world-state" x-show="!locationEditing">
       <div class="gm-world-chip" x-show="worldState.timeOfDay">
         <span class="gm-chip-label">{{{t("story.time")}}}</span>
         <span x-text="worldState.timeOfDay"></span>
@@ -53,6 +53,10 @@
         <span class="gm-chip-label">{{{t("story.atmosphere")}}}</span>
         <span x-text="worldState.atmosphere"></span>
       </div>
+      <div class="gm-world-chip" x-show="worldState.description">
+        <span class="gm-chip-label">{{{t("story.description")}}}</span>
+        <span x-text="worldState.description"></span>
+      </div>
       <div class="gm-world-npcs" x-show="worldState.npcs.length > 0">
         <span class="gm-chip-label">{{{t("story.npcsPresent")}}}</span>
         <template x-for="npc in worldState.npcs" :key="npc.actorId">
@@ -60,6 +64,76 @@
         </template>
       </div>
     </div>
+    <button
+      class="btn btn-ghost btn-sm"
+      x-show="!locationEditing && canManageWorld()"
+      @click="startLocationEdit()"
+      data-testid="gm-location-state-edit"
+    >
+      {{{t("story.editLocationState")}}}
+    </button>
+    <p class="gm-section-hint" x-show="!locationEditing && !canManageWorld()">{{{t("story.ownerGmOnly")}}}</p>
+    <form
+      class="gm-location-edit"
+      x-show="locationEditing"
+      @submit.prevent="saveLocationState()"
+      data-testid="gm-location-state-form"
+    >
+      <div class="gm-form-group">
+        <label class="form-label" for="gm-location-time">{{{t("story.time")}}}</label>
+        <input
+          id="gm-location-time"
+          class="form-input"
+          x-model="locationDraft.timeOfDay"
+          data-testid="gm-location-time"
+        />
+      </div>
+      <div class="gm-form-group">
+        <label class="form-label" for="gm-location-weather">{{{t("story.weather")}}}</label>
+        <input
+          id="gm-location-weather"
+          class="form-input"
+          x-model="locationDraft.weather"
+          data-testid="gm-location-weather"
+        />
+      </div>
+      <div class="gm-form-group">
+        <label class="form-label" for="gm-location-atmosphere">{{{t("story.atmosphere")}}}</label>
+        <input
+          id="gm-location-atmosphere"
+          class="form-input"
+          x-model="locationDraft.atmosphere"
+          data-testid="gm-location-atmosphere"
+        />
+      </div>
+      <div class="gm-form-group">
+        <label class="form-label" for="gm-location-description">{{{t("story.description")}}}</label>
+        <textarea
+          id="gm-location-description"
+          class="form-input"
+          x-model="locationDraft.description"
+          data-testid="gm-location-description"
+        ></textarea>
+      </div>
+      <div class="gm-location-edit-actions">
+        <button
+          type="submit"
+          class="btn btn-primary btn-sm"
+          :disabled="locationSaving"
+          data-testid="gm-location-state-save"
+        >
+          {{{t("common.save")}}}
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          @click="cancelLocationEdit()"
+          data-testid="gm-location-state-cancel"
+        >
+          {{{t("common.cancel")}}}
+        </button>
+      </div>
+    </form>
   </div>
 
   <!-- Control buttons -->

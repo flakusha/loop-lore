@@ -65,6 +65,7 @@ describe("quest handlers", () => {
     }
 
 // hint: Logic changed on both sides. Requires understanding intent of each change.
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     await insertWorlds(db, "owner", "Quest World", {
       id: "world-1" as never,
       rpg_enabled: 1,

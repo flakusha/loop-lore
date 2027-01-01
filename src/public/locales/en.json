@@ -3959,6 +3959,8 @@
     "time": "Time",
     "weather": "Weather",
     "atmosphere": "Atmosphere",
+    "description": "Description",
+    "editLocationState": "Edit",
     "npcsPresent": "NPCs here",
     "controls": "Controls",
     "escalateToMe": "Escalate to Me",

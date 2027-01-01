@@ -169,6 +169,13 @@ export interface NpcStateDraft {
   locationId: string;
 }
 
+/** Form draft backing the location-state edit inputs (string-typed for x-model). */
+export interface LocationStateDraft {
+  timeOfDay: string;
+  weather: string;
+  atmosphere: string;
+  description: string;
+}
 /** Story turn row from GET /api/v1/chats/:id/story-turns/:turnId. */
 export interface StoryTurnDetail {
   id: string;
@@ -234,6 +241,18 @@ export interface StoryStateComponent {
   _refreshToken?: { chatId: string };
   /** Live story-state SSE subscription (null when offline/unsupported). */
   _storyStream: EventSource | null;
+  /** True while the inline location-state edit form is open. */
+  locationEditing: boolean;
+  /** True while a location-state save is in flight. */
+  locationSaving: boolean;
+  /** String-typed edit draft for the location-state form. */
+  locationDraft: LocationStateDraft;
+  /** Open the inline location-state edit form, seeded from worldState. */
+  startLocationEdit(): void;
+  /** Close the inline location-state edit form without saving. */
+  cancelLocationEdit(): void;
+  /** PUT the changed location-state fields; toast and close on success. */
+  saveLocationState(): Promise<void>;
   /** World the open story-state subscription belongs to (null when offline). */
   _storyStreamWorldId: string | null;
   /** Open (or re-open) the story-state stream for the current world. */

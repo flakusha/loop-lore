@@ -19,6 +19,8 @@ import type {
   NpcStateDraft,
   NpcStatePatch,
   StoryStateComponent,
+  LocationStateDraft,
+  StoryWorldState,
 } from "./types";
 import { createWorldState, fetchWorldStates, } from "./world-states-api";
 
@@ -28,6 +30,32 @@ import { safeResponseJson, } from "../../../utils";
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { clearStoryTurnCacheEntry, fetchStoryTurnById, } from "./turn-by-id-api";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Story-state mutation methods (world-states CRUD, NPC-state GET/PUT with
+ * optimistic update, story turn by-id lookup).
+ *
+ * Spread into the story-state component record alongside `loaders`; methods
+ * use `this` and write component state directly. Deterministic helpers are
+ * exported for colocated tests.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import { type LocationStatePatch, putLocationState, } from "./api";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Story-state mutation methods (world-states CRUD, NPC-state GET/PUT with
+ * optimistic update, story turn by-id lookup).
+ *
+ * Spread into the story-state component record alongside `loaders`; methods
+ * use `this` and write component state directly. Deterministic helpers are
+ * exported for colocated tests.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -84,6 +112,28 @@ export function npcPatchFromDraft(
   return patch;
 }
 
+/**
+ * Build the PUT patch from the location-state form draft. Only changed fields
+ * are included (backend schema requires minProperties: 1); an emptied field is
+ * sent as "" so it can be cleared.
+ * @param draft
+ * @param current committed values
+ * @returns {LocationStatePatch} empty when nothing changed
+ */
+export function locationPatchFromDraft(
+  draft: LocationStateDraft,
+  current: Pick<StoryWorldState, "timeOfDay" | "weather" | "atmosphere" | "description">,
+): LocationStatePatch {
+  const patch: LocationStatePatch = {};
+  if (draft.timeOfDay !== (current.timeOfDay ?? "")) { patch.time_of_day = draft.timeOfDay; }
+  if (draft.weather !== (current.weather ?? "")) { patch.weather = draft.weather; }
+  if (draft.atmosphere !== (current.atmosphere ?? "")) { patch.atmosphere = draft.atmosphere; }
+  if (draft.description !== (current.description ?? "")) {
+    patch.description_override = draft.description;
+  }
+
+  return patch;
+}
 /** Backend mutation methods for the story-state component (bound via `this`). */
 export const mutations = {
   /**
@@ -219,6 +269,65 @@ export const mutations = {
 
     this.npcState = written;
     this.notify("NPC state updated",);
+  },
+
+  /**
+   * Open the inline location-state edit form, seeded from the visible state.
+   * @param {StoryStateComponent} this
+   * @returns {void}
+   */
+  startLocationEdit(this: StoryStateComponent,): void {
+    const s = this.worldState;
+    this.locationDraft = {
+      timeOfDay: s.timeOfDay ?? "",
+      weather: s.weather ?? "",
+      atmosphere: s.atmosphere ?? "",
+      description: s.description ?? "",
+    };
+
+    this.locationEditing = true;
+  },
+
+  /**
+   * Close the inline location-state edit form without saving.
+   * @param {StoryStateComponent} this
+   * @returns {void}
+   */
+  cancelLocationEdit(this: StoryStateComponent,): void {
+    this.locationEditing = false;
+  },
+
+  /**
+   * PUT changed location-state fields; toast and close the form on success.
+   * @param {StoryStateComponent} this
+   * @returns {Promise<void>}
+   */
+  async saveLocationState(this: StoryStateComponent,): Promise<void> {
+    const locationId = this._locationId;
+    if (!locationId || this.locationSaving) { return; }
+    const patch = locationPatchFromDraft(this.locationDraft, this.worldState,);
+    if (Object.keys(patch,).length === 0) {
+      this.locationEditing = false;
+      return;
+    }
+
+    this.locationSaving = true;
+    try {
+      const written = await putLocationState(locationId, patch,);
+      if (written === null) {
+        this.notify("Location state update failed", "error",);
+        return;
+      }
+
+      this.worldState.timeOfDay = written.timeOfDay;
+      this.worldState.weather = written.weather;
+      this.worldState.atmosphere = written.atmosphere;
+      this.worldState.description = written.description;
+      this.locationEditing = false;
+      this.notify("Location state updated",);
+    } finally {
+      this.locationSaving = false;
+    }
   },
 
   /**

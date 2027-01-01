@@ -13,6 +13,7 @@
 
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
+import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ParticipantRow, } from "./derived";
 import type { StoryChatDetail, StoryQuest, StoryTurnRow, } from "./types";
@@ -131,17 +132,61 @@ export async function fetchLocationState(locationId: string,): Promise<LocationS
   try {
     const res = await apiFetch(`/api/v1/locations/${locationId}/state`,);
     if (!res.ok) { return null; }
-    const row = await safeResponseJson(res,) as Record<string, unknown>;
-    if (row === null) { throw new Error("Malformed JSON response",); }
-    const state = (row.state as Record<string, unknown>) ?? row;
-    return {
-      timeOfDay: typeof state.time_of_day === "string" ? state.time_of_day : null,
-      weather: typeof state.weather === "string" ? state.weather : null,
-      atmosphere: typeof state.atmosphere === "string" ? state.atmosphere : null,
-      description: typeof state.description_override === "string" ? state.description_override : null,
-    };
+    return normalizeLocationState(await safeResponseJson(res,) as Record<string, unknown> | null,);
   } catch (error) {
     log.warn("Location state load failed", { locationId, error, },);
+    return null;
+  }
+}
+
+/** Editable location-state fields sent to PUT /api/v1/locations/:id/state. */
+export interface LocationStatePatch {
+  time_of_day?: string;
+  weather?: string;
+  atmosphere?: string;
+  description_override?: string;
+}
+
+/**
+ * Normalize a location-state row (or `{ state }` wrapper), tolerating drift.
+ * @param row
+ * @returns {LocationState | null}
+ * @throws {Error} when the response body was not a JSON object (null)
+ */
+export function normalizeLocationState(
+  row: Record<string, unknown> | null,
+): LocationState | null {
+  if (row === null) { throw new Error("Malformed JSON response",); }
+  const state = (row.state as Record<string, unknown>) ?? row;
+  return {
+    timeOfDay: typeof state.time_of_day === "string" ? state.time_of_day : null,
+    weather: typeof state.weather === "string" ? state.weather : null,
+    atmosphere: typeof state.atmosphere === "string" ? state.atmosphere : null,
+    description: typeof state.description_override === "string" ? state.description_override : null,
+  };
+}
+
+/**
+ * Update a location story state via PUT; returns the written state.
+ * @param locationId
+ * @param patch at least one field (backend schema requires minProperties: 1)
+ * @returns {Promise<LocationState | null>} written state, null on failure
+ */
+export async function putLocationState(
+  locationId: string,
+  patch: LocationStatePatch,
+): Promise<LocationState | null> {
+  try {
+    const res = await apiFetch(`/api/v1/locations/${locationId}/state`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", },
+      body: jsonBody(patch,),
+    },);
+
+    if (!res.ok) { return null; }
+    return normalizeLocationState(await safeResponseJson(res,) as Record<string, unknown> | null,);
+  } catch (error) {
+    log.warn("Location state update failed", { locationId, error, },);
     return null;
   }
 }

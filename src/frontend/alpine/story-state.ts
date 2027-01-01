@@ -95,6 +95,9 @@ const log = rootLog.child({ module: "story-state", },);
     npcState: null,
     npcStateActorId: null,
     npcDraft: { health: "", mentalState: "", locationId: "", },
+    locationEditing: false,
+    locationSaving: false,
+    locationDraft: { timeOfDay: "", weather: "", atmosphere: "", description: "", },
     storyConfig: {
       turnStrategy: "round_robin",
       maxTurns: null,
