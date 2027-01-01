@@ -92,7 +92,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
     )
     .use(ragDocumentReadRoutes({ database, }, prefix,),)
     .use(ragQueryRoutes({ database, limiter, service, rag, }, prefix,),)
-    .use(ragConfigRoutes(rag, prefix,),)
+    .use(ragConfigRoutes(rag, prefix, limiter,),)
     .get(`${prefix}/rag/history`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }

@@ -17,9 +17,14 @@ import { Elysia, } from "elysia";
 /**
  * Build the RAG configuration HTTP route.
  * @param prefix - route prefix (default `/api`)
+ * @param limiter - active query limiter limits, when injected
  * @returns Elysia plugin with the config endpoint
  */
-export function ragConfigRoutes(rag: ResolvedRagConfig = resolveRagConfig(undefined,), prefix = "/api",) {
+export function ragConfigRoutes(
+  rag: ResolvedRagConfig = resolveRagConfig(undefined,),
+  prefix = "/api",
+  limiter?: { maxRequests: number; windowMs: number },
+) {
   return new Elysia({ name: "rag-config", },)
     .get(`${prefix}/rag/config`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -27,7 +32,10 @@ export function ragConfigRoutes(rag: ResolvedRagConfig = resolveRagConfig(undefi
 
       return jsonResponse({
         topK: { default: rag.topK, max: MAX_ROUTE_TOP_K, },
-        queryRateLimit: { windowMs: QUERY_LIMIT_WINDOW_MS, maxRequests: rag.queryPerMin, },
+        queryRateLimit: {
+          windowMs: limiter?.windowMs ?? QUERY_LIMIT_WINDOW_MS,
+          maxRequests: limiter?.maxRequests ?? rag.queryPerMin,
+        },
       },);
     }, {
       response: { 200: RagConfigResponse, 401: ErrorResponse, },

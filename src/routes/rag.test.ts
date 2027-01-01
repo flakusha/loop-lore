@@ -861,6 +861,22 @@ describe("rag query API (F6)", () => {
     expect(body.queryRateLimit.maxRequests,).toBe(RAG_DEFAULTS.queryPerMin,);
   });
 
+  test("GET /config reports the injected query limiter budget", async () => {
+    const { app, destroy, } = appWithLimiter(9,);
+    try {
+      const response = await send(app, "/api/rag/config",);
+      expect(response.status,).toBe(200,);
+      const body = await response.json() as {
+        queryRateLimit: { windowMs: number; maxRequests: number };
+      };
+
+      expect(body.queryRateLimit.maxRequests,).toBe(9,);
+      expect(body.queryRateLimit.windowMs,).toBe(60_000,);
+    } finally {
+      destroy();
+    }
+  });
+
   test("query knobs and /config follow rag config overrides", async () => {
     await uploadDoc(worldId, "f6-cfg-city", "Cfg City", "The drowned city lies beneath the tide.",);
     const app = new Elysia({ name: "test-rag-cfg", },)
