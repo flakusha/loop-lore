@@ -32,7 +32,6 @@ import { ragDocumentManageRoutes, } from "./rag-document-manage";
 import { ragDocumentReadRoutes, } from "./rag-document-read";
 import {
   MAX_ROUTE_TOP_K,
-  QUERY_LIMIT_MAX_REQUESTS,
   QUERY_LIMIT_WINDOW_MS,
   ragQueryRoutes,
   stringField,
@@ -50,14 +49,11 @@ export interface RagRouteOpts extends HandlerOpts {
   embed?: EmbedFn;
   extractPdf?: RagPdfExtractor;
   config?: Config;
-  /** Per-user upload limiter; defaults to the module singleton below. */
+  /** Per-user upload limiter override; defaults to the configured `rag.uploadPerMin` bucket. */
   uploadLimiter?: RateLimiter;
-  /** Per-user query limiter override (tests); defaults to the RQ-5 60/min bucket. */
+  /** Per-user query limiter override; defaults to the configured `rag.queryPerMin` bucket. */
   queryLimiter?: RateLimiter;
 }
-
-// ponytail: 10 uploads/min/user constant; move to the F4 `rag` config section when it lands.
-const defaultUploadLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, },);
 
 /**
  * Build the world-scoped RAG HTTP routes.
@@ -67,13 +63,16 @@ const defaultUploadLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 
  */
 export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
   const { database, embed, extractPdf, queryLimiter, } = opts;
+  const rag = resolveRagConfig(opts.config?.rag,);
   const limiter = queryLimiter ?? createRateLimiter({
     windowMs: QUERY_LIMIT_WINDOW_MS,
-    maxRequests: QUERY_LIMIT_MAX_REQUESTS,
+    maxRequests: rag.queryPerMin,
   },);
 
-  const rag = resolveRagConfig(opts.config?.rag,);
-  const uploadLimiter = opts.uploadLimiter ?? defaultUploadLimiter;
+  const uploadLimiter = opts.uploadLimiter ?? createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: rag.uploadPerMin,
+  },);
 
   const service = createRagService({
     db: database,
@@ -92,8 +91,8 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       }, prefix,),
     )
     .use(ragDocumentReadRoutes({ database, }, prefix,),)
-    .use(ragQueryRoutes({ database, limiter, service, }, prefix,),)
-    .use(ragConfigRoutes(prefix,),)
+    .use(ragQueryRoutes({ database, limiter, service, rag, }, prefix,),)
+    .use(ragConfigRoutes(rag, prefix,),)
     .get(`${prefix}/rag/history`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
@@ -154,6 +153,8 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         const chunks = await service.retrieve(query, {
           scope: { worldId, userId, },
           topK,
+          lexicalWeight: rag.lexicalWeight,
+          vectorWeight: rag.vectorWeight,
           minScore: rag.minScore,
           maxTokens: rag.maxTokens,
           timeoutMs: rag.retrieveTimeoutMs,

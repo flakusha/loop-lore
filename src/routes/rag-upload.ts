@@ -108,7 +108,7 @@ export function ragUploadRoutes(opts: RagUploadRoutesOpts, prefix = "/api",) {
           meta: { ...(parsed.meta ?? {}), uploadedBy: userId, },
           ...(parsed.title !== undefined ? { title: parsed.title, } : {}),
           ...(parsed.sourceUri !== undefined ? { sourceUri: parsed.sourceUri, } : {}),
-        }, { embeddings: embed !== undefined, },);
+        }, { embeddings: embed !== undefined, maxChunksPerDoc: rag.maxChunksPerDoc, },);
       } catch {
         return jsonError({
           message: "RAG ingest failed",

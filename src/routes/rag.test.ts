@@ -4,7 +4,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import { type Kysely, sql, } from "kysely";
-import { RAG_DEFAULTS, } from "../config/sections/rag";
+import type { Config, } from "../config/schema";
+import { RAG_DEFAULTS, RagSection, } from "../config/sections/rag";
 import { WorldVisibility, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
 import { createRateLimiter, type RateLimiter, } from "../middleware/rate-limit";
@@ -34,6 +35,15 @@ function appAs(userId: string | null, embed?: EmbedFn, uploadLimiter?: RateLimit
       database: db,
       ...(embed !== undefined ? { embed, } : {}),
       ...(uploadLimiter !== undefined ? { uploadLimiter, } : {}),
+    }, "/api",),) as unknown as Elysia;
+}
+
+function appWithRagConfig(overrides: Partial<RagSection>,): Elysia {
+  return new Elysia({ name: "test-rag-config", },)
+    .derive(() => ({ userId: ownerId, userRole: "user", }))
+    .use(ragRoutes({
+      database: db,
+      config: { rag: new RagSection(overrides,), } as unknown as Config,
     }, "/api",),) as unknown as Elysia;
 }
 
@@ -420,6 +430,42 @@ describe("rag routes", () => {
     } finally {
       limiter.destroy();
     }
+  });
+
+  test("configured rag.uploadPerMin caps uploads without an explicit limiter", async () => {
+    const app = appWithRagConfig({ uploadPerMin: 2, },);
+    expect((await uploadJson(app, { worldId, sourceId: "cfg-bulk-0", text: "Bulk zero.", },)).status,).toBe(201,);
+    expect((await uploadJson(app, { worldId, sourceId: "cfg-bulk-1", text: "Bulk one.", },)).status,).toBe(201,);
+    const blocked = await uploadJson(app, { worldId, sourceId: "cfg-bulk-2", text: "Bulk two.", },);
+    expect(blocked.status,).toBe(429,);
+    expect(blocked.headers.get("x-ratelimit-limit",),).toBe("2",);
+  });
+
+  test("configured rag.maxChunksPerDoc rejects oversize uploads with 422", async () => {
+    const app = appWithRagConfig({ maxChunksPerDoc: 1, },);
+    const response = await uploadJson(app, { worldId, sourceId: "cfg-chunks", text: "word ".repeat(5000,), },);
+    expect(response.status,).toBe(422,);
+  });
+
+  test("configured rag.queryPerMin caps queries without an explicit limiter", async () => {
+    await uploadDoc(worldId, "cfg-query", "Config Query", "drowned city tide tables",);
+    const app = appWithRagConfig({ queryPerMin: 1, },);
+    const body = { query: "drowned city", scope: { worldId, }, };
+    const first = await send(app, "/api/rag/query", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify(body,),
+    },);
+
+    expect(first.status,).toBe(200,);
+    const blocked = await send(app, "/api/rag/query", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify(body,),
+    },);
+
+    expect(blocked.status,).toBe(429,);
+    expect(blocked.headers.get("x-ratelimit-limit",),).toBe("1",);
   });
 
   test("stamps uploadedBy over any client-supplied meta value", async () => {
@@ -811,8 +857,29 @@ describe("rag query API (F6)", () => {
       queryRateLimit: { windowMs: number; maxRequests: number };
     };
 
-    expect(body.topK.default,).toBe(8,);
-    expect(body.queryRateLimit.maxRequests,).toBe(60,);
+    expect(body.topK.default,).toBe(RAG_DEFAULTS.topK,);
+    expect(body.queryRateLimit.maxRequests,).toBe(RAG_DEFAULTS.queryPerMin,);
+  });
+
+  test("query knobs and /config follow rag config overrides", async () => {
+    await uploadDoc(worldId, "f6-cfg-city", "Cfg City", "The drowned city lies beneath the tide.",);
+    const app = new Elysia({ name: "test-rag-cfg", },)
+      .derive(() => ({ userId: ownerId, userRole: "user", }))
+      .use(ragRoutes({
+        database: db,
+        config: { rag: { ...RAG_DEFAULTS, topK: 3, queryPerMin: 7, minScore: 0.99, }, } as never,
+      }, "/api",),) as unknown as Elysia;
+
+    const cfg = await send(app, "/api/rag/config",);
+    expect(cfg.status,).toBe(200,);
+    const cfgBody = await cfg.json() as { topK: { default: number }; queryRateLimit: { maxRequests: number } };
+    expect(cfgBody.topK.default,).toBe(3,);
+    expect(cfgBody.queryRateLimit.maxRequests,).toBe(7,);
+
+    const response = await queryJson(app, { query: "drowned city", scope: { worldId, }, },);
+    expect(response.status,).toBe(200,);
+    const body = await response.json() as { chunks: unknown[] };
+    expect(body.chunks,).toEqual([],);
   });
 
   test("GET /history is ephemeral-empty and queries persist no rows or query text", async () => {

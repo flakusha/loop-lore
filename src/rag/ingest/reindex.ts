@@ -17,8 +17,8 @@ import { safeFromUint8Array, } from "../../utils/safe-buffer";
 import type { EmbedFn, IngestResult, } from "./types";
 
 /**
- * Per-document chunk ceiling for one reindex pass (RQ-5 budget).
- * ponytail: constant until the F4 `rag` config section lands the tunable.
+ * Default per-document chunk ceiling for one reindex pass (RQ-5 budget);
+ * overridable via ReindexOptions.maxChunksPerDoc.
  */
 export const MAX_REINDEX_CHUNKS = 2000;
 
@@ -26,6 +26,8 @@ export const MAX_REINDEX_CHUNKS = 2000;
 export interface ReindexOptions {
   /** Embedding model recorded on the new vector rows. Defaults to the configured model. */
   model?: string;
+  /** Per-document chunk ceiling. Defaults to MAX_REINDEX_CHUNKS (2000). */
+  maxChunksPerDoc?: number;
 }
 
 /**
@@ -63,7 +65,8 @@ export async function reindexRagDocument(
     return { documentId, status: "failed", chunks: 0, embeddingIds: [], reason: "empty_content", };
   }
 
-  if (chunks.length > MAX_REINDEX_CHUNKS) {
+  const maxChunksPerDoc = opts.maxChunksPerDoc ?? MAX_REINDEX_CHUNKS;
+  if (chunks.length > maxChunksPerDoc) {
     return {
       documentId,
       status: "failed",

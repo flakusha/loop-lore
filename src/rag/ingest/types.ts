@@ -46,6 +46,8 @@ export interface IngestOptions {
   overlapChars?: number;
   /** When false, store chunks lexically without calling the embedder. Defaults to true. */
   embeddings?: boolean;
+  /** Per-document chunk ceiling. Defaults to MAX_INGEST_CHUNKS_PER_DOC (2000). */
+  maxChunksPerDoc?: number;
 }
 
 /** Outcome of one ingest call. */

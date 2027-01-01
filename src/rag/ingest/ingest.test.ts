@@ -14,6 +14,7 @@ import { ragCounterSamples, resetRagCounters, } from "../../observability/rag-co
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { chunkText, } from "./chunk";
 import { INGEST_TXN_BATCH, ingestRagDocument, } from "./ingest";
+import { reindexRagDocument, } from "./reindex";
 import type { EmbedFn, RagDocumentInput, } from "./types";
 
 let fixture: TestDb;
@@ -281,6 +282,29 @@ describe("ingestRagDocument", () => {
       .executeTakeFirst();
 
     expect(row,).toBeUndefined();
+  });
+
+  test("honours a maxChunksPerDoc override below and at the produced chunk count", async () => {
+    const text = "alpha beta gamma delta epsilon zeta eta theta ".repeat(60,).trim();
+    const produced = chunkText(text,).length;
+    expect(produced,).toBeGreaterThan(1,);
+    const limited = await ingestRagDocument(db, fakeEmbed, doc({ text, },), { maxChunksPerDoc: produced - 1, },);
+    expect(limited.status,).toBe("failed",);
+    expect(limited.reason,).toContain("chunk_budget_exceeded",);
+    expect(limited.reason,).toContain(`${produced - 1}-chunk`,);
+    const allowed = await ingestRagDocument(db, fakeEmbed, doc({ text, },), { maxChunksPerDoc: produced, },);
+    expect(allowed.status,).toBe("ingested",);
+    expect(allowed.chunks,).toBe(produced,);
+  });
+
+  test("reindex honours a maxChunksPerDoc override", async () => {
+    const ingested = await ingestRagDocument(db, fakeEmbed, doc(), { embeddings: false, },);
+    expect(ingested.status,).toBe("ingested",);
+    const limited = await reindexRagDocument(db, fakeEmbed, ingested.documentId, { maxChunksPerDoc: 0, },);
+    expect(limited.status,).toBe("failed",);
+    expect(limited.reason,).toBe("chunk_budget_exceeded",);
+    const allowed = await reindexRagDocument(db, fakeEmbed, ingested.documentId,);
+    expect(allowed.status,).toBe("ingested",);
   });
 
   test("batches chunk inserts instead of one statement per chunk", async () => {
