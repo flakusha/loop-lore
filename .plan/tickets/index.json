@@ -48410,7 +48410,7 @@
     "epic": "epic-gm-shadow-notes",
     "tags": [],
     "source": ".plan/tickets/TASK-gm-shadow-note-trigger-condition-and-revealed-to-columns.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-GM-SHADOW-NOTES": {
     "epic": "epic-gm-shadow-notes",
@@ -48499,7 +48499,7 @@
     "epic": "epic-gm-shadow-notes",
     "tags": [],
     "source": ".plan/tickets/TASK-gm-whitenote-message-scoping.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-GM-WHITENOTES": {
     "epic": "epic-gm-shadow-notes",
@@ -48945,7 +48945,7 @@
     "label": "task",
     "priority": "High",
     "source": ".plan/tickets/TASK-harmonize-quest-type-taxonomy.md",
-    "status": "⬜ Todo",
+    "status": "done",
     "tags": [],
     "title": "Harmonize Quest Type Taxonomy",
     "type": "TASK"
@@ -56214,7 +56214,7 @@
     "epic": "epic-memory-knowledge-systems",
     "tags": [],
     "source": ".plan/tickets/TASK-memory-snapshot-restore-with-world-state-version.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-MEMORY-SYNTHESIS-REFLECTION-OBSERVATIONS-TO-INFERENCES": {
     "hash": "b37d7de",

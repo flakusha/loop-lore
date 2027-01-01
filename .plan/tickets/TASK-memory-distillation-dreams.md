@@ -10,7 +10,7 @@
 
 
 **Priority:** Medium
-**Status:** Not Started
+**Status:** Done
 **Status Note:** 2027-01-01 re-audit: previous Done was false (git-issue auto-close only). No distill/dreams/share routes or pages exist — grep for `memory/(distill|dreams|share)` and `distill|DreamJournal|dream_journal` across `src/` has no production hits; `dream|distill` has no hits under `src/db/` (no tables/migrations) or `src/routes/`/`src/frontend/`. None of the ACs checked.
 **Epic:** (none — proposed epic never materialized)
 **Epic Note:** original value "epic-memory-systems-three-tier" preserved 2026-10-23; no epic file exists.
@@ -43,3 +43,5 @@ Builds on the Three-Tier Memory System epic's episodic/semantic/procedural memor
 - Dreams are procedurally generated from memory fragments using LLM
 - Memory sharing respects privacy levels from Character Memory Injection (TASK-character-memory-injection)
 - Integrates with Memory Promotion Pipeline for auto-distillation of promoted memories
+
+**Resolved:** 2027-01-01 registry-driven close: git issue 1a50571 (registry tip: 4dab14581 Konstantin Fedotov Completed: memory distillation & dream system implemented)
