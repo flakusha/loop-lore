@@ -10,6 +10,7 @@ import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { type ViewsViewer, } from "./access";
 import {
+  loadCharacterChatListViewModel,
   loadCharactersGridViewModel,
   serveCharacterChatListDb,
   serveCharacterEditForm,
@@ -25,7 +26,11 @@ import {
 import { loadGalleryGridViewModel, serveGalleryGrid, } from "./gallery";
 import { jsonViewModelResponse, negotiateFragment, } from "./negotiate";
 import { loadGallerySearchViewModel, serveCharactersSearch, serveGallerySearch, serveWorldsSearch, } from "./search";
-import { serveWorldsListDb, } from "./worlds";
+import {
+  loadCharactersSearchViewModel,
+  loadWorldsSearchViewModel,
+} from "./view-models/plugin-dynamic-pages";
+import { loadWorldsListViewModel, serveWorldsListDb, } from "./worlds";
 import { serveWorldDetailContent, } from "./worlds-detail";
 
 /**
@@ -170,8 +175,15 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       return await serveGalleryGrid(database, url.searchParams, ...actorArgs(ctx,),);
     }, ok200,)
     .get("/dynamic/worlds/list", async (ctx,) => {
-      const gate = fragmentGate(ctx, false,);
+      const gate = fragmentGate(ctx, true,);
       if (gate instanceof Response) { return gate; }
+      const { wantsJson, } = gate;
+
+      if (wantsJson) {
+        return jsonViewModelResponse(
+          await loadWorldsListViewModel(database, ...actorArgs(ctx,),),
+        );
+      }
 
       return await serveWorldsListDb(database, ...actorArgs(ctx,), requestAuth(ctx,).t,);
     }, ok200,)
@@ -195,20 +207,33 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       return await serveGallerySearch(database, url.searchParams, ...actorArgs(ctx,),);
     }, ok200,)
     .get("/dynamic/characters/search", async (ctx,) => {
-      const gate = guardedFragment(ctx, false, characterViewer,);
+      const gate = guardedFragment(ctx, true, characterViewer,);
       if (gate instanceof Response) { return gate; }
-      const { viewer, } = gate;
+      const { wantsJson, viewer, } = gate;
       // Same ownership rule as the grid: this fragment lists the same actor
       // rows, so it must not become a way around the grid's scoping.
 
       const url = new URL(ctx.request.url,);
+      if (wantsJson) {
+        return jsonViewModelResponse(
+          await loadCharactersSearchViewModel({ database, params: url.searchParams, viewer, },),
+        );
+      }
+
       return await serveCharactersSearch(database, url.searchParams, viewer,);
     }, ok200Auth,)
     .get("/dynamic/worlds/search", async (ctx,) => {
-      const gate = fragmentGate(ctx, false,);
+      const gate = fragmentGate(ctx, true,);
       if (gate instanceof Response) { return gate; }
+      const { wantsJson, } = gate;
 
       const url = new URL(ctx.request.url,);
+      if (wantsJson) {
+        return jsonViewModelResponse(
+          await loadWorldsSearchViewModel({ database, params: url.searchParams, ...actorLoad(ctx,), },),
+        );
+      }
+
       return await serveWorldsSearch(
         database,
         url.searchParams,
@@ -252,9 +277,15 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       );
     }, ok200Auth,)
     .get("/dynamic/characters/:id/chat-list", async (ctx,) => {
-      const gate = guardedFragment(ctx, false, characterViewer,);
+      const gate = guardedFragment(ctx, true, characterViewer,);
       if (gate instanceof Response) { return gate; }
-      const { viewer, } = gate;
+      const { wantsJson, viewer, } = gate;
+
+      if (wantsJson) {
+        return jsonViewModelResponse(
+          await loadCharacterChatListViewModel(ctx.params.id, database, viewer,),
+        );
+      }
 
       return await serveCharacterChatListDb(ctx.params.id, database, viewer,);
     }, ok200Auth,);

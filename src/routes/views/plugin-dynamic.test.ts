@@ -436,8 +436,8 @@ describe("views/plugin-dynamic — dynamicRoutes", () => {
   /**
    * The auth derive in `src/elysia-app.ts` leaves `ctx.userId` null instead of
    * 401ing, so each character route narrows it itself. The grid negotiates a
-   * JSON view-model (an `Accept` header alone reaches it); edit-form and
-   * chat-list are htmx-only, so they 401 behind `HX-Request`.
+   * JSON view-model (an `Accept` header alone reaches it); edit-form stays
+   * htmx-only, so it 401s behind `HX-Request` (chat-list negotiates JSON too).
    */
   describe("character endpoints — authentication", () => {
     test("an anonymous JSON grid request is 401, not an actor dump", async () => {
@@ -602,7 +602,7 @@ describe("views/plugin-dynamic — dynamicRoutes", () => {
   });
 
   /**
-   * JSON negotiation on the four dynamic endpoints that own a view-model loader.
+   * JSON negotiation on the dynamic endpoints that own a view-model loader.
    * Reads only the file-seeded rows (chat-a, g1); inserts nothing.
    */
   describe("dynamic endpoints — JSON view-model negotiation", () => {
@@ -611,6 +611,10 @@ describe("views/plugin-dynamic — dynamicRoutes", () => {
       "/dynamic/chats/search",
       "/dynamic/gallery/grid",
       "/dynamic/gallery/search",
+      "/dynamic/worlds/list",
+      "/dynamic/worlds/search",
+      "/dynamic/characters/search",
+      "/dynamic/characters/actor-aria/chat-list",
     ];
 
     test("an explicit JSON Accept returns the view-model and no markup", async () => {
@@ -682,6 +686,128 @@ describe("views/plugin-dynamic — dynamicRoutes", () => {
       expect(asset,).toBeDefined();
       expect(asset?.thumbUrl,).toBe("/api/v1/assets/g1/thumb",);
       expect(await htmlRes.text(),).toContain('data-testid="asset-card-g1"',);
+    });
+  });
+
+  /**
+   * JSON negotiation remainder: worlds list/search, characters search and the
+   * character chat-list. Reads only the file-seeded rows; inserts nothing.
+   */
+  describe("worlds/characters search + chat-list — JSON negotiation remainder", () => {
+    test("worlds list JSON returns the world rows; the htmx fragment keeps the cards", async () => {
+      const jsonRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/list", { headers: { "Accept": "application/json", }, },),
+      );
+
+      const htmlRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/list", { headers: { "HX-Request": "true", }, },),
+      );
+
+      expect(jsonRes.status,).toBe(200,);
+      expect(jsonRes.headers.get("content-type",),).toBe("application/json",);
+      const parsed = safeJsonParse<
+        Array<{ id: string; name: string; description: string | null; updated_at: string | null }>
+      >(await jsonRes.text(),);
+
+      expect(parsed.ok,).toBe(true,);
+      if (!parsed.ok) {
+        return;
+      }
+
+      const row = parsed.value.find((w,) => w.id === "world-elm");
+      expect(row,).toBeDefined();
+      expect(row?.name,).toBe("Elm",);
+
+      expect(htmlRes.status,).toBe(200,);
+      expect(htmlRes.headers.get("content-type",),).toContain("text/html",);
+      expect(await htmlRes.text(),).toContain("world-elm",);
+    });
+
+    test("worlds list JSON scopes anonymous callers to nothing", async () => {
+      const res = await makeApp(db,).handle(
+        new Request("http://localhost/dynamic/worlds/list", { headers: { "Accept": "application/json", }, },),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(await res.text(),).not.toContain("world-elm",);
+    });
+
+    test("worlds search JSON matches q and scopes to the caller", async () => {
+      const owner = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/search?q=elm", { headers: { "Accept": "application/json", }, },),
+      );
+
+      expect(owner.status,).toBe(200,);
+      const parsed = safeJsonParse<Array<{ id: string; name: string }>>(await owner.text(),);
+      expect(parsed.ok && parsed.value.some((w,) => w.id === "world-elm"),).toBe(true,);
+
+      const stranger = await makeApp(db, "intruder", "user",).handle(
+        new Request("http://localhost/dynamic/worlds/search?q=elm", { headers: { "Accept": "application/json", }, },),
+      );
+
+      expect(stranger.status,).toBe(200,);
+      expect(await stranger.text(),).not.toContain("world-elm",);
+    });
+
+    test("characters search JSON returns the viewer's characters; anonymous callers 401", async () => {
+      const owner = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/search?q=aria", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(owner.status,).toBe(200,);
+      const parsed = safeJsonParse<Array<{ id: string; name: string; avatarUrl: string | null }>>(
+        await owner.text(),
+      );
+
+      expect(parsed.ok,).toBe(true,);
+      if (!parsed.ok) {
+        return;
+      }
+
+      const item = parsed.value.find((c,) => c.id === "actor-aria");
+      expect(item,).toBeDefined();
+      expect(item?.name,).toBe("Aria",);
+      expect(item?.avatarUrl,).toBeNull();
+
+      const anon = await makeApp(db,).handle(
+        new Request("http://localhost/dynamic/characters/search", { headers: { "Accept": "application/json", }, },),
+      );
+
+      expect(anon.status,).toBe(401,);
+    });
+
+    test("characters search htmx fragment is unchanged alongside the JSON branch", async () => {
+      const res = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/search?q=aria", { headers: { "HX-Request": "true", }, },),
+      );
+
+      expect(res.status,).toBe(200,);
+      const html = await res.text();
+      expect(html,).toContain("character-card-actor-aria",);
+      expect(html,).toContain("window.selectCharacterCard('actor-aria')",);
+    });
+
+    test("character chat-list JSON returns the viewer's chats; anonymous callers 401", async () => {
+      const jsonRes = await makeApp(db, "owner", "user",).handle(
+        new Request("http://localhost/dynamic/characters/Alpha/chat-list", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(jsonRes.status,).toBe(200,);
+      expect(jsonRes.headers.get("content-type",),).toBe("application/json",);
+      const parsed = safeJsonParse<Array<{ id: string; name: string }>>(await jsonRes.text(),);
+      expect(parsed.ok && parsed.value.some((c,) => c.id === "chat-a"),).toBe(true,);
+
+      const anon = await makeApp(db,).handle(
+        new Request("http://localhost/dynamic/characters/Alpha/chat-list", {
+          headers: { "Accept": "application/json", },
+        },),
+      );
+
+      expect(anon.status,).toBe(401,);
     });
   });
 });
