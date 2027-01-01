@@ -72,6 +72,7 @@ export function questProgressRoutes({ database, }: { database: Kysely<DB> }, pre
       response: {
         200: QuestProgressEntryResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
       },
@@ -97,6 +98,7 @@ export function questProgressRoutes({ database, }: { database: Kysely<DB> }, pre
       response: {
         200: t.Union([QuestChatProgressRowResponse, QuestChatProgressDefaultResponse,],),
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
         422: ErrorResponse,
       },

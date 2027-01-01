@@ -64,7 +64,12 @@ describe("quest handlers", () => {
       await insertActors(db, name, { id: id as never, actor_type: "user" as never, },);
     }
 
-    await insertWorlds(db, "owner", "Quest World", { id: "world-1" as never, },);
+    await insertWorlds(db, "owner", "Quest World", {
+      id: "world-1" as never,
+      rpg_enabled: 1,
+      rpg_quests: 1,
+    },);
+
     await insertChats(db, "Quest Chat", "owner", {
       id: "chat-q" as never,
       world_id: "world-1",
@@ -326,7 +331,12 @@ describe("handleAcceptQuest", () => {
     await insertUsers(db, "other", "Other", { id: "other" as never, },);
     await insertActors(db, "Owner Actor", { id: "owner" as never, actor_type: "user" as never, },);
     await insertActors(db, "Hero", { id: "hero" as never, actor_type: "user" as never, },);
-    await insertWorlds(db, "owner", "Accept World", { id: "world-acc" as never, },);
+    await insertWorlds(db, "owner", "Accept World", {
+      id: "world-acc" as never,
+      rpg_enabled: 1,
+      rpg_quests: 1,
+    },);
+
     assigneeId = "hero";
     questId = await insertQuests(db, "world-acc", "owner", "Offered Quest", "collection" as never, 5, {
       id: "quest-acc" as never,

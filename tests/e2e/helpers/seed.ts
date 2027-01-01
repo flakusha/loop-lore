@@ -274,6 +274,9 @@ export async function seedWorld(db: Kysely<DB>,): Promise<void> {
       // requires_stats=0; this world is the one the allocation flow targets.
       // Budget bounds stay on the schema defaults (27 points, 8-15).
       requires_stats: 1,
+      // Quest routes fail closed unless rpg_quests is enabled.
+      rpg_enabled: 1,
+      rpg_quests: 1,
     },)
     .execute();
 }

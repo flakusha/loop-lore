@@ -51,6 +51,7 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
         200: WorldQuestListResponse,
         400: ErrorResponse,
         401: ErrorResponse,
+        403: ErrorResponse,
         404: ErrorResponse,
       },
       detail: {
@@ -77,6 +78,7 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
           201: QuestCreatedResponse,
           400: ErrorResponse,
           401: ErrorResponse,
+          403: ErrorResponse,
           404: ErrorResponse,
           422: ErrorResponse,
         },

@@ -33,6 +33,8 @@ describe("Quests flow E2E", () => {
         name: "E2E Quest World",
         description: "Seeded for e2e",
         publication_status: PublicationStatus.Published,
+        rpg_enabled: 1,
+        rpg_quests: 1,
       },)
       .execute();
 

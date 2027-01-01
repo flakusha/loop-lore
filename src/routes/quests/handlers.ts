@@ -10,6 +10,7 @@ import type { QuestCategory as QuestCategoryEnum, QuestType as QuestTypeEnum, } 
 import type { DB, } from "../../db/schema";
 import { getChildLogger, getLogger, } from "../../logger";
 import { notifyQuestUpdate, } from "../../notifications/service";
+import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
 import { QuestEngine, } from "../../story/quest-engine";
 import { QuestPrerequisitesError, QuestStateError, } from "../../story/quest-engine/lifecycle";
 import type { QuestConfig, } from "../../story/types";
@@ -25,6 +26,21 @@ import {
   jsonPaginated,
   jsonResponse,
 } from "../http-utils";
+
+/**
+ * Fail-closed world gate for the `rpg_quests` mechanic.
+ * @param database
+ * @param worldId
+ * @returns 403 response when quests are disabled, else null
+ */
+async function questGate(database: Kysely<DB>, worldId: string,): Promise<Response | null> {
+  const gate = await checkMechanicEnabled(database, worldId, RpgMechanic.Quests,);
+  if (gate.allowed) { return null; }
+  return jsonError({
+    message: gate.reason ?? "RPG quests mechanics are not enabled for this world",
+    status: HttpStatus.Forbidden,
+  },);
+}
 
 export async function checkQuestAccess(
   database: Kysely<DB>,
@@ -86,6 +102,9 @@ export async function handleListQuests(
     return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
   }
 
+  const denied = await questGate(database, worldId,);
+  if (denied) { return denied; }
+
   if (status !== undefined && !QUEST_STATUS_VALUES.includes(status,)) {
     return jsonError({ message: "Invalid quest status", status: HttpStatus.BadRequest, },);
   }
@@ -129,6 +148,9 @@ export async function handleCreateQuest(
     return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
   }
 
+  const denied = await questGate(database, worldId,);
+  if (denied) { return denied; }
+
   if (!body.name) { return jsonError({ message: "name is required", status: HttpStatus.BadRequest, },); }
 
   const questId = await new QuestEngine(database,).createQuest({
@@ -162,6 +184,9 @@ export async function handleQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
   if (method === "GET") {
     const quest = await database
       .selectFrom("quests",)
@@ -174,9 +199,9 @@ export async function handleQuest(
 
   const updates: Record<string, unknown> = {};
   if (body?.name != null) { updates.name = body.name; }
-  if (body?.description != null) { updates.description = body.description; }
+  if (body?.description !== undefined) { updates.description = body.description; }
   if (body?.priority != null) { updates.priority = body.priority; }
-  if (body?.deadline != null) { updates.deadline = body.deadline; }
+  if (body?.deadline !== undefined) { updates.deadline = body.deadline; }
   if (body?.rewards != null) {
     const r = safeJsonStringify(body.rewards,);
     if (r.ok) { updates.rewards = r.value; }
@@ -212,6 +237,9 @@ export async function handleAbandonQuest(
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
 
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
   const engine = new QuestEngine(database,);
   await engine.abandon(questId,);
   return jsonNoContent();
@@ -226,6 +254,10 @@ export async function handleAcceptQuest(
 ) {
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
+
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
+
   const assigneeActorId = typeof body?.assigneeActorId === "string" ? body.assigneeActorId : undefined;
   let accepted: boolean;
   try {
@@ -256,6 +288,9 @@ export async function handleProgress(
 ) {
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
+
+  const denied = await questGate(database, questRow.world_id,);
+  if (denied) { return denied; }
 
   const targetChatId = chatId ?? (body?.chatId as string | undefined);
   if (targetChatId) {
