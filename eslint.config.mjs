@@ -622,7 +622,7 @@ export default [
   // e2e and scripts; every other custom ban is off there (see the blocks
   // above).
   {
-    files: ["src/**/*.test.ts", "packages/assets/**/*.test.ts", "packages/assets/**/*.integration.test.ts", "packages/plugins/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
+    files: ["src/**/*.test.ts", "packages/assets/**/*.test.ts", "packages/assets/**/*.integration.test.ts", "packages/plugins/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts", "scripts/**/*.mjs"],
     rules: {
       "no-restricted-syntax": ["error", ...parseNumberSelectors],
     },

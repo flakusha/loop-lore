@@ -11,6 +11,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { parseIntOr, } from "../../../src/utils/parse-number.ts";
 import { moduleName, } from "../source-paths.mjs";
 
 /**
@@ -60,9 +61,9 @@ export function aggregateModules(records,) {
 
     if (!sf) { continue; }
     const mod = moduleBucket(sf,);
-    const lf = parseInt(r.match(/LF:(\d+)/,)?.[1] || "0", 10,);
+    const lf = parseIntOr(r.match(/LF:(\d+)/,)?.[1] || "0", 0,);
 
-    const lh = parseInt(r.match(/LH:(\d+)/,)?.[1] || "0", 10,);
+    const lh = parseIntOr(r.match(/LH:(\d+)/,)?.[1] || "0", 0,);
 
     modules[mod] = modules[mod] || { lf: 0, lh: 0, };
     modules[mod].lf += lf;
@@ -91,10 +92,10 @@ export function perFileStats(records,) {
     if (!sf) { continue; }
     const entry = merged.get(sf,) ?? { lf: 0, lh: 0, hits: new Map(), };
     merged.set(sf, entry,);
-    entry.lf = Math.max(entry.lf, parseInt(r.match(/LF:(\d+)/,)?.[1] || "0", 10,),);
-    entry.lh = Math.max(entry.lh, parseInt(r.match(/LH:(\d+)/,)?.[1] || "0", 10,),);
+    entry.lf = Math.max(entry.lf, parseIntOr(r.match(/LF:(\d+)/,)?.[1] || "0", 0,),);
+    entry.lh = Math.max(entry.lh, parseIntOr(r.match(/LH:(\d+)/,)?.[1] || "0", 0,),);
     for (const [, line, hits,] of r.matchAll(/DA:(\d+),(\d+)/g,)) {
-      entry.hits.set(line, Math.max(entry.hits.get(line,) ?? 0, parseInt(hits, 10,)),);
+      entry.hits.set(line, Math.max(entry.hits.get(line,) ?? 0, parseIntOr(hits, 0,)),);
     }
   }
   const perFile = {};

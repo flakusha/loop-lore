@@ -9,6 +9,7 @@
 
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
+import { parseIntOr, } from "../../../src/utils/parse-number.ts";
 
 // ── Run checks in parallel ──────────────────────────────────────
 
@@ -84,7 +85,7 @@ export const PROJECT_ROOT = path.resolve(import.meta.dir, "../../..",),
   // suites co-scheduled is the documented OOM shape). The chunk file sets
   // are disjoint, so pool concurrency only overlaps startup/drain of the
   // small chunks around the long unit chunk. Override with CHECK_TEST_POOL=N.
-  TEST_POOL = Math.max(1, Number.parseInt(process.env.CHECK_TEST_POOL ?? "2", 10,) || 2,);
+  TEST_POOL = Math.max(1, parseIntOr(process.env.CHECK_TEST_POOL ?? "2", 2,) || 2,);
 
 // Invocation mode — the runner is mode-agnostic; the label only records
 // how the check was invoked so fix/ci runs can't masquerade as plain ones.

@@ -10,6 +10,7 @@
  * `checks` table exported by gates.mjs.
  */
 
+import { parseIntOr, } from "../../../src/utils/parse-number.ts";
 import { applyCargoTargetDir, } from "../../cargo-target-dir.mjs";
 import { freeSpaceWarning, } from "../free-space.mjs";
 import { resolveGateTimeoutMs, runGateWithTimeout, } from "../gate-timeout.mjs";
@@ -40,7 +41,7 @@ import { ADVISORY_GATES, checks, TEST_CHUNK_GATE_NAMES, } from "./gates.mjs";
 const DEFAULT_JOBS = 4;
 function parseJobs(rawFlag,) {
   const raw = rawFlag ?? process.env.CHECK_JOBS ?? `${DEFAULT_JOBS}`;
-  const parsed = Number.parseInt(raw, 10,);
+  const parsed = parseIntOr(raw, Number.NaN,);
   if (!Number.isFinite(parsed,) || parsed < 1) {
     console.error(
       `warn: Invalid --jobs/CHECK_JOBS value ${JSON.stringify(raw,)}; falling back to ${DEFAULT_JOBS}.`,

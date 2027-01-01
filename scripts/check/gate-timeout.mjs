@@ -19,6 +19,7 @@
 import { mkdtemp, rm, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { parseIntOr, } from "../../src/utils/parse-number.ts";
 
 /**
  * Default per-gate budget: 15 min. Generous for a whole-suite test run, short
@@ -180,7 +181,7 @@ export function resolveGateTimeoutMs(name,) {
   if (perGate !== undefined) { return perGate; }
   const raw = process.env.CHECK_GATE_TIMEOUT_MS;
   if (raw === undefined) { return DEFAULT_GATE_TIMEOUT_MS; }
-  const parsed = Number.parseInt(raw, 10,);
+  const parsed = parseIntOr(raw, Number.NaN,);
   if (!Number.isFinite(parsed,) || parsed < 1) {
     console.error(
       `warn: Invalid CHECK_GATE_TIMEOUT_MS value ${JSON.stringify(raw,)}; ` +
