@@ -19,14 +19,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
-import {
-  CONFIG_FILES,
-  DEFAULT_CONFIG_FILES,
-  DOMAIN_CONFIG_EXTENSIONS,
-  DOMAINS,
-  LOCAL_CONFIG_FILES,
-} from "../config/load/constants";
-import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "../config/load/fs";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
 import {
   getEffectiveServerBind,
@@ -37,7 +29,6 @@ import {
 } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { asError, safeJsonParse, } from "../utils";
-import { findMainRepoRoot, } from "../utils/git-worktree";
 import { configureSymbols, } from "../utils/symbols";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { bindGlobalKeys, setTuiKeymap, } from "./app-keys";
@@ -52,7 +43,6 @@ import { createHarnessView, type HarnessView, } from "./harness";
 import { HelpOverlay, } from "./help-overlay";
 import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
 import { LoginOverlay, } from "./login-overlay";
-import { escapeMarkup, } from "./markup";
 import { MessageActionsOverlay, } from "./message-actions-overlay";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
@@ -71,17 +61,23 @@ import { QuickReactOverlay, } from "./quick-react-overlay";
 import { SearchOverlay, } from "./search-overlay";
 import { SettingsOverlay, } from "./settings-overlay";
 import { AppShell, } from "./shell";
+import {
+  buildStatusLine,
+  type FirstRunHealth,
+  firstRunStatus,
+  formatHarnessAttention,
+  probeConfigFiles,
+} from "./status-segments";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import "../config/feature-flag";
 
-import { setTuiLocale, tuiT, } from "./i18n";
+import { setTuiLocale, } from "./i18n";
 
 import { getApiBase, } from "../utils/api-base";
 import { getOwnActiveCount, getQuotaState, setApiBase, } from "./chat/api";
 import { loadEscalations, loadPendingPermissions, loadQueue, } from "./harness/api";
 import {
-  LOCAL_SERVER_STARTING,
   requestLocalServerStop,
   type StartLocalServer,
   startLocalServer,
@@ -91,114 +87,19 @@ import {
 import { loadPublicProviders, setServerReadyGate, } from "./models-api";
 export { tuiLogPath, } from "./log-path";
 export { AppShell, };
+export {
+  type FirstRunHealth,
+  firstRunStatus,
+  formatHarnessAttention,
+  NO_PROVIDERS_STATUS,
+  NOT_SIGNED_IN_STATUS,
+  packStatusSegments,
+  SERVER_STARTING_STATUS,
+  SERVER_UNREACHABLE_STATUS,
+  type StatusSegment,
+} from "./status-segments";
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
-
-/** First-paint status lines; each fits an 80-column terminal. */
-export const NOT_SIGNED_IN_STATUS = tuiT("tui.notSignedIn",);
-export const SERVER_UNREACHABLE_STATUS = tuiT("tui.serverUnreachable",);
-export const NO_PROVIDERS_STATUS = tuiT("tui.noProviders",);
-export const SERVER_STARTING_STATUS = `${LOCAL_SERVER_STARTING} — F5: retry`;
-/**
- * Format the compact harness attention badge for the status line.
- * Undefined counts mean "unknown" (fetch failed) and are omitted; a known zero
- * contributes nothing. Returns "" when there is nothing to report.
- * @param counts - pending permissions / queued turns / pending escalations
- * @returns compact badge like `H:!perm q2 esc1`, or ""
- */
-export function formatHarnessAttention(
-  counts: { permissions: number | undefined; queued: number | undefined; escalations: number | undefined },
-): string {
-  const parts: string[] = [];
-  if ((counts.permissions ?? 0) > 0) { parts.push(`!perm${counts.permissions}`,); }
-  if ((counts.queued ?? 0) > 0) { parts.push(`q${counts.queued}`,); }
-  if ((counts.escalations ?? 0) > 0) { parts.push(`esc${counts.escalations}`,); }
-  return parts.length > 0 ? `H:${parts.join(" ",)}` : "";
-}
-
-/** Provider health known at first paint, before any fetch resolves. */
-export type FirstRunHealth = "pending" | "starting" | "unreachable" | "no-providers" | "ready";
-const READY_STATUS = tuiT("tui.ready",);
-
-/**
- * Choose one status line: startup wins, then a missing token, then the first
- * health verdict that says what the operator can fix.
- * @param signedIn - whether a stored or configured token exists at boot
- * @param health - provider reachability as known so far
- * @returns the status line
- */
-export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): string {
-  if (health === "starting") { return SERVER_STARTING_STATUS; }
-  if (!signedIn) { return NOT_SIGNED_IN_STATUS; }
-  if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
-  if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
-  return READY_STATUS;
-}
-
-/** Config candidates the loader resolves, as diagnostics rows (paths/status only). */
-function probeConfigFiles(cwd: string,): { label: string; path: string; exists: boolean }[] {
-  const files: { label: string; path: string; exists: boolean }[] = [];
-  const add = (label: string, filePath: string,): void => {
-    files.push({ label, path: filePath, exists: fs.existsSync(filePath,), },);
-  };
-
-  let explicit: { path: string } | null = null;
-  try {
-    explicit = explicitConfigFile(cwd,);
-  } catch { /* invalid explicit path surfaces as config error */ }
-
-  if (explicit) {
-    add("explicit LOOP_LORE_CONFIG", explicit.path,);
-  } else {
-    const main = findConfigFile(cwd,);
-    add("project config", main?.path ?? path.join(cwd, CONFIG_FILES[0] ?? "config.yaml",),);
-  }
-
-  const defaults = findConfigFile(cwd, DEFAULT_CONFIG_FILES,);
-  if (defaults) { add("project default config", defaults.path,); }
-
-  const local = findConfigFile(cwd, LOCAL_CONFIG_FILES,);
-  add("project local config", local?.path ?? path.join(cwd, LOCAL_CONFIG_FILES[0] ?? "config.local.yaml",),);
-
-  const mainRoot = findMainRepoRoot(cwd,);
-  const envCandidates = [
-    path.join(cwd, "env.yaml",),
-    path.join(cwd, "configs", "env.yaml",),
-    path.join(cwd, "env.toml",),
-    path.join(cwd, "configs", "env.toml",),
-  ];
-
-  if (mainRoot && mainRoot !== cwd) {
-    envCandidates.push(
-      path.join(mainRoot, "env.yaml",),
-      path.join(mainRoot, "configs", "env.yaml",),
-      path.join(mainRoot, "env.toml",),
-      path.join(mainRoot, "configs", "env.toml",),
-    );
-  }
-
-  add("env config", firstExisting(envCandidates,) ?? envCandidates[0] ?? path.join(cwd, "env.yaml",),);
-
-  const domainDirs = explicit
-    ? [domainConfigsDir(cwd, explicit.path,),]
-    : mainRoot && mainRoot !== cwd
-    ? [path.join(mainRoot, "configs",), path.join(cwd, "configs",),]
-    : [path.join(cwd, "configs",),];
-
-  for (const dir of domainDirs) {
-    for (const domain of DOMAINS) {
-      for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
-        const domainPath = path.join(dir, `config.${domain}${ext}`,);
-        if (fs.existsSync(domainPath,)) {
-          add(`domain config (${domain})`, domainPath,);
-          break;
-        }
-      }
-    }
-  }
-
-  return files;
-}
 
 /**
  * Apply a just-PATCHed config key live where the shell supports it.
@@ -224,6 +125,7 @@ export function applyTuiConfig(key: string, value: unknown,): string | undefined
 
   return undefined;
 }
+
 /** Construction inputs for {@link TUIApp}. */
 export interface TUIAppOptions {
   /** Test seam; production uses the bounded shared autostart. */
@@ -620,11 +522,17 @@ export class TUIApp {
   updateStatus(msg: string,): void {
     this.statusMessage = msg;
     // Leading separator only once the segment exists, so the bar has no double
-    // gap before the first fetch resolves.
-    const health = this.healthSegment ? `  |  ${this.healthSegment}` : "";
-    const harness = this.harnessSegment ? `  |  ${this.harnessSegment}` : "";
-    const generation = this.generationSegment ? `  |  ${this.generationSegment}` : "";
-    const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}${harness}${generation}  |  ${escapeMarkup(API_BASE,)} `;
+    // gap before the first fetch resolves. Packing drops generation, then
+    // harness, then health before the API base, so the bar never overflows.
+    const raw = buildStatusLine(
+      msg,
+      this.healthSegment,
+      this.harnessSegment,
+      this.generationSegment,
+      API_BASE,
+      this.tui.terminal.columns,
+    );
+
     this.shell?.setStatus(raw,);
     this.tui.requestRender();
   }

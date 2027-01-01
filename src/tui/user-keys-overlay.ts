@@ -78,6 +78,7 @@ export class UserKeysOverlay implements Component, Focusable {
       rows: () => this.rows,
       onSelect: () => undefined,
       vi: true,
+      filterable: true,
     },);
 
     this.providerMenu = new MenuList({
@@ -92,9 +93,9 @@ export class UserKeysOverlay implements Component, Focusable {
     this.sessionToken = token;
   }
 
-  /** @returns true while the add form owns the keyboard */
+  /** @returns true while the add form or the `/` filter owns the keyboard */
   isTyping(): boolean {
-    return this.visibleFlag && this.addOpen;
+    return this.visibleFlag && (this.addOpen || this.menu.isFiltering());
   }
 
   /**
@@ -111,6 +112,10 @@ export class UserKeysOverlay implements Component, Focusable {
 
     if (this.pendingDeleteProvider !== null) {
       return matchesKey(data, "escape",) || matchesKey(data, "enter",) || data === "y" || data === "n";
+    }
+
+    if (this.menu.isFiltering()) {
+      return !SHELL_KEYS.some((key,) => matchesKey(data, key,)) && !matchesKey(data, "ctrl+c",);
     }
 
     return false;
@@ -192,6 +197,12 @@ export class UserKeysOverlay implements Component, Focusable {
         return;
       }
 
+      return;
+    }
+
+    if (this.menu.isFiltering()) {
+      this.menu.handleInput(data,);
+      this.requestRender();
       return;
     }
 

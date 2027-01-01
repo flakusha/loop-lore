@@ -27,6 +27,7 @@ import {
   firstRunStatus,
   NO_PROVIDERS_STATUS,
   NOT_SIGNED_IN_STATUS,
+  packStatusSegments,
   SERVER_STARTING_STATUS,
   SERVER_UNREACHABLE_STATUS,
   TUIApp,
@@ -500,6 +501,41 @@ it("models filter claims q and Esc before the shell, then lets a second Esc dism
   expect(host.models.isVisible(),).toBe(false,);
   expect(log.exits,).toBe(0,);
   host.tui.stop();
+});
+
+it("ignores unknown and invalid [tui].keymap overrides with warnings; duplicates keep the last binding", () => {
+  const warnings: string[] = [];
+  const logger = getLogger() as unknown as { warn: (message: string,) => void };
+  const originalWarn = logger.warn;
+  logger.warn = (message,) => warnings.push(message,);
+  try {
+    setTuiKeymap({ bogusAction: "f11", search: "", notifications: "f12", help: "f12", },);
+    expect(tuiKeyFor("search",),).toBe(TUI_KEY_DEFAULTS.search,);
+    expect(tuiKeyFor("notifications",),).toBe(TUI_KEY_DEFAULTS.notifications,);
+    expect(tuiKeyFor("help",),).toBe("f12",);
+    expect(warnings.join("\n",),).toContain("bogusAction",);
+    expect(warnings.join("\n",),).toContain("f12",);
+  } finally {
+    logger.warn = originalWarn;
+    setTuiKeymap();
+  }
+});
+
+it("packs status segments by priority, dropping low-priority segments before the API base", () => {
+  const segments = [
+    { priority: 100, text: " Loop Lore  |  ready", },
+    { priority: 60, text: "  |  health", },
+    { priority: 40, text: "  |  generation", },
+    { priority: 90, text: "  |  http://localhost:3000 ", },
+  ];
+
+  expect(packStatusSegments(segments, 200,),).toBe(segments.map((segment,) => segment.text).join("",),);
+  const packed = packStatusSegments(segments, 55,);
+  expect(packed,).not.toContain("generation",);
+  expect(packed,).not.toContain("health",);
+  expect(packed,).toContain("http://localhost:3000",);
+  expect(packed.length,).toBeLessThanOrEqual(55,);
+  expect(packStatusSegments(segments, 10,).length,).toBeLessThanOrEqual(10,);
 });
 
 it("resolves remappable global keys from [tui].keymap and formats help labels", () => {

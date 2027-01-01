@@ -340,6 +340,26 @@ describe("HarnessView", () => {
     expect(runsCalls[0],).toContain("limit=7",);
   });
 
+  it("filters runs with `/` typing mode; Esc exits and action keys work again", async () => {
+    route();
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("/",);
+    expect(view.isTyping(),).toBe(true,);
+    expect(view.capturesInput("q",),).toBe(true,);
+    expect(view.capturesInput("f",),).toBe(true,);
+    for (const char of "failing") { view.handleInput(char,); }
+    const filtered = stripRows(view.render(80,),).join("\n",);
+    expect(filtered,).toContain("/ failing (1)",);
+    expect(filtered,).toContain("failing task",);
+    view.handleInput("\x1b",);
+    expect(view.isTyping(),).toBe(false,);
+    expect(view.capturesInput("q",),).toBe(false,);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("check the gate",);
+  });
+
   it("Up/Down move the selection; Enter reloads the detail", async () => {
     route();
     const view = build();

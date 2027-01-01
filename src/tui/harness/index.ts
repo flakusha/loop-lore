@@ -206,6 +206,7 @@ export class HarnessView implements Component, Focusable {
         void this.showDetail(index,);
       },
       vi: true,
+      filterable: true,
     },);
   }
 
@@ -219,15 +220,24 @@ export class HarnessView implements Component, Focusable {
     return this.enqueuePrompt.isOpen();
   }
 
+  /** @returns true while the runs `/` filter owns the keyboard (typing surface). */
+  isTyping(): boolean {
+    return this.visibleFlag && this.focus === "runs" && this.menu.isFiltering();
+  }
+
   /**
    * Keep Esc/`q` inside the prompt instead of letting the shell close the
    * overlay; function keys still belong to the shell.
-   * @param _data - raw key data (only the open state matters)
-   * @returns true while a prompt is collecting input
+   * @param data - raw key data
+   * @returns true while a prompt or filter is collecting input
    */
   capturesInput(data: string,): boolean {
     if (!this.visibleFlag) { return false; }
     if (this.enqueuePrompt.isOpen() || this.promptMode !== null) { return true; }
+    if (this.isTyping()) {
+      return !SHELL_KEYS.some((key,) => matchesKey(data, key,)) && !matchesKey(data, "ctrl+c",);
+    }
+
     if (this.focus !== "settings" || !this.settings.isProfileFormOpen()) { return false; }
     return !matchesKey(data, "ctrl+c",) && !SHELL_KEYS.some((key,) => matchesKey(data, key,));
   }
@@ -449,6 +459,12 @@ export class HarnessView implements Component, Focusable {
       return;
     }
 
+    if (this.isTyping()) {
+      this.menu.handleInput(data,);
+      this.requestRender();
+      return;
+    }
+
     if (this.promptMode !== null) {
       if (matchesKey(data, "escape",)) {
         this.promptMode = null;
@@ -579,9 +595,7 @@ export class HarnessView implements Component, Focusable {
       }
     } else if (this.focus === "runs") {
       const run = this.runs[this.menu.getCursor()];
-      if (data === "/") {
-        this.startPrompt("run-filter",);
-      } else if (data === FILES_KEY && run !== undefined) {
+      if (data === FILES_KEY && run !== undefined) {
         void this.files.load(this.sessionToken, run.runId, "",);
         this.focus = "files";
       } else {
@@ -597,6 +611,7 @@ export class HarnessView implements Component, Focusable {
   /** Show the overlay. */
   show(): void {
     this.visibleFlag = true;
+    this.menu.resetCursor();
     this.requestRender();
   }
 

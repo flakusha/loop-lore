@@ -74,6 +74,35 @@ describe("UserKeysOverlay", () => {
     expect(overlay.render(70,).join("\n",),).toContain("a: add | d: delete",);
   });
 
+  it("filters the key list with `/` typing mode; Esc exits and action letters work again", async () => {
+    stub(() =>
+      Promise.resolve({
+        ok: true,
+        data: [
+          { provider_name: "openai", created_at: "2026-01-01", },
+          { provider_name: "anthropic", created_at: "2026-01-02", },
+        ],
+        status: 200,
+        headers: new Headers(),
+      },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("/",);
+    expect(overlay.isTyping(),).toBe(true,);
+    expect(overlay.capturesInput("q",),).toBe(true,);
+    type(overlay, "anth",);
+    const filtered = overlay.render(70,).join("\n",);
+    expect(filtered,).toContain("anthropic",);
+    expect(filtered,).not.toContain("openai",);
+    overlay.handleInput("\x1b",);
+    expect(overlay.isTyping(),).toBe(false,);
+    expect(overlay.capturesInput("q",),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).toContain("openai",);
+  });
+
   it("renders a loading row instead of the empty state while keys load", async () => {
     const pending = Promise.withResolvers<FetchResult<unknown>>();
     stub(() => pending.promise);

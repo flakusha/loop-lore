@@ -14,6 +14,7 @@
 
 import { getLogger, } from "../logger";
 import type { AdminStatusOverlay, } from "./admin-status-overlay";
+import { applyTuiKeymapOverrides, keymapOverrideFor, } from "./app-keys-validate";
 import type { AssetView, } from "./asset-view";
 import type { BattleLogOverlay, } from "./battle-log-overlay";
 import type { ChatWidget, } from "./chat";
@@ -33,11 +34,9 @@ import type { SearchOverlay, } from "./search-overlay";
 import type { SettingsOverlay, } from "./settings-overlay";
 import type { UserKeysOverlay, } from "./user-keys-overlay";
 
-let keymapOverrides: Readonly<Record<string, KeyId>> = {};
-
-/** Apply `[tui].keymap` overrides for global actions (env/default keys stay intact). */
+/** Apply `[tui].keymap` overrides for global actions (env/default keys stay intact). Unknown actions and invalid values are ignored with a warning; on duplicate keys the last binding wins. */
 export function setTuiKeymap(overrides?: Readonly<Record<string, string>>,): void {
-  keymapOverrides = (overrides ?? {}) as Readonly<Record<string, KeyId>>;
+  applyTuiKeymapOverrides(overrides, Object.keys(TUI_KEY_DEFAULTS,),);
 }
 
 /** Shipped fallback keys for remappable global actions. */
@@ -64,7 +63,7 @@ export function tuiKeyFor(
   action: TuiGlobalAction,
   fallback: KeyId = TUI_KEY_DEFAULTS[action],
 ): KeyId {
-  return keymapOverrides[action] ?? fallback;
+  return keymapOverrideFor(action,) ?? fallback;
 }
 
 const MODIFIER_LABELS: Readonly<Record<string, string>> = {
