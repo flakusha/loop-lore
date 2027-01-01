@@ -56,7 +56,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-464 of 1254 operations have no `summary`/`description` in the spec; those rows render as `—`.
+464 of 1258 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -422,10 +422,13 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/assets/preferences | — |
 | PUT | /api/v1/assets/preferences | — |
 | POST | /api/v1/auth/claim-solo | Claim solo account |
+| POST | /api/v1/auth/email/change/confirm | Confirm email change |
+| POST | /api/v1/auth/email/change/request | Request email change |
 | POST | /api/v1/auth/email/verify | Verify account email |
 | POST | /api/v1/auth/email/verify/request | Request account verification code |
 | GET | /api/v1/auth/factors | List MFA factors |
 | POST | /api/v1/auth/factors | Enroll MFA factor |
+| DELETE | /api/v1/auth/factors/{factorId} | Delete MFA factor |
 | POST | /api/v1/auth/factors/challenge | Issue MFA challenge |
 | POST | /api/v1/auth/factors/totp/confirm | Confirm TOTP enrollment |
 | POST | /api/v1/auth/factors/totp/enroll | Enroll TOTP factor |
@@ -434,6 +437,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/auth/login | Login |
 | POST | /api/v1/auth/logout | Logout |
 | GET | /api/v1/auth/me | Current user |
+| POST | /api/v1/auth/password/change | Change password |
 | POST | /api/v1/auth/password/forgot | Request password reset |
 | POST | /api/v1/auth/password/reset | Reset password |
 | POST | /api/v1/auth/register | Register |
