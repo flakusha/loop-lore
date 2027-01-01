@@ -4303,6 +4303,7 @@
     "adapt": "تكييف كيان مع عالم آخر (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "إدارة نقاط القصة (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "تحليل النص من حيث القصد والوضوح (للإرشاد فقط، دون تعديل)",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "عرض الأصول المولّدة (/asset-list [kind])",
     "asset-preview": "معاينة أصل مولّد (/asset-preview <id>)",
     "asset-search": "البحث في الأصول المولّدة (/asset-search <query>)",

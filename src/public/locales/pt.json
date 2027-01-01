@@ -4303,6 +4303,7 @@
     "adapt": "Adaptar uma entidade a outro mundo (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "Gerir pontos de história (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "Analisar a intenção e a clareza de um texto (apenas orientativo, não altera nada)",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "Listar recursos gerados (/asset-list [kind])",
     "asset-preview": "Pré-visualizar um recurso gerado (/asset-preview <id>)",
     "asset-search": "Pesquisar recursos gerados (/asset-search <query>)",

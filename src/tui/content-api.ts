@@ -18,7 +18,7 @@
 import { safeFetch as _realFetch, } from "../utils";
 import type { FetchFailure, } from "../utils/safe-fetch/types";
 
-import { API_BASE, } from "./chat";
+import { API_BASE, } from "./chat/api";
 
 /** Result shape shared by every content call. */
 export type ContentResult<T,> =

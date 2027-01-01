@@ -4303,6 +4303,7 @@
     "adapt": "Адаптировать сущность к другому миру (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "Управлять очками сюжета (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "Проанализировать текст на предмет намерения и ясности (только рекомендации, без изменений)",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "Список сгенерированных ресурсов (/asset-list [kind])",
     "asset-preview": "Предпросмотр сгенерированного ресурса (/asset-preview <id>)",
     "asset-search": "Поиск среди сгенерированных ресурсов (/asset-search <query>)",

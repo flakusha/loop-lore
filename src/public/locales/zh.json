@@ -4303,6 +4303,7 @@
     "adapt": "将实体适配到另一个世界 (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "管理剧情点数 (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "分析文本的意图与清晰度（仅供参考，不做修改）",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "列出已生成的资源 (/asset-list [kind])",
     "asset-preview": "预览已生成的资源 (/asset-preview <id>)",
     "asset-search": "搜索已生成的资源 (/asset-search <query>)",

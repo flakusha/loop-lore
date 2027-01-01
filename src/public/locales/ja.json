@@ -4303,6 +4303,7 @@
     "adapt": "エンティティを別のワールドに適応させる (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "ストリーポイントを管理 (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "テキストの意図と明確さを分析（参考のみ、変更はしない）",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "生成済みアセットを一覧表示 (/asset-list [kind])",
     "asset-preview": "生成済みアセットをプレビュー (/asset-preview <id>)",
     "asset-search": "生成済みアセットを検索 (/asset-search <query>)",

@@ -3,6 +3,7 @@
 /** Local slash-command descriptors advertised alongside server commands. */
 import { SESSIONS_COMMANDS, } from "../sessions-commands";
 import type { CommandDescriptor, } from "./api";
+import { ASSET_REVIEW_COMMANDS, } from "./asset-review-commands";
 import { CHAT_SETTINGS_SECURITY_COMMANDS, } from "./chat-settings-commands";
 import { CONTENT_COMMANDS, } from "./content-commands";
 import { GAME_LOCATION_COMMANDS, } from "./game-location-commands";
@@ -56,6 +57,7 @@ export const CLIENT_COMMANDS: CommandDescriptor[] = [
   ...GAME_STATE_COMMANDS,
   ...CHAT_SETTINGS_SECURITY_COMMANDS,
   ...CONTENT_COMMANDS.filter((cmd,) => cmd.name !== "rag-docs"),
+  ...ASSET_REVIEW_COMMANDS,
   ...RPG_WORLD_COMMANDS,
   ...PLANNING_IVSS_COMMANDS,
   ...STORY_COMMANDS,

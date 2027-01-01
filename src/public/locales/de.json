@@ -4303,6 +4303,7 @@
     "adapt": "Eine Entität in eine andere Welt übertragen (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "Story-Punkte verwalten (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "Text auf Absicht und Klarheit prüfen (nur Hinweise, keine Änderungen)",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "Generierte Assets auflisten (/asset-list [kind])",
     "asset-preview": "Ein generiertes Asset ansehen (/asset-preview <id>)",
     "asset-search": "Generierte Assets durchsuchen (/asset-search <query>)",

@@ -4303,6 +4303,7 @@
     "adapt": "엔티티를 다른 월드로 적응시키기 (/adapt <character|location|item> <source-id> --to <world-id>)",
     "agency": "스토리 포인트 관리 (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "텍스트의 의도와 명확성 분석 (참고용, 수정하지 않음)",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "생성된 에셋 목록 (/asset-list [kind])",
     "asset-preview": "생성된 에셋 미리 보기 (/asset-preview <id>)",
     "asset-search": "생성된 에셋 검색 (/asset-search <query>)",

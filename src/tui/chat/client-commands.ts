@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import type { ChatHost, } from "./types";
+import { dispatchSessionsCommand, } from "../sessions-commands";
+import { dispatchAssetReviewCommand, } from "./asset-review-commands";
 import { dispatchBranchCommand, } from "./branch-commands";
 import { dispatchCharacterCommand, } from "./characters-commands";
 import { dispatchChatSettingsCommand, } from "./chat-settings-commands";
@@ -18,10 +19,10 @@ import { dispatchRegenCommand, } from "./regen";
 import { dispatchRpgCommand, } from "./rpg-commands";
 import { dispatchRpgWorldCommand, } from "./rpg-world-commands";
 import { dispatchSectionCommand, } from "./section-commands";
-import { dispatchSessionsCommand, } from "../sessions-commands";
 import { dispatchStoryCommand, } from "./story-commands";
 import { dispatchTranslateCommand, } from "./translate-commands";
 import { dispatchTurnCommand, } from "./turn-commands";
+import type { ChatHost, } from "./types";
 import { dispatchVideoCommand, } from "./video-commands";
 import { dispatchVoiceNoteCommand, } from "./voice-note-commands";
 
@@ -47,6 +48,7 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (text.startsWith("/game-state",) || text.startsWith("/location-state",)) {
     return dispatchGameStateCommand(host, text,);
   }
+
   if (text.startsWith("/voice-note",) || text.startsWith("/transcribe",)) {
     return dispatchVoiceNoteCommand(
       host,
@@ -66,6 +68,7 @@ export async function routeClientCommand(host: ChatHost, text: string,): Promise
   if (await dispatchMessageToolsCommand(host, text,)) { return true; }
   if (await dispatchRegenCommand(host, text,)) { return true; }
   if (await dispatchChatSettingsCommand(host, text,)) { return true; }
+  if (await dispatchAssetReviewCommand(host, text,)) { return true; }
   if (await dispatchContentCommand(host, text,)) { return true; }
   if (await dispatchRpgWorldCommand(host, text,)) { return true; }
   if (await dispatchPlanningIvssCommand(host, text,)) { return true; }

@@ -4786,6 +4786,7 @@
     "agency": "Manage story points (/agency [status|earn <n>|spend <n>|cap <n|clear>])",
     "analyze": "Analyze text for intent and clarity (advisory only, never modifies)",
     "apply": "Patch fields on a world/location/item (/apply <kind> <id> key=value …)",
+    "assetReview": "Inspect or moderate an asset review (/asset-review <assetId> [flag|approve|reject] [reason...])",
     "asset-list": "List generated assets (/asset-list [kind])",
     "asset-preview": "Preview a generated asset (/asset-preview <id>)",
     "asset-search": "Search generated assets (/asset-search <query>)",

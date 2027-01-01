@@ -24,6 +24,7 @@ describe("CLIENT_COMMANDS", () => {
         "export",
         "branch",
         "chars",
+        "asset-review",
       ]
     ) {
       expect(names,).toContain(name,);
