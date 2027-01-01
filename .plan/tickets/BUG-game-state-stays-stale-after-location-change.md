@@ -3,7 +3,7 @@
 
 # BUG: Game state stays stale after location change
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 
@@ -15,12 +15,25 @@
 
 `TASK-battle-to-world-writeback-on-endbattle-location-plus-loot.md` owns battle return legs, not game-state invalidation; the 2026-12-05 inventory/worldgen docs trace VN → location write-back but never address the already-persisted snapshot. Historical rows must stay readable.
 
+## Resolution
+
+Already fixed on dev by `4a4b93653` (`fix(game-state): ignore stale snapshots after location change`). Verified 2027-01-01 against dev `4d1fae759`:
+
+- `src/db/migrations/030_game_states_location_id.ts:18,21` + `src/db/migrations/registry.ts:34,112` — nullable `game_states.location_id` and `idx_game_states_chat_location`; history stays readable.
+- `src/game-state/service.ts:45-63,120,155-191` — snapshots store `locationId`; `getLatestGameState` filters by `location_id` when scoped.
+- `src/routes/game-state.test.ts:168-227` — old-location grid returns 404 after move, history retained, new-location row served, legacy NULL row ignored.
+- `src/game-state/service.test.ts:338-380` — location-scoped latest/history and legacy NULL tests.
+- `src/assistant/prompt/sections/game-state.ts:89` uses `current_location_id`; `src/frontend/alpine/game-canvas/index.ts:318` placeholder until new scene.
+- Targeted: `service.test.ts` + `routes/game-state.test.ts` green (181 pass across 9 files).
+
+No code change required.
+
 **Acceptance Criteria:**
 
-- [ ] After `PUT /chats/:id/location` and VN choice write-back, neither `GET /game-state` nor the prompt section serves the previous location's grid.
-- [ ] The canvas shows its placeholder until a new game-state block arrives for the new location.
-- [ ] Historical snapshots for the chat remain queryable.
-- [ ] A migration and targeted service/route tests cover the location-scoped lookup.
+- [x] After `PUT /chats/:id/location` and VN choice write-back, neither `GET /game-state` nor the prompt section serves the previous location's grid.
+- [x] The canvas shows its placeholder until a new game-state block arrives for the new location.
+- [x] Historical snapshots for the chat remain queryable.
+- [x] A migration and targeted service/route tests cover the location-scoped lookup.
 
 **Epic:** epic-worlds-extension.md
 **Related:** .plan/tickets/TASK-battle-to-world-writeback-on-endbattle-location-plus-loot.md, .plan/tickets/FEAT-game-state-extraction-and-analysis-pipeline.md, .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md

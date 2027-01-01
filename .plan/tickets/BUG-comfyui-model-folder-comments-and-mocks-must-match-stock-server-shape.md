@@ -3,7 +3,7 @@
 
 # BUG: ComfyUI model-folder comments and mocks must match stock server shape
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-comfyui-first-class-citizen
@@ -29,6 +29,17 @@ Discovery comments and tests encode folder aliases that do not exist on stock Co
 - Document that GGUF-specific aliases require ComfyUI-GGUF.
 - Correct the test mock so it uses the stock `/models` shape.
 - Do not change discovery filtering unless a live-server test exposes a separate defect.
+
+## Resolution
+
+Already fixed on dev by `6b0c59dd7` (`feat(comfyui): fix converter modes and wire discovery substrate`) and discovery follow-ups. Verified 2027-01-01 against dev `4d1fae759`:
+
+- `src/generation/providers/comfyui-model-discovery.ts:31,101-102,205` — comments name stock folder keys; GGUF loaders documented as requiring ComfyUI-GGUF.
+- `src/generation/providers/comfyui-model-discovery.test.ts:58,108` — stock `/models` / object-info shape mocks.
+- All acceptance boxes were already ticked in the body.
+- Targeted: `comfyui-model-discovery.test.ts` green (181 pass across 9 files).
+
+No code change required.
 
 **Acceptance Criteria:**
 

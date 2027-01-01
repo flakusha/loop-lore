@@ -3,7 +3,7 @@
 
 # BUG: Hi-DPI resize breaks canvas hit-testing
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 
@@ -15,12 +15,23 @@ The canvas is CSS-scaled (`src/components/chat/game-canvas.html:19-25`) but its 
 
 `TASK-device-tier-detector-for-3d-progressive-enhancement-gate.md` is a WebGL tier gate, not 2D backing-store scaling; the batch-1 zone-binding ticket assumes the existing draw math. Visual blur and mis-hit at dpr>1 are [UNVERIFIED] (no browser trace in the scout).
 
+## Resolution
+
+Already fixed on dev by `92c24651e` (`fix(frontend): align canvas backing store and hit-testing for hi-dpi`). Verified 2027-01-01 against dev `4d1fae759`:
+
+- `src/frontend/alpine/game-canvas/draw.ts:74-100` — `sizeBackingStore` sizes canvas to `cssSize × dpr` and sets `setTransform(canvas.width / cssWidth, ...)`; grid stays 1 CSS px.
+- `src/frontend/alpine/game-canvas/index.ts:174-213,555` — `currentDpr()` and `ResizeObserver` redraw on resize and disconnect on destroy.
+- `src/frontend/alpine/game-canvas/canvas-dpi.test.ts:185,207,222,235,252` — dpr 1/2 backing store, lineWidth, labels, half-cell click hit-test, CSS-scaled hit, resize/observer release.
+- Targeted: `canvas-dpi.test.ts` + `click.test.ts` green (181 pass across 9 files).
+
+No code change required.
+
 **Acceptance Criteria:**
 
-- [ ] At dpr=2, labels are sharp and grid lines remain 1 CSS px wide.
-- [ ] After a viewport resize, the canvas redraws with the new CSS size.
-- [ ] A click within half a cell of a token selects that token at both dpr 1 and dpr 2.
-- [ ] Targeted canvas draw/hit-test tests pass.
+- [x] At dpr=2, labels are sharp and grid lines remain 1 CSS px wide.
+- [x] After a viewport resize, the canvas redraws with the new CSS size.
+- [x] A click within half a cell of a token selects that token at both dpr 1 and dpr 2.
+- [x] Targeted canvas draw/hit-test tests pass.
 
 **Epic:** epic-game-frontend-scenes.md
 **Related:** .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md, .plan/tickets/TASK-wire-game-canvas-clicks-to-travel-and-vn-select-endpoints.md

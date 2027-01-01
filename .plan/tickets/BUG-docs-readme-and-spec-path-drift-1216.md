@@ -3,7 +3,7 @@
 
 # BUG: Docs README and spec path drift 1216
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-docs-reconciliation
@@ -23,6 +23,16 @@ Problem/Evidence:
 **Context:**
 
 Docs drift audit from REVIEW-ticket-gaps-1216.md (proposed filing 1) found stale PostgreSQL wording and a stale `.plan/` tree in `docs/README.md` plus systematically stale `src/` route paths in specs, with no automated path-existence check. This ticket covers the documentation fixes and a scoped checker script; CI/check-pipeline wiring is deliberately left to `TASK-ci-docs-drift-gate-in-pr-checks`.
+
+## Resolution
+
+Already fixed on dev by `dfbbe7a16` (`docs: fix README and spec path drift, add docs path check`); ticket pointer recorded in `b882e59c6`. Verified 2027-01-01 against dev `4d1fae759`:
+
+- `scripts/check/docs-paths.mjs` + `package.json:191` (`docs:paths`) — checker green: `docs-paths: OK (1422 src/ path tokens checked, 69 allowlist prefixes)`.
+- `docs/README.md`, `docs/frontend/*`, `docs/spec/*` path/PG-wording drift swept in `dfbbe7a16`; all ACs ticked in body.
+- CI/check-pipeline wiring remains deferred to `TASK-ci-docs-drift-gate-in-pr-checks`.
+
+No code change required.
 
 **Acceptance Criteria:**
 
