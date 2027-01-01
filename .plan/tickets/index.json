@@ -67316,7 +67316,7 @@
     "label": "task",
     "priority": "P0 — Critical",
     "source": ".plan/tickets/TASK-screen-reader-support.md",
-    "status": "in_progress",
+    "status": "done",
     "tags": [],
     "title": "Screen Reader Support",
     "type": "TASK"
