@@ -28,6 +28,12 @@ import {
   rpgTradeBalanceTool,
   rpgTradeOffersTool,
 } from "../../../../src/generation/tools/rpg-inventory";
+import {
+  rpgTradeOfferAcceptTool,
+  rpgTradeOfferCancelTool,
+  rpgTradeOfferCreateTool,
+  rpgTransferCurrencyTool,
+} from "../../../../src/generation/tools/rpg-mutate";
 import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
 import { askUserTool, } from "../../../../src/harness/ask-user-tool";
 import { optInExternalTools, } from "../../../../src/harness/web-tools";
@@ -134,6 +140,10 @@ export async function loadAllPlugins(db: Kysely<DB>, opts: LoadAllPluginsOpts = 
     rpgInventoryListTool,
     rpgTradeBalanceTool,
     rpgTradeOffersTool,
+    rpgTransferCurrencyTool,
+    rpgTradeOfferCreateTool,
+    rpgTradeOfferAcceptTool,
+    rpgTradeOfferCancelTool,
     skillsTool,
     askUserTool,
   ];
