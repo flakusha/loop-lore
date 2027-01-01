@@ -117,6 +117,18 @@
       "requiredRole": "member"
     },
     {
+      "name": "confirm",
+      "requiredRole": "member"
+    },
+    {
+      "name": "cancel",
+      "requiredRole": "member"
+    },
+    {
+      "name": "refine",
+      "requiredRole": "member"
+    },
+    {
       "name": "orchestrate",
       "requiredRole": "member"
     },
@@ -387,6 +399,9 @@
         "voice",
         "whatif",
         "workflow",
+        "confirm",
+        "cancel",
+        "refine",
         "orchestrate",
         "workflowz",
         "omp",
@@ -472,6 +487,7 @@
         "target",
         "harness",
         "whatif",
+        "cancel",
         "orchestrate",
         "heal",
         "impersonate",

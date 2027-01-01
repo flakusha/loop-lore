@@ -24,7 +24,11 @@ import {
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { clearSessions, } from "../workflow-session";
-import { deletePersistedSession, } from "../workflow-session-store";
+import {
+  deletePersistedSession,
+  saveSession,
+  WORKFLOW_SESSION_TTL_MS,
+} from "../workflow-session-store";
 import "./index"; // register all slash commands (self-registering)
 
 // Key-less suite: the preload tops an SMK up globally, so re-disable it here
@@ -282,5 +286,90 @@ describe("workflow dispatch via message route", () => {
     await send(db, chatId, "/workflow cancel",);
     clearSessions();
     expect(await send(db, chatId, "static",),).toEqual({ handled: false, },);
+  });
+
+  test("/confirm dispatches the active run", async () => {
+    await send(db, chatId, "make a video",);
+    await send(db, chatId, "neon alley at night",);
+    await send(db, chatId, "static",);
+    const confirmed = await send(db, chatId, "/confirm",);
+    expect(confirmed.handled,).toBe(true,);
+    expect(confirmed.body?.action,).toBe("workflow-dispatch",);
+    const payload = confirmed.body?.actionPayload as Record<string, unknown>;
+    expect(payload.prompt,).toBe("Subject: neon alley at night\nMotion: static",);
+  });
+
+  test("/confirm with no active run does not dispatch", async () => {
+    const confirmed = await send(db, chatId, "/confirm",);
+    expect(confirmed.handled,).toBe(true,);
+    expect(confirmed.body?.action,).toBeNull();
+    expect(String(confirmed.body?.systemMessage ?? "",),).toContain("No active workflow",);
+  });
+
+  test("/cancel aborts the active run and reports when none exists", async () => {
+    const idle = await send(db, chatId, "/cancel",);
+    expect(String(idle.body?.systemMessage ?? "",),).toContain("No active workflow run",);
+
+    await send(db, chatId, "make a video",);
+    const cancelled = await send(db, chatId, "/cancel",);
+    expect(String(cancelled.body?.systemMessage ?? "",),).toContain("cancelled",);
+    expect(await send(db, chatId, "hello again",),).toEqual({ handled: false, },);
+  });
+
+  test("/refine amends an answered step and /confirm dispatches the amended prompt", async () => {
+    await send(db, chatId, "make a video",);
+    await send(db, chatId, "neon alley at night",);
+    await send(db, chatId, "static",);
+    // Simulate restart between refine and confirm: the amendment must persist.
+    clearSessions();
+    const refined = await send(db, chatId, "/refine subject harbor at dawn",);
+    expect(String(refined.body?.systemMessage ?? "",),).toContain("Subject: harbor at dawn\nMotion: static",);
+    clearSessions();
+    const confirmed = await send(db, chatId, "/confirm",);
+    const payload = confirmed.body?.actionPayload as Record<string, unknown>;
+    expect(payload.prompt,).toBe("Subject: harbor at dawn\nMotion: static",);
+  });
+
+  test("/refine needs a step, rejects unknown steps, and needs an active run", async () => {
+    const none = await send(db, chatId, "/refine subject x",);
+    expect(String(none.body?.systemMessage ?? "",),).toContain("No active workflow",);
+
+    await send(db, chatId, "make a video",);
+    await send(db, chatId, "neon alley at night",);
+    const usage = await send(db, chatId, "/refine",);
+    expect(String(usage.body?.systemMessage ?? "",),).toContain("Usage",);
+    expect(String(usage.body?.systemMessage ?? "",),).toContain("subject, motion",);
+    const unknown = await send(db, chatId, "/refine nope value",);
+    expect(String(unknown.body?.systemMessage ?? "",),).toContain("Step rejected",);
+    expect(String(unknown.body?.systemMessage ?? "",),).toContain('unknown step "nope"',);
+  });
+
+  test("aliases ignore an expired persisted session", async () => {
+    await send(db, chatId, "make a video",);
+    await send(db, chatId, "neon alley at night",);
+    await send(db, chatId, "static",);
+    clearSessions();
+    await db.updateTable("workflow_sessions",)
+      .set({ updated_at: new Date(Date.now() - WORKFLOW_SESSION_TTL_MS - 1000,).toISOString(), },)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    const confirmed = await send(db, chatId, "/confirm",);
+    expect(String(confirmed.body?.systemMessage ?? "",),).toContain("No active workflow",);
+    expect(confirmed.body?.action,).toBeNull();
+    const row = await db.selectFrom("workflow_sessions",).selectAll().where("chat_id", "=", chatId,).executeTakeFirst();
+    expect(row,).toBeUndefined();
+  });
+
+  test("aliases ignore a persisted session for an unknown workflow", async () => {
+    const unknownWorkflow = { ...VIDEO_WORKFLOW, id: "retired-workflow", } as AssistantWorkflowConfig;
+    await saveSession(db, chatId, {
+      id: "stale-session",
+      workflow: unknownWorkflow,
+      run: { workflowId: "retired-workflow", values: { subject: "neon alley at night", }, confirmed: false, },
+    },);
+
+    const cancelled = await send(db, chatId, "/cancel",);
+    expect(String(cancelled.body?.systemMessage ?? "",),).toContain("No active workflow run",);
   });
 });
