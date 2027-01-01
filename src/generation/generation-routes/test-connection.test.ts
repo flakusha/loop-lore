@@ -11,6 +11,7 @@
 import { afterAll, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
+import { encryptValue, } from "../../crypto";
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../providers/registry";
 import type { LLMProvider, } from "../providers/types";
@@ -110,11 +111,99 @@ function registerFake(name: string, healthCheck: LLMProvider["healthCheck"],): v
   } as unknown as LLMProvider,);
 }
 
+const BYOK_SECRET = "tc-encryption-key";
+
+/** DB stub: stored BYO key row for the resolver, optional users.settings row. */
+function byokDb(encrypted: string, settings?: string,): Kysely<DB> {
+  return {
+    selectFrom: (table: string,) => {
+      if (table === "user_api_keys") {
+        return {
+          selectAll: () => ({
+            where: () => ({
+              where: () => ({
+                executeTakeFirst: async () => ({ api_key_encrypted: encrypted, key_version: 1, }),
+              }),
+            }),
+          }),
+        };
+      }
+
+      return {
+        select: () => ({
+          where: () => ({
+            executeTakeFirst: async () => (settings === undefined ? undefined : { settings, }),
+          }),
+        }),
+      };
+    },
+  } as unknown as Kysely<DB>;
+}
+
+/** Config with BYO enabled and one named instance per probeable provider kind. */
+function byokConfig(): Config {
+  const config = testConfig();
+  config.byoKey = { enabled: true, encryptionKey: BYOK_SECRET, } as Config["byoKey"];
+  const providers = config.generation.providers as unknown as Record<string, unknown>;
+  providers.anthropic = {
+    name: "byok-anthropic",
+    label: "A",
+    baseUrl: "http://127.0.0.1:1",
+    model: "claude-test",
+    timeout: 1000,
+    retries: 0,
+    allowUserApiKey: true,
+  };
+
+  providers.ollamaNative = {
+    name: "byok-ollama",
+    label: "O",
+    baseUrl: "http://127.0.0.1:1",
+    model: "llama-test",
+    timeout: 1000,
+    retries: 0,
+    allowUserApiKey: true,
+  };
+
+  providers.deepl = {
+    name: "byok-deepl",
+    label: "D",
+    authKey: "server",
+    freeTier: false,
+    model: "en-us",
+    timeout: 1000,
+    retries: 0,
+    allowUserApiKey: true,
+  };
+
+  providers.libretranslate = {
+    name: "byok-libre",
+    label: "L",
+    baseUrl: "http://127.0.0.1:1",
+    timeout: 1000,
+    retries: 0,
+    allowUserApiKey: true,
+  };
+
+  providers.googleTranslate = { name: "byok-google", label: "G", timeout: 1000, retries: 0, allowUserApiKey: true, };
+  return config;
+}
+
+function registerByokFake(name: string,): void {
+  registerFake(name, async () => ({ status: "ok" as const, model: "server", latencyMs: 1, }),);
+}
+
 afterAll(() => {
   unregisterProvider("test-conn-healthy",);
   unregisterProvider("test-conn-degraded",);
   unregisterProvider("test-conn-throwing",);
   unregisterProvider("byok-named",);
+  unregisterProvider("byok-anthropic",);
+  unregisterProvider("byok-ollama",);
+  unregisterProvider("byok-deepl",);
+  unregisterProvider("byok-libre",);
+  unregisterProvider("byok-google",);
+  unregisterProvider("byok-unprobeable",);
 },);
 
 describe("handleTestConnection", () => {
@@ -292,5 +381,64 @@ describe("handleTestConnection", () => {
     expect(response.status,).toBe(400,);
     const data = (await response.json()) as Record<string, unknown>;
     expect(String(data.error,),).toContain("Probe target is not allowed",);
+  });
+
+  it("returns 500 when provider configuration is unavailable", async () => {
+    const response = await handleTestConnection({ provider: "byok-named", }, undefined, "user-1", byokDb("unused",),);
+    expect(response.status,).toBe(500,);
+    const data = (await response.json()) as Record<string, unknown>;
+    expect(String(data.error,),).toContain("Provider configuration is unavailable",);
+  });
+
+  it("probes an OpenAI-compatible instance with the BYO key", async () => {
+    registerByokFake("byok-named",);
+    const db = byokDb(await encryptValue("sk-user-key", BYOK_SECRET,),);
+    const response = await handleTestConnection({ provider: "byok-named", }, byokConfig(), "user-1", db,);
+    expect(response.status,).toBe(200,);
+    const data = (await response.json()) as Record<string, unknown>;
+    // The stub baseUrl refuses connections, so the probe reports not-ok.
+    expect(data.ok,).toBe(false,);
+  }, 20000,);
+
+  for (const provider of ["byok-anthropic", "byok-ollama", "byok-deepl", "byok-libre", "byok-google",]) {
+    it(`probes ${provider} with the BYO key`, async () => {
+      registerByokFake(provider,);
+      const db = byokDb(await encryptValue("sk-user-key", BYOK_SECRET,),);
+      const response = await handleTestConnection({ provider, }, byokConfig(), "user-1", db,);
+      expect(response.status,).toBe(200,);
+      const data = (await response.json()) as Record<string, unknown>;
+      expect(data.ok,).toBe(false,);
+    }, 20000,);
+  }
+
+  it("rejects BYO probing for a provider with no probeable instance", async () => {
+    registerByokFake("byok-unprobeable",);
+    const db = byokDb(await encryptValue("sk-user-key", BYOK_SECRET,),);
+    const response = await handleTestConnection({ provider: "byok-unprobeable", }, byokConfig(), "user-1", db,);
+    expect(response.status,).toBe(400,);
+    const data = (await response.json()) as Record<string, unknown>;
+    expect(String(data.error,),).toContain("cannot be probed with a BYO key",);
+  });
+
+  it("probes the Custom endpoint with the saved BYO key", async () => {
+    const db = byokDb(
+      await encryptValue("sk-custom", BYOK_SECRET,),
+      JSON.stringify({ apiEndpoint: "https://93.184.216.34/v1", },),
+    );
+
+    const response = await handleTestConnection({ provider: "Custom", }, byokConfig(), "user-1", db,);
+    expect(response.status,).toBe(200,);
+    const data = (await response.json()) as Record<string, unknown>;
+    expect(data.ok,).toBe(false,);
+  }, 20000,);
+
+  it("rejects Custom probe when the saved endpoint is blank or not a string", async () => {
+    for (const settings of [{ apiEndpoint: 42, }, { apiEndpoint: "   ", },]) {
+      const db = byokDb("unused", JSON.stringify(settings,),);
+      const response = await handleTestConnection({ provider: "Custom", }, byokConfig(), "user-1", db,);
+      expect(response.status,).toBe(400,);
+      const data = (await response.json()) as Record<string, unknown>;
+      expect(String(data.error,),).toContain("No Custom API endpoint configured",);
+    }
   });
 });
