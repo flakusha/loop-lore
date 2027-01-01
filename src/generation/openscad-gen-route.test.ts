@@ -522,6 +522,39 @@ describeOrSkip("handleOpenScadGeneration - capability and auth refusals", () => 
     expect(submitCalls(),).toHaveLength(0,);
   });
 
+  it("checks chat authorization before the global hold", async () => {
+    await setGenerationHeld(fixture.db, true,);
+    try {
+      const foreign = await handleOpenScadGeneration(
+        boxBody({ chatId: "own-chat", },),
+        fixture.db,
+        "other-user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(fetchCalls,).toHaveLength(0,);
+
+      const owned = await handleOpenScadGeneration(
+        boxBody({ chatId: "own-chat", },),
+        fixture.db,
+        "owner-user",
+      );
+
+      expect(owned.status,).toBe(409,);
+      expect((await owned.json() as { error: string }).error,).toBe(
+        "Generation is paused by the operator - try again later",
+      );
+
+      expect(submitCalls(),).toHaveLength(0,);
+
+      const unlinked = await handleOpenScadGeneration(boxBody(), fixture.db, "owner-user",);
+      expect(unlinked.status,).toBe(409,);
+      expect(submitCalls(),).toHaveLength(0,);
+    } finally {
+      await setGenerationHeld(fixture.db, false,);
+    }
+  });
+
   it("refuses a foreign chatId without dispatch", async () => {
     const res = await handleOpenScadGeneration(
       boxBody({ chatId: "other-chat", },),

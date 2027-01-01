@@ -19,6 +19,7 @@ import type { DB, } from "../db/schema";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import { uid, } from "../utils";
+import { setGenerationHeld, } from "./global-hold";
 import type * as promptRoute from "./prompt-route";
 
 // Mutable config holder — tests point loadConfig() at per-test config.
@@ -286,6 +287,33 @@ describeOrSkip("prompt route", () => {
       expect(providerCalls,).toBeGreaterThan(before,);
     } finally {
       await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", promptChatId,).execute();
+    }
+  });
+
+  it("checks chat authorization before the global hold", async () => {
+    await setGenerationHeld(db, true,);
+    try {
+      const before = providerCalls;
+      const foreign = await handlePromptImprove(
+        { text: "x", chatId: promptChatId, },
+        db,
+        "prompt-stranger",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+
+      const owned = await postPrompt({ text: "x", chatId: promptChatId, },);
+      expect(owned.status,).toBe(409,);
+      expect((await owned.json() as { error: string }).error,).toBe(
+        "Generation is paused by the operator - try again later",
+      );
+
+      const unlinked = await postPrompt({ text: "x", },);
+      expect(unlinked.status,).toBe(409,);
+      expect(providerCalls,).toBe(before,);
+    } finally {
+      await setGenerationHeld(db, false,);
     }
   });
 

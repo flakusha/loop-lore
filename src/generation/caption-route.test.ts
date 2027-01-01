@@ -20,6 +20,7 @@ import type { DB, } from "../db/schema";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import type * as captionRoute from "./caption-route";
+import { setGenerationHeld, } from "./global-hold";
 
 const PROVIDER = "mock-caption";
 const MODEL = "mock-vision-model";
@@ -209,6 +210,43 @@ describeOrSkip("caption route", () => {
       expect(providerCalls,).toBeGreaterThan(before,);
     } finally {
       await db.updateTable("chats",).set({ story_state: "{}", },).where("id", "=", chatId,).execute();
+    }
+  });
+
+  it("checks chat authorization before the global hold", async () => {
+    const chatId = await insertChats(db, "Held caption chat", OWNER, {
+      id: "caption-held-chat",
+    } as never,);
+
+    await setGenerationHeld(db, true,);
+    try {
+      const before = providerCalls;
+      const foreign = await handleImageCaption(
+        { assetIds: [ownAsset,], chatId, },
+        db,
+        "caption-other",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+
+      const owned = await handleImageCaption(
+        { assetIds: [ownAsset,], chatId, },
+        db,
+        OWNER,
+        "user",
+      );
+
+      expect(owned.status,).toBe(409,);
+      expect((await owned.json() as { error: string }).error,).toBe(
+        "Generation is paused by the operator - try again later",
+      );
+
+      const unlinked = await handleImageCaption({ assetIds: [ownAsset,], }, db, OWNER, "user",);
+      expect(unlinked.status,).toBe(409,);
+      expect(providerCalls,).toBe(before,);
+    } finally {
+      await setGenerationHeld(db, false,);
     }
   });
 

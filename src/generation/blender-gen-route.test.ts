@@ -19,6 +19,7 @@ import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, } from "../test-utils/insert-helpers";
 import * as realBlenderBackend from "./blender-backend";
 import type * as blenderGenRoute from "./blender-gen-route";
+import { setGenerationHeld, } from "./global-hold";
 
 /** Submit calls captured at the backend boundary. */
 const submitCalls: Array<Record<string, unknown>> = [];
@@ -284,6 +285,40 @@ describeOrSkip("handleBlenderGeneration - messageId ownership", () => {
       expect(unpaused.status,).toBe(200,);
       expect(submitCalls,).toHaveLength(1,);
     } finally {
+      await db.destroy();
+    }
+  });
+
+  it("checks chat authorization before the global hold", async () => {
+    const db = await seededDb();
+    try {
+      await setGenerationHeld(db, true,);
+
+      const foreign = await handleBlenderGeneration(
+        makeBody({ chatId: "own-chat", },),
+        db,
+        "other-user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+      expect(submitCalls,).toHaveLength(0,);
+
+      const owned = await handleBlenderGeneration(
+        makeBody({ chatId: "own-chat", },),
+        db,
+        "owner-user",
+      );
+
+      expect(owned.status,).toBe(409,);
+      expect((await owned.json() as { error: string }).error,).toBe(
+        "Generation is paused by the operator - try again later",
+      );
+
+      const unlinked = await handleBlenderGeneration(makeBody(), db, "owner-user",);
+      expect(unlinked.status,).toBe(409,);
+      expect(submitCalls,).toHaveLength(0,);
+    } finally {
+      await setGenerationHeld(db, false,);
       await db.destroy();
     }
   });

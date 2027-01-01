@@ -60,12 +60,6 @@ export async function handlePromptImprove(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
-  if (await isGenerationHeld(database ?? getDatabase(),)) {
-    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
-      status: 409,
-    },);
-  }
-
   const invalid = promptBodyError(body,);
   if (invalid) {
     return Response.json(invalid, { status: invalid.status, },);
@@ -78,14 +72,23 @@ export async function handlePromptImprove(
 
   // Authorization: when scoped to a chat, only admin, creator, or a
   // participant may improve text within it.
+  const dbForAccess = database ?? getDatabase();
   if (req.chatId) {
-    const dbForAccess = database ?? getDatabase();
     const access = await checkChatAccess(dbForAccess, req.chatId, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
-    // Per-chat pause hold after auth so non-members keep the 403 (no pause
-    // oracle) and before any aux-model work.
-    if (await isChatPaused(dbForAccess, req.chatId,)) { return chatPausedResponse(); }
   }
+
+  // Global hold after chat authorization so a paused system never masks its
+  // 403 refusals; before any aux-model work.
+  if (await isGenerationHeld(dbForAccess,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
+  // Per-chat pause hold after auth so non-members keep the 403 (no pause
+  // oracle) and before any aux-model work.
+  if (req.chatId && await isChatPaused(dbForAccess, req.chatId,)) { return chatPausedResponse(); }
 
   // Deterministic injection scan on the outbound draft — a strong signal set
   // refuses to launder the text through the improvement LLM.

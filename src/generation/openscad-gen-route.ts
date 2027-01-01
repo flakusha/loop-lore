@@ -95,12 +95,6 @@ export async function handleOpenScadGeneration(
   const req = body as OpenScadGenBody;
 
   const db = database ?? getDatabase();
-  if (await isGenerationHeld(db,)) {
-    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
-      status: 409,
-    },);
-  }
-
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
@@ -122,6 +116,14 @@ export async function handleOpenScadGeneration(
       { error: "idempotencyKey must be a 1..128 character string", status: 400, },
       { status: 400, },
     );
+  }
+
+  // Global hold after chat/message-linkage authorization so a paused system
+  // never masks its 403/404 refusals; before backend work.
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
   }
 
   // Per-chat pause hold after chat auth (no pause oracle) and before backend work.
