@@ -17,11 +17,26 @@ export { expandEntityFactories, };
 const BE_SCAN_DIRS = ["src/routes", "src", "plugins", "packages/assets", "packages/plugins",];
 const BE_EXTRA_FILES = new Set(["src/elysia-app.ts", "src/server/handler.ts",],);
 const BE_FILE_RE = /(routes?|controller)(?:[-_][\w-]+)?\.ts$/i;
-function isBeFile(p: string,): boolean {
+const TEST_FILE_RE = /\.test\.ts$/;
+const ELYSIA_IMPORT_RE = /from "elysia"/;
+/**
+ * Whether a `src/**` file is scanned for registrations. Path rules first
+ * (`/routes/` dir, explicit extras, route/controller filename). The fallback
+ * is content-based: size-gate splits (`controller-admin.ts`) and hand-named
+ * plugins (`agent/api/*.ts`, `inference/routes.ts`) register routes under
+ * filenames no pattern predicts, but every one of them imports Elysia. Test
+ * files outside `/routes/` stay out so a fixture registration (a test's
+ * `new Elysia().get("/fixture/...")`) never counts as a backend route.
+ * @param p - absolute file path
+ * @param src - file contents
+ * @returns true when the file is scanned for registrations
+ */
+export function isBeFile(p: string, src: string,): boolean {
   if (p.includes("/routes/",)) { return true; }
   const rel = path.relative(ROOT, p,);
   if (BE_EXTRA_FILES.has(rel,)) { return true; }
-  return BE_FILE_RE.test(path.basename(p,),);
+  if (BE_FILE_RE.test(path.basename(p,),)) { return true; }
+  return !TEST_FILE_RE.test(p,) && ELYSIA_IMPORT_RE.test(src,);
 }
 
 /** String constants usable inside route templates (prefix, R from sibling schemas). */
@@ -124,37 +139,42 @@ export function scanBe(): BeRoute[] {
   const out: BeRoute[] = [];
   const seen = new Set<string>();
   for (const d of BE_SCAN_DIRS) {
-    const all = walk(path.join(ROOT, d,), [".ts",],);
-    const files = d === "src" ? all.filter(isBeFile,) : all;
-    for (const f of files) {
+    const onlyRegistrants = d === "src";
+    for (const f of walk(path.join(ROOT, d,), [".ts",],)) {
       if (seen.has(f,)) { continue; }
+      // A test file outside /routes/ is never a BE file (see isBeFile): skip
+      // its read too — they are a third of the tree.
+      if (onlyRegistrants && TEST_FILE_RE.test(f,)) { continue; }
       seen.add(f,);
       const src = readFileSync(f, "utf8",);
-      const rel = path.relative(ROOT, f,);
-      const prefix = /prefix\s*=\s*"([^"]+)"/.exec(src,)?.[1] ?? "/api";
-      const consts = routeConsts(src, path.dirname(f,), prefix,);
-      // Entity-factory files destructure `const { withIdPath, basePath } = entityPaths(...)`.
-      // Resolve those names so ${withIdPath}/carry etc. route templates expand correctly.
-      const ecfg =
-        /parentPrefix:\s*"([^"]+)"[\s\S]{0,200}?parentParam:\s*"([^"]+)"[\s\S]{0,200}?entityPath:\s*"([^"]+)"/
-          .exec(src,);
-      if (ecfg) {
-        const basePath = `${prefix}/${ecfg[1]}/:${ecfg[2]}/${ecfg[3]}`;
-        const withIdPath = `${basePath}/:entityId`;
-        consts.set("basePath", basePath,);
-        consts.set("withIdPath", withIdPath,);
-      }
-      literalBeRoutes(src, rel, consts, out,);
-      expandEntityFactories(src, rel, out, path.dirname(f,),);
-      expandInviteRoutes(src, rel, consts, out,);
-      expandMemoryCarryPlugin(src, rel, consts, out,);
-      expandPluginRoutes(src, rel, path.dirname(f,), out,);
-      expandRoomIceDispatch(src, rel, out,);
+      if (!onlyRegistrants || isBeFile(f, src,)) { collectFile(f, src, out,); }
     }
   }
   return out;
 }
 
+/** Run every literal and dynamic expander over one scanned file. */
+function collectFile(f: string, src: string, out: BeRoute[],): void {
+  const rel = path.relative(ROOT, f,);
+  const prefix = /prefix\s*=\s*"([^"]+)"/.exec(src,)?.[1] ?? "/api";
+  const consts = routeConsts(src, path.dirname(f,), prefix,);
+  // Entity-factory files destructure `const { withIdPath, basePath } = entityPaths(...)`.
+  // Resolve those names so ${withIdPath}/carry etc. route templates expand correctly.
+  const ecfg = /parentPrefix:\s*"([^"]+)"[\s\S]{0,200}?parentParam:\s*"([^"]+)"[\s\S]{0,200}?entityPath:\s*"([^"]+)"/
+    .exec(src,);
+  if (ecfg) {
+    const basePath = `${prefix}/${ecfg[1]}/:${ecfg[2]}/${ecfg[3]}`;
+    const withIdPath = `${basePath}/:entityId`;
+    consts.set("basePath", basePath,);
+    consts.set("withIdPath", withIdPath,);
+  }
+  literalBeRoutes(src, rel, consts, out,);
+  expandEntityFactories(src, rel, out, path.dirname(f,),);
+  expandInviteRoutes(src, rel, consts, out,);
+  expandMemoryCarryPlugin(src, rel, consts, out,);
+  expandPluginRoutes(src, rel, path.dirname(f,), out,);
+  expandRoomIceDispatch(src, rel, out,);
+}
 /** Expand the room ICE dispatch in `server/handler.ts`: a manual pre-Elysia
  * dispatch (`room.isIce(request)` -> gateway.handleRoomIce) serving
  * `GET ROOM_ICE_PATH` from signaling.ts — invisible to literal scanning. */

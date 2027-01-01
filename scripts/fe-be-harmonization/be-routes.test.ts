@@ -2,14 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Regression tests for entity-route factory expansion: helper-configured
- * registrations (loreEntryConfig) must resolve like inline configs, while
- * unregistered methods still classify as blocking.
+ * Regression tests for backend route collection: entity-route factory
+ * expansion (helper-configured registrations must resolve like inline ones,
+ * while unregistered methods still classify as blocking) and registration-file
+ * discovery (files the filename regex skips are still scanned).
  */
 
 import { describe, expect, test, } from "bun:test";
-import { expandEntityFactories, literalBeRoutes, routeConsts, scanBe, } from "./be-routes";
-import { type BeRoute, samePath, } from "./shared";
+import path from "node:path";
+import { expandEntityFactories, isBeFile, literalBeRoutes, routeConsts, scanBe, } from "./be-routes";
+import { type BeRoute, ROOT, samePath, } from "./shared";
 
 const MAP_GET_FIXTURE = [
   "const key = `${label(row.provider,)}\\u0000${decision}`;",
@@ -111,5 +113,48 @@ describe("scanBe", () => {
     expect(methodsAt(be, "/actors/:actorId/lore-entries/:entityId",),).toEqual(["GET", "PUT", "DELETE",],);
     expect(methodsAt(be, "/worlds/:worldId/lore-entries",),).toEqual(["GET", "POST",],);
     expect(methodsAt(be, "/worlds/:worldId/lore-entries/:entityId",),).toEqual(["GET", "PUT", "DELETE",],);
+  });
+});
+
+describe("isBeFile", () => {
+  const IMPORTS_ELYSIA = 'import { Elysia, t, } from "elysia";';
+
+  test("content rule scans every non-test src file that imports Elysia", () => {
+    expect(isBeFile("/repo/src/generation/controller-admin.ts", IMPORTS_ELYSIA,),).toBe(true,);
+    expect(isBeFile("/repo/src/agent/api/tasks.ts", IMPORTS_ELYSIA,),).toBe(true,);
+    expect(isBeFile("/repo/src/inference/routes.ts", IMPORTS_ELYSIA,),).toBe(true,);
+    expect(isBeFile("/repo/src/generation/foo.test.ts", IMPORTS_ELYSIA,),).toBe(false,);
+    expect(isBeFile("/repo/src/generation/foo.ts", "export const x = 1;",),).toBe(false,);
+  });
+
+  test("path rules are unchanged", () => {
+    expect(isBeFile("/repo/src/routes/generation/compare.test.ts", "",),).toBe(true,);
+    expect(isBeFile(path.join(ROOT, "src/elysia-app.ts",), "",),).toBe(true,);
+    expect(isBeFile("/repo/src/age-gate/controller.ts", "",),).toBe(true,);
+  });
+});
+
+describe("scanBe registration-file discovery", () => {
+  test("finds the routes of files the filename regex skips", () => {
+    const be = scanBe();
+
+    // controller-admin.ts: the generation admin tail split out of controller.ts
+    expect(methodsAt(be, "/generation/prompt",),).toEqual(["POST",],);
+    expect(methodsAt(be, "/generation/test-connection",),).toEqual(["POST",],);
+    expect(methodsAt(be, "/generation/quota-state",),).toEqual(["GET",],);
+    expect(methodsAt(be, "/generation/quota/override",),).toEqual(["POST",],);
+    expect(methodsAt(be, "/settings/backups/hashes",),).toEqual(["GET",],);
+    expect(methodsAt(be, "/settings/backups/:id/restore",),).toEqual(["POST",],);
+
+    // hand-named plugins: no route/controller filename at all
+    expect(methodsAt(be, "/agent/tasks/create",),).toEqual(["POST",],);
+    expect(methodsAt(be, "/agent/whoami",),).toEqual(["GET",],);
+    expect(methodsAt(be, "/local-inference/manifest",),).toEqual(["GET",],);
+    expect(methodsAt(be, "/integrations/manifest",),).toEqual(["GET",],);
+  });
+
+  test("no backend route comes from a test file outside /routes/", () => {
+    const fromTests = scanBe().filter((r,) => r.file.endsWith(".test.ts",) && !r.file.includes("/routes/",));
+    expect(fromTests.map((r,) => r.file),).toEqual([],);
   });
 });
