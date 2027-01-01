@@ -203,6 +203,7 @@
       "whiteTheme": "テーマ",
       "entityKind": "エンティティ種別",
       "kindCharacter": "キャラクター",
+      "kindNpc": "NPC",
       "kindLocation": "場所",
       "kindWorld": "ワールド",
       "kindItem": "アイテム",
@@ -4438,7 +4439,10 @@
     "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
-    "travel": "Travel to another location (/travel <to-id> <mode> confirm)"
+    "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
+    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
+    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
+    "refine": "Amend an answered workflow step (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6325,7 +6329,8 @@
       "stepOptions": " [{options}]",
       "stepRecommendations": " (例: {items})",
       "stepRejected": "**ステップを拒否しました:** {reason}",
-      "stepSaved": "**{name}** — ステップ {current}/{total} を保存しました。次: **{stepName}**{description}"
+      "stepSaved": "**{name}** — ステップ {current}/{total} を保存しました。次: **{stepName}**{description}",
+      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
     },
     "workflowz": {
       "usage": "使い方: `/workflowz [ワークフロー] [目標...]` - 複数ステップのハーネスワークフローを実行します。各ステップが順に質問します。"

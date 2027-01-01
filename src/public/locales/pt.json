@@ -203,6 +203,7 @@
       "whiteTheme": "Tema",
       "entityKind": "Tipo de entidade",
       "kindCharacter": "Personagem",
+      "kindNpc": "PNJ",
       "kindLocation": "Local",
       "kindWorld": "Mundo",
       "kindItem": "Item",
@@ -4438,7 +4439,10 @@
     "storyNarrate": "Inject a narration beat (/story-narrate <text>)",
     "storyConfigure": "Show or update story configuration (/story-configure [strategy max-turns])",
     "locate": "Browse world locations, details and edges (/locate [id|edges])",
-    "travel": "Travel to another location (/travel <to-id> <mode> confirm)"
+    "travel": "Travel to another location (/travel <to-id> <mode> confirm)",
+    "cancel": "Cancel the active workflow run — alias for /workflow cancel",
+    "confirm": "Confirm and dispatch the active workflow run — alias for /workflow confirm",
+    "refine": "Amend an answered workflow step (/refine <step> <value>)"
   },
   "participants": {
     "title": "Participants",
@@ -6325,7 +6329,8 @@
       "stepOptions": " [{options}]",
       "stepRecommendations": " (p. ex. {items})",
       "stepRejected": "**Etapa rejeitada:** {reason}",
-      "stepSaved": "**{name}** — etapa {current}/{total} salva. Próxima: **{stepName}**{description}"
+      "stepSaved": "**{name}** — etapa {current}/{total} salva. Próxima: **{stepName}**{description}",
+      "refineUsage": "**Usage:** `/refine <step> <value>` — amend an answered step. Steps: {steps}"
     },
     "workflowz": {
       "usage": "Uso: `/workflowz [workflow] [objetivo...]` - executa um workflow de harness em várias etapas; cada etapa pede a sua vez."

@@ -41,6 +41,7 @@ function makeApp(db: Kysely<DB>, userId: string | undefined, userRole = "member"
   templates.workflows ??= { workflows: {}, };
   templates.workflows.workflows ??= {};
   templates.workflows.workflows["entity-character"] = { id: "entity-character", steps: [], };
+  templates.workflows.workflows["entity-npc"] = { id: "entity-npc", steps: [], };
   return new Elysia()
     .derive(() => ({ userId, userRole, }))
     .use(chatsRoutes({ database: db, config, }, "/api/v1",),);
@@ -147,6 +148,26 @@ describe("generate-entity route", () => {
     const body = await res.json() as { chatId: string; kind: string };
     expect(typeof body.chatId,).toBe("string",);
     expect(body.kind,).toBe("character",);
+
+    await db.destroy();
+  });
+
+  test("npc kind starts a creation chat (201 + kind npc)", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    const app = makeApp(db, PARTICIPANT_ID,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/v1/chats/${CHAT_ID}/generate-entity`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ kind: "npc", seed: "Brak, a shifty innkeeper.", },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const body = await res.json() as { chatId: string; kind: string };
+    expect(body.kind,).toBe("npc",);
 
     await db.destroy();
   });

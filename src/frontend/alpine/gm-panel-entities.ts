@@ -14,7 +14,7 @@ import { log as rootLog, } from "./logger";
 const log = rootLog.child({ module: "gm-panel", },);
 
 export const gmPanelEntities = {
-  entityKind: "character" as "character" | "location" | "world" | "item",
+  entityKind: "character" as "character" | "npc" | "location" | "world" | "item",
   entitySeed: "",
   entityMessage: "",
   entitySuggestions: [] as EntitySuggestion[],
