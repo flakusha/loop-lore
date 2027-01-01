@@ -28,6 +28,7 @@ import { internalTraitsSection, } from "./sections/internal-traits";
 import { itemsSection, } from "./sections/items";
 import { loreSection, } from "./sections/lore";
 import { memorySection, } from "./sections/memories";
+import { npcMemoriesSection, } from "./sections/npc-memories";
 import { nsfwContextSection, } from "./sections/nsfw-context";
 import { nsfwPolicySection, } from "./sections/nsfw-policy";
 import { outfitContextSection, } from "./sections/outfit-context";
@@ -87,6 +88,10 @@ export const PROMPT_SECTIONS: SectionBuilder[] = [
   actorGrowthSection,
   loreSection,
   memorySection,
+  // NPC memories (`npc_memories`): speaker's own private+shared rows plus
+  // shared rows of other present NPCs, world-scoped. Emits nothing when no
+  // eligible rows, so prompts without NPC memories stay byte-identical.
+  npcMemoriesSection,
   // Retrieved chat-scoped RAG documents; emits nothing (byte-identical
   // prompt) when the store has no hit for the latest user turn.
   ragContextSection,

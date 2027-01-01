@@ -168,6 +168,7 @@ const VOLATILE_SECTIONS = new Set([
   "outfitContext",
   "lore",
   "memories",
+  "npcMemories",
   "ragContext",
   "events",
   "storyContext",
@@ -429,6 +430,7 @@ export const PRIORITY = {
   turnSkipAbsence: 0,
   lore: 2,
   memories: 3,
+  npcMemories: 3,
   ragContext: 3,
   /** Plugin prompt-interceptor contributions - droppable context. */
   pluginPrompt: 3,
@@ -489,6 +491,7 @@ export const SECTION_LOSSLESSNESS = {
   turnSkipAbsence: "lossless",
   lore: "lossy",
   memories: "lossy",
+  npcMemories: "lossy",
   ragContext: "lossy",
   pluginPrompt: "lossy",
   dynamicContext: "lossless",
