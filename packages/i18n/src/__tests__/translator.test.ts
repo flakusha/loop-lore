@@ -319,6 +319,7 @@ describe("malformed catalogs", () => {
       locale: "en",
       pluralRule: () => "many",
     },);
+
     expect(t("item", { count: 3, },),).toBe("other",);
   });
 
