@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 307
 
 /**
  * Story Orchestration Routes — mounted ONLY from the v1 barrel
@@ -15,11 +16,12 @@
  *   POST /api/v1/chats/:id/story/configure  — strategy/maxTurns/thresholds
  *   POST /api/v1/chats/:id/story/narration  — inject a narration beat
  *   POST /api/v1/chats/:id/gm/escalate      — escalate the latest open turn
+ *   POST /api/v1/chats/:id/story/escalation/resolve — retry/discard/accept an escalated turn
  */
 import { Elysia, t, } from "elysia";
 import { isChatOwner, } from "../../chat/service";
 import { TurnStrategy, } from "../../db/enums";
-import { TurnStatus, } from "../../db/enums-story/turns";
+import { TurnStatus, turnStatusMachine, } from "../../db/enums-story/turns";
 import { isGenerationHeld, } from "../../generation/global-hold";
 import { safeJsonStringify, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -61,6 +63,26 @@ const EscalateResponse = t.Object({
   status: t.Literal(TurnStatus.Escalated,),
 },);
 
+/** Action accepted by POST /story/escalation/resolve. */
+const ResolveEscalationAction = t.Union([
+  t.Literal("accept",),
+  t.Literal("discard",),
+],);
+
+/** Body accepted by POST /story/escalation/resolve. */
+const ResolveEscalationBody = t.Object({
+  turnId: t.String({ minLength: 1, },),
+  action: ResolveEscalationAction,
+},);
+
+const ResolveEscalationResponse = t.Object({
+  ok: t.Literal(true,),
+  turnId: t.String(),
+  status: t.Union([
+    t.Literal(TurnStatus.Accepted,),
+    t.Literal(TurnStatus.Failed,),
+  ],),
+},);
 const AuthErrors = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, };
 
 /**
@@ -257,6 +279,58 @@ export function storyOrchestrationRoutes(
         },),
       {
         response: { 200: EscalateResponse, ...AuthErrors, },
+      },
+    )
+    .post(
+      `${prefix}/chats/:id/story/escalation/resolve`,
+      (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const { params, body, } = ctx;
+          const chat = await loadChat(db, params.id,);
+          if (!chat) { return notFound(); }
+          if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+
+          const turn = await db
+            .selectFrom("story_turns",)
+            .select(["id", "status",],)
+            .where("id", "=", body.turnId,)
+            .where("chat_id", "=", params.id,)
+            .executeTakeFirst();
+
+          if (!turn) {
+            return jsonError({ message: "Story turn not found", status: HttpStatus.NotFound, },);
+          }
+
+          const nextStatus = body.action === "accept" ? TurnStatus.Accepted : TurnStatus.Failed;
+          if (
+            turn.status !== TurnStatus.Escalated ||
+            !turnStatusMachine.canTransition(turn.status, nextStatus,)
+          ) {
+            return jsonError({ message: "Story turn is not escalated", status: HttpStatus.Conflict, },);
+          }
+
+          const now = new Date().toISOString();
+          const updated = await db
+            .updateTable("story_turns",)
+            .set({
+              status: nextStatus,
+              completed_at: now,
+              updated_at: now,
+            },)
+            .where("id", "=", turn.id,)
+            .where("chat_id", "=", params.id,)
+            .where("status", "=", TurnStatus.Escalated,)
+            .executeTakeFirst();
+
+          if (Number(updated?.numUpdatedRows ?? 0,) === 0) {
+            return jsonError({ message: "Story turn is not escalated", status: HttpStatus.Conflict, },);
+          }
+
+          return jsonResponse({ ok: true, turnId: turn.id, status: nextStatus, },);
+        },),
+      {
+        body: ResolveEscalationBody,
+        response: { 200: ResolveEscalationResponse, ...AuthErrors, 409: ErrorResponse, 422: ErrorResponse, },
       },
     );
 }

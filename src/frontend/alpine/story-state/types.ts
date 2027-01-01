@@ -224,6 +224,8 @@ export interface StoryStateComponent {
   turnDetail: StoryTurnDetail | null;
   /** True while a turn-by-id lookup is in flight. */
   turnDetailLoading: boolean;
+  /** True while an escalated-turn resolution is in flight. */
+  turnResolving: boolean;
   /** True once the chat-context-refresh listener is attached (init guard). */
   _storyRefreshBound?: boolean;
   /** Listener installed by init(); removed in destroy(). */
@@ -265,6 +267,8 @@ export interface StoryStateComponent {
   saveNpcState(): Promise<void>;
   /** Load a story turn by id (cached per chatId+turnId). */
   loadStoryTurn(turnId: string,): Promise<void>;
+  /** Resolve the currently displayed escalated turn (accept or discard). */
+  resolveEscalatedTurn(action: "accept" | "discard",): Promise<void>;
   /** POST the FULL storyConfig draft to /story/configure. */
   saveStoryConfig(): Promise<void>;
   togglePause(): Promise<void>;

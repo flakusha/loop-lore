@@ -14,6 +14,7 @@
  */
 
 import type { Kysely, } from "kysely";
+import type { ContentEncoding, } from "../../db/enums";
 import { MessageStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
@@ -23,6 +24,12 @@ export interface ResubmitMessageInput {
   messageId: string;
   /** Optional ancestor id to branch from; defaults to messageId. */
   branchFromId?: string;
+  /** Prepared content for the new branch row; defaults to empty string. */
+  content?: string;
+  contentEncoding?: ContentEncoding;
+  storedKeyId?: string | null;
+  /** Plaintext shadow for FTS; defaults to `content` when content is provided. */
+  storedPlaintext?: string | null;
 }
 
 export type ResubmitMessageResult =
@@ -77,6 +84,10 @@ export async function resubmitMessage(
 
   const newId = uid();
   const createdAt = new Date().toISOString();
+  const content = input.content ?? "";
+  const contentPlaintext = input.storedPlaintext !== undefined
+    ? input.storedPlaintext
+    : (input.content !== undefined ? input.content : null);
   await db
     .insertInto("messages",)
     .values({
@@ -85,7 +96,10 @@ export async function resubmitMessage(
       actor_id: source.actor_id,
       parent_id: requestedParentId,
       role: source.role,
-      content: "",
+      content,
+      content_encoding: input.contentEncoding ?? "identity",
+      key_id: input.storedKeyId ?? null,
+      content_plaintext: contentPlaintext,
       status: MessageStatus.Sending,
       created_at: createdAt,
     },)

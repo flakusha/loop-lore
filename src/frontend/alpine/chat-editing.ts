@@ -170,6 +170,36 @@ export const chatEditing: Partial<ChatState> & ComposerUploadState & ThisType<Ch
   },
 
   /**
+   * Resubmit an edited message as a new branch row instead of mutating the
+   * original message in place.
+   * @param {string} msgId
+   * @returns {Promise<void>}
+   */
+  async resubmitEdit(msgId: string,) {
+    log.info("resubmitEdit", { messageId: msgId, },);
+    if (!this.activeChat || !this.editContent.trim()) { return; }
+    try {
+      await apiFetch(`/api/v1/chats/${this.activeChat}/messages/${msgId}/resubmit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ content: this.editContent.trim(), },),
+      },);
+
+      this.$dispatch?.("show-toast", { type: "success", message: t("toasts.messageEdited",), },);
+      await this.loadMessages?.();
+    } catch (error) {
+      const status = error instanceof Error && "status" in error ? error.status : undefined;
+      this.$dispatch?.("show-toast", {
+        type: "error",
+        message: status ? t("toasts.failedSaveEdit",) : t("toasts.networkErrorSavingEdit",),
+      },);
+    } finally {
+      this.editingMessageId = null;
+      this.editContent = "";
+    }
+  },
+
+  /**
    * @param {string} msgId
    * @param {Event} event
    * @returns {Promise<void>}

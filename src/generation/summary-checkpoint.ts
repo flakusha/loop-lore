@@ -386,10 +386,20 @@ export interface CheckpointCompactionOptions {
  * @returns the compaction result (compacted: false when nothing applies)
  */
 export async function compactWithCheckpoint(opts: CheckpointCompactionOptions,): Promise<CompactResult> {
+  const prompt = opts.config?.prompt;
   const compactor = opts.compactor ??
-    new ContextCompactor(
-      opts.config ? { summarizer: llmSummarizer(opts.config, opts.database,), } : {},
-    );
+    new ContextCompactor({
+      ...(opts.config ? { summarizer: llmSummarizer(opts.config, opts.database,), } : {}),
+      ...(prompt?.compactionStrategy ? { strategy: prompt.compactionStrategy, } : {}),
+      ...(prompt?.compactionKeepLast !== undefined ? { keepLast: prompt.compactionKeepLast, } : {}),
+      ...(prompt?.compactionThreshold !== undefined ? { threshold: prompt.compactionThreshold, } : {}),
+    },);
+
+  // Non-summarizing strategies drop history directly; the checkpoint cache
+  // only exists to reuse summarizer output, so they bypass it.
+  if (compactor.strategy !== "summarize") {
+    return compactor.compact(opts.messages, opts.tokenBudget,);
+  }
 
   const plan = compactor.plan(opts.messages, opts.tokenBudget,);
   if (!plan) { return { messages: opts.messages, compacted: false, droppedTokens: 0, }; }

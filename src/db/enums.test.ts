@@ -221,8 +221,10 @@ describe("turnStatusMachine", () => {
     expect(turnStatusMachine.canTransition("evaluating", "accepted",),).toBe(true,);
   });
 
-  test("accepted and escalated are terminal", () => {
+  test("accepted is terminal; escalated resolves to accept/discard", () => {
     expect(turnStatusMachine.canTransition("accepted", "pending",),).toBe(false,);
-    expect(turnStatusMachine.canTransition("escalated", "accepted",),).toBe(false,);
+    expect(turnStatusMachine.canTransition("escalated", "accepted",),).toBe(true,);
+    expect(turnStatusMachine.canTransition("escalated", "failed",),).toBe(true,);
+    expect(turnStatusMachine.isTerminal("escalated",),).toBe(false,);
   });
 });

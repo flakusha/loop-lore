@@ -71,6 +71,8 @@ interface ResolveOpts {
   resolved: ResolvedProvider;
   messages: GenerationMessage[];
   systemPrompt: string | undefined;
+  /** Max tokens from the assembled response-length preset (lowest explicit precedence). */
+  responseLengthMaxTokens?: number;
 }
 
 /** Options plus the resolved values the handler reuses downstream. */
@@ -103,6 +105,7 @@ export async function resolveOptions({
   resolved,
   messages,
   systemPrompt,
+  responseLengthMaxTokens,
 }: ResolveOpts,): Promise<ResolveOptionsResult> {
   // Resolution chain: explicit request → chat setting → config default → provider capability
   let resolvedStream = input.stream;
@@ -147,7 +150,7 @@ export async function resolveOptions({
   // requested maxTokens is a request for OUTPUT tokens and is billed as such
   // (shared clamp: src/generation/max-tokens.ts).
   const maxTokens = await clampMaxTokensToModelLimit({
-    requested: resolveAssistantMaxTokens(input.maxTokens, tuningMaxTokens,),
+    requested: resolveAssistantMaxTokens(input.maxTokens, tuningMaxTokens,) ?? responseLengthMaxTokens,
     db: database,
     provider: resolved.resolvedProviderName,
     model: resolved.resolvedModel,

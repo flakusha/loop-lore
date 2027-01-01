@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 290
 
 // src/config/sections/prompt.ts — Prompt-assembly budget config section
 //
@@ -95,6 +96,60 @@ export function isCompactionModelRole(value: unknown,): value is CompactionModel
   return value === "aux" || value === "general";
 }
 
+/** Compaction strategy: summarize older history, drop it, or slide the window. */
+export type CompactionStrategy = "sliding" | "summarize" | "truncate";
+
+/** Selectable compaction strategies; `summarize` preserves the shipped default. */
+export const COMPACTION_STRATEGIES: readonly CompactionStrategy[] = ["summarize", "sliding", "truncate",];
+
+/**
+ * Narrow an arbitrary config value to a {@link CompactionStrategy}.
+ * @param value - candidate value
+ * @returns true when the value is a known strategy
+ */
+export function isCompactionStrategy(value: unknown,): value is CompactionStrategy {
+  return value === "summarize" || value === "sliding" || value === "truncate";
+}
+
+/** Bounds for the lossless recent-message window kept verbatim on compaction. */
+export const COMPACTION_KEEP_LAST_BOUNDS = {
+  min: 0,
+  max: 1000,
+} as const;
+
+/** Bounds for the fill fraction at which compaction triggers. */
+export const COMPACTION_THRESHOLD_BOUNDS = {
+  min: 0.1,
+  max: 0.99,
+} as const;
+
+/**
+ * Clamp the recent-message window into {@link COMPACTION_KEEP_LAST_BOUNDS}.
+ * @param value - configured keep-last count
+ * @param fallback - default used for unset/non-finite values
+ * @returns integer in bounds
+ */
+export function clampCompactionKeepLast(
+  value: number | undefined | null,
+  fallback = 10,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value,)) { return fallback; }
+  return Math.min(COMPACTION_KEEP_LAST_BOUNDS.max, Math.max(COMPACTION_KEEP_LAST_BOUNDS.min, Math.floor(value,),),);
+}
+
+/**
+ * Clamp the compaction trigger threshold into {@link COMPACTION_THRESHOLD_BOUNDS}.
+ * @param value - configured fraction of the budget (0-1)
+ * @param fallback - default used for unset/non-finite values
+ * @returns fraction in bounds
+ */
+export function clampCompactionThreshold(
+  value: number | undefined | null,
+  fallback = 0.85,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value,)) { return fallback; }
+  return Math.min(COMPACTION_THRESHOLD_BOUNDS.max, Math.max(COMPACTION_THRESHOLD_BOUNDS.min, value,),);
+}
 /** FTS5 lore-prefilter mode: `auto` uses the index, `off` admits all loaded rows under the limiter cap. */
 export type LorePrefilterMode = "auto" | "off";
 
@@ -165,6 +220,9 @@ export const PROMPT_DEFAULTS = {
   memorySemanticWindowMessages: 5,
   memorySemanticMinScore: 0.3,
   compactionModelRole: "aux" as CompactionModelRole,
+  compactionStrategy: "summarize" as CompactionStrategy,
+  compactionKeepLast: 10,
+  compactionThreshold: 0.85,
   lorePrefilter: "auto" as LorePrefilterMode,
 };
 
@@ -182,6 +240,9 @@ export class PromptSection {
   memorySemanticWindowMessages = PROMPT_DEFAULTS.memorySemanticWindowMessages;
   memorySemanticMinScore = PROMPT_DEFAULTS.memorySemanticMinScore;
   compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
+  compactionStrategy = PROMPT_DEFAULTS.compactionStrategy;
+  compactionKeepLast = PROMPT_DEFAULTS.compactionKeepLast;
+  compactionThreshold = PROMPT_DEFAULTS.compactionThreshold;
   lorePrefilter = PROMPT_DEFAULTS.lorePrefilter;
 
   /**
@@ -200,25 +261,32 @@ export class PromptSection {
       PROMPT_DEFAULTS.loreMaxConvergentEvents,
       1000,
     );
-
     this.memoryFetchLimit = clampPromptCount(this.memoryFetchLimit, PROMPT_DEFAULTS.memoryFetchLimit,);
     this.memoryOtherParticipantLimit = clampPromptCount(
       this.memoryOtherParticipantLimit,
       PROMPT_DEFAULTS.memoryOtherParticipantLimit,
       100,
     );
-
     this.memorySemanticWindowMessages = clampPromptCount(
       this.memorySemanticWindowMessages,
       PROMPT_DEFAULTS.memorySemanticWindowMessages,
       50,
     );
-
     this.memorySemanticMinScore = clampPromptRatio(this.memorySemanticMinScore,);
     if (!isCompactionModelRole(this.compactionModelRole,)) {
       this.compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
     }
-
+    if (!isCompactionStrategy(this.compactionStrategy,)) {
+      this.compactionStrategy = PROMPT_DEFAULTS.compactionStrategy;
+    }
+    this.compactionKeepLast = clampCompactionKeepLast(
+      this.compactionKeepLast,
+      PROMPT_DEFAULTS.compactionKeepLast,
+    );
+    this.compactionThreshold = clampCompactionThreshold(
+      this.compactionThreshold,
+      PROMPT_DEFAULTS.compactionThreshold,
+    );
     if (!isLorePrefilterMode(this.lorePrefilter,)) {
       this.lorePrefilter = PROMPT_DEFAULTS.lorePrefilter;
     }
@@ -299,6 +367,25 @@ export const promptMeta = {
       default: PROMPT_DEFAULTS.compactionModelRole,
       description: "Model role for LLM context compaction summaries (aux = cheap)",
     },
+    compactionStrategy: {
+      type: "string",
+      enum: COMPACTION_STRATEGIES,
+      default: PROMPT_DEFAULTS.compactionStrategy,
+      description: "History compaction strategy: summarize (fold older turns into a summary), " +
+        "truncate (drop older turns), or sliding (drop oldest until under threshold)",
+    },
+    compactionKeepLast: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.compactionKeepLast,
+      description:
+        `Most-recent messages preserved verbatim when compacting (${COMPACTION_KEEP_LAST_BOUNDS.min}-${COMPACTION_KEEP_LAST_BOUNDS.max})`,
+    },
+    compactionThreshold: {
+      type: "number",
+      default: PROMPT_DEFAULTS.compactionThreshold,
+      description:
+        `Fraction of the token budget at which compaction triggers (${COMPACTION_THRESHOLD_BOUNDS.min}-${COMPACTION_THRESHOLD_BOUNDS.max})`,
+    },
     lorePrefilter: {
       type: "string",
       enum: LORE_PREFILTER_MODES,
@@ -319,6 +406,9 @@ export const promptMeta = {
     "memorySemanticWindowMessages",
     "memorySemanticMinScore",
     "compactionModelRole",
+    "compactionStrategy",
+    "compactionKeepLast",
+    "compactionThreshold",
     "lorePrefilter",
   ] as const,
 };

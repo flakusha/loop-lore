@@ -198,9 +198,44 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
       this.continuingMessageId = messageId;
       this.isContinuing = true;
       this.isGenerating = true;
+
+      // Continue only returns attempt metadata; the actual turn is the normal
+      // generation route (same re-dispatch pattern as retryFromPoint).
+      const body: Record<string, unknown> = {
+        chatId: data.chatId ?? this.activeChat,
+        parentMessageId: data.messageId ?? messageId,
+        actorId: data.actorId ?? actorId,
+        idempotencyKey: browserRandomUUIDv7(),
+        stream: false,
+      };
+
+      if (data.modelId) { body.modelId = data.modelId; }
+      if (data.provider) { body.provider = data.provider; }
+      if (data.parentAttemptId) { body.parentAttemptId = data.parentAttemptId; }
+      if (data.continuationNumber !== undefined) { body.continuationNumber = data.continuationNumber; }
+      if (data.partialContent !== undefined) { body.partialContent = data.partialContent; }
+
+      const generated = await apiFetch("/api/v1/generation/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody(body,),
+      },);
+
+      if (!generated.ok) {
+        this.isContinuing = false;
+        this.continuingMessageId = null;
+        this.isGenerating = false;
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedContinueMessage",), },);
+        return;
+      }
+
       if (msgEl) { msgEl.classList.add("continued",); }
+      await this.loadMessages?.();
       this.$dispatch?.("show-toast", { type: "info", message: t("status.continuingMessage",), },);
     } catch {
+      this.isContinuing = false;
+      this.continuingMessageId = null;
+      this.isGenerating = false;
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorContinuingMessage",), },);
     }
   },

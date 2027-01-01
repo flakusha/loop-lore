@@ -10,6 +10,7 @@
  */
 
 import { Elysia, t, } from "elysia";
+import { type TurnStatus, turnStatusMachine, } from "../db/enums-story/turns";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, jsonResponse, parsePaginationParams, } from "./http-utils";
@@ -54,10 +55,18 @@ export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
 
       const { page, pageSize, offset, } = pagination;
 
+      const statusParam = searchParams.get("status",);
+      if (statusParam && !turnStatusMachine.isValid(statusParam as TurnStatus,)) {
+        return jsonError({ message: "Invalid story turn status", status: HttpStatus.BadRequest, },);
+      }
+
+      const statusFilter = statusParam as TurnStatus | null;
+
       const countResult = await opts.database
         .selectFrom("story_turns",)
         .select(opts.database.fn.countAll().as("total",),)
         .where("chat_id", "=", chatId,)
+        .$if(Boolean(statusFilter,), (qb,) => qb.where("status", "=", statusFilter as TurnStatus,),)
         .executeTakeFirst();
 
       const total = countResult?.total ?? 0;
@@ -66,6 +75,7 @@ export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
         .selectFrom("story_turns",)
         .selectAll()
         .where("chat_id", "=", chatId,)
+        .$if(Boolean(statusFilter,), (qb,) => qb.where("status", "=", statusFilter as TurnStatus,),)
         .orderBy("turn_number", "asc",)
         .limit(pageSize,)
         .offset(offset,)

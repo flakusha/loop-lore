@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { filterActorsByKind, } from "../actor-kind";
+import { browserRandomUUIDv7, } from "../browser";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { memoFor, } from "./chat-participants-memo";
 import type {
@@ -265,5 +266,64 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     }
 
     return ids;
+  },
+
+  /**
+   * @param {ChatParticipant} participant
+   * @returns {boolean}
+   */
+  canActNow(participant: ChatParticipant,) {
+    return participant.actor_type === "character";
+  },
+
+  /**
+   * Trigger an explicit non-streaming generation turn for one participant
+   * through the generic generation route (no story-mode step coupling).
+   * @param {string} actorId
+   * @returns {Promise<void>}
+   */
+  async actNow(actorId: string,) {
+    if (!actorId || !this.activeChat || this._participantsBusy || this.isGenerating) { return; }
+    const parent = this.messages?.findLast((m,) => !m.id.startsWith("tmp-",));
+    if (!parent) {
+      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSend",), },);
+      return;
+    }
+
+    this._participantsBusy = true;
+    try {
+      const res = await apiFetch("/api/v1/generation/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({
+          chatId: this.activeChat,
+          parentMessageId: parent.id,
+          actorId,
+          idempotencyKey: browserRandomUUIDv7(),
+          stream: false,
+        },),
+      },);
+
+      const data = (await safeResponseJson(res,)) as { ok?: boolean; error?: string } | null;
+      if (data === null) { throw new Error("Malformed JSON response",); }
+      if (!res.ok || !data.ok) {
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: data.error ?? t("toasts.generationFailed",),
+        },);
+
+        return;
+      }
+
+      await this.loadMessages?.();
+      this.$dispatch?.("show-toast", { type: "info", message: t("status.characterResponding",), },);
+    } catch (error) {
+      this.$dispatch?.("show-toast", {
+        type: "error",
+        message: getThrownErrorMessage(error, t("toasts.generationFailed",),),
+      },);
+    } finally {
+      this._participantsBusy = false;
+    }
   },
 };

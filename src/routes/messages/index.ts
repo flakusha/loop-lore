@@ -9,6 +9,7 @@ import { bulkRoutes, } from "./bulk";
 import { createRoutes, } from "./create";
 import { forwardRoutes, } from "./forward";
 import { readRoutes, } from "./read";
+import { resubmitRoutes, } from "./resubmit";
 import { translationRoutes, } from "./translations";
 import type { HandlerOpts, } from "./types";
 import { updateRoutes, } from "./update";
@@ -27,6 +28,7 @@ export function messagesRoutes(opts: HandlerOpts, prefix = "/api",) {
     .use(updateRoutes(opts, prefix,),)
     .use(createRoutes(opts, prefix,),)
     .use(forwardRoutes(opts, prefix,),)
+    .use(resubmitRoutes(opts, prefix,),)
     .use(aiActionRoutes(opts, prefix,),)
     .use(archivingRoutes(opts, prefix,),)
     .use(attachRoutes(opts, prefix,),)

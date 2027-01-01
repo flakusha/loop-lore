@@ -239,6 +239,7 @@ export async function handleGenerate({
   let systemPrompt: string | undefined;
   let compression: CompressionMetadata;
   let layerTrace: ReturnType<typeof layerTraceFromAssembly> | undefined;
+  let responseLengthMaxTokens: number | undefined;
   try {
     const built = await buildPrompt({
       input,
@@ -253,6 +254,7 @@ export async function handleGenerate({
     messages = built.messages;
     systemPrompt = built.systemPrompt;
     compression = built.compression;
+    responseLengthMaxTokens = built.responseLengthMaxTokens;
     layerTrace = built.sections.length
       ? layerTraceFromAssembly(built.sections, compression,)
       : undefined;
@@ -302,6 +304,7 @@ export async function handleGenerate({
     resolved,
     messages,
     systemPrompt,
+    responseLengthMaxTokens,
   },);
 
   // In-memory TOCTOU backstop; the DB pre-check ran before either dispatch path.

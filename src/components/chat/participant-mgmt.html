@@ -47,6 +47,16 @@
         <span class="participant-name" x-text="p.display_name"></span>
         <span class="participant-role" x-text="p.role_in_chat"></span>
         <button
+          class="btn btn-sm participant-act-now"
+          :title="t('participants.actNow')"
+          @click="actNow(p.actor_id)"
+          x-show="canActNow(p)"
+          :disabled="isGenerating || _participantsBusy"
+          data-testid="participant-act-now"
+        >
+          {{{ t("participants.actNow") }}}
+        </button>
+        <button
           class="btn-icon-sm participant-remove"
           :title="t('participants.remove')"
           @click="removeParticipant(p.actor_id)"

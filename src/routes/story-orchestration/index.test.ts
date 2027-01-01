@@ -530,6 +530,106 @@ describe("story-orchestration routes", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("POST /story/escalation/resolve accepts and discards an escalated turn", async () => {
+    const chatId = await seedChat();
+    const actorId = await seedParticipant(chatId,);
+    const acceptTurnId = crypto.randomUUID();
+    const discardTurnId = crypto.randomUUID();
+    await insertStoryTurns(db, chatId, 1, actorId, TurnType.CharacterAction, "prompt", {
+      id: acceptTurnId,
+      status: TurnStatus.Escalated,
+    },);
+
+    await insertStoryTurns(db, chatId, 2, actorId, TurnType.CharacterAction, "prompt", {
+      id: discardTurnId,
+      status: TurnStatus.Escalated,
+    },);
+
+    const accepted = await makeApp(db,).handle(
+      request("POST", `http://localhost/api/v1/chats/${chatId}/story/escalation/resolve`, {
+        turnId: acceptTurnId,
+        action: "accept",
+      },),
+    );
+
+    expect(accepted.status,).toBe(200,);
+    expect(await accepted.json(),).toMatchObject({
+      ok: true,
+      turnId: acceptTurnId,
+      status: TurnStatus.Accepted,
+    },);
+
+    const discarded = await makeApp(db,).handle(
+      request("POST", `http://localhost/api/v1/chats/${chatId}/story/escalation/resolve`, {
+        turnId: discardTurnId,
+        action: "discard",
+      },),
+    );
+
+    expect(discarded.status,).toBe(200,);
+    expect(await discarded.json(),).toMatchObject({
+      ok: true,
+      turnId: discardTurnId,
+      status: TurnStatus.Failed,
+    },);
+
+    const rows = await db
+      .selectFrom("story_turns",)
+      .select(["id", "status",],)
+      .where("chat_id", "=", chatId,)
+      .orderBy("turn_number", "asc",)
+      .execute();
+
+    expect(rows.map((row,) => [row.id, row.status,]),).toEqual([
+      [acceptTurnId, TurnStatus.Accepted,],
+      [discardTurnId, TurnStatus.Failed,],
+    ],);
+  });
+
+  test("POST /story/escalation/resolve rejects a non-escalated turn (409)", async () => {
+    const chatId = await seedChat();
+    const actorId = await seedParticipant(chatId,);
+    const turnId = crypto.randomUUID();
+    await insertStoryTurns(db, chatId, 1, actorId, TurnType.CharacterAction, "prompt", {
+      id: turnId,
+      status: TurnStatus.Pending,
+    },);
+
+    const res = await makeApp(db,).handle(
+      request("POST", `http://localhost/api/v1/chats/${chatId}/story/escalation/resolve`, {
+        turnId,
+        action: "accept",
+      },),
+    );
+
+    expect(res.status,).toBe(409,);
+  });
+
+  test("POST /story/escalation/resolve returns 403 for non-owner", async () => {
+    const chatId = await seedChat();
+    const actorId = await seedParticipant(chatId,);
+    const turnId = crypto.randomUUID();
+    await insertStoryTurns(db, chatId, 1, actorId, TurnType.CharacterAction, "prompt", {
+      id: turnId,
+      status: TurnStatus.Escalated,
+    },);
+
+    const otherUserId = crypto.randomUUID();
+    await insertUsers(db, "other-resolve", "OtherResolve", { id: otherUserId, },);
+    const app = new Elysia({ name: "test-other-resolve", },)
+      .derive(() => ({ userId: otherUserId, userRole: "user" as const, }))
+      .use(storyOrchestrationRoutes({ database: db, config: testConfig, },),);
+
+    const res = await app.handle(
+      request("POST", `http://localhost/api/v1/chats/${chatId}/story/escalation/resolve`, {
+        turnId,
+        action: "discard",
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
   test("co-owner without created_by passes state + pause (owners set)", async () => {
     const chatId = await seedChat();
     const coOwnerId = crypto.randomUUID();

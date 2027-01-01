@@ -81,6 +81,8 @@ export async function buildPrompt({
   compression: CompressionMetadata;
   /** Per-section assembly report, empty for caller-supplied prompts. */
   sections: PromptSectionReport[];
+  /** Max tokens implied by the resolved response-length preset, when assembled. */
+  responseLengthMaxTokens: number | undefined;
 }> {
   if (input.prompt && input.prompt.length > 0) {
     return {
@@ -88,6 +90,7 @@ export async function buildPrompt({
       systemPrompt: input.systemPrompt,
       compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
       sections: [],
+      responseLengthMaxTokens: undefined,
     };
   }
 
@@ -176,5 +179,11 @@ export async function buildPrompt({
     userId,
   },);
 
-  return { messages, systemPrompt, compression, sections, };
+  return {
+    messages,
+    systemPrompt,
+    compression,
+    sections,
+    responseLengthMaxTokens: assembled.responseLength?.maxTokens,
+  };
 }

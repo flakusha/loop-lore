@@ -3814,6 +3814,7 @@
     "talkativity": "Talkativity",
     "initiative": "Initiative",
     "remove": "Remove participant",
+    "actNow": "Act now",
     "added": "Participant added",
     "removed": "Participant removed",
     "failedAdd": "Failed to add participant",

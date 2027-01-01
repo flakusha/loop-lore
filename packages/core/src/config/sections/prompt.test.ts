@@ -4,13 +4,19 @@
 import { describe, expect, test, } from "bun:test";
 import { createConfigSchema, envMap, jsonSchema, validate, } from "../schema-class";
 import {
+  clampCompactionKeepLast,
+  clampCompactionThreshold,
   clampPromptBudget,
   clampPromptCount,
   clampPromptRatio,
   clampRecommendedContextTokens,
+  COMPACTION_KEEP_LAST_BOUNDS,
   COMPACTION_MODEL_ROLES,
+  COMPACTION_STRATEGIES,
+  COMPACTION_THRESHOLD_BOUNDS,
   effectivePromptBudget,
   isCompactionModelRole,
+  isCompactionStrategy,
   isLorePrefilterMode,
   PROMPT_BUDGET_BOUNDS,
   PROMPT_COUNT_MAX,
@@ -79,6 +85,33 @@ describe("PromptSection", () => {
     expect(isLorePrefilterMode("off",),).toBe(true,);
     expect(isLorePrefilterMode("on",),).toBe(false,);
     expect(isLorePrefilterMode(undefined,),).toBe(false,);
+  });
+
+  test("compaction strategy accepts sliding/summarize/truncate only", () => {
+    expect(COMPACTION_STRATEGIES,).toEqual(["summarize", "sliding", "truncate",],);
+    expect(isCompactionStrategy("summarize",),).toBe(true,);
+    expect(isCompactionStrategy("sliding",),).toBe(true,);
+    expect(isCompactionStrategy("truncate",),).toBe(true,);
+    expect(isCompactionStrategy("compress",),).toBe(false,);
+    expect(isCompactionStrategy(undefined,),).toBe(false,);
+  });
+
+  test("compaction knobs clamp to their bounds and default to shipped behavior", () => {
+    expect(PROMPT_DEFAULTS.compactionStrategy,).toBe("summarize",);
+    expect(PROMPT_DEFAULTS.compactionKeepLast,).toBe(10,);
+    expect(PROMPT_DEFAULTS.compactionThreshold,).toBe(0.85,);
+
+    expect(clampCompactionKeepLast(undefined,),).toBe(10,);
+    expect(clampCompactionKeepLast(Number.NaN,),).toBe(10,);
+    expect(clampCompactionKeepLast(-2,),).toBe(COMPACTION_KEEP_LAST_BOUNDS.min,);
+    expect(clampCompactionKeepLast(2.9,),).toBe(2,);
+    expect(clampCompactionKeepLast(9_999,),).toBe(COMPACTION_KEEP_LAST_BOUNDS.max,);
+
+    expect(clampCompactionThreshold(undefined,),).toBe(0.85,);
+    expect(clampCompactionThreshold(Number.NaN,),).toBe(0.85,);
+    expect(clampCompactionThreshold(0,),).toBe(COMPACTION_THRESHOLD_BOUNDS.min,);
+    expect(clampCompactionThreshold(1,),).toBe(COMPACTION_THRESHOLD_BOUNDS.max,);
+    expect(clampCompactionThreshold(0.6,),).toBe(0.6,);
   });
 });
 
@@ -199,6 +232,9 @@ describe("prompt config integration", () => {
       "memorySemanticWindowMessages",
       "memorySemanticMinScore",
       "compactionModelRole",
+      "compactionStrategy",
+      "compactionKeepLast",
+      "compactionThreshold",
       "lorePrefilter",
     ],);
   });
@@ -211,7 +247,6 @@ describe("prompt config integration", () => {
       memorySemanticMinScore: 0.7,
       compactionModelRole: "general",
     },);
-
     expect(prompt.loreMaxCandidates,).toBe(42,);
     expect(prompt.loreMaxSteerings,).toBe(0,);
     expect(prompt.memoryFetchLimit,).toBe(7,);
@@ -220,6 +255,36 @@ describe("prompt config integration", () => {
 
     const fallback = new PromptSection({ compactionModelRole: "nope" as never, },);
     expect(fallback.compactionModelRole,).toBe(PROMPT_DEFAULTS.compactionModelRole,);
+
+    const compaction = new PromptSection({
+      compactionStrategy: "truncate",
+      compactionKeepLast: 4,
+      compactionThreshold: 0.6,
+    },);
+    expect(compaction.compactionStrategy,).toBe("truncate",);
+    expect(compaction.compactionKeepLast,).toBe(4,);
+    expect(compaction.compactionThreshold,).toBe(0.6,);
+
+    const badStrategy = new PromptSection({ compactionStrategy: "nope" as never, },);
+    expect(badStrategy.compactionStrategy,).toBe(PROMPT_DEFAULTS.compactionStrategy,);
+    expect(new PromptSection({ compactionKeepLast: -5, },).compactionKeepLast,).toBe(0,);
+    expect(new PromptSection({ compactionThreshold: 2, },).compactionThreshold,).toBe(0.99,);
+
+    const brokenStrategy = structuredClone(createConfigSchema().defaults,) as {
+      prompt: { compactionStrategy: unknown };
+    };
+    brokenStrategy.prompt.compactionStrategy = "bogus";
+    expect(() => validate(brokenStrategy as never,)).toThrow(/prompt\.compactionStrategy/,);
+
+    const brokenKeep = structuredClone(createConfigSchema().defaults,) as { prompt: { compactionKeepLast: number } };
+    brokenKeep.prompt.compactionKeepLast = -1;
+    expect(() => validate(brokenKeep as never,)).toThrow(/prompt\.compactionKeepLast/,);
+
+    const brokenThreshold = structuredClone(createConfigSchema().defaults,) as {
+      prompt: { compactionThreshold: number };
+    };
+    brokenThreshold.prompt.compactionThreshold = 1.5;
+    expect(() => validate(brokenThreshold as never,)).toThrow(/prompt\.compactionThreshold/,);
 
     const off = new PromptSection({ lorePrefilter: "off", },);
     expect(off.lorePrefilter,).toBe("off",);

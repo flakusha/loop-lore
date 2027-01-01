@@ -74,6 +74,16 @@ export function clearStoryTurnCache(): void {
 }
 
 /**
+ * Drop one cached turn lookup after a state-changing action (escalation resolve).
+ * @param chatId
+ * @param turnId
+ * @returns {void}
+ */
+export function clearStoryTurnCacheEntry(chatId: string, turnId: string,): void {
+  turnCache.delete(cacheKey(chatId, turnId,),);
+}
+
+/**
  * Number of entries currently cached (test visibility).
  * @returns {number}
  */

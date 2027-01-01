@@ -120,6 +120,7 @@ export interface ChatCoreState
   startEdit(msgId: string,): void;
   cancelEdit(): void;
   saveEdit(msgId: string,): Promise<void>;
+  resubmitEdit(msgId: string,): Promise<void>;
   renderMarkdown(content: string,): string;
   getMediaStyle(asset: any, totalCount: number,): Record<string, string>;
   openMediaPreview(asset: any,): void;

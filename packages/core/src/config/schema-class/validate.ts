@@ -10,7 +10,10 @@ import { FEATURE_PROFILES, } from "../schema/features";
 import { validateAcpProfiles, validateHarnessQueue, validateHarnessTranscripts, } from "../sections/harness";
 import { validateMcpConfig, } from "../sections/mcp";
 import {
+  COMPACTION_KEEP_LAST_BOUNDS,
+  COMPACTION_THRESHOLD_BOUNDS,
   isCompactionModelRole,
+  isCompactionStrategy,
   isLorePrefilterMode,
   PROMPT_BUDGET_BOUNDS,
   RECOMMENDED_CONTEXT_AUTO,
@@ -177,6 +180,34 @@ function validatePromptCaps(prompt: Config["prompt"],): void {
 
   if (!isCompactionModelRole(prompt.compactionModelRole,)) {
     throw new Error(`Invalid prompt.compactionModelRole: "${prompt.compactionModelRole}"`,);
+  }
+
+  if (!isCompactionStrategy(prompt.compactionStrategy,)) {
+    throw new Error(`Invalid prompt.compactionStrategy: "${prompt.compactionStrategy}"`,);
+  }
+
+  if (
+    !Number.isInteger(prompt.compactionKeepLast,) ||
+    prompt.compactionKeepLast < COMPACTION_KEEP_LAST_BOUNDS.min ||
+    prompt.compactionKeepLast > COMPACTION_KEEP_LAST_BOUNDS.max
+  ) {
+    throw new Error(
+      `Invalid prompt.compactionKeepLast: ${
+        String(prompt.compactionKeepLast,)
+      }. Must be ${COMPACTION_KEEP_LAST_BOUNDS.min}-${COMPACTION_KEEP_LAST_BOUNDS.max}`,
+    );
+  }
+
+  if (
+    !Number.isFinite(prompt.compactionThreshold,) ||
+    prompt.compactionThreshold < COMPACTION_THRESHOLD_BOUNDS.min ||
+    prompt.compactionThreshold > COMPACTION_THRESHOLD_BOUNDS.max
+  ) {
+    throw new Error(
+      `Invalid prompt.compactionThreshold: ${
+        String(prompt.compactionThreshold,)
+      }. Must be ${COMPACTION_THRESHOLD_BOUNDS.min}-${COMPACTION_THRESHOLD_BOUNDS.max}`,
+    );
   }
 
   if (!isLorePrefilterMode(prompt.lorePrefilter,)) {

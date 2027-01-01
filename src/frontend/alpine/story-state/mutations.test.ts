@@ -207,6 +207,39 @@ describeOrSkip("turn-by-id mutation", () => {
     const toasts = (ctx as unknown as { toasts: { type?: string }[] }).toasts;
     expect(toasts[0]?.type,).toBe("error",);
   });
+
+  test("resolveEscalatedTurn posts the action and updates the detail status", async () => {
+    fetchHandler = (url,) =>
+      url.includes("/story/escalation/resolve",)
+        ? Response.json({ ok: true, turnId: "turn-1", status: "failed", },)
+        : new Response("{}", { status: 404, },);
+
+    const turnDetail = {
+      id: "turn-1",
+      chat_id: "chat-1",
+      turn_number: 3,
+      parent_message_id: null,
+      actor_id: "actor-1",
+      prompt_sent: "hi",
+      quality_score: null,
+      status: "escalated",
+      quest_progress: "",
+    };
+    const ctx = buildCtx({ turnDetail, turnResolving: false, },);
+    await ctx.resolveEscalatedTurn("discard",);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/story/escalation/resolve",);
+    expect(ctx.turnDetail?.status,).toBe("failed",);
+    expect(ctx.turnResolving,).toBe(false,);
+  });
+
+  test("resolveEscalatedTurn no-ops when the turn is not escalated", async () => {
+    const ctx = buildCtx({
+      turnDetail: { id: "turn-1", status: "accepted", },
+      turnResolving: false,
+    },);
+    await ctx.resolveEscalatedTurn("accept",);
+    expect(fetchCalls.length,).toBe(0,);
+  });
 },);
 
 describeOrSkip("canManageWorld gate", () => {

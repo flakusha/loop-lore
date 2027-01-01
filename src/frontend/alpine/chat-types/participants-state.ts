@@ -82,6 +82,10 @@ export interface ChatParticipantsState extends AlpineMagicThis {
   loadAvailableActors(): Promise<void>;
   /** Load the group-chat turn-order snapshot for the turn-order indicator. */
   loadTurnOrder(): Promise<void>;
+  /** Whether a participant can be explicitly triggered to act (non-user character). */
+  canActNow(participant: ChatParticipant,): boolean;
+  /** Trigger an explicit generation turn for the given participant. */
+  actNow(actorId: string,): Promise<void>;
   /** Add an actor to the group (POST /participants). */
   addParticipant(actorId: string, role?: string,): Promise<void>;
   /** Remove an actor from the group (DELETE /participants/:actorId). */

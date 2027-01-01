@@ -15,13 +15,25 @@ import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import { fetchNpcState, putNpcState, } from "./npc-state-api";
-import { fetchStoryTurnById, } from "./turn-by-id-api";
 import type {
   NpcStateDraft,
   NpcStatePatch,
   StoryStateComponent,
 } from "./types";
 import { createWorldState, fetchWorldStates, } from "./world-states-api";
+
+import { safeResponseJson, } from "../../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Story-state mutation methods (world-states CRUD, NPC-state GET/PUT with
+ * optimistic update, story turn by-id lookup).
+ *
+ * Spread into the story-state component record alongside `loaders`; methods
+ * use `this` and write component state directly. Deterministic helpers are
+ * exported for colocated tests.
+ */
 
 const log = rootLog.child({ module: "story-state", },);
 
@@ -215,6 +227,48 @@ export const mutations = {
       this.turnDetail = turn;
     } finally {
       this.turnDetailLoading = false;
+    }
+  },
+
+  /**
+   * Resolve the displayed escalated turn: accept as-is or discard (mark failed).
+   * @param {StoryStateComponent} this
+   * @param action
+   * @returns {Promise<void>}
+   */
+  async resolveEscalatedTurn(
+    this: StoryStateComponent,
+    action: "accept" | "discard",
+  ): Promise<void> {
+    const chatId = this.chatId;
+    const turn = this.turnDetail;
+    if (!chatId || !turn || turn.status !== "escalated" || this.turnResolving) { return; }
+    this.turnResolving = true;
+    try {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/story/escalation/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ turnId: turn.id, action, },),
+      },);
+
+      if (!res.ok) {
+        this.notify("Story turn resolution failed", "error",);
+        return;
+      }
+
+      const body = await safeResponseJson(res,) as { status?: string } | null;
+      if (!body?.status) {
+        this.notify("Story turn resolution failed", "error",);
+        return;
+      }
+
+      this.turnDetail = { ...turn, status: body.status, };
+      clearStoryTurnCacheEntry(chatId, turn.id,);
+      this.notify("Story turn updated",);
+    } catch {
+      this.notify("Story turn resolution failed", "error",);
+    } finally {
+      this.turnResolving = false;
     }
   },
 };

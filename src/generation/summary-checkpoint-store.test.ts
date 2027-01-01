@@ -132,6 +132,31 @@ describe("summary checkpoint persistence", () => {
     expect(counter.calls(),).toBe(2,);
   });
 
+  test("threads compactionStrategy/keepLast/threshold from config", async () => {
+    const messages = await history(10,);
+    // 10 rows * ~101 tokens = ~1010 tokens. 0.5 threshold of 1500 = 750 → over.
+    const cfg = {
+      prompt: {
+        compactionStrategy: "truncate",
+        compactionKeepLast: 3,
+        compactionThreshold: 0.5,
+      },
+    } as never;
+
+    const result = await compactWithCheckpoint({
+      database: tdb.db,
+      messages,
+      tokenBudget: 1500,
+      branchId: "branch-t",
+      config: cfg,
+    },);
+
+    expect(result.compacted,).toBe(true,);
+    expect(result.summary,).toBeUndefined();
+    expect(result.messages,).toHaveLength(3,);
+    expect(result.messages.some((m,) => m.content?.includes("[Conversation Summary]",)),).toBe(false,);
+  });
+
   test("merges the checkpoint without dropping sibling metadata", async () => {
     const messages = await history(6,);
     const compactor = new ContextCompactor({ keepLast: 2, summarizer: () => "SUMMARY", },);

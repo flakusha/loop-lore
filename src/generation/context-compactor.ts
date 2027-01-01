@@ -28,6 +28,9 @@ export interface CompactResult {
 /** */
 export type Summarizer = (segments: string[],) => Promise<string> | string;
 
+/** How older history is reduced when the prompt crosses the threshold. */
+export type CompactionStrategy = "sliding" | "summarize" | "truncate";
+
 /** */
 export interface ContextCompactorOptions {
   /** Compact once prompt exceeds this fraction of the budget. */
@@ -36,6 +39,8 @@ export interface ContextCompactorOptions {
   keepLast?: number;
   /** Custom summarizer (defaults to extractive fallback). */
   summarizer?: Summarizer;
+  /** Reduction strategy (defaults to `summarize`, the shipped behavior). */
+  strategy?: CompactionStrategy;
 }
 
 /** What a compaction would fold, before any summary is produced. */
@@ -55,6 +60,8 @@ const SUMMARY_PREFIX = "[Conversation Summary]";
  * Compacts conversation history to fit a token budget.
  */
 export class ContextCompactor {
+  /** Effective reduction strategy (`summarize` is the shipped default). */
+  readonly strategy: CompactionStrategy;
   private readonly threshold: number;
   private readonly keepLast: number;
   private readonly summarizer: Summarizer;
@@ -63,6 +70,7 @@ export class ContextCompactor {
    * @param options
    */
   constructor(options: ContextCompactorOptions = {},) {
+    this.strategy = options.strategy ?? "summarize";
     this.threshold = options.threshold ?? DEFAULT_CONTEXT_WINDOW.compressionThreshold;
     this.keepLast = options.keepLast ?? DEFAULT_CONTEXT_WINDOW.minRecentMessages;
     this.summarizer = options.summarizer ?? extractiveSummarize;
@@ -118,6 +126,15 @@ export class ContextCompactor {
    * @returns the compacted result
    */
   applyPlan(plan: CompactionPlan, summary: string,): CompactResult {
+    if (this.strategy === "truncate") {
+      // Truncate drops the folded window outright; no summary is injected.
+      return {
+        messages: [...plan.system, ...plan.keep,],
+        compacted: true,
+        droppedTokens: this.totalTokens(plan.older,),
+      };
+    }
+
     const summaryMessage: GenerationMessage = {
       role: SUMMARY_ROLE,
       content: `${SUMMARY_PREFIX}\n${summary}`,
@@ -141,9 +158,42 @@ export class ContextCompactor {
    *   trimmed list with older turns replaced by one summary message.
    */
   async compact(messages: GenerationMessage[], tokenBudget: number,): Promise<CompactResult> {
+    if (this.strategy === "sliding") { return this.slide(messages, tokenBudget,); }
     const plan = this.plan(messages, tokenBudget,);
     if (!plan) { return { messages, compacted: false, droppedTokens: 0, }; }
+    if (this.strategy === "truncate") { return this.applyPlan(plan, "",); }
     return this.applyPlan(plan, await this.summarize(plan.older,),);
+  }
+
+  /**
+   * Sliding-window reduction: drop the oldest conversation messages until the
+   * estimate falls back under the threshold, never touching system messages or
+   * the last keepLast turns. No summary is produced.
+   * @param messages
+   * @param tokenBudget
+   * @returns the trimmed result, or compacted: false when nothing to drop
+   */
+  private slide(messages: GenerationMessage[], tokenBudget: number,): CompactResult {
+    const system = messages.filter((m,) => m.role === "system");
+    const rest = messages.filter((m,) => m.role !== "system");
+    let total = this.totalTokens(system,) + this.totalTokens(rest,);
+    if (total <= tokenBudget * this.threshold || rest.length <= this.keepLast) {
+      return { messages, compacted: false, droppedTokens: 0, };
+    }
+
+    const limit = rest.length - this.keepLast;
+    let start = 0;
+    while (start < limit && total > tokenBudget * this.threshold) {
+      total -= estimateTokens(rest[start]!.content ?? "",);
+      start += 1;
+    }
+
+    if (start === 0) { return { messages, compacted: false, droppedTokens: 0, }; }
+    return {
+      messages: [...system, ...rest.slice(start,),],
+      compacted: true,
+      droppedTokens: this.totalTokens(rest.slice(0, start,),),
+    };
   }
 }
 

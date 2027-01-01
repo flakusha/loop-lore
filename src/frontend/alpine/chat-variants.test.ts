@@ -306,6 +306,58 @@ describeOrSkip("chatVariants.continueMessage", () => {
     expect(ctx.isContinuing,).toBe(false,);
   });
 
+  test("re-dispatches generation with continuation metadata", async () => {
+    const ctx = buildCtx();
+    messageEl = { dataset: { actorId: "actor-7", }, classList: { add: () => {}, }, };
+    handler = async (url: string,) =>
+      url.endsWith("/continue",)
+        ? Response.json({
+          ok: true,
+          chatId: "c1",
+          messageId: "m1",
+          actorId: "actor-7",
+          parentAttemptId: "a1",
+          continuationNumber: 2,
+          partialContent: "Partial",
+          modelId: "model-x",
+          provider: "openai",
+        },)
+        : Response.json({ ok: true, },);
+
+    await chatVariants.continueMessage!.call(ctx as never, "m1",);
+
+    expect(calls.length,).toBe(2,);
+    expect(calls[1]?.url,).toBe("/api/v1/generation/generate",);
+    const body = JSON.parse(calls[1]?.opts.body as string,) as Record<string, unknown>;
+    expect(body.chatId,).toBe("c1",);
+    expect(body.parentMessageId,).toBe("m1",);
+    expect(body.actorId,).toBe("actor-7",);
+    expect(body.parentAttemptId,).toBe("a1",);
+    expect(body.continuationNumber,).toBe(2,);
+    expect(body.partialContent,).toBe("Partial",);
+    expect(body.modelId,).toBe("model-x",);
+    expect(body.provider,).toBe("openai",);
+    expect(body.stream,).toBe(false,);
+    expect(typeof body.idempotencyKey,).toBe("string",);
+    expect(ctx.isContinuing,).toBe(true,);
+    expect(ctx.isGenerating,).toBe(true,);
+  });
+
+  test("resets state when re-dispatch fails", async () => {
+    const ctx = buildCtx();
+    handler = async (url: string,) =>
+      url.endsWith("/continue",)
+        ? Response.json({ ok: true, chatId: "c1", messageId: "m1", actorId: "actor-1", },)
+        : Response.json({ ok: false, error: "down", }, { status: 422, },);
+
+    await chatVariants.continueMessage!.call(ctx as never, "m1",);
+
+    expect(ctx.isContinuing,).toBe(false,);
+    expect(ctx.continuingMessageId,).toBeNull();
+    expect(ctx.isGenerating,).toBe(false,);
+    expect(ctx.toasts,).toEqual([{ type: "error", message: "Failed to continue message", },],);
+  });
+
   test("toasts on network failure", async () => {
     const ctx = buildCtx();
     handler = async () => {

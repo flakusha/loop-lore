@@ -89,6 +89,7 @@ const log = rootLog.child({ module: "story-state", },);
     storyTurnStrategies: STORY_TURN_STRATEGIES,
     turnDetail: null,
     turnDetailLoading: false,
+    turnResolving: false,
     _storyStream: null,
     _storyStreamWorldId: null,
     ...loaders,

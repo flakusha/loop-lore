@@ -174,6 +174,7 @@ async function run(
     systemPrompt: string | undefined;
     compression: CompressionMetadata;
     sections: AssembledPrompt["sections"];
+    responseLengthMaxTokens: number | undefined;
   }
 > {
   return buildPrompt({
@@ -285,6 +286,13 @@ describeSelf("buildPrompt — checkpoint compaction wiring", () => {
 },);
 
 describeSelf("buildPrompt — assembler wiring", () => {
+  test("threads the assembled response-length maxTokens to the caller", async () => {
+    assembleResult = { ...assembleResult, responseLength: { preset: "long", maxTokens: 1000, }, };
+    const built = await run({}, {},);
+    expect(built.responseLengthMaxTokens,).toBe(1000,);
+    assembleResult = { ...assembleResult, responseLength: undefined, };
+  });
+
   test("passes resolved ids, user, group participants, and system prompt fallback", async () => {
     assembleCalls.length = 0;
     await run({ systemPrompt: "override sys", spoilerFree: true, }, {

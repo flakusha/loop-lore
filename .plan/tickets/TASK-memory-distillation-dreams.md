@@ -10,8 +10,8 @@
 
 
 **Priority:** Medium
-**Status:** Done
-**Status Note:** closed via git issue
+**Status:** Not Started
+**Status Note:** 2027-01-01 re-audit: previous Done was false (git-issue auto-close only). No distill/dreams/share routes or pages exist — grep for `memory/(distill|dreams|share)` and `distill|DreamJournal|dream_journal` across `src/` has no production hits; `dream|distill` has no hits under `src/db/` (no tables/migrations) or `src/routes/`/`src/frontend/`. None of the ACs checked.
 **Epic:** (none — proposed epic never materialized)
 **Epic Note:** original value "epic-memory-systems-three-tier" preserved 2026-10-23; no epic file exists.
 **Tags:** memory, distillation, dreams, recall, consolidation

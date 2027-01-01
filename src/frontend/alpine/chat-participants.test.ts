@@ -63,6 +63,9 @@ function buildCtx(
     _selectedAddActorId: null,
     _selectedAddRole: "member",
     _turnOrder: null,
+    messages: [{ id: "m1", role: "user", content: "hello", created_at: "", },],
+    isGenerating: false,
+    loadMessages: async () => {},
     $dispatch(event: string, detail: Record<string, unknown>,) {
       if (event === "show-toast") {
         toasts.push({ type: detail.type as string, message: detail.message as string, },);
@@ -537,6 +540,75 @@ describeOrSkip("chatParticipants", () => {
         actorId: "nova",
         role: "member",
       },);
+    });
+  },);
+
+  describeOrSkip("actNow", () => {
+    test("posts a non-streaming generate request for the actor using the last real message", async () => {
+      const state = buildCtx();
+      state.messages = [
+        { id: "m1", role: "user", content: "hi", created_at: "", },
+        { id: "tmp-1", role: "assistant", content: "", created_at: "", },
+      ];
+
+      let fetched = 0;
+      state.loadMessages = async () => {
+        fetched += 1;
+      };
+
+      mockFetch(200, { ok: true, },);
+      await chatParticipants.actNow!.call(state, "a1",);
+
+      expect(fetchCalls.length,).toBe(1,);
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/generation/generate",);
+      expect(fetchCalls[0]?.opts.method,).toBe("POST",);
+      const body = JSON.parse(String(fetchCalls[0]?.opts.body,),);
+      expect(body.chatId,).toBe("chat-1",);
+      expect(body.parentMessageId,).toBe("m1",);
+      expect(body.actorId,).toBe("a1",);
+      expect(body.stream,).toBe(false,);
+      expect(typeof body.idempotencyKey,).toBe("string",);
+      expect(body.idempotencyKey.length,).toBeGreaterThan(0,);
+      expect(fetched,).toBe(1,);
+      expect(state._participantsBusy,).toBe(false,);
+    });
+
+    test("canActNow only allows character participants", () => {
+      const state = buildCtx();
+      const base = {
+        chat_id: "chat-1",
+        role_in_chat: "member",
+        talkativity: 5,
+        initiative: 0,
+        joined_at: "",
+        last_read_message_id: null,
+        impersonate_actor_id: null,
+        persona_id: null,
+        display_name: "X",
+      };
+
+      expect(state.canActNow({ ...base, actor_id: "a1", actor_type: "character", },),).toBe(true,);
+      expect(state.canActNow({ ...base, actor_id: "u1", actor_type: "user", },),).toBe(false,);
+    });
+
+    test("no-ops while generating or when there is no parent message", async () => {
+      const generating = buildCtx();
+      generating.isGenerating = true;
+      await chatParticipants.actNow!.call(generating, "a1",);
+      expect(fetchCalls,).toEqual([],);
+
+      const empty = buildCtx();
+      empty.messages = [];
+      const toasts: Toast[] = [];
+      empty.$dispatch = (event: string, detail: Record<string, unknown>,) => {
+        if (event === "show-toast") {
+          toasts.push({ type: detail.type as string, message: detail.message as string, },);
+        }
+      };
+
+      await chatParticipants.actNow!.call(empty, "a1",);
+      expect(fetchCalls,).toEqual([],);
+      expect(toasts[0]?.type,).toBe("error",);
     });
   },);
 },);

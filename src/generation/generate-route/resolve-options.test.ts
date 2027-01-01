@@ -170,6 +170,50 @@ describe("resolveOptions stream resolution chain", () => {
   });
 });
 
+describe("resolveOptions maxTokens precedence", () => {
+  async function resolveWithPreset(
+    input: GenerateRequest,
+    responseLengthMaxTokens?: number,
+    gmConfig?: string,
+  ) {
+    const chatId = await insertChats(testDb, "MaxTokens chat", USER_ID, { gm_config: gmConfig, },);
+    return resolveOptions({
+      input: { ...input, chatId, },
+      database: testDb,
+      cfg: makeCfg(false,),
+      resolved: makeResolved(true,),
+      messages: [],
+      systemPrompt: undefined,
+      responseLengthMaxTokens,
+    },);
+  }
+
+  test("response-length preset maxTokens applies when no explicit or tuning maxTokens", async () => {
+    const { maxTokens, } = await resolveWithPreset(makeInput({ maxTokens: undefined, },), 400,);
+    expect(maxTokens,).toBe(400,);
+  });
+
+  test("tuning maxTokens wins over the response-length preset", async () => {
+    const { maxTokens, } = await resolveWithPreset(
+      makeInput({ maxTokens: undefined, },),
+      400,
+      JSON.stringify({ assistantTuning: { maxTokens: 800, }, },),
+    );
+
+    expect(maxTokens,).toBe(800,);
+  });
+
+  test("explicit request maxTokens wins over tuning and the response-length preset", async () => {
+    const { maxTokens, } = await resolveWithPreset(
+      makeInput({ maxTokens: 256, },),
+      400,
+      JSON.stringify({ assistantTuning: { maxTokens: 800, }, },),
+    );
+
+    expect(maxTokens,).toBe(256,);
+  });
+});
+
 describe("resolveGenerateTarget scenario autoroute", () => {
   const SUBJECT = "hf:org/autoroute-wiring-model";
 
