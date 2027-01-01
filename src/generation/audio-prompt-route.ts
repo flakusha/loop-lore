@@ -106,6 +106,7 @@ function validatePrompt(
 
   return { prompt, };
 }
+
 /**
  * Generate one audio track from a prompt and persist it as an asset.
  * @param body - Request body

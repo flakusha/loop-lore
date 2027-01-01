@@ -18,13 +18,14 @@
  */
 
 /** Bounded role union for one reference. Role changes graph construction. */
-export const REFERENCE_ROLES = [
+const REFERENCE_ROLES = [
   "reference",
   "pose_layout",
   "mask",
   "style",
   "identity",
 ] as const;
+
 export type ReferenceRole = (typeof REFERENCE_ROLES)[number];
 
 /** One ordered reference: a loop-lore asset id (never a filesystem path). */
@@ -68,7 +69,7 @@ const unprobed = (family: string,): ReferenceCapability => ({
  * 2026-07-28 RX 7900 XT session are filled in (Qwen's >20GB real usage);
  * everything else stays null/unprobed rather than invented.
  */
-export const REFERENCE_CAPABILITIES: readonly ReferenceCapability[] = [
+const REFERENCE_CAPABILITIES: readonly ReferenceCapability[] = [
   { ...unprobed("qwen-image-edit",), vramFloorGb: 20, },
   unprobed("flux-kontext",),
   unprobed("krea-2",),

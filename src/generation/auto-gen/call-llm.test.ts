@@ -61,7 +61,7 @@ function contentChunk(chunks: string[],): (providers: unknown, req: unknown, han
 function makeOpts(overrides: {
   driver?: (providers: unknown, req: unknown, handler?: StreamHandler,) => Promise<never>;
   tracking?: { attemptId: string; abortSignal: AbortSignal };
-  buffer?: { append: (kind: string, html: string, text?: string,) => number };
+  buffer?: { append: (kind: string, payload: { html: string; text?: string },) => number };
   resolvedProvider?: { provider: { capabilities: { streaming: boolean } } };
   chatStreaming?: number | null;
   defaultStream?: boolean | null;
@@ -100,8 +100,8 @@ describeOrSkip("callLlm — generation-error-handling gaps", () => {
   test("streaming buffer events carry the raw markdown text alongside html", async () => {
     const appended: { kind: string; html: string; text?: string }[] = [];
     const buffer = {
-      append: (kind: string, html: string, text?: string,) => {
-        appended.push({ kind, html, text, },);
+      append: (kind: string, payload: { html: string; text?: string },) => {
+        appended.push({ kind, html: payload.html, text: payload.text, },);
         return appended.length - 1;
       },
     };
@@ -117,8 +117,8 @@ describeOrSkip("callLlm — generation-error-handling gaps", () => {
   test("non-stream buffer event carries the raw markdown text alongside html", async () => {
     const appended: { kind: string; html: string; text?: string }[] = [];
     const buffer = {
-      append: (kind: string, html: string, text?: string,) => {
-        appended.push({ kind, html, text, },);
+      append: (kind: string, payload: { html: string; text?: string },) => {
+        appended.push({ kind, html: payload.html, text: payload.text, },);
         return appended.length - 1;
       },
     };
