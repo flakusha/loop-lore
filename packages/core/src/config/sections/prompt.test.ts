@@ -11,6 +11,7 @@ import {
   COMPACTION_MODEL_ROLES,
   effectivePromptBudget,
   isCompactionModelRole,
+  isLorePrefilterMode,
   PROMPT_BUDGET_BOUNDS,
   PROMPT_COUNT_MAX,
   PROMPT_DEFAULTS,
@@ -71,6 +72,13 @@ describe("PromptSection", () => {
     expect(isCompactionModelRole("general",),).toBe(true,);
     expect(isCompactionModelRole("main",),).toBe(false,);
     expect(isCompactionModelRole(undefined,),).toBe(false,);
+  });
+
+  test("lore prefilter mode accepts auto and off only", () => {
+    expect(isLorePrefilterMode("auto",),).toBe(true,);
+    expect(isLorePrefilterMode("off",),).toBe(true,);
+    expect(isLorePrefilterMode("on",),).toBe(false,);
+    expect(isLorePrefilterMode(undefined,),).toBe(false,);
   });
 });
 

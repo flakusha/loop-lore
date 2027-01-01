@@ -99,7 +99,7 @@ export function isCompactionModelRole(value: unknown,): value is CompactionModel
 export type LorePrefilterMode = "auto" | "off";
 
 /** Selectable lore-prefilter modes; `auto` is the default. */
-export const LORE_PREFILTER_MODES: readonly LorePrefilterMode[] = ["auto", "off",];
+const LORE_PREFILTER_MODES: readonly LorePrefilterMode[] = ["auto", "off",];
 
 /**
  * Narrow an arbitrary config value to a {@link LorePrefilterMode}.

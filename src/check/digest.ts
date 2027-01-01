@@ -17,7 +17,7 @@ import { isRecord, } from "../utils";
 export const CHECK_DIGEST_SCHEMA_VERSION = 1;
 export const CHECK_DIGEST_KIND = "check-report-digest";
 export const CHECK_DIGEST_MAX_DIAGNOSTIC_CHARS = 512;
-export const CHECK_DIGEST_MAX_LISTED_GATES = 50;
+const CHECK_DIGEST_MAX_LISTED_GATES = 50;
 
 /** Provenance of the run the digest describes. */
 export interface CheckDigestSource {

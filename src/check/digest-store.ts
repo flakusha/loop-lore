@@ -10,7 +10,7 @@
  */
 
 // oxlint-disable-next-line import/no-nodejs-modules
-import { mkdirSync, readFileSync, renameSync, writeFileSync, } from "node:fs";
+import fs from "node:fs";
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
 import { isRecord, safeJsonParse, safeJsonStringify, } from "../utils";
@@ -22,7 +22,7 @@ import {
 } from "./digest";
 
 export const CHECK_DIGEST_MAX_ENTRIES = 20;
-export const CHECK_DIGEST_FILENAME = "check-digests.json";
+const CHECK_DIGEST_FILENAME = "check-digests.json";
 
 export type CheckDigestLookupResult =
   | { status: "ok"; digest: CheckDigest }
@@ -83,11 +83,11 @@ export function digestSpoolPath(worktreePath: string,): string {
 export function persistCheckDigest(worktreePath: string, digest: CheckDigest,): void {
   const file = digestSpoolPath(worktreePath,);
   const dir = path.dirname(file,);
-  mkdirSync(dir, { recursive: true, },);
+  fs.mkdirSync(dir, { recursive: true, },);
 
   let existing: CheckDigestSpool | null = null;
   try {
-    const parsed = safeJsonParse<unknown>(readFileSync(file, "utf8",),);
+    const parsed = safeJsonParse<unknown>(fs.readFileSync(file, "utf8",),);
     if (parsed.ok && isSpool(parsed.value,)) { existing = parsed.value; }
   } catch {
     // Missing or unreadable spool: replace with a fresh bounded spool.
@@ -111,8 +111,8 @@ export function persistCheckDigest(worktreePath: string, digest: CheckDigest,): 
     `.${CHECK_DIGEST_FILENAME}.${process.pid}.${Math.random().toString(36,).slice(2,)}.tmp`,
   );
 
-  writeFileSync(tmp, `${serialized.value}\n`, "utf8",);
-  renameSync(tmp, file,);
+  fs.writeFileSync(tmp, `${serialized.value}\n`, "utf8",);
+  fs.renameSync(tmp, file,);
 }
 
 function lookupReportFallback(
@@ -131,7 +131,7 @@ function lookupReportFallback(
 
   let text: string;
   try {
-    text = readFileSync(reportFile, "utf8",);
+    text = fs.readFileSync(reportFile, "utf8",);
   } catch {
     return {
       status: "not_found",
@@ -166,7 +166,7 @@ export function readPersistedDigest(
   const file = digestSpoolPath(worktreePath,);
   let spoolText: string | null = null;
   try {
-    spoolText = readFileSync(file, "utf8",);
+    spoolText = fs.readFileSync(file, "utf8",);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "ENOENT") {

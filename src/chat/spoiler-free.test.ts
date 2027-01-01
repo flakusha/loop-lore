@@ -33,6 +33,7 @@ import {
   filterGameStatesBySpoilerScope,
   filterMemoriesBySpoilerScope,
   filterMessagesBySpoilerScope,
+  isSpoilerScopeActive,
   resolveSpoilerScope,
   spoilerGameStateRejection,
   spoilerMemoryRejection,
@@ -59,6 +60,14 @@ describe("spoiler-free pure helpers", () => {
     expect(filterMemoriesBySpoilerScope(memories, UNRESTRICTED_SPOILER_SCOPE,),).toBe(memories,);
     expect(filterGameStatesBySpoilerScope(states, undefined,),).toBe(states,);
     expect(filterGameStatesBySpoilerScope(states, UNRESTRICTED_SPOILER_SCOPE,),).toBe(states,);
+  });
+
+  test("isSpoilerScopeActive requires opt-in, branch and allowed message set", () => {
+    expect(isSpoilerScopeActive(activeScope,),).toBe(true,);
+    expect(isSpoilerScopeActive(UNRESTRICTED_SPOILER_SCOPE,),).toBe(false,);
+    expect(isSpoilerScopeActive(undefined,),).toBe(false,);
+    expect(isSpoilerScopeActive({ ...activeScope, branchId: null, },),).toBe(false,);
+    expect(isSpoilerScopeActive({ ...activeScope, allowedMessageIds: null, },),).toBe(false,);
   });
 
   test("active scope filters rows, is idempotent and never mutates inputs", () => {

@@ -10,7 +10,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import {
   buildCheckDigest,
+  CHECK_DIGEST_KIND,
   CHECK_DIGEST_MAX_DIAGNOSTIC_CHARS,
+  CHECK_DIGEST_SCHEMA_VERSION,
   type CheckDigest,
   redactSecrets,
 } from "./digest";
@@ -350,5 +352,12 @@ describe("formatCheckDigestText", () => {
     expect(text,).toContain("  - gate-fail-a [failed exit 1]: alpha boom",);
     expect(text,).toContain("advisory failures: gate-advisory",);
     expect(text,).not.toContain("skip-0",);
+  });
+});
+
+describe("digest constants", () => {
+  test("schema version and kind pin the persisted contract", () => {
+    expect(CHECK_DIGEST_SCHEMA_VERSION,).toBe(1,);
+    expect(CHECK_DIGEST_KIND,).toBe("check-report-digest",);
   });
 });

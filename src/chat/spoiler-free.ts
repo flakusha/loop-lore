@@ -17,7 +17,7 @@ import type { DB, } from "../db/schema";
 import { walkMessagePath, } from "./service/branch-helpers-db";
 
 /** Hard bound on the branch chain walk, matching the existing branch reads. */
-export const SPOILER_SCOPE_MAX_DEPTH = 1000;
+const SPOILER_SCOPE_MAX_DEPTH = 1000;
 
 /**
  * Resolved spoiler scope. `active` is true only when the caller opted in AND
