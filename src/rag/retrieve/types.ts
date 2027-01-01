@@ -44,6 +44,11 @@ export type RagRerankFn = (
 /** Options accepted by `retrieveRagContext`. */
 export interface RetrieveOpts {
   topK?: number;
+  /**
+   * Maximum chunks kept per source (`sourceKind` + `sourceId`). Defaults to
+   * `topK`, so a single source may fill every slot unless the caller caps it.
+   */
+  maxPerSource?: number;
   minScore?: number;
   scope?: RetrieveScope;
   model?: string;

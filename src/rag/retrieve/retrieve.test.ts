@@ -259,6 +259,46 @@ describe("retrieveRagContext", () => {
     expect(packed.map((chunk,) => chunk.chunkId),).toEqual([small.chunkId,],);
   });
 
+  test("reserves the first-ranked chunk per source before filling by rank", async () => {
+    const many = await ingestRagDocument(fixture.db, async () => new Float32Array([1, 0,],), {
+      sourceKind: "manual",
+      sourceId: "many-chunks",
+      title: "Many",
+      text: "alpha one\nalpha two\nalpha three",
+      scope: SCOPE,
+    }, {
+      model: MODEL,
+      maxChunkChars: 12,
+      overlapChars: 0,
+    },);
+
+    expect(many.status,).toBe("ingested",);
+    expect(many.chunks,).toBe(3,);
+
+    const other = await ingestDoc({ sourceId: "other-doc", text: "alpha other", vector: [0.6, 0.8,], },);
+
+    const chunks = await retrieveRagContext(fixture.db, "alpha", {
+      scope: SCOPE,
+      model: MODEL,
+      embed: embedQuery,
+      topK: 2,
+    },);
+
+    expect(chunks,).toHaveLength(2,);
+    expect(chunks.map((chunk,) => chunk.documentId).sort(),).toEqual([many.documentId, other.documentId,].sort(),);
+
+    const capped = await retrieveRagContext(fixture.db, "alpha", {
+      scope: SCOPE,
+      model: MODEL,
+      embed: embedQuery,
+      topK: 3,
+      maxPerSource: 1,
+    },);
+
+    expect(capped,).toHaveLength(2,);
+    expect(new Set(capped.map((chunk,) => chunk.documentId),).size,).toBe(2,);
+  });
+
   test("honours minScore", async () => {
     await ingestDoc({ sourceId: "floor-1", text: "beta content", vector: [0.6, 0.8,], },);
 

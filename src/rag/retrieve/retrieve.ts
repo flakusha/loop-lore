@@ -254,15 +254,59 @@ async function retrieveRagContextInner(
     }
   }
 
-  const results: RetrievedChunk[] = [];
+  const maxPerSource = positiveInteger(opts.maxPerSource, topK,);
+  const selected = new Set<number>();
+  const selectedBySource = new Map<string, number>();
+  // Chunks without a source identity each get their own bucket so they never
+  // collide with each other or crash diversity grouping.
+  const sourceKey = (row: ChunkRow,): string =>
+    row.source_kind && row.source_id
+      ? `${row.source_kind}\u0000${row.source_id}`
+      : `\u0000chunk:${row.id}`;
+
   let usedTokens = 0;
-  for (const candidate of ranked) {
-    if (results.length >= topK) { break; }
+
+  const trySelect = (index: number, row: ChunkRow,): void => {
+    const key = sourceKey(row,);
+    const count = selectedBySource.get(key,) ?? 0;
+    if (count >= maxPerSource) { return; }
+    const tokens = row.token_estimate > 0 ? row.token_estimate : estimateTokens(row.content,);
+    if (usedTokens + tokens > maxTokens) { return; }
+    usedTokens += tokens;
+    selectedBySource.set(key, count + 1,);
+    selected.add(index,);
+  };
+
+  // Pass 1: reserve the first-ranked chunk per distinct source up to topK,
+  // still inside the shared token budget. A source whose top chunk does not
+  // fit is left to pass 2 (its lower-ranked chunks may still fit).
+  const reservedSources = new Set<string>();
+  for (let index = 0; index < ranked.length && selected.size < topK; index++) {
+    const candidate = ranked[index]!;
     const row = rows.get(candidate.chunkId,);
     if (!row) { continue; }
-    const tokens = row.token_estimate > 0 ? row.token_estimate : estimateTokens(row.content,);
-    if (usedTokens + tokens > maxTokens) { continue; }
-    usedTokens += tokens;
+    const key = sourceKey(row,);
+    if (reservedSources.has(key,)) { continue; }
+    reservedSources.add(key,);
+    trySelect(index, row,);
+  }
+
+  // Pass 2: fill remaining slots by rank, honouring maxPerSource and budget.
+  for (let index = 0; index < ranked.length && selected.size < topK; index++) {
+    if (selected.has(index,)) { continue; }
+    const candidate = ranked[index]!;
+    const row = rows.get(candidate.chunkId,);
+    if (!row) { continue; }
+    trySelect(index, row,);
+  }
+
+  // Emit in rank order so existing descending-relevance ordering is preserved.
+  const results: RetrievedChunk[] = [];
+  for (let index = 0; index < ranked.length; index++) {
+    if (!selected.has(index,)) { continue; }
+    const candidate = ranked[index]!;
+    const row = rows.get(candidate.chunkId,);
+    if (!row) { continue; }
 
     const chunk: RetrievedChunk = {
       chunkId: row.id,
