@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // src/characters/seed/templates.ts — Character template seeding logic
-import type { CharacterTemplate, } from "../../config/sections/characters/types";
-import type { CharactersConfig, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
 import type { Kysely, } from "kysely";
-import { AvatarService, } from "../services/avatar-service";
-import { ContentRating, } from "../spec";
-import { TraitCategory, } from "../../db/enums-character";
-import { TraitsService, } from "../services/traits-service";
-import { adoptExistingActor, findExistingActor, stableTemplateId, } from "./identity";
 import { createAsset, } from "../../assets/service";
-import { ensureSystemUser, normalizeSpecies, resolveTemplateAvatar, } from "./avatar";
+import type { CharactersConfig, } from "../../config/schema";
+import type { CharacterTemplate, } from "../../config/sections/characters/types";
+import { TraitCategory, } from "../../db/enums-character";
+import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { importLorebook, } from "../../routes/import/lorebook";
-import { persistTemplateCanonicalExtras, } from "./canonical-extras";
-import { persistTemplateRpgSheets, } from "./rpg-sheets";
 import { safeJsonStringify, } from "../../utils";
+import { AvatarService, } from "../services/avatar-service";
+import { TraitsService, } from "../services/traits-service";
+import { ContentRating, } from "../spec";
+import { ensureSystemUser, normalizeSpecies, resolveTemplateAvatar, } from "./avatar";
+import { persistTemplateCanonicalExtras, } from "./canonical-extras";
+import { adoptExistingActor, findExistingActor, stableTemplateId, } from "./identity";
+import { persistTemplateRpgSheets, } from "./rpg-sheets";
 
 interface SeedResult {
   created: number;
@@ -168,6 +168,7 @@ async function seedTemplate(
         },);
       }
     }
+
     await persistTemplateCanonicalExtras(database, id, template,);
 
     result.created++;
