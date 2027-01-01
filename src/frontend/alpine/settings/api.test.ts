@@ -8,6 +8,9 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import type { Kysely, } from "kysely";
+import type { Config, } from "../../../config/schema";
+import type { DB, } from "../../../db/schema";
 import type { LLMProvider, } from "../../../generation/providers/types";
 import { api, applyLocalePin, canTestProviderConnection, } from "./api";
 import { general, } from "./general";
@@ -365,7 +368,23 @@ describe("settings api write path", () => {
     } as unknown as LLMProvider,);
 
     try {
-      const res = await handleTestConnection(body, undefined, "user-1",);
+      const config = {
+        generation: {
+          defaultProvider: "settings-contract-provider",
+          defaultModels: {},
+          providers: { openaiCompatible: [], },
+        },
+        byoKey: { enabled: false, },
+      } as unknown as Config;
+
+      const db = {
+        selectFrom: () => ({
+          select: () => ({ where: () => ({ executeTakeFirst: async () => undefined, }), }),
+          selectAll: () => ({ where: () => ({ where: () => ({ executeTakeFirst: async () => undefined, }), }), }),
+        }),
+      } as unknown as Kysely<DB>;
+
+      const res = await handleTestConnection(body, config, "user-1", db,);
       expect(res.status,).toBe(200,);
       expect(await res.json(),).toMatchObject({ ok: true, status: "ok", model: "contract-model", },);
     } finally {
@@ -373,31 +392,34 @@ describe("settings api write path", () => {
     }
   });
 
-  test("testConnection is unavailable for Custom and unknown providers", async () => {
+  test("testConnection probes Custom and unknown providers through the server", async () => {
     const host = freshHost() as unknown as {
       provider: string;
       providerList: { name: string; label: string; status: string }[];
+      apiTestNotice: string;
+      apiTestOk: boolean;
       testConnection(): Promise<void>;
     };
 
     let called = 0;
     globals.apiFetch = () => {
       called += 1;
-      return Promise.resolve(Response.json({ ok: true, },),);
+      return Promise.resolve(Response.json({ ok: true, status: "ok", },),);
     };
 
     host.provider = "Custom";
     await host.testConnection();
-    expect(called,).toBe(0,);
+    expect(called,).toBe(1,);
+    expect(host.apiTestOk,).toBe(true,);
 
     host.provider = "BYOK-only";
     host.providerList = [{ name: "OpenAI", label: "OpenAI", status: "healthy", },];
     await host.testConnection();
-    expect(called,).toBe(0,);
+    expect(called,).toBe(2,);
 
     host.provider = "OpenAI";
     await host.testConnection();
-    expect(called,).toBe(1,);
+    expect(called,).toBe(3,);
   });
 
   test("canTestProviderConnection blocks Custom and unknown server providers", () => {
