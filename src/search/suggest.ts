@@ -17,6 +17,7 @@
  */
 import { type Kysely, sql, } from "kysely";
 import { visibleGalleryAssetFilter, } from "../assets/service/read";
+import { TtlCache, } from "../cache/ttl-cache";
 import type { DB, } from "../db";
 import { createRateLimiter, } from "../middleware/rate-limit";
 import { DSL_MAX_VALUE_LENGTH, type DslSurface, } from "./dsl";
@@ -190,14 +191,10 @@ async function candidates(
   return [...anchored, ...rest.filter((value,) => !seen.has(value,)),].slice(0, SUGGEST_CANDIDATE_CAP,);
 }
 
-interface CacheEntry {
-  at: number;
-  items: Suggestion[];
-}
-
-const CACHE_TTL_MS = 30_000;
-const CACHE_MAX_ENTRIES = 500;
-const cache = new Map<string, CacheEntry>();
+const cache = new TtlCache<Suggestion[]>({
+  maxEntries: 500,
+  defaultTtlMs: 30_000,
+},);
 
 /** Drop every cached suggestion (tests; nothing else needs it). */
 export function clearSuggestCache(): void {
@@ -239,9 +236,8 @@ export async function suggestValues(
     request.isAdmin ? 1 : 0
   }\u0000${source.surface}\u0000${request.field}\u0000${prefix.toLowerCase()}`;
 
-  const now = Date.now();
   const cached = cache.get(key,);
-  if (cached !== undefined && now - cached.at < CACHE_TTL_MS) { return cached.items.slice(0, request.limit,); }
+  if (cached !== undefined) { return cached.slice(0, request.limit,); }
 
   let values: string[];
   try {
@@ -253,11 +249,7 @@ export async function suggestValues(
   const items = rank(request.field, source.surface, prefix, values,);
   // ponytail: 30 s TTL instead of invalidation hooks on every rename path —
   // a renamed value can linger in a popover for up to 30 s.
-  cache.set(key, { at: now, items, },);
-  if (cache.size > CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) { cache.delete(oldest,); }
-  }
+  cache.set(key, items,);
 
   return items.slice(0, request.limit,);
 }
