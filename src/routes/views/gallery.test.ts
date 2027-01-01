@@ -75,6 +75,19 @@ describe("views/gallery-cards renderer", () => {
     expect(html,).toContain('data-testid="asset-card-m1"',);
   });
 
+  test("a carried review state renders a badge; absent or none renders none", () => {
+    const flagged = { ...item("r1", "notes.txt", "other",), reviewState: "flagged", } as GalleryAssetItem;
+    const html = renderGalleryCards({
+      assets: [flagged, item("p1", "plain.txt", "other",),],
+      page: 1,
+      pageSize: 200,
+    },);
+
+    expect(html,).toContain('data-testid="asset-card-review-r1"',);
+    expect(html,).toContain("flagged",);
+    expect(html,).not.toContain("asset-card-review-p1",);
+  });
+
   test("an empty asset list renders the empty state, not cards", () => {
     expect(renderGalleryCards({ assets: [], page: 1, pageSize: 200, },),).toContain("gallery-empty",);
   });

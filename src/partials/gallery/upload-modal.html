@@ -20,6 +20,8 @@
         hx-target-error="#toast-container"
         data-hx-success-event="asset:uploaded"
         data-testid="upload-form"
+        x-data="{ results: [], uploading: false, async submitFiles(e) { const form = e.target; const input = form.querySelector('input[type=file]'); const files = input ? Array.from(input.files || []) : []; if (files.length <= 1) { return; } e.preventDefault(); e.stopPropagation(); this.uploading = true; this.results = []; const altEl = form.querySelector('[name=alt_text]'); const alt = altEl ? altEl.value : ''; for (const file of files) { const payload = new FormData(); payload.append('file', file); if (alt) { payload.append('alt_text', alt); } let ok = false; try { const res = await fetch('/api/v1/assets', { method: 'POST', body: payload, }); ok = res.ok; } catch { ok = false; } this.results.push({ name: file.name, ok: ok, }); } this.uploading = false; input.value = ''; document.dispatchEvent(new CustomEvent('asset:uploaded')); } }"
+        x-on:submit.capture="submitFiles($event)"
       >
         <div
           class="drop-zone"
@@ -37,6 +39,7 @@
           <input
             type="file"
             name="file"
+            multiple
             accept="image/*, audio/*, video/*"
             style="display: none"
             id="upload-file-input"
@@ -52,11 +55,21 @@
             placeholder="e.g., Character portrait"
           />
         </div>
+        <ul data-testid="upload-results" style="margin-top: var(--space-3)">
+          <template x-for="result in results" :key="result.name + ':' + result.ok">
+            <li
+              x-text="result.name + (result.ok ? ' ✓' : ' ✗')"
+              :class="result.ok ? '' : 'text-danger'"
+              x-bind:data-ok="result.ok"
+            >
+            </li>
+          </template>
+        </ul>
         <div style="display: flex; gap: var(--space-3); justify-content: flex-end">
           <button type="button" class="btn btn-secondary" x-on:click="window.closeModal($el)">
             {{{ t("common.cancel") }}}
           </button>
-          <button type="submit" class="btn btn-primary">{{{ t("common.upload") }}}</button>
+          <button type="submit" class="btn btn-primary" :disabled="uploading">{{{ t("common.upload") }}}</button>
         </div>
       </form>
     </div>

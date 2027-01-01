@@ -10,6 +10,21 @@
 import { safeResponseJson, } from "../../utils";
 import { formatSize, } from "../../utils/format-size";
 import { feFetch, } from "../fe-fetch";
+import {
+  type AssetLinkLike,
+  type AssetMetadataDraft,
+  type AssetReviewAction,
+  initLegacyPreviewExtras,
+} from "./asset-preview-extras";
+import {
+  cancelHostMetadata,
+  invalidatePreviewExtras,
+  loadPreviewExtras,
+  resetPreviewExtras,
+  reviewHostAction,
+  saveHostMetadata,
+  unlinkHostLink,
+} from "./asset-preview-state";
 
 export interface PreviewAssetLike {
   id?: string;
@@ -27,6 +42,10 @@ export interface PreviewAssetLike {
   type?: string;
   url?: string;
   caption?: string;
+  license?: string;
+  attribution?: string;
+  review_state?: string;
+  reviewState?: string;
 }
 
 /** One owner-scoped perceptual-hash match from GET /api/v1/assets/:id/similar. */
@@ -39,6 +58,12 @@ export interface SimilarAsset {
 export interface AssetPreviewModalState {
   isOpen: boolean;
   asset: PreviewAssetLike | null;
+  metaDraft: AssetMetadataDraft;
+  metaSaving: boolean;
+  links: AssetLinkLike[] | null;
+  linksError: string | null;
+  reviewState: string | null;
+  canReview: boolean;
   /** Similarity matches: null before a search, [] when none matched. */
   similar: SimilarAsset[] | null;
   similarLoading: boolean;
@@ -47,6 +72,11 @@ export interface AssetPreviewModalState {
   close(): void;
   findSimilar(): Promise<void>;
   formatSize(bytes: number,): string;
+  saveMetadata(): Promise<void>;
+  cancelMetadata(): void;
+  loadLinks(): Promise<void>;
+  unlinkLink(entityId: string,): Promise<void>;
+  reviewAction(action: AssetReviewAction,): Promise<void>;
 }
 
 // ESC dismissal lives in the partial (@keydown.escape.window) — a
@@ -80,6 +110,8 @@ function openImpl(state: AssetPreviewModalState, asset: PreviewAssetLike, trigge
   state.similar = null;
   state.similarError = null;
   state.similarLoading = false;
+  resetPreviewExtras(state, asset,);
+  void loadPreviewExtras(state, asset,);
   // Mirror into the global preview state so the modal's copy/download/delete
   // actions (which read globalThis.__previewAsset) act on THIS asset.
   (globalThis as { __previewAsset?: unknown }).__previewAsset = asset;
@@ -108,9 +140,11 @@ function closeImpl(state: AssetPreviewModalState,): void {
   state.isOpen = false;
   state.asset = null;
   similarSeq++;
+  invalidatePreviewExtras();
   state.similar = null;
   state.similarError = null;
   state.similarLoading = false;
+  resetPreviewExtras(state, null,);
   if (savedOverflow !== null) {
     document.body.style.overflow = savedOverflow;
     savedOverflow = null;
@@ -131,6 +165,12 @@ export function assetPreviewModal(): AssetPreviewModalState {
   const state: AssetPreviewModalState = {
     isOpen: false,
     asset: null,
+    metaDraft: { alt_text: "", license: "", attribution: "", visibility: "public", },
+    metaSaving: false,
+    links: null,
+    linksError: null,
+    reviewState: null,
+    canReview: false,
     similar: null,
     similarLoading: false,
     similarError: null,
@@ -172,6 +212,43 @@ export function assetPreviewModal(): AssetPreviewModalState {
       } finally {
         if (seq === similarSeq) { this.similarLoading = false; }
       }
+    },
+    /**
+     * Save the metadata draft via PATCH /api/v1/assets/:id.
+     * @returns {Promise<void>}
+     */
+    async saveMetadata() {
+      await saveHostMetadata(this,);
+    },
+    /**
+     * Restore the draft from the open asset (cancel editing).
+     * @returns {void}
+     */
+    cancelMetadata() {
+      cancelHostMetadata(this,);
+    },
+    /**
+     * (Re)fetch the open asset's links.
+     * @returns {Promise<void>}
+     */
+    async loadLinks() {
+      if (this.asset) { await loadPreviewExtras(this, this.asset,); }
+    },
+    /**
+     * Unlink one linked entity via DELETE /assets/:id/links/:entityId.
+     * @param {string} entityId
+     * @returns {Promise<void>}
+     */
+    async unlinkLink(entityId: string,) {
+      await unlinkHostLink(this, entityId,);
+    },
+    /**
+     * Flag (any user) or approve/reject (admin.character) the open asset.
+     * @param {AssetReviewAction} action
+     * @returns {Promise<void>}
+     */
+    async reviewAction(action: AssetReviewAction,) {
+      await reviewHostAction(this, action,);
     },
   };
 
@@ -229,6 +306,8 @@ declare global {
 
   var openAssetPreviewById: OpenAssetPreviewById;
 }
+
+initLegacyPreviewExtras();
 
 (globalThis as unknown as { assetPreviewModal: typeof assetPreviewModal }).assetPreviewModal = assetPreviewModal;
 (globalThis as unknown as { openAssetPreviewById: typeof openAssetPreviewById }).openAssetPreviewById =

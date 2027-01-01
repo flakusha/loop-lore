@@ -68,6 +68,22 @@ export function renderGalleryCards(
       ? "$dispatch('asset-picked', { id: $el.dataset.assetId, filename: $el.dataset.assetFilename, assetType: $el.dataset.assetType, thumbUrl: $el.dataset.assetThumb || null, tagsJson: $el.dataset.assetTags || '[]' })"
       : `window.openAssetPreviewById('${idJs}')`;
 
+    // Review state rides along only when the view-model row already carries
+    // it (no backend field is added here); absent/"none" renders no badge.
+    const reviewSource = a as { reviewState?: string; review_state?: string };
+    const reviewState = reviewSource.reviewState ?? reviewSource.review_state ?? null;
+    const reviewBadgeClass = reviewState === "approved"
+      ? "badge-success"
+      : reviewState === "rejected"
+      ? "badge-danger"
+      : "badge-warning";
+
+    const reviewBadge = reviewState && reviewState !== "none"
+      ? `<span class="review-badge ${reviewBadgeClass}" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; display: inline-block" data-testid="asset-card-review-${idHtml}">${
+        escapeHtml(reviewState.replace(/_/g, " ",),)
+      }</span>`
+      : "";
+
     const pickData = action === "pick"
       ? ` data-asset-id="${idHtml}" data-asset-filename="${filename}" data-asset-type="${
         escapeHtml(a.assetType,)
@@ -79,6 +95,7 @@ export function renderGalleryCards(
       <div class="details">
         <span class="name">${filename}</span>
         <span class="type">${size}</span>
+        ${reviewBadge}
       </div>
     </div>`;
   },);

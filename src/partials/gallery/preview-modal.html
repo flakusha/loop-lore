@@ -23,6 +23,34 @@
     </div>
     <div class="modal-body" style="padding: 0" data-field="preview-body"></div>
     <div data-field="tags-panel"></div>
+    <div data-field="review-panel" style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; padding: var(--space-2) var(--space-4)">
+      <span class="tag" data-field="review-state" style="display: none"></span>
+      <button class="btn btn-ghost btn-sm" type="button" x-on:click="window.reviewPreviewAction && window.reviewPreviewAction('flag')" data-testid="preview-review-flag">{{{ t("gallery.flagAsset") }}}</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-review-admin x-on:click="window.reviewPreviewAction && window.reviewPreviewAction('approve')" data-testid="preview-review-approve">{{{ t("gallery.approveAsset") }}}</button>
+      <button class="btn btn-danger btn-sm" type="button" data-review-admin x-on:click="window.reviewPreviewAction && window.reviewPreviewAction('reject')" data-testid="preview-review-reject">{{{ t("gallery.rejectAsset") }}}</button>
+    </div>
+    <div data-field="links-panel" style="padding: var(--space-2) var(--space-4)">
+      <div class="form-label">{{{ t("gallery.links") }}}</div>
+      <div data-field="preview-links" style="display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center"></div>
+    </div>
+    <div data-field="metadata-panel" style="padding: var(--space-2) var(--space-4); display: grid; gap: var(--space-2)">
+      <label class="form-label" for="pm-alt-text">{{{ t("gallery.description") }}}</label>
+      <input class="form-input" type="text" id="pm-alt-text" data-testid="preview-alt-text" />
+      <label class="form-label" for="pm-license">{{{ t("gallery.license") }}}</label>
+      <input class="form-input" type="text" id="pm-license" data-testid="preview-license" />
+      <label class="form-label" for="pm-attribution">{{{ t("gallery.attribution") }}}</label>
+      <input class="form-input" type="text" id="pm-attribution" data-testid="preview-attribution" />
+      <label class="form-label" for="pm-visibility">{{{ t("gallery.visibility") }}}</label>
+      <select class="form-input" id="pm-visibility" data-testid="preview-visibility">
+        <option value="private">private</option>
+        <option value="shared">shared</option>
+        <option value="public">public</option>
+      </select>
+      <div style="display: flex; gap: var(--space-2)">
+        <button class="btn btn-primary btn-sm" type="button" x-on:click="window.savePreviewMetadata && window.savePreviewMetadata()" data-testid="preview-meta-save">{{{ t("common.save") }}}</button>
+        <button class="btn btn-secondary btn-sm" type="button" x-on:click="window.cancelPreviewMetadata && window.cancelPreviewMetadata()" data-testid="preview-meta-cancel">{{{ t("common.cancel") }}}</button>
+      </div>
+    </div>
     <div class="modal-footer" style="justify-content: space-between">
       <div style="display: flex; gap: var(--space-2); align-items: center">
         <span class="tag" data-field="mime"></span>

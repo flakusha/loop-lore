@@ -111,6 +111,128 @@
         </div>
       </template>
     </div>
+    <!-- Metadata edit: PATCH /api/v1/assets/:id accepts alt_text/license/attribution/visibility. -->
+    <div class="asset-preview-meta-edit" data-testid="asset-preview-meta-edit" x-show="asset?.id">
+      <div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-color, #333); display: grid; gap: var(--space-2)">
+        <div class="title" x-text="t('gallery.editMetadata')" style="margin-bottom: var(--space-2)"></div>
+        <label class="form-label">
+          <span x-text="t('gallery.description')"></span>
+          <input class="form-input" type="text" x-model="metaDraft.alt_text" data-testid="asset-preview-alt-text" />
+        </label>
+        <label class="form-label">
+          <span x-text="t('gallery.license')"></span>
+          <input class="form-input" type="text" x-model="metaDraft.license" data-testid="asset-preview-license" />
+        </label>
+        <label class="form-label">
+          <span x-text="t('gallery.attribution')"></span>
+          <input
+            class="form-input"
+            type="text"
+            x-model="metaDraft.attribution"
+            data-testid="asset-preview-attribution"
+          />
+        </label>
+        <label class="form-label">
+          <span x-text="t('gallery.visibility')"></span>
+          <select class="form-input" x-model="metaDraft.visibility" data-testid="asset-preview-visibility">
+            <option value="private">private</option>
+            <option value="shared">shared</option>
+            <option value="public">public</option>
+          </select>
+        </label>
+        <div style="display: flex; gap: var(--space-2)">
+          <button
+            class="btn btn-primary btn-sm"
+            type="button"
+            :disabled="metaSaving"
+            x-on:click="saveMetadata()"
+            data-testid="asset-preview-meta-save"
+          >
+            <span x-text="t('common.save')"></span>
+          </button>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            x-on:click="cancelMetadata()"
+            data-testid="asset-preview-meta-cancel"
+          >
+            <span x-text="t('common.cancel')"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- Existing asset links (GET/DELETE /api/v1/assets/:id/links). -->
+    <div class="asset-preview-links" data-testid="asset-preview-links" x-show="asset?.id">
+      <div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-color, #333)">
+        <div class="title" x-text="t('gallery.links')" style="margin-bottom: var(--space-2)"></div>
+        <template x-if="linksError">
+          <div class="empty-state" data-testid="asset-preview-links-error">
+            <div class="title" x-text="linksError"></div>
+          </div>
+        </template>
+        <template x-if="links !== null && links.length === 0 && !linksError">
+          <div class="empty-state" data-testid="asset-preview-links-empty">
+            <div class="title" x-text="t('gallery.linksEmpty')"></div>
+          </div>
+        </template>
+        <template x-if="links && links.length > 0">
+          <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center">
+            <template x-for="link in links" :key="link.entity_type + ':' + link.entity_id">
+              <span class="tag">
+                <span x-text="link.entity_type + ': ' + (link.label || link.entity_id)"></span>
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  x-on:click="unlinkLink(link.entity_id)"
+                  x-text="t('gallery.unlink')"
+                  data-testid="asset-preview-unlink"
+                >
+                </button>
+              </span>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+    <!-- Review: flag for any user; approve/reject shown only to admin.character holders. -->
+    <div class="asset-preview-review" data-testid="asset-preview-review" x-show="asset?.id">
+      <div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-color, #333); display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap">
+        <span
+          class="review-badge"
+          :class="reviewState === 'approved' ? 'badge-success' : reviewState === 'rejected' ? 'badge-danger' : 'badge-warning'"
+          x-show="reviewState && reviewState !== 'none'"
+          x-text="reviewState"
+          style="font-size: 11px; padding: 2px 6px; border-radius: 4px; display: inline-block"
+          data-testid="asset-preview-review-state"
+        ></span>
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          x-on:click="reviewAction('flag')"
+          data-testid="asset-preview-review-flag"
+        >
+          <span x-text="t('gallery.flagAsset')"></span>
+        </button>
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          x-show="canReview"
+          x-on:click="reviewAction('approve')"
+          data-testid="asset-preview-review-approve"
+        >
+          <span x-text="t('gallery.approveAsset')"></span>
+        </button>
+        <button
+          class="btn btn-danger btn-sm"
+          type="button"
+          x-show="canReview"
+          x-on:click="reviewAction('reject')"
+          data-testid="asset-preview-review-reject"
+        >
+          <span x-text="t('gallery.rejectAsset')"></span>
+        </button>
+      </div>
+    </div>
     <!-- Owner-scoped perceptual matches from GET /api/v1/assets/:id/similar. -->
     <div
       class="asset-preview-similar"
