@@ -121,7 +121,11 @@ describe("MoodHook", () => {
     expect(result.handled,).toBe(true,);
     expect(result.eventType,).toBe("mood_shift",);
     expect(result.data?.dominantMood,).toBe("positive",);
-    expect(result.data?.delta,).toBe(5,);
+    // Whole-word tokenizer matches "happy" only ("joyful" is not "joy"):
+    // 1 indicator × intensity 1 × confidence 1 → +3.
+    expect(result.data?.delta,).toBe(3,);
+    expect(result.data?.intensity,).toBe(1,);
+    expect(result.data?.dominanceRatio,).toBe(1,);
   });
 
   test("execute detects negative mood", async () => {
@@ -129,7 +133,58 @@ describe("MoodHook", () => {
     const result = await hook.execute("I feel sad and angry and frustrated.", ctx,);
     expect(result.handled,).toBe(true,);
     expect(result.data?.dominantMood,).toBe("negative",);
-    expect(result.data?.delta,).toBe(-5,);
+    // 3 indicators: intensity min(1 + log2(3), 2.5) = 2.5, confidence 1 →
+    // round(-3 * 2.5) = -7 (JS rounds -7.5 toward +Infinity).
+    expect(result.data?.delta,).toBe(-7,);
+  });
+
+  test("does not match positive words inside larger words", async () => {
+    const ctx = makeContext({ content: "I am unhappy and filled with unhappiness.", },);
+    const result = await hook.execute("I am unhappy and filled with unhappiness.", ctx,);
+    expect(result.handled,).toBe(false,);
+  });
+
+  test("regression: greatly does not match any indicator list word", async () => {
+    const ctx = makeContext({ content: "The view improved greatly that evening.", },);
+    const result = await hook.execute("The view improved greatly that evening.", ctx,);
+    expect(result.handled,).toBe(false,);
+  });
+
+  test("scales positive delta with indicator count up to the cap", async () => {
+    const two = await hook.execute(
+      "I am happy and full of joy today!",
+      makeContext({
+        content: "I am happy and full of joy today!",
+      },),
+    );
+
+    expect(two.data?.delta,).toBe(6,);
+    expect(two.data?.intensity,).toBe(2,);
+
+    // 8 indicators hit the 2.5 intensity cap: round(3 * 2.5) = 8.
+    const content = "happy joy delighted ecstatic pleased grateful thankful excited";
+    const eight = await hook.execute(content, makeContext({ content, },),);
+    expect(eight.data?.indicators,).toHaveLength(8,);
+    expect(eight.data?.intensity,).toBe(2.5,);
+    expect(eight.data?.delta,).toBe(8,);
+  });
+
+  test("shrinks delta when dominant mood is contested", async () => {
+    const content = "I am happy yet also sad today.";
+    const result = await hook.execute(content, makeContext({ content, },),);
+    expect(result.data?.dominantMood,).toBe("positive",);
+    expect(result.data?.dominanceRatio,).toBe(0.5,);
+    // 2 indicators → intensity 2; confidence 0.5 + 0.5*0.5 = 0.75;
+    // round(3 * 2 * 0.75) = round(4.5) = 5.
+    expect(result.data?.delta,).toBe(5,);
+  });
+
+  test("neutral dominant mood produces zero delta", async () => {
+    const content = "I am calm and peaceful today.";
+    const result = await hook.execute(content, makeContext({ content, },),);
+    expect(result.handled,).toBe(true,);
+    expect(result.data?.dominantMood,).toBe("neutral",);
+    expect(result.data?.delta,).toBe(0,);
   });
 
   test("execute returns unhandled for neutral content", async () => {
@@ -154,8 +209,8 @@ describe("MoodHook", () => {
 
     const result = await hook.execute("I am so happy and joyful today!", ctx,);
     expect(result.handled,).toBe(true,);
-    // NSFW actor: base delta 5 * 1.5 = 7.5 → Math.round → 8
-    expect(result.data?.delta,).toBe(8,);
+    // NSFW actor: base delta 3 * 1.5 = 4.5 → Math.round → 5
+    expect(result.data?.delta,).toBe(5,);
   });
 
   test("execute uses base delta for SFW-rated actors", async () => {
@@ -166,8 +221,8 @@ describe("MoodHook", () => {
 
     const result = await hook.execute("I am so happy and joyful today!", ctx,);
     expect(result.handled,).toBe(true,);
-    // SFW actor: base delta 5 (no amplification)
-    expect(result.data?.delta,).toBe(5,);
+    // SFW actor: base delta 3 (no amplification)
+    expect(result.data?.delta,).toBe(3,);
   });
 });
 
@@ -227,6 +282,12 @@ describe("EmotionHook", () => {
   test("execute returns unhandled for emotionless content", async () => {
     const ctx = makeContext({ content: "The rock formation is tall.", },);
     const result = await hook.execute("The rock formation is tall.", ctx,);
+    expect(result.handled,).toBe(false,);
+  });
+
+  test("does not match happy as a substring of unhappy", async () => {
+    const ctx = makeContext({ content: "She seemed unhappy with the result.", },);
+    const result = await hook.execute("She seemed unhappy with the result.", ctx,);
     expect(result.handled,).toBe(false,);
   });
 
