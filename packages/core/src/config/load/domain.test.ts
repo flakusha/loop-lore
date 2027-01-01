@@ -60,6 +60,56 @@ describe("loadDomainConfigs", () => {
   });
 });
 
+describe("DOMAINS", () => {
+  test("covers every shipped config section and drops stale transport", () => {
+    const domains: string[] = [...DOMAINS,];
+    for (const section of Object.keys(createConfigSchema().defaults,)) {
+      const canonical = DOMAIN_ALIASES[section] ?? section;
+      expect(domains,).toContain(canonical,);
+    }
+    for (
+      const domain of [
+        "assistant",
+        "ageGate",
+        "idempotency",
+        "observability",
+        "hooks",
+        "seeding",
+        "dynamicResponse",
+        "templates",
+        "characters",
+        "items",
+        "testing",
+        "frontend",
+        "cron",
+        "features",
+        "integrations",
+        "harness",
+        "rag",
+      ]
+    ) {
+      expect(domains,).toContain(domain,);
+    }
+    expect(domains,).not.toContain("transport",);
+  });
+
+  test("loads previously unlisted domain files from an explicit configsDir", () => {
+    const configsDir = tempRoot();
+    writeFileSync(path.join(configsDir, "config.rag.yaml",), "rag:\n  topK: 3\n",);
+    writeFileSync(path.join(configsDir, "config.assistant.yaml",), "assistant:\n  enabled: false\n",);
+    writeFileSync(path.join(configsDir, "config.ageGate.yaml",), "ageGate:\n  minimumAge: 21\n",);
+    writeFileSync(path.join(configsDir, "config.testing.yaml",), "testing:\n  llamaPort: 9999\n",);
+
+    const base = structuredClone(createConfigSchema().defaults,);
+    const merged = loadDomainConfigs(tempRoot(), base, configsDir,);
+
+    expect(merged.rag.topK,).toBe(3,);
+    expect(merged.assistant.enabled,).toBe(false,);
+    expect(merged.ageGate.minimumAge,).toBe(21,);
+    expect(merged.testing?.llamaPort,).toBe(9999,);
+  });
+});
+
 describe("DOMAIN_ALIASES", () => {
   test("maps file-domain aliases to canonical loader domains", () => {
     expect(DOMAIN_ALIASES,).toEqual({
