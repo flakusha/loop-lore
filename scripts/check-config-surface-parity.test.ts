@@ -102,21 +102,7 @@ describe("collectConfigSurface", () => {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url,),), "..",);
 /** File-domain aliases, mirroring ALIASES in check-config-surface-parity.ts. */
 const FILE_DOMAIN: Record<string, string> = { db: "database", byoKey: "byokey", };
-const NO_EXAMPLE_YET = new Set([
-  "assistant",
-  "ageGate",
-  "web",
-  "dynamicResponse",
-  "templates",
-  "characters",
-  "items",
-  "frontend",
-  "features",
-  "integrations",
-  "harness",
-  "mcp",
-  "prompt",
-],);
+const NO_EXAMPLE_YET = new Set<string>();
 
 function exampleDomains(extension: string,): Set<string> {
   const domains = new Set<string>();
@@ -147,7 +133,31 @@ describe("per-domain config examples (live surface)", () => {
   });
 
   test("tail sections parse via the loader parser and yaml/toml twins agree", () => {
-    for (const section of ["observability", "idempotency", "hooks", "cron", "seeding", "federation", "testing",]) {
+    for (
+      const section of [
+        "observability",
+        "idempotency",
+        "hooks",
+        "cron",
+        "seeding",
+        "federation",
+        "testing",
+        "assistant",
+        "ageGate",
+        "web",
+        "dynamicResponse",
+        "templates",
+        "characters",
+        "items",
+        "frontend",
+        "features",
+        "integrations",
+        "harness",
+        "mcp",
+        "prompt",
+        "plugins",
+      ]
+    ) {
       const dir = resolve(ROOT, "configs",);
       const yaml = parseFileContent(readFileSync(resolve(dir, `config.${section}.example.yaml`,), "utf8",), "yaml",);
       const toml = parseFileContent(readFileSync(resolve(dir, `config.${section}.example.toml`,), "utf8",), "toml",);

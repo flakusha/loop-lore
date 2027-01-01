@@ -1,0 +1,8 @@
+# Age gate configuration example (YAML)
+# Domain: ageGate — age verification gating
+# Twin of config.ageGate.example.toml
+
+ageGate:
+  enabled: false
+  minimumAge: 18
+  mode: "self-declaration" # none | self-declaration | verification

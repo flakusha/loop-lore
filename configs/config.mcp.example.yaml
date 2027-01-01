@@ -1,0 +1,23 @@
+# MCP configuration example (YAML)
+# Domain: mcp — declarative MCP servers loop-lore connects to (stdio or http)
+# Twin of config.mcp.example.toml
+
+mcp:
+  enabled: false # master switch; absent/false exposes no MCP servers
+  servers: {} # servers keyed by local name; each needs a transport and exactly one of command/url
+# Example stdio server:
+# servers:
+#   my-stdio-server:
+#     enabled: true
+#     transport: "stdio"
+#     command: "my-mcp-server" # executable (argv head, never a shell command)
+#     args: ["--flag", "value"]
+#     env: { EXAMPLE_TOKEN: "${EXAMPLE_TOKEN}" }
+#     timeoutMs: 0 # 0 disables; absent uses the wrapper default
+#     allowlist: ["tool_name"] # explicit tool names only; empty/absent exports none
+# Example http server:
+#   my-http-server:
+#     transport: "http"
+#     url: "https://example.com/mcp"
+#     headers: { Authorization: "Bearer ${MCP_TOKEN}" }
+#     allowlist: ["tool_name"]

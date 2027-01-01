@@ -1,0 +1,7 @@
+# Age gate configuration example
+# Domain: ageGate — age verification gating
+
+[ageGate]
+enabled = false
+minimumAge = 18
+mode = "self-declaration" # none | self-declaration | verification

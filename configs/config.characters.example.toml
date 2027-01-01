@@ -1,0 +1,22 @@
+# Characters configuration example
+# Domain: characters — built-in character templates seeded on app start
+
+[characters]
+enabled = true # seed built-in character templates on app start
+# templates = [] # omit to seed the built-in starter characters; entries here add templates
+# [[characters.templates]]
+# id = "tpl-my-character"
+# name = "My Character"
+# description = "A character description"
+# personality = "Personality traits"
+# scenario = "RP scenario/setting"
+# welcome_message = "Hello!"
+# tags = ["fantasy", "guide"]
+# creator = "Your Name"
+# visibility = "public" # private | public
+# content_rating = "sfw" # sfw | nsfw_mild | nsfw_moderate | nsfw_intense | nsfw_extreme
+# target_roles = ["user", "admin"]
+# is_template = true
+# is_default = true
+# See configs/templates/character.example.yaml for the full template shape
+# (wardrobe outfits, loadouts, skills, professions, stats, internal traits, lorebook).

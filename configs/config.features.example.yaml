@@ -1,0 +1,6 @@
+# Features configuration example (YAML)
+# Domain: features — feature-profile selection (gating lens; never rewrites config)
+# Twin of config.features.example.toml
+
+features:
+  profile: "full" # full | business-only | rpg-chat-only | local-only | relay-only

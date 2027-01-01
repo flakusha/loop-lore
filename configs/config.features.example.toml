@@ -1,0 +1,5 @@
+# Features configuration example
+# Domain: features — feature-profile selection (gating lens; never rewrites config)
+
+[features]
+profile = "full" # full | business-only | rpg-chat-only | local-only | relay-only

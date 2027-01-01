@@ -1,0 +1,34 @@
+# Templates configuration example
+# Domain: templates — LLM / SD / avatar / image-edit / character / workflow / classifier overrides
+
+[templates.llm]
+merge = "extend" # extend | override | replace
+systemPrompts = {} # prompt overrides keyed by purpose (defaults live in src/prompts/registry.ts)
+chatFormats = {} # named { system, user, assistant } chat-format templates
+
+[templates.sd]
+merge = "extend"
+profiles = {} # SD profile overrides keyed by profile id
+modelMatching = [] # { pattern, profileId } model matching rules
+
+[templates.avatar]
+merge = "extend"
+emotions = {} # emotion key -> { asset, intent, prompt? }
+intentPatterns = [] # { pattern, emotion } avatar change detection rules
+
+[templates.imageEdit]
+merge = "extend"
+workflows = {} # image-edit workflow overrides keyed by id
+
+[templates.character]
+merge = "extend"
+templates = [] # character template overrides
+
+[templates.workflows]
+merge = "extend"
+workflows = {} # workflow template overrides
+entityTypes = {} # entity type presets
+
+[templates.classifiers]
+merge = "extend"
+classifiers = {} # user-supplied classifier template packs

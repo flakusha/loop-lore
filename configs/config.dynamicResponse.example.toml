@@ -1,0 +1,11 @@
+# Dynamic response configuration example
+# Domain: dynamicResponse — minify / validate / compress runtime bodies
+
+[dynamicResponse]
+enabled = true # master toggle
+minify = true # strip whitespace + comments from text bodies
+validate = true # validate html/css/js parse; skip minify + log on failure
+compress = true # apply Content-Encoding based on Accept-Encoding
+compressAlgorithm = "auto" # br | gzip | auto (auto prefers br when advertised)
+compressThreshold = 512 # minimum body size (bytes) before compression
+maxBytes = 8388608 # 8 MiB cap; larger responses are served unmodified

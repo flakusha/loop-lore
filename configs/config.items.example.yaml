@@ -1,0 +1,19 @@
+# Items configuration example (YAML)
+# Domain: items — built-in item templates seeded on app start
+# Twin of config.items.example.toml
+
+items:
+  enabled: true # seed built-in item templates on app start
+# templates: # omit to seed the built-in starter items; entries here add templates
+#   - id: "item-iron-sword"
+#     name: "Iron Sword"
+#     description: "A sturdy, no-frills blade favored by soldiers and adventurers alike."
+#     category: "weapon" # weapon | armor | consumable | key_item | quest_item | material | tool | container | treasure | book | artifact | misc | other
+#     rarity: "common" # common | uncommon | rare | epic | legendary | unique | artifact
+#     stackable: false
+#     maxStack: 1
+#     value: 15
+#     weight: 3
+#     properties: { damage: "1d8", damage_type: "slashing" }
+#     tags: ["weapon", "melee"]
+#     creator: "loop-lore"

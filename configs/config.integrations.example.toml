@@ -1,0 +1,60 @@
+# Integrations configuration example
+# Domain: integrations — external adapters (email, chat, GIFs, Blender); opt-in, all off by default
+
+[integrations]
+enabled = false # master switch; no adapter loads unless true
+
+[integrations.inbound] # inbound MCP/ACP agentic servers (deny-by-default)
+mcpEnabled = false
+acpEnabled = false
+principalUserId = "" # userId every inbound op is attributed to; empty = deny
+principalScope = "read" # read | chat-write
+proxyBind = "127.0.0.1" # loopback only; non-loopback refused at boot
+
+[integrations.email]
+enabled = false
+imapHost = ""
+imapPort = 993
+imapUser = ""
+imapPass = "" # SECRET, env-only: EMAIL_IMAP_PASS
+smtpHost = ""
+smtpPort = 587
+smtpUser = ""
+smtpPass = "" # SECRET, env-only: EMAIL_SMTP_PASS
+pgpEnabled = false
+
+[integrations.matrix]
+enabled = false
+homeserver = ""
+accessToken = "" # SECRET, env-only: MATRIX_ACCESS_TOKEN
+appservice = false
+
+[integrations.xmpp]
+enabled = false
+jid = ""
+password = "" # SECRET, env-only: XMPP_PASSWORD
+
+[integrations.telegram]
+enabled = false
+botToken = "" # SECRET, env-only: TELEGRAM_BOT_TOKEN
+
+[integrations.discord]
+enabled = false
+botToken = "" # SECRET, env-only: DISCORD_BOT_TOKEN
+
+[integrations.gifs]
+apiKey = "" # SECRET, env-only: TENOR_API_KEY
+
+[integrations.irc]
+enabled = false
+server = ""
+nick = ""
+password = "" # optional SASL password, SECRET, env-only: IRC_PASSWORD
+
+[integrations.nostr]
+enabled = false
+relayUrls = []
+
+[integrations.blender]
+backend = "honkbox" # honkbox | local | none
+binaryPath = "" # optional absolute Blender binary path; empty = PATH/common install dirs
