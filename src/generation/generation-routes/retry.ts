@@ -8,6 +8,7 @@ import type { DB, } from "../../db/schema";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
+import { chatPausedResponse, isChatPaused, } from "../chat-pause";
 import { isGenerationHeld, } from "../global-hold";
 import type { RetryFromPointResponse, } from "../types";
 
@@ -68,6 +69,10 @@ export async function handleRetryGeneration(
 
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  // Per-chat pause hold: refused after auth so non-members keep the 403
+  // (no pause oracle) and before any story-point charge or cancellation.
+  if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }
 
   // Opt-in story-point spend on retry. Caller flips
   // body.chargeStoryPoints=true to charge one point before retry.

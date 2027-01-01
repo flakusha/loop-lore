@@ -20,6 +20,7 @@ import {
 } from "../../routes/messages/guards";
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
+import { chatPausedResponse, isChatPaused, } from "../chat-pause";
 import { handleGenerate, } from "../generate-route";
 import { isGenerationHeld, } from "../global-hold";
 import { isValidRegenStyle, type RegenStyle, VALID_REGEN_STYLES, } from "../smart-regen";
@@ -180,6 +181,11 @@ export async function handleRegenerate(
 
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  // Per-chat pause hold: refused after auth so non-members keep the 403
+  // (no pause oracle) and before consent gates, story-point charge,
+  // cancellation, or variant creation.
+  if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }
 
   const ageRejection = await enforceAgeGate(db, authUserId,);
   if (ageRejection) { return ageRejection; }

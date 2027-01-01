@@ -56,6 +56,30 @@ describe("generation job control", () => {
     };
   }
 
+  /** @param ownerId @param paused @returns a chat row owned by ownerId with the requested pause state */
+  async function seedChat(ownerId: string, paused: boolean,): Promise<string> {
+    const chatId = `chat-${randomUUID()}`;
+    await fixture.db.insertInto("users",).values({
+      id: ownerId,
+      username: ownerId,
+      display_name: "Owner",
+      role: "user",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await fixture.db.insertInto("chats",).values({
+      id: chatId,
+      name: "Job control chat",
+      type: "direct",
+      mode: "direct",
+      created_by: ownerId,
+      story_state: JSON.stringify({ isPaused: paused, },),
+    },).execute();
+
+    return chatId;
+  }
+
   test("user A cannot cancel, defer or retry user B's job", async () => {
     const cancel = mock(async () => {},);
     const foreign = makeJob("user-b", { cancel, },);
@@ -214,6 +238,75 @@ describe("generation job control", () => {
     const bad = await handleJobDefer(other.id, "user-a", { scheduledFor: "tomorrow", }, fixture.db,);
     expect(bad.status,).toBe(400,);
     expect(getVideoJob(other.id,)?.deferred,).toBeUndefined();
+  });
+
+  test("paused chat blocks job retry and defer but keeps cancel available", async () => {
+    const owner = `user-${randomUUID()}`;
+    const chatId = await seedChat(owner, true,);
+    const submit = mock(async () => Response.json({ data: { jobId: "new-job", }, }, { status: 202, },));
+    const deps = { database: fixture.db, submit, };
+
+    const terminal = makeJob(owner, { chatId, status: "failed", error: "boom", errorStatus: 502, },);
+    storeVideoJob(terminal,);
+    const retryRes = await handleJobRetry(terminal.id, owner, deps,);
+    expect(retryRes.status,).toBe(409,);
+    expect((await retryRes.json()).error,).toBe("Chat is paused - resume to generate",);
+    expect(submit,).not.toHaveBeenCalled();
+
+    const resume = mock(() => {},);
+    const deferred = makeJob(owner, { chatId, deferred: true, scheduledFor: Date.now() + 60_000, resume, },);
+    storeVideoJob(deferred,);
+    const resumeRes = await handleJobRetry(deferred.id, owner, deps,);
+    expect(resumeRes.status,).toBe(409,);
+    expect(resume,).not.toHaveBeenCalled();
+
+    const pending = makeJob(owner, { chatId, },);
+    storeVideoJob(pending,);
+    const deferRes = await handleJobDefer(pending.id, owner, { scheduledFor: Date.now() + 120_000, }, fixture.db,);
+    expect(deferRes.status,).toBe(409,);
+    expect(getVideoJob(pending.id,)?.deferred,).toBeUndefined();
+
+    const cancel = mock(async () => {},);
+    const cancellable = makeJob(owner, { chatId, cancel, },);
+    storeVideoJob(cancellable,);
+    const cancelRes = await handleJobCancel(cancellable.id, owner,);
+    expect(cancelRes.status,).toBe(200,);
+    expect(cancel,).toHaveBeenCalledTimes(1,);
+  });
+
+  test("unpaused chat keeps job retry and defer available", async () => {
+    const owner = `user-${randomUUID()}`;
+    const chatId = await seedChat(owner, false,);
+    const job = makeJob(owner, { chatId, },);
+    storeVideoJob(job,);
+
+    const deferRes = await handleJobDefer(job.id, owner, { scheduledFor: Date.now() + 60_000, }, fixture.db,);
+    expect(deferRes.status,).toBe(200,);
+
+    const resume = mock(() => {},);
+    job.resume = resume;
+    const retryRes = await handleJobRetry(job.id, owner, {
+      database: fixture.db,
+      submit: mock(async () => new Response(null, { status: 202, },)),
+    },);
+
+    expect(retryRes.status,).toBe(200,);
+    expect(resume,).toHaveBeenCalledTimes(1,);
+  });
+
+  test("a foreign job in a paused chat still reads as 404", async () => {
+    const owner = `user-${randomUUID()}`;
+    const chatId = await seedChat(owner, true,);
+    const foreign = makeJob(owner, { chatId, },);
+    storeVideoJob(foreign,);
+    const deps = {
+      database: fixture.db,
+      submit: mock(async () => new Response(null, { status: 202, },)),
+    };
+
+    expect((await handleJobCancel(foreign.id, "intruder",)).status,).toBe(404,);
+    expect((await handleJobDefer(foreign.id, "intruder", {}, fixture.db,)).status,).toBe(404,);
+    expect((await handleJobRetry(foreign.id, "intruder", deps,)).status,).toBe(404,);
   });
 
   test("parseDeferTarget accepts the inclusive delay window and rejects invalid input", () => {

@@ -6,6 +6,7 @@ import { checkChatAccess, } from "../../chat/service";
 import { GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
+import { chatPausedResponse, isChatPaused, } from "../chat-pause";
 import { getPartialContent, } from "../continuation";
 import { isGenerationHeld, } from "../global-hold";
 import type { ContinueResponse, } from "../types";
@@ -73,6 +74,10 @@ export async function handleContinueGeneration(
 
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  // Per-chat pause hold: refused after auth so non-members keep the 403
+  // (no pause oracle) and before any continuation work.
+  if (await isChatPaused(db, chatId,)) { return chatPausedResponse(); }
 
   const lastAttempt = await db
     .selectFrom("generation_attempts",)

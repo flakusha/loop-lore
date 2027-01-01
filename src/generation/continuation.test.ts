@@ -4,7 +4,9 @@ import type { Kysely, } from "kysely";
 import { setTestDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { earnStoryPoints, getStoryPointBalance, } from "../services/agency/story-points";
 import { createTestDb, resetTestDb, } from "../test-utils/create-test-db";
+import { cancelGeneration, isChatGenerating, startGenerationTracking, } from "./cancellation-manager";
 import {
   clearPartialContent,
   getAttemptForMessage,
@@ -363,6 +365,30 @@ describe("handleContinueGeneration", () => {
 
     expect(data.continuationNumber,).toBe(2,);
   });
+
+  test("returns 409 with the pause message for a paused chat", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "chat-1",)
+      .execute();
+
+    const body = { messageId: "msg-1", chatId: "chat-1", actorId: "actor-1", };
+    const response = await handleContinueGeneration(body, testDb, "user-1",);
+    const data = (await response.json()) as Record<string, unknown>;
+    expect(response.status,).toBe(409,);
+    expect(data.error,).toBe("Chat is paused - resume to generate",);
+  });
+
+  test("returns 403 for a non-member before exposing a paused chat", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "chat-1",)
+      .execute();
+
+    const body = { messageId: "msg-1", chatId: "chat-1", actorId: "actor-1", };
+    const response = await handleContinueGeneration(body, testDb, "outsider-1",);
+    expect(response.status,).toBe(403,);
+  });
 });
 
 // ── Controller: handleRetryGeneration ───────────────────────
@@ -508,6 +534,58 @@ describe("handleRetryGeneration", () => {
     const response = await handleRetryGeneration(body, testDb, "user-1",);
     const data = (await response.json()) as Record<string, unknown>;
     expect(data.resumeFromStep,).toBe(0,);
+  });
+
+  test("returns 409 on a paused chat without charging points or cancelling", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "chat-1",)
+      .execute();
+
+    await earnStoryPoints(testDb, { actorId: "user-1", amount: 3, },);
+
+    const { attemptId, } = await startGenerationTracking({
+      options: {
+        chatId: "chat-1",
+        parentMessageId: "msg-1",
+        actorId: "actor-1",
+        modelId: "test-model",
+        provider: "test",
+        prompt: "paused",
+        idempotencyKey: `key-paused-${crypto.randomUUID()}`,
+        stream: false,
+        stepIndex: 0,
+        totalSteps: 1,
+      },
+      db: testDb,
+    },);
+
+    try {
+      const response = await handleRetryGeneration(
+        { chatId: "chat-1", chargeStoryPoints: true, },
+        testDb,
+        "user-1",
+      );
+
+      const data = (await response.json()) as Record<string, unknown>;
+      expect(response.status,).toBe(409,);
+      expect(data.error,).toBe("Chat is paused - resume to generate",);
+      expect(isChatGenerating("chat-1",),).toBe(true,);
+      const bal = await getStoryPointBalance(testDb, "user-1", null,);
+      expect(bal.balance,).toBe(3,);
+    } finally {
+      cancelGeneration({ attemptId, reason: "user_cancel", source: "user", detail: "cleanup", },);
+    }
+  });
+
+  test("returns 403 for a non-member before exposing a paused chat", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", "chat-1",)
+      .execute();
+
+    const response = await handleRetryGeneration({ chatId: "chat-1", }, testDb, "outsider-1",);
+    expect(response.status,).toBe(403,);
   });
 });
 

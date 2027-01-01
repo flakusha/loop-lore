@@ -11,7 +11,9 @@ import { AgeGateMode, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
+import { earnStoryPoints, getStoryPointBalance, } from "../../services/agency/story-points";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
+import { cancelGeneration, isChatGenerating, startGenerationTracking, } from "../cancellation-manager";
 import { handleRegenerate, } from "./regenerate";
 
 let testDb: Kysely<DB>;
@@ -166,5 +168,82 @@ describe("handleRegenerate - age gate", () => {
     );
 
     expect(allowed.status,).toBe(200,);
+  });
+});
+
+describe("handleRegenerate - per-chat pause hold", () => {
+  test("DENIES a paused chat with 409 and no charge, cancel, or variant", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", CHAT,)
+      .execute();
+
+    const messageId = "msg-regen-paused";
+    await testDb.insertInto("messages",).values({
+      id: messageId,
+      chat_id: CHAT,
+      actor_id: USER,
+      role: "assistant",
+      content: "original",
+      content_type: "text",
+      content_format: "markdown",
+      content_encoding: "identity",
+      status: "confirmed",
+      visibility: "visible",
+    },).execute();
+
+    await earnStoryPoints(testDb, { actorId: USER, amount: 3, },);
+
+    const { attemptId, } = await startGenerationTracking({
+      options: {
+        chatId: CHAT,
+        parentMessageId: messageId,
+        actorId: USER,
+        modelId: "test-model",
+        provider: "test",
+        prompt: "paused",
+        idempotencyKey: `key-regen-paused-${crypto.randomUUID()}`,
+        stream: false,
+        stepIndex: 0,
+        totalSteps: 1,
+      },
+      db: testDb,
+    },);
+
+    try {
+      const response = await handleRegenerate(
+        { chatId: CHAT, messageId, chargeStoryPoints: true, },
+        testDb,
+        { userId: USER, userRole: "user", },
+        config,
+      );
+
+      const data = (await response.json()) as Record<string, unknown>;
+      expect(response.status,).toBe(409,);
+      expect(data.error,).toBe("Chat is paused - resume to generate",);
+      expect(isChatGenerating(CHAT,),).toBe(true,);
+      const bal = await getStoryPointBalance(testDb, USER, null,);
+      expect(bal.balance,).toBe(3,);
+      const messages = await testDb.selectFrom("messages",).select("id",).where("chat_id", "=", CHAT,).execute();
+      expect(messages.length,).toBe(1,);
+    } finally {
+      cancelGeneration({ attemptId, reason: "user_cancel", source: "user", detail: "cleanup", },);
+    }
+  });
+
+  test("returns 403 for a non-member before exposing a paused chat", async () => {
+    await testDb.updateTable("chats",)
+      .set({ story_state: JSON.stringify({ isPaused: true, },), },)
+      .where("id", "=", CHAT,)
+      .execute();
+
+    const response = await handleRegenerate(
+      { chatId: CHAT, },
+      testDb,
+      { userId: "outsider-regen", userRole: "user", },
+      config,
+    );
+
+    expect(response.status,).toBe(403,);
   });
 });

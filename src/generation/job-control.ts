@@ -19,6 +19,7 @@ import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { safeResponseJson, } from "../utils";
+import { chatPausedResponse, isChatPaused, } from "./chat-pause";
 import { isGenerationHeld, } from "./global-hold";
 import {
   cancelVideoJob,
@@ -103,11 +104,16 @@ export async function handleJobDefer(
   if (!userId) { return unauthorized(); }
   const job = getVideoJob(jobId,);
   if (!job || job.ownerId !== userId) { return notFound(); }
-  if (await isGenerationHeld(database ?? getDatabase(),)) {
+  const db = database ?? getDatabase();
+  if (await isGenerationHeld(db,)) {
     return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
       status: 409,
     },);
   }
+
+  // Per-chat pause hold: deferring parks new work, so refuse while paused.
+  // Ownership was checked above, so foreign jobs keep the 404 (no oracle).
+  if (job.chatId && await isChatPaused(db, job.chatId,)) { return chatPausedResponse(); }
 
   if (job.status !== "pending") {
     return Response.json({ data: { jobId, status: job.status, deferred: false, }, },);
@@ -174,6 +180,10 @@ export async function handleJobRetry(
       status: 409,
     },);
   }
+
+  // Per-chat pause hold: retry/resume starts new work, so refuse while paused.
+  // Ownership was checked above, so foreign jobs keep the 404 (no oracle).
+  if (job.chatId && await isChatPaused(deps.database, job.chatId,)) { return chatPausedResponse(); }
 
   if (job.status === "pending") {
     if (!job.deferred) {
