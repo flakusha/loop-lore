@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 export type { AutonomousActorTurnInput, AutonomousActorTurnResult, } from "./actor-turn-driver";
-export { runAutonomousActorTurn, } from "./actor-turn-driver";
+export { runAutonomousActorToolLoop, runAutonomousActorTurn, } from "./actor-turn-driver";
 export type { AutoGenOpts, } from "./auto-generation";
 export { triggerAutoGeneration, } from "./auto-generation";
 export type { IntentClassification, } from "./classify-intent";

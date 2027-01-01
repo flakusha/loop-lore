@@ -46,6 +46,7 @@ describe("runAutonomousActorTurn", () => {
       userId,
       { id: "chat-auto", world_id: "world-auto", current_location_id: "loc-auto", } as never,
     );
+
     await insertChatParticipants(db, "chat-auto", actorId,);
     await insertChatParticipants(db, "chat-auto", otherId,);
   },);
@@ -61,15 +62,27 @@ describe("runAutonomousActorTurn", () => {
       userId,
       userMessage: "Act autonomously.",
     },);
+
     expect(result,).toEqual({ ok: true, reason: "generated", },);
   });
 
-  test("rejects non-participant and muted actor", async () => {
+  test("rejects chat pause, non-participant and muted actor", async () => {
+    await db.updateTable("chats",).set({ story_state: JSON.stringify({ isPaused: true, },), } as never,).where(
+      "id",
+      "=",
+      "chat-auto",
+    ).execute();
+
+    const paused = await runAutonomousActorTurn(db, testConfig(), { chatId: "chat-auto", actorId, userId, },);
+    expect(paused.ok,).toBe(false,);
+    expect(paused.reason,).toBe("chat_paused",);
+    await db.updateTable("chats",).set({ story_state: null, } as never,).where("id", "=", "chat-auto",).execute();
     const missing = await runAutonomousActorTurn(db, testConfig(), {
       chatId: "chat-auto",
       actorId: "nope",
       userId,
     },);
+
     expect(missing.ok,).toBe(false,);
     expect(missing.reason,).toBe("actor_not_participant",);
 
@@ -84,6 +97,7 @@ describe("runAutonomousActorTurn", () => {
       actorId,
       userId,
     },);
+
     expect(muted.ok,).toBe(false,);
     expect(muted.reason,).toBe("actor_muted",);
   });
