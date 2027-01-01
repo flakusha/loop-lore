@@ -111,7 +111,7 @@ describe("validateMcpConfig", () => {
   });
 
   test("rejects malformed args and env fields", () => {
-    const base = { transport: "stdio", command: "srv", };
+    const base = { transport: "stdio", command: "srv", } as const;
     expect(() => validateMcpConfig({ servers: { demo: { ...base, args: "--port", }, }, } as never,)).toThrow(
       ".args must be a string array",
     );
@@ -153,7 +153,7 @@ describe("validateMcpConfig", () => {
   });
 
   test("rejects negative and fractional timeouts", () => {
-    const base = { transport: "stdio", command: "srv", };
+    const base = { transport: "stdio", command: "srv", } as const;
     expect(() => validateMcpConfig({ servers: { demo: { ...base, timeoutMs: -1, }, }, },)).toThrow(
       ".timeoutMs must be a non-negative integer",
     );
@@ -166,7 +166,7 @@ describe("validateMcpConfig", () => {
   });
 
   test("rejects wildcard and malformed allowlists", () => {
-    const base = { transport: "stdio", command: "srv", };
+    const base = { transport: "stdio", command: "srv", } as const;
     expect(() => validateMcpConfig({ servers: { demo: { ...base, allowlist: ["*",], }, }, },)).toThrow(
       '.allowlist must name tools explicitly ("*" is not allowed)',
     );

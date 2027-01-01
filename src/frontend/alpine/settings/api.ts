@@ -60,13 +60,12 @@ export function canTestProviderConnection(
   if (!Array.isArray(providerList,) || providerList.length === 0) { return true; }
   return providerList.some((p,) => p.name === provider);
 }
+
 /**
  * @returns {Partial<SettingsState> & ThisType<SettingsState>}
  */
 export function api(): Partial<SettingsState> & ThisType<SettingsState> {
   return {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
     apiTestNotice: "",
     apiTestOk: false,
 
