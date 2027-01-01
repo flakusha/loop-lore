@@ -89,13 +89,13 @@
       </details>
       <div class="form-group" x-show="useFlags.length > 0" data-testid="world-license-validate">
         <span x-text="t('worlds.license.validateTitle')"></span>
-        <template x-for="flag in useFlags" :key="validate- + flag">
+        <template x-for="flag in useFlags" :key="'validate-' + flag">
           <label class="checkbox-label">
             <input
               type="checkbox"
               :value="flag"
               x-model="declaredUses"
-              :data-testid="world-license-validate- + flag"
+              :data-testid="'world-license-validate-' + flag"
             />
             <span x-text="flagLabel(flag)"></span>
           </label>
