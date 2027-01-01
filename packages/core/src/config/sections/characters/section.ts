@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 314
+// Cohesive characters config-section schema/validation module; its defaults and validation rules stay in one schema section.
+
 import { CHARACTERS_DEFAULTS, } from "./defaults.js";
 import type { CharacterTemplate, } from "./types.js";
 

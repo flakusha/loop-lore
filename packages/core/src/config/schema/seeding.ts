@@ -20,10 +20,10 @@
 // username. Environment-specific overrides (seeding.environments[<NODE_ENV>])
 // may replace the base users / seedData for a given environment.
 
-import type { LorebookData, } from "../../../../../src/characters/spec/lorebook";
 import type { UserRole, } from "../../../../../src/db/enums-core/users";
 import type { ItemCategory, ItemRarity, } from "../../../../../src/db/enums-story/items";
 import type { QuestCategory, QuestStatus, QuestType, } from "../../../../../src/db/enums-story/quests";
+import type { LorebookData, } from "../../characters/lorebook";
 
 /** */
 export interface SeedUserConfig {

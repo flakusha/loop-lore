@@ -23,7 +23,7 @@ import type {
 } from "./character-richer-fields";
 import type { CharacterRelationshipType, ContentRating, WorldModifierType, } from "./enums";
 import type { GrowthMode, } from "./growth";
-import type { LorebookData, } from "./lorebook";
+import type { ContentProvenance, LorebookData, } from "./lorebook";
 
 // ── Feature Flags ───────────────────────────────────
 
@@ -158,7 +158,7 @@ export type {
   Vital,
 };
 export type { CharacterAsset, } from "./character-asset";
-export type { LorebookData, LorebookEntry, } from "./lorebook";
+export type { ContentProvenance, LorebookData, LorebookEntry, } from "./lorebook";
 /** */
 export interface CharacterExtensions {
   stats?: Record<string, number>;
@@ -233,13 +233,6 @@ export interface CanonicalCharacter {
   extensions?: CharacterExtensions;
   /** Self-reported provenance when this character/card is shared. */
   contentProvenance?: ContentProvenance;
-}
-
-/** Self-reported origin of shareable content; never derived from ratings. */
-export interface ContentProvenance {
-  author: string;
-  source: string;
-  note?: string;
 }
 
 // CharacterRecord lives in `./character-record.ts`; re-exported here.

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { GrowthMode, } from "../../../../../../src/characters/spec/growth";
-import type { LorebookData, } from "../../../../../../src/characters/spec/lorebook";
 import type { ActorVisibility, ContentRating, UserRole, } from "../../../../../../src/db/enums";
+import type { LorebookData, } from "../../../characters/lorebook";
 
 /** */
 export interface CharacterTemplate {

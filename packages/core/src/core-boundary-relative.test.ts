@@ -158,6 +158,7 @@ src/logger/transports/db.test.ts -> ../../../../../src/test-utils/create-test-db
 src/logger/transports/db.ts -> ../../../../../src/db/schema
 src/logger/types.ts -> ../../../../src/db/enums-config
 src/native/blake3-gaps.test.ts -> ../../../../src/test-utils/isolate-only
+src/native/cosine-gaps.test.ts -> ../../../../src/test-utils/isolate-only
 src/native/loader-dlopen.test.ts -> ../../../../src/test-utils/isolate-only
 src/native/zstd-gaps.test.ts -> ../../../../src/test-utils/isolate-only
 src/schemas/nsfw-rating.test.ts -> ../../../../src/db/enums-character/nsfw
